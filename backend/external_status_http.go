@@ -105,54 +105,76 @@ func serveExternalStatusHome(w http.ResponseWriter, r *http.Request, userID int)
 }
 
 func serveExternalStatusProviderDetail(w http.ResponseWriter, r *http.Request, userID, id int) {
-	if r.Method != http.MethodGet {
-		writeMethodNotAllowed(w, r)
-		return
-	}
 	if id <= 0 {
 		writeAPIError(w, r, http.StatusNotFound, "Provider not found.", errExternalStatusMissing)
 		return
 	}
-	provider, err := getExternalStatusProvider(id)
-	if err != nil {
-		writeAPIError(w, r, http.StatusNotFound, "Provider not found.", err)
-		return
-	}
-	subs, _ := listExternalStatusSubscriptions(id, "")
-	incidents, _ := listExternalStatusIncidents(map[string]string{}, false)
-	relevantCount := 0
-	for _, item := range incidents {
-		if item.ProviderID != id {
-			continue
+	switch r.Method {
+	case http.MethodGet:
+		provider, err := getExternalStatusProvider(id)
+		if err != nil {
+			writeAPIError(w, r, http.StatusNotFound, "Provider not found.", err)
+			return
 		}
-		if item.Status != "resolved" && (item.Relevance == relevanceRelevantProviderOutage || item.Relevance == relevanceConfirmedResourceImpact) {
-			relevantCount++
+		subs, _ := listExternalStatusSubscriptions(id, "")
+		incidents, _ := listExternalStatusIncidents(map[string]string{}, false)
+		relevantCount := 0
+		for _, item := range incidents {
+			if item.ProviderID != id {
+				continue
+			}
+			if item.Status != "resolved" && (item.Relevance == relevanceRelevantProviderOutage || item.Relevance == relevanceConfirmedResourceImpact) {
+				relevantCount++
+			}
 		}
+		providerStatus := "No disruption"
+		if relevantCount == 1 {
+			providerStatus = "Disruption reported"
+		} else if relevantCount > 1 {
+			providerStatus = fmt.Sprintf("%d disruptions", relevantCount)
+		}
+		if provider.CollectionState == "failed" || provider.CollectionState == "stale" || provider.CollectionState == "not_connected" {
+			// Keep provider status separate from collection health; do not invent healthy.
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"provider":           provider,
+			"subscriptions":      subs,
+			"relevant_incidents": relevantCount,
+			"provider_status":    providerStatus,
+			"collection_health":  collectionHealthLabel(provider.CollectionState),
+			"diagnostics": map[string]any{
+				"last_attempt_at": provider.LastAttemptAt,
+				"last_success_at": provider.LastSuccessAt,
+				"last_error":      provider.LastError,
+				"coverage_note":   provider.CoverageNote,
+				"guidance":        externalStatusDiagnoseGuidance(provider),
+			},
+			"status": "ok",
+		})
+	case http.MethodDelete:
+		_, ok := requireDevopsManager(w, r)
+		if !ok {
+			return
+		}
+		provider, err := getExternalStatusProvider(id)
+		if err != nil {
+			writeAPIError(w, r, http.StatusNotFound, "Provider not found.", err)
+			return
+		}
+		if err := deleteExternalStatusProvider(id); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Provider could not be deleted.", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"deleted": true,
+			"id":      id,
+			"name":    provider.DisplayName,
+			"note":    "Provider, subscriptions, and stored incidents for this provider were removed.",
+			"status":  "ok",
+		})
+	default:
+		writeMethodNotAllowed(w, r)
 	}
-	providerStatus := "No disruption"
-	if relevantCount == 1 {
-		providerStatus = "Disruption reported"
-	} else if relevantCount > 1 {
-		providerStatus = fmt.Sprintf("%d disruptions", relevantCount)
-	}
-	if provider.CollectionState == "failed" || provider.CollectionState == "stale" || provider.CollectionState == "not_connected" {
-		// Keep provider status separate from collection health; do not invent healthy.
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"provider":           provider,
-		"subscriptions":      subs,
-		"relevant_incidents": relevantCount,
-		"provider_status":    providerStatus,
-		"collection_health":  collectionHealthLabel(provider.CollectionState),
-		"diagnostics": map[string]any{
-			"last_attempt_at": provider.LastAttemptAt,
-			"last_success_at": provider.LastSuccessAt,
-			"last_error":      provider.LastError,
-			"coverage_note":   provider.CoverageNote,
-			"guidance":        externalStatusDiagnoseGuidance(provider),
-		},
-		"status": "ok",
-	})
 }
 
 func serveExternalStatusProviders(w http.ResponseWriter, r *http.Request, userID int) {
@@ -402,6 +424,31 @@ func serveExternalStatusSubscriptionDetail(w http.ResponseWriter, r *http.Reques
 			VALUES ($1,'subscription_updated',$2,$3)
 		`, item.ProviderID, fmt.Sprintf("Subscription #%d updated (notify=%t)", item.ID, item.NotifyEnabled), userID)
 		writeJSON(w, http.StatusOK, map[string]any{"subscription": item, "status": "ok"})
+	case http.MethodDelete:
+		_, ok := requireDevopsManager(w, r)
+		if !ok {
+			return
+		}
+		current, err := getExternalStatusSubscription(id)
+		if err != nil {
+			writeAPIError(w, r, http.StatusNotFound, "Subscription not found.", err)
+			return
+		}
+		if err := deleteExternalStatusSubscription(id); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Subscription could not be deleted.", err)
+			return
+		}
+		_, _ = DB.Exec(`
+			INSERT INTO external_status_activity (provider_id, kind, detail, created_by)
+			VALUES ($1,'subscription_deleted',$2,$3)
+		`, current.ProviderID, fmt.Sprintf("Subscription #%d deleted", id), userID)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"deleted":     true,
+			"id":          id,
+			"provider_id": current.ProviderID,
+			"note":        "Subscription removed. Provider remains until deleted separately.",
+			"status":      "ok",
+		})
 	default:
 		writeMethodNotAllowed(w, r)
 	}

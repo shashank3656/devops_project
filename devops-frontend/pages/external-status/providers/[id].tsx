@@ -211,6 +211,52 @@ export default function ExternalStatusProviderPage() {
     void patchSubscription(sub.id, { pause }, pause ? 'Monitoring paused for this subscription.' : 'Monitoring resumed for this subscription.');
   };
 
+  const deleteSubscription = async (sub: ExternalSubscription) => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token || !canManage) return;
+    const label = `${sub.environment || 'All environments'} · ${monitoredScopeLabel(sub, provider)}`;
+    if (!window.confirm(`Delete this subscription (${label})? Monitoring for this scope will stop.`)) return;
+    setBusy(`delete-sub-${sub.id}`);
+    setError('');
+    setNote('');
+    try {
+      const response = await fetch(`${apiUrl}/api/devops/external-status/subscriptions/${sub.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Subscription could not be deleted');
+      setNote(typeof body.note === 'string' ? body.note : 'Subscription deleted.');
+      if (editingId === sub.id) cancelEdit();
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Subscription could not be deleted');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const deleteProvider = async () => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token || !canManage || !provider) return;
+    if (!window.confirm(`Delete ${provider.display_name}? This removes its subscriptions and stored incidents for this provider.`)) return;
+    setBusy('delete-provider');
+    setError('');
+    setNote('');
+    try {
+      const response = await fetch(`${apiUrl}/api/devops/external-status/providers/${provider.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Provider could not be deleted');
+      await router.push('/external-status?tab=providers');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Provider could not be deleted');
+      setBusy('');
+    }
+  };
+
   const saveEdit = (event: FormEvent) => {
     event.preventDefault();
     if (!draft || !editingId || !provider) return;
@@ -270,6 +316,11 @@ export default function ExternalStatusProviderPage() {
             <button type="button" className="btn btn-secondary" onClick={() => void refresh()} disabled={refreshState === 'Checking'}>
               {refreshState === 'Checking' ? 'Checking…' : 'Refresh'}
             </button>
+            {canManage ? (
+              <button type="button" className="btn btn-ghost" onClick={() => void deleteProvider()} disabled={busy === 'delete-provider'}>
+                {busy === 'delete-provider' ? 'Deleting…' : 'Delete provider'}
+              </button>
+            ) : null}
             <Link className="btn btn-secondary" href="/external-status?tab=providers">Back to providers</Link>
           </div>
         </div>
@@ -357,9 +408,17 @@ export default function ExternalStatusProviderPage() {
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => togglePause(sub)} disabled={busy === String(sub.id)}>
                             {busy === String(sub.id) ? 'Saving…' : (sub.notify_enabled ? 'Pause monitoring' : 'Resume monitoring')}
                           </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => void deleteSubscription(sub)}
+                            disabled={busy === `delete-sub-${sub.id}`}
+                          >
+                            {busy === `delete-sub-${sub.id}` ? 'Deleting…' : 'Delete'}
+                          </button>
                         </div>
                       ) : (
-                        <p className="access-hint">Ask a DevOps manager to edit or pause monitoring.</p>
+                        <p className="access-hint">Ask a DevOps manager to edit, pause, or delete monitoring.</p>
                       )}
                     </div>
 

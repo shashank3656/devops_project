@@ -16,6 +16,7 @@ import {
   impactLabel,
   impactTone,
   monitoredScopeLabel,
+  canManageExternalStatus,
   operationalToneClass,
   overallExternalStatus,
   providerOperationalStatus,
@@ -42,6 +43,7 @@ export default function ExternalStatusPage() {
   });
   const [lastChecked, setLastChecked] = useState('');
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewId>('now');
   const [viewAll, setViewAll] = useState(false);
@@ -49,6 +51,8 @@ export default function ExternalStatusPage() {
   const [environmentFilter, setEnvironmentFilter] = useState('');
   const [refreshState, setRefreshState] = useState('');
   const [historyReport, setHistoryReport] = useState<any>(null);
+  const [canManage, setCanManage] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const projectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
   const workspaceEnv = scope.environment || (typeof router.query.environment === 'string' ? router.query.environment : '');
@@ -56,6 +60,10 @@ export default function ExternalStatusPage() {
   useEffect(() => {
     if (workspaceEnv && !environmentFilter) setEnvironmentFilter(workspaceEnv);
   }, [environmentFilter, workspaceEnv]);
+
+  useEffect(() => {
+    setCanManage(canManageExternalStatus());
+  }, []);
 
   useEffect(() => {
     const tabQuery = typeof router.query.tab === 'string' ? router.query.tab : '';
@@ -201,6 +209,33 @@ export default function ExternalStatusPage() {
     setView('now');
   };
 
+  const deleteProvider = async (provider: ExternalProvider) => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token || !canManage) return;
+    const confirmed = window.confirm(
+      `Delete ${provider.display_name}? This removes its subscriptions and stored incidents for this provider.`,
+    );
+    if (!confirmed) return;
+    setDeletingId(provider.id);
+    setError('');
+    setNote('');
+    try {
+      const response = await fetch(`${apiUrl}/api/devops/external-status/providers/${provider.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Provider could not be deleted');
+      setNote(typeof body.note === 'string' ? body.note : `${provider.display_name} deleted.`);
+      if (providerFilter === provider.provider_kind) setProviderFilter('');
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Provider could not be deleted');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <DevOpsLayout>
       <Head><title>External Status - OpsTrellis</title></Head>
@@ -232,6 +267,7 @@ export default function ExternalStatusPage() {
         </div>
 
         {error ? <div className="alert alert-error">{error}</div> : null}
+        {note ? <p className="access-hint">{note}</p> : null}
 
         {!hasProviders && !loading ? (
           <section className="ext-landing-empty">
@@ -370,7 +406,7 @@ export default function ExternalStatusPage() {
               <section className="ext-section">
                 <div className="ext-section__head">
                   <h2>Provider details</h2>
-                  <p>Each scorecard shows status and feed health. Open details to edit, pause, or diagnose.</p>
+                  <p>Each scorecard shows status and feed health. Open details to edit, pause, diagnose, or delete.</p>
                 </div>
                 {!providerCards.length ? (
                   <p className="access-hint">No providers match the current filters.</p>
@@ -414,6 +450,16 @@ export default function ExternalStatusPage() {
                               }}
                             >
                               Open outage
+                            </button>
+                          ) : null}
+                          {canManage ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => void deleteProvider(provider)}
+                              disabled={deletingId === provider.id}
+                            >
+                              {deletingId === provider.id ? 'Deleting…' : 'Delete'}
                             </button>
                           ) : null}
                         </div>

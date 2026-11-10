@@ -217,6 +217,28 @@ type externalStatusSubscriptionUpdate struct {
 	RecipientsText       *string
 }
 
+func deleteExternalStatusProvider(id int) error {
+	if DB == nil || id <= 0 {
+		return errExternalStatusInvalid
+	}
+	if _, err := getExternalStatusProvider(id); err != nil {
+		return err
+	}
+	_, err := DB.Exec(`DELETE FROM external_status_providers WHERE id = $1`, id)
+	return err
+}
+
+func deleteExternalStatusSubscription(id int) error {
+	if DB == nil || id <= 0 {
+		return errExternalStatusInvalid
+	}
+	if _, err := getExternalStatusSubscription(id); err != nil {
+		return err
+	}
+	_, err := DB.Exec(`DELETE FROM external_status_subscriptions WHERE id = $1`, id)
+	return err
+}
+
 func updateExternalStatusSubscription(id int, patch externalStatusSubscriptionUpdate) (externalStatusSubscription, error) {
 	current, err := getExternalStatusSubscription(id)
 	if err != nil {
