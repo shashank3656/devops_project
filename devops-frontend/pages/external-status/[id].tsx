@@ -164,17 +164,19 @@ export default function ExternalStatusDetailPage() {
             <span className="portal-page__eyebrow">External Status</span>
             <h1 className="portal-page__title">{incident ? incident.title : 'Provider incident'}</h1>
             {incident ? (
-              <div className="ext-detail-header-meta">
-                <span className={`ext-badge ${impactTone(incident.impact, incident.collection_state)}`}>
-                  {impactLabel(incident.impact)}
-                </span>
-                <span className="ext-badge ext-badge--neutral">{incident.provider_name} · {component}</span>
-                <span className="ext-badge ext-badge--neutral">{known(incident.status)}</span>
-                {incident.source_url ? (
-                  <a href={incident.source_url} target="_blank" rel="noreferrer">Official source ↗</a>
-                ) : null}
-              </div>
-              <p className="ext-status-caption">Impact in your monitored scope</p>
+              <>
+                <div className="ext-detail-header-meta">
+                  <span className={`ext-badge ${impactTone(incident.impact, incident.collection_state)}`}>
+                    {impactLabel(incident.impact)}
+                  </span>
+                  <span className="ext-badge ext-badge--neutral">{incident.provider_name} · {component}</span>
+                  <span className="ext-badge ext-badge--neutral">{known(incident.status)}</span>
+                  {incident.source_url ? (
+                    <a href={incident.source_url} target="_blank" rel="noreferrer">Official source ↗</a>
+                  ) : null}
+                </div>
+                <p className="ext-status-caption">Impact in your monitored scope</p>
+              </>
             ) : null}
           </div>
           <Link className="btn btn-secondary" href="/external-status">Back</Link>
