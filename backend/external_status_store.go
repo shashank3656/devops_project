@@ -35,21 +35,24 @@ type externalStatusProvider struct {
 }
 
 type externalStatusSubscription struct {
-	ID                   int      `json:"id"`
-	ProviderID           int      `json:"provider_id"`
-	SpaceKey             string   `json:"space_key"`
-	ProjectID            *int     `json:"project_id,omitempty"`
-	Environment          string   `json:"environment,omitempty"`
-	Regions              []string `json:"regions"`
-	Components           []string `json:"components"`
-	AllServicesInRegions bool     `json:"all_services_in_regions"`
-	IncludeGlobal        bool     `json:"include_global"`
-	SeverityThreshold    string   `json:"severity_threshold"`
-	NotifyEnabled        bool     `json:"notify_enabled"`
-	NotifyChannels       []string `json:"notify_channels,omitempty"`
-	NotifyDigest         bool     `json:"notify_digest"`
-	NotifyMaintenance    bool     `json:"notify_maintenance"`
-	RecipientsText       string   `json:"recipients_text,omitempty"`
+	ID                   int        `json:"id"`
+	ProviderID           int        `json:"provider_id"`
+	SpaceKey             string     `json:"space_key"`
+	ProjectID            *int       `json:"project_id,omitempty"`
+	Environment          string     `json:"environment,omitempty"`
+	Regions              []string   `json:"regions"`
+	Components           []string   `json:"components"`
+	AllServicesInRegions bool       `json:"all_services_in_regions"`
+	IncludeGlobal        bool       `json:"include_global"`
+	SeverityThreshold    string     `json:"severity_threshold"`
+	NotifyEnabled        bool       `json:"notify_enabled"`
+	NotifyChannels       []string   `json:"notify_channels,omitempty"`
+	NotifyDigest         bool       `json:"notify_digest"`
+	NotifyMaintenance    bool       `json:"notify_maintenance"`
+	RecipientsText       string     `json:"recipients_text,omitempty"`
+	PausedAt             *time.Time `json:"paused_at,omitempty"`
+	PausedBy             *int       `json:"paused_by,omitempty"`
+	PausedByName         string     `json:"paused_by_name,omitempty"`
 }
 
 type externalStatusIncidentView struct {
@@ -215,6 +218,8 @@ type externalStatusSubscriptionUpdate struct {
 	NotifyDigest         *bool
 	NotifyMaintenance    *bool
 	RecipientsText       *string
+	PausedBy             *int
+	PausedByName         *string
 }
 
 func deleteExternalStatusProvider(id int) error {
@@ -294,6 +299,29 @@ func updateExternalStatusSubscription(id int, patch externalStatusSubscriptionUp
 	if patch.RecipientsText != nil {
 		recipients = strings.TrimSpace(*patch.RecipientsText)
 	}
+	pausedAt := current.PausedAt
+	pausedBy := current.PausedBy
+	pausedByName := current.PausedByName
+	if patch.NotifyEnabled != nil {
+		if !notify {
+			now := time.Now().UTC()
+			pausedAt = &now
+			if patch.PausedBy != nil {
+				pausedBy = patch.PausedBy
+			}
+			if patch.PausedByName != nil {
+				pausedByName = strings.TrimSpace(*patch.PausedByName)
+			}
+		} else {
+			pausedAt = nil
+			pausedBy = nil
+			pausedByName = ""
+		}
+	}
+	var pausedByArg any
+	if pausedBy != nil {
+		pausedByArg = *pausedBy
+	}
 	_, err = DB.Exec(`
 		UPDATE external_status_subscriptions
 		SET environment = $2,
@@ -307,9 +335,12 @@ func updateExternalStatusSubscription(id int, patch externalStatusSubscriptionUp
 		    notify_digest = $10,
 		    notify_maintenance = $11,
 		    recipients_text = $12,
+		    paused_at = $13,
+		    paused_by = $14,
+		    paused_by_name = $15,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $1
-	`, id, environment, encodeJSONList(regions), encodeJSONList(components), allServices, includeGlobal, threshold, notify, encodeJSONList(channels), digest, notifyMaintenance, recipients)
+	`, id, environment, encodeJSONList(regions), encodeJSONList(components), allServices, includeGlobal, threshold, notify, encodeJSONList(channels), digest, notifyMaintenance, recipients, pausedAt, pausedByArg, pausedByName)
 	if err != nil {
 		return externalStatusSubscription{}, err
 	}
@@ -355,16 +386,20 @@ func getExternalStatusSubscription(id int) (externalStatusSubscription, error) {
 	var item externalStatusSubscription
 	var projectID sql.NullInt64
 	var regionsRaw, componentsRaw, channelsRaw string
+	var pausedAt sql.NullTime
+	var pausedBy sql.NullInt64
 	err := DB.QueryRow(`
 		SELECT id, provider_id, space_key, project_id, environment, regions::text, components::text,
 		       all_services_in_regions, include_global, severity_threshold, notify_enabled,
 		       COALESCE(notify_channels::text, '["in_app"]'), COALESCE(notify_digest, false),
-		       COALESCE(notify_maintenance, true), COALESCE(recipients_text, '')
+		       COALESCE(notify_maintenance, true), COALESCE(recipients_text, ''),
+		       paused_at, paused_by, COALESCE(paused_by_name, '')
 		FROM external_status_subscriptions WHERE id = $1
 	`, id).Scan(
 		&item.ID, &item.ProviderID, &item.SpaceKey, &projectID, &item.Environment, &regionsRaw, &componentsRaw,
 		&item.AllServicesInRegions, &item.IncludeGlobal, &item.SeverityThreshold, &item.NotifyEnabled,
 		&channelsRaw, &item.NotifyDigest, &item.NotifyMaintenance, &item.RecipientsText,
+		&pausedAt, &pausedBy, &item.PausedByName,
 	)
 	if err == sql.ErrNoRows {
 		return externalStatusSubscription{}, errExternalStatusMissing
@@ -375,6 +410,14 @@ func getExternalStatusSubscription(id int) (externalStatusSubscription, error) {
 	if projectID.Valid {
 		value := int(projectID.Int64)
 		item.ProjectID = &value
+	}
+	if pausedAt.Valid {
+		value := pausedAt.Time.UTC()
+		item.PausedAt = &value
+	}
+	if pausedBy.Valid {
+		value := int(pausedBy.Int64)
+		item.PausedBy = &value
 	}
 	item.Regions = decodeJSONList(regionsRaw)
 	item.Components = decodeJSONList(componentsRaw)

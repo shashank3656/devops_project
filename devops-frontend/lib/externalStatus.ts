@@ -29,6 +29,9 @@ export type ExternalSubscription = {
   notify_digest?: boolean;
   notify_maintenance?: boolean;
   recipients_text?: string;
+  paused_at?: string | null;
+  paused_by?: number | null;
+  paused_by_name?: string;
 };
 
 export type ExternalIncident = {
@@ -102,6 +105,79 @@ export function ago(value?: string | null): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
+export function exactTimestamp(value?: string | null): string {
+  if (!value) return '';
+  const when = new Date(value);
+  if (Number.isNaN(when.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZoneName: 'short',
+    }).format(when);
+  } catch {
+    return when.toISOString();
+  }
+}
+
+export function pausedMonitoringLabel(sub?: ExternalSubscription | null): string {
+  if (!sub || sub.notify_enabled !== false) return 'Monitoring active';
+  const who = (sub.paused_by_name || '').trim();
+  const when = ago(sub.paused_at);
+  if (who && sub.paused_at) return `Paused by ${who} · ${when}`;
+  if (who) return `Paused by ${who}`;
+  if (sub.paused_at) return `Paused · ${when}`;
+  return 'Monitoring paused';
+}
+
+export function collectionToneClass(state?: string): string {
+  switch ((state || '').toLowerCase()) {
+    case 'ok':
+    case 'current':
+      return 'ext-badge--collection';
+    case 'stale':
+      return 'ext-badge--stale';
+    case 'failed':
+    case 'not_connected':
+      return 'ext-badge--failed';
+    default:
+      return 'ext-badge--unknown';
+  }
+}
+
+export function providerMark(kind?: string): { initials: string; tone: string } {
+  switch ((kind || '').toLowerCase()) {
+    case 'aws':
+      return { initials: 'AWS', tone: 'aws' };
+    case 'azure':
+      return { initials: 'Az', tone: 'azure' };
+    case 'github':
+      return { initials: 'GH', tone: 'github' };
+    default:
+      return { initials: 'FX', tone: 'custom' };
+  }
+}
+
+export function scopeChips(sub?: ExternalSubscription | null, provider?: ExternalProvider | null, visible = 3): {
+  chips: string[];
+  remaining: number;
+  all: string[];
+} {
+  if (!sub) return { chips: [], remaining: 0, all: [] };
+  const all: string[] = [];
+  if (provider?.provider_kind === 'github') {
+    all.push(...(sub.components || []).map(componentLabel));
+  } else {
+    all.push(...(sub.regions || []).map(regionLabel));
+    if (sub.all_services_in_regions) all.push('All services');
+    else all.push(...(sub.components || []).map(componentLabel));
+  }
+  if (sub.include_global) all.push('Global');
+  const unique = Array.from(new Set(all.filter(Boolean)));
+  if (unique.length <= visible) return { chips: unique, remaining: 0, all: unique };
+  return { chips: unique.slice(0, visible), remaining: unique.length - visible, all: unique };
+}
+
 export function relevanceLabel(value: string): string {
   if (value === 'confirmed_resource_impact') return 'Confirmed resource impact';
   if (value === 'relevant_provider_outage') return 'Relevant provider outage';
@@ -112,10 +188,10 @@ export function relevanceLabel(value: string): string {
 export function impactLabel(impact: string): string {
   const key = (impact || '').toLowerCase();
   if (key === 'critical' || key === 'major') return 'Major outage';
-  if (key === 'partial_outage' || key === 'partial') return 'Partial outage';
-  if (key === 'degraded' || key === 'minor') return 'Degraded performance';
+  if (key === 'partial_outage' || key === 'partial') return 'Degraded';
+  if (key === 'degraded' || key === 'minor') return 'Degraded';
   if (key === 'maintenance') return 'Maintenance';
-  if (key === 'none' || key === 'operational' || key === 'resolved') return 'Resolved';
+  if (key === 'none' || key === 'operational' || key === 'resolved') return 'No reported incidents';
   return known(impact);
 }
 
@@ -183,21 +259,21 @@ export function providerOperationalStatus(
   if (collection === 'failed' || collection === 'stale' || collection === 'not_connected') {
     return {
       tone: 'attention',
-      label: collectionHealthLabel(collection),
+      label: 'Unknown',
       detail: 'Status cannot be confirmed until collection succeeds.',
     };
   }
   if (collection !== 'ok' && collection !== 'current') {
     return {
       tone: 'unknown',
-      label: 'Status unknown',
+      label: 'Unknown',
       detail: 'Waiting for the first successful collection.',
     };
   }
   if (outages > 0) {
     return {
       tone: 'disruption',
-      label: outages === 1 ? 'Outage' : `${outages} outages`,
+      label: outages === 1 ? 'Major outage' : `${outages} outages`,
       detail: 'This provider has an outage that matches what you monitor. Your own services are not marked down automatically.',
     };
   }
@@ -210,7 +286,7 @@ export function providerOperationalStatus(
   }
   return {
     tone: 'ok',
-    label: 'No outage',
+    label: 'No reported incidents',
     detail: 'No matching outage for your selected regions and services.',
   };
 }

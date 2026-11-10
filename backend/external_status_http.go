@@ -399,6 +399,10 @@ func serveExternalStatusSubscriptionDetail(w http.ResponseWriter, r *http.Reques
 				return
 			}
 		}
+		pausedByName := ""
+		if !notify {
+			_ = DB.QueryRow(`SELECT COALESCE(username, email, '') FROM users WHERE id = $1`, userID).Scan(&pausedByName)
+		}
 		item, err := updateExternalStatusSubscription(id, externalStatusSubscriptionUpdate{
 			Environment:          body.Environment,
 			Regions:              body.Regions,
@@ -411,6 +415,8 @@ func serveExternalStatusSubscriptionDetail(w http.ResponseWriter, r *http.Reques
 			NotifyDigest:         body.NotifyDigest,
 			NotifyMaintenance:    body.NotifyMaintenance,
 			RecipientsText:       &recipients,
+			PausedBy:             &userID,
+			PausedByName:         &pausedByName,
 		})
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "Subscription could not be updated.", err)

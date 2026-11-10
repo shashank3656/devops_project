@@ -11,22 +11,99 @@ import {
   ExternalSubscription,
   ExternalSummary,
   ago,
+  canManageExternalStatus,
   collectionHealthLabel,
+  collectionToneClass,
   componentLabel,
+  exactTimestamp,
   impactLabel,
   impactTone,
-  monitoredScopeLabel,
-  canManageExternalStatus,
+  integrationLabel,
   operationalToneClass,
   overallExternalStatus,
+  pausedMonitoringLabel,
+  providerMark,
   providerOperationalStatus,
   regionsLabel,
   relevanceLabel,
+  scopeChips,
 } from '../../lib/externalStatus';
 
 const TOKEN_KEY = 'devops_token';
 
 type ViewId = 'now' | 'providers' | 'maintenance' | 'history';
+type CollectionFilter = '' | 'current' | 'attention';
+type MonitoringFilter = '' | 'active' | 'paused';
+type ProviderSummaryFocus = '' | 'connected' | 'current' | 'attention' | 'paused';
+
+type ProviderRow = {
+  provider: ExternalProvider;
+  subs: ExternalSubscription[];
+  status: ReturnType<typeof providerOperationalStatus>;
+  relevantCount: number;
+  paused: boolean;
+  collectionAttention: boolean;
+  collectionCurrent: boolean;
+};
+
+function StatusIcon({ tone }: { tone: string }) {
+  if (tone === 'ok') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+        <path fill="currentColor" d="M6.7 11.3 3.4 8l1.1-1.1 2.2 2.2 4.8-4.8L12.6 5.4z" />
+      </svg>
+    );
+  }
+  if (tone === 'disruption' || tone === 'major') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+        <path fill="currentColor" d="M8 1.5 14.5 13H1.5L8 1.5zm0 3.2-.9 5h1.8l-.9-5zM7.2 11.4h1.6V13H7.2z" />
+      </svg>
+    );
+  }
+  if (tone === 'maintenance') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+        <path fill="currentColor" d="M3 2.5h10v11H3zm1.2 1.2v1.8h7.6V3.7zm0 3v5.6h7.6V6.7z" />
+      </svg>
+    );
+  }
+  if (tone === 'paused') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+        <path fill="currentColor" d="M5 3.5h2.2v9H5zm3.8 0H11v9H8.8z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+      <path fill="currentColor" d="M8 1.6A6.4 6.4 0 1 0 14.4 8 6.4 6.4 0 0 0 8 1.6zm.7 9.7H7.3V9.9h1.4zm0-2.4H7.3V4.7h1.4z" />
+    </svg>
+  );
+}
+
+function CollectionIcon({ state }: { state?: string }) {
+  const key = (state || '').toLowerCase();
+  if (key === 'ok' || key === 'current') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+        <path fill="currentColor" d="M6.7 11.3 3.4 8l1.1-1.1 2.2 2.2 4.8-4.8L12.6 5.4z" />
+      </svg>
+    );
+  }
+  if (key === 'failed' || key === 'not_connected') {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+        <path fill="currentColor" d="M8 1.5 14.5 13H1.5L8 1.5zm0 3.2-.9 5h1.8l-.9-5zM7.2 11.4h1.6V13H7.2z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="ext-badge__icon">
+      <path fill="currentColor" d="M8 2.2a5.8 5.8 0 1 0 5.8 5.8A5.8 5.8 0 0 0 8 2.2zm.7 8.8H7.3v-1.4h1.4zm0-2.5H7.3V4.8h1.4z" />
+    </svg>
+  );
+}
 
 export default function ExternalStatusPage() {
   const apiUrl = useApiUrl();
@@ -49,6 +126,12 @@ export default function ExternalStatusPage() {
   const [viewAll, setViewAll] = useState(false);
   const [providerFilter, setProviderFilter] = useState('');
   const [environmentFilter, setEnvironmentFilter] = useState('');
+  const [providerSearch, setProviderSearch] = useState('');
+  const [collectionFilter, setCollectionFilter] = useState<CollectionFilter>('');
+  const [monitoringFilter, setMonitoringFilter] = useState<MonitoringFilter>('');
+  const [summaryFocus, setSummaryFocus] = useState<ProviderSummaryFocus>('');
+  const [expandedScopes, setExpandedScopes] = useState<Record<number, boolean>>({});
+  const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
   const [refreshState, setRefreshState] = useState('');
   const [historyReport, setHistoryReport] = useState<any>(null);
   const [canManage, setCanManage] = useState(false);
@@ -124,6 +207,17 @@ export default function ExternalStatusPage() {
       .catch(() => setHistoryReport(null));
   }, [apiUrl, view]);
 
+  useEffect(() => {
+    if (menuOpenId == null) return;
+    const onPointer = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.(`[data-ext-menu="${menuOpenId}"]`)) return;
+      setMenuOpenId(null);
+    };
+    window.addEventListener('mousedown', onPointer);
+    return () => window.removeEventListener('mousedown', onPointer);
+  }, [menuOpenId]);
+
   const refreshAll = async () => {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token || !providers.length) {
@@ -170,7 +264,7 @@ export default function ExternalStatusPage() {
 
   const hasProviders = providers.length > 0;
 
-  const providerCards = useMemo(() => providers.map((provider) => {
+  const providerRows = useMemo<ProviderRow[]>(() => providers.map((provider) => {
     const subs = subscriptions.filter((item) => item.provider_id === provider.id);
     const relevantCount = incidents.filter((item) => (
       item.provider_id === provider.id
@@ -183,30 +277,87 @@ export default function ExternalStatusPage() {
       && item.kind === 'maintenance'
       && item.status !== 'resolved'
     )).length;
+    const paused = Boolean(subs.length) && subs.every((sub) => sub.notify_enabled === false);
     const notifyEnabled = !subs.length || subs.some((sub) => sub.notify_enabled !== false);
+    const collectionAttention = ['failed', 'stale', 'not_connected'].includes(provider.collection_state);
+    const collectionCurrent = provider.collection_state === 'ok' || provider.collection_state === 'current';
     const status = providerOperationalStatus(provider, {
       relevantOutageCount: relevantCount,
       maintenanceCount,
       notifyEnabled,
     });
-    return { provider, subs, status, relevantCount };
+    return {
+      provider,
+      subs,
+      status,
+      relevantCount,
+      paused,
+      collectionAttention,
+      collectionCurrent,
+    };
   }), [incidents, providers, subscriptions]);
 
-  const onScorecard = (kind: 'now' | 'mapped' | 'maintenance' | 'providers') => {
+  const providerSummary = useMemo(() => ({
+    connected: providerRows.length,
+    current: providerRows.filter((row) => row.collectionCurrent).length,
+    attention: providerRows.filter((row) => row.collectionAttention).length,
+    paused: providerRows.filter((row) => row.paused).length,
+  }), [providerRows]);
+
+  const filteredProviderRows = useMemo(() => {
+    const query = providerSearch.trim().toLowerCase();
+    let rows = [...providerRows];
+    if (query) {
+      rows = rows.filter(({ provider, subs }) => {
+        const haystack = [
+          provider.display_name,
+          provider.provider_kind,
+          integrationLabel(provider.integration_type),
+          ...subs.flatMap((sub) => [sub.environment || '', ...(sub.regions || []), ...(sub.components || [])]),
+        ].join(' ').toLowerCase();
+        return haystack.includes(query);
+      });
+    }
+    if (collectionFilter === 'current') rows = rows.filter((row) => row.collectionCurrent);
+    if (collectionFilter === 'attention' || summaryFocus === 'attention') {
+      rows = rows.filter((row) => row.collectionAttention);
+    }
+    if (monitoringFilter === 'paused' || summaryFocus === 'paused') rows = rows.filter((row) => row.paused);
+    if (monitoringFilter === 'active') rows = rows.filter((row) => !row.paused);
+    if (summaryFocus === 'current') rows = rows.filter((row) => row.collectionCurrent);
+    if (collectionFilter === 'attention' || summaryFocus === 'attention') {
+      rows.sort((a, b) => {
+        const rank = (state: string) => {
+          if (state === 'failed' || state === 'not_connected') return 0;
+          if (state === 'stale') return 1;
+          return 2;
+        };
+        return rank(a.provider.collection_state) - rank(b.provider.collection_state);
+      });
+    }
+    return rows;
+  }, [collectionFilter, monitoringFilter, providerRows, providerSearch, summaryFocus]);
+
+  const setViewAndTab = (next: ViewId) => {
+    setView(next);
+    if (next === 'now') setViewAll(false);
+    const query = { ...router.query, tab: next === 'now' ? 'relevant' : next };
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
+  };
+
+  const onIncidentScorecard = (kind: 'now' | 'mapped' | 'maintenance' | 'providers') => {
     if (kind === 'maintenance') {
-      setView('maintenance');
+      setViewAndTab('maintenance');
       return;
     }
     if (kind === 'providers') {
-      setView('providers');
+      setViewAndTab('providers');
+      setSummaryFocus('attention');
+      setCollectionFilter('attention');
       return;
     }
-    if (kind === 'mapped') {
-      setView('now');
-      setViewAll(false);
-      return;
-    }
-    setView('now');
+    setViewAndTab('now');
+    setViewAll(false);
   };
 
   const deleteProvider = async (provider: ExternalProvider) => {
@@ -217,6 +368,7 @@ export default function ExternalStatusPage() {
     );
     if (!confirmed) return;
     setDeletingId(provider.id);
+    setMenuOpenId(null);
     setError('');
     setNote('');
     try {
@@ -236,6 +388,24 @@ export default function ExternalStatusPage() {
     }
   };
 
+  const diagnoseProvider = async (provider: ExternalProvider) => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return;
+    setMenuOpenId(null);
+    setRefreshState(`Checking ${provider.display_name}…`);
+    try {
+      await fetch(`${apiUrl}/api/devops/external-status/refresh`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider_id: provider.id }),
+      });
+      setRefreshState('Updated');
+      load();
+    } catch {
+      setRefreshState('Failed');
+    }
+  };
+
   return (
     <DevOpsLayout>
       <Head><title>External Status - OpsTrellis</title></Head>
@@ -244,9 +414,6 @@ export default function ExternalStatusPage() {
           <div>
             <span className="portal-page__eyebrow">Operations</span>
             <h1 className="portal-page__title">External Status</h1>
-            <p className="portal-page__subtitle">
-              Scorecards show whether monitored providers are clear or reporting an outage for your services.
-            </p>
             <p className="ext-freshness">
               {overall.label}
               {' · '}Last checked {lastChecked ? ago(lastChecked) : 'not yet'}
@@ -260,7 +427,7 @@ export default function ExternalStatusPage() {
               onClick={() => void refreshAll()}
               disabled={!hasProviders || refreshState === 'Checking…'}
             >
-              {refreshState === 'Checking…' ? 'Checking…' : 'Check now'}
+              {refreshState === 'Checking…' ? 'Checking…' : 'Refresh'}
             </button>
             <Link className="btn btn-primary" href="/external-status/onboard">Add provider</Link>
           </div>
@@ -284,48 +451,9 @@ export default function ExternalStatusPage() {
 
         {hasProviders ? (
           <>
-            <section className="ext-scorecards" aria-label="External status summary">
-              <button
-                type="button"
-                className={`ext-scorecard${summary.relevant_active ? ' ext-scorecard--alert' : ' ext-scorecard--ok'}`}
-                onClick={() => onScorecard('now')}
-              >
-                <strong>{summary.relevant_active}</strong>
-                <span>{summary.relevant_active ? 'Active outages for you' : 'No active outages'}</span>
-                <small>{summary.relevant_active ? 'Open details below' : 'Providers look clear'}</small>
-              </button>
-              <button
-                type="button"
-                className={`ext-scorecard${summary.mapped_services_potentially_affected ? ' ext-scorecard--warn' : ' ext-scorecard--ok'}`}
-                onClick={() => onScorecard('mapped')}
-              >
-                <strong>{summary.mapped_services_potentially_affected}</strong>
-                <span>Services linked to outages</span>
-                <small>{summary.mapped_services_potentially_affected ? 'Impact not confirmed' : 'None flagged'}</small>
-              </button>
-              <button
-                type="button"
-                className={`ext-scorecard${summary.upcoming_maintenance ? ' ext-scorecard--info' : ' ext-scorecard--ok'}`}
-                onClick={() => onScorecard('maintenance')}
-              >
-                <strong>{summary.upcoming_maintenance}</strong>
-                <span>Upcoming maintenance</span>
-                <small>{summary.upcoming_maintenance ? 'Not an outage' : 'None scheduled'}</small>
-              </button>
-              <button
-                type="button"
-                className={`ext-scorecard${summary.stale_sources ? ' ext-scorecard--stale' : ' ext-scorecard--ok'}`}
-                onClick={() => onScorecard('providers')}
-              >
-                <strong>{summary.stale_sources}</strong>
-                <span>{summary.stale_sources ? 'Feeds needing attention' : 'Feeds healthy'}</span>
-                <small>{summary.stale_sources ? 'Open provider details' : 'Status checks are current'}</small>
-              </button>
-            </section>
-
             <div className="ext-simple-nav" role="tablist" aria-label="External status views">
               {([
-                ['now', 'Outages'],
+                ['now', 'Relevant incidents'],
                 ['providers', 'Providers'],
                 ['maintenance', 'Maintenance'],
                 ['history', 'History'],
@@ -336,34 +464,167 @@ export default function ExternalStatusPage() {
                   role="tab"
                   aria-selected={view === id}
                   className={`ext-simple-nav__item${view === id ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setView(id);
-                    if (id === 'now') setViewAll(false);
-                  }}
+                  onClick={() => setViewAndTab(id)}
                 >
                   {label}
                 </button>
               ))}
             </div>
 
-            <div className="ext-simple-filters">
-              <label>
-                Environment
-                <select value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
-                  <option value="">All environments</option>
-                  {environmentOptions.map((item) => <option key={item} value={item}>{item}</option>)}
-                </select>
-              </label>
-              <label>
-                Provider
-                <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
-                  <option value="">All providers</option>
-                  {providers.map((provider) => (
-                    <option key={provider.id} value={provider.provider_kind}>{provider.display_name}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            {view === 'now' ? (
+              <section className="ext-scorecards" aria-label="Incident summary">
+                <button
+                  type="button"
+                  className={`ext-scorecard${summary.relevant_active ? ' ext-scorecard--alert' : ' ext-scorecard--ok'}`}
+                  onClick={() => onIncidentScorecard('now')}
+                >
+                  <strong>{summary.relevant_active}</strong>
+                  <span>{summary.relevant_active ? 'Active outages for you' : 'No active outages'}</span>
+                  <small>{summary.relevant_active ? 'Open details below' : 'Providers look clear'}</small>
+                </button>
+                <button
+                  type="button"
+                  className={`ext-scorecard${summary.mapped_services_potentially_affected ? ' ext-scorecard--warn' : ' ext-scorecard--ok'}`}
+                  onClick={() => onIncidentScorecard('mapped')}
+                >
+                  <strong>{summary.mapped_services_potentially_affected}</strong>
+                  <span>Services linked to outages</span>
+                  <small>{summary.mapped_services_potentially_affected ? 'Impact not confirmed' : 'None flagged'}</small>
+                </button>
+                <button
+                  type="button"
+                  className={`ext-scorecard${summary.upcoming_maintenance ? ' ext-scorecard--info' : ' ext-scorecard--ok'}`}
+                  onClick={() => onIncidentScorecard('maintenance')}
+                >
+                  <strong>{summary.upcoming_maintenance}</strong>
+                  <span>Upcoming maintenance</span>
+                  <small>{summary.upcoming_maintenance ? 'Not an outage' : 'None scheduled'}</small>
+                </button>
+                <button
+                  type="button"
+                  className={`ext-scorecard${summary.stale_sources ? ' ext-scorecard--stale' : ' ext-scorecard--ok'}`}
+                  onClick={() => onIncidentScorecard('providers')}
+                >
+                  <strong>{summary.stale_sources}</strong>
+                  <span>{summary.stale_sources ? 'Feeds needing attention' : 'Feeds healthy'}</span>
+                  <small>{summary.stale_sources ? 'Open provider details' : 'Status checks are current'}</small>
+                </button>
+              </section>
+            ) : null}
+
+            {view === 'providers' ? (
+              <section className="ext-provider-summary" aria-label="Provider summary">
+                {([
+                  ['connected', 'Connected providers', providerSummary.connected],
+                  ['current', 'Current sources', providerSummary.current],
+                  ['attention', 'Sources needing attention', providerSummary.attention],
+                  ['paused', 'Paused', providerSummary.paused],
+                ] as const).map(([id, label, value]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`ext-provider-summary__item${summaryFocus === id ? ' is-active' : ''}${id === 'attention' && value ? ' is-warn' : ''}`}
+                    onClick={() => {
+                      const next = summaryFocus === id ? '' : id;
+                      setSummaryFocus(next);
+                      if (next === 'attention') {
+                        setCollectionFilter('attention');
+                        setMonitoringFilter('');
+                      } else if (next === 'paused') {
+                        setMonitoringFilter('paused');
+                        setCollectionFilter('');
+                      } else if (next === 'current') {
+                        setCollectionFilter('current');
+                        setMonitoringFilter('');
+                      } else {
+                        setCollectionFilter('');
+                        setMonitoringFilter('');
+                      }
+                    }}
+                  >
+                    <strong>{value}</strong>
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </section>
+            ) : null}
+
+            {view === 'providers' ? (
+              <div className="ext-simple-filters ext-simple-filters--providers">
+                <label className="ext-search">
+                  Search providers
+                  <input
+                    type="search"
+                    value={providerSearch}
+                    onChange={(event) => setProviderSearch(event.target.value)}
+                    placeholder="Name, region, component…"
+                  />
+                </label>
+                <label>
+                  Collection health
+                  <select
+                    value={collectionFilter}
+                    onChange={(event) => {
+                      setCollectionFilter(event.target.value as CollectionFilter);
+                      setSummaryFocus('');
+                    }}
+                  >
+                    <option value="">All sources</option>
+                    <option value="current">Current</option>
+                    <option value="attention">Needs attention</option>
+                  </select>
+                </label>
+                <label>
+                  Monitoring state
+                  <select
+                    value={monitoringFilter}
+                    onChange={(event) => {
+                      setMonitoringFilter(event.target.value as MonitoringFilter);
+                      setSummaryFocus('');
+                    }}
+                  >
+                    <option value="">All monitoring</option>
+                    <option value="active">Active</option>
+                    <option value="paused">Paused</option>
+                  </select>
+                </label>
+                <label>
+                  Environment
+                  <select value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
+                    <option value="">All environments</option>
+                    {environmentOptions.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Provider
+                  <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+                    <option value="">All providers</option>
+                    {providers.map((provider) => (
+                      <option key={provider.id} value={provider.provider_kind}>{provider.display_name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <div className="ext-simple-filters">
+                <label>
+                  Environment
+                  <select value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
+                    <option value="">All environments</option>
+                    {environmentOptions.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Provider
+                  <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+                    <option value="">All providers</option>
+                    {providers.map((provider) => (
+                      <option key={provider.id} value={provider.provider_kind}>{provider.display_name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
 
             {loading ? <div className="empty-state">Loading…</div> : null}
 
@@ -377,12 +638,13 @@ export default function ExternalStatusPage() {
                 {!disruptions.length ? (
                   <div className={`ext-clear-scorecard ext-clear-scorecard--${overall.tone}`}>
                     <span className={`ext-badge ${operationalToneClass(overall.tone === 'ok' ? 'ok' : overall.tone)}`}>
-                      {overall.tone === 'ok' ? 'No outage' : overall.label}
+                      <StatusIcon tone={overall.tone === 'ok' ? 'ok' : overall.tone} />
+                      {overall.tone === 'ok' ? 'No reported incidents' : overall.label}
                     </span>
                     <strong>{overall.tone === 'ok' ? 'Everything looks clear' : overall.detail}</strong>
                     <p>Your monitored providers are not reporting a matching outage right now.</p>
                     <div className="portal-form-actions">
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setView('providers')}>View provider details</button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewAndTab('providers')}>Manage providers</button>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setViewAll(true)}>Show every provider event</button>
                     </div>
                   </div>
@@ -404,68 +666,238 @@ export default function ExternalStatusPage() {
 
             {!loading && view === 'providers' ? (
               <section className="ext-section">
-                <div className="ext-section__head">
-                  <h2>Provider details</h2>
-                  <p>Each scorecard shows status and feed health. Open details to edit, pause, diagnose, or delete.</p>
-                </div>
-                {!providerCards.length ? (
+                {!filteredProviderRows.length ? (
                   <p className="access-hint">No providers match the current filters.</p>
                 ) : (
-                  <div className="ext-scorecard-grid">
-                    {providerCards.map(({ provider, subs, status }) => (
-                      <article key={provider.id} className={`ext-detail-scorecard ext-detail-scorecard--${status.tone}`}>
-                        <div className="ext-detail-scorecard__top">
-                          <h3>{provider.display_name}</h3>
-                          <span className={`ext-badge ${operationalToneClass(status.tone)}`}>{status.label}</span>
-                        </div>
-                        <p className="ext-detail-scorecard__scope">
-                          {subs.map((sub) => monitoredScopeLabel(sub, provider)).join('; ') || 'Scope not set'}
-                        </p>
-                        <p className="ext-detail-scorecard__copy">{status.detail}</p>
-                        <dl className="ext-detail-scorecard__meta">
-                          <div>
-                            <dt>Feed</dt>
-                            <dd>
-                              <span className={`ext-badge ${provider.collection_state === 'ok' || provider.collection_state === 'current' ? 'ext-badge--ok' : 'ext-badge--stale'}`}>
+                  <>
+                    <div className="ext-provider-table-wrap" role="table" aria-label="Connected providers">
+                      <div className="ext-provider-table__head" role="row">
+                        <span role="columnheader">Provider</span>
+                        <span role="columnheader">Monitored scope</span>
+                        <span role="columnheader">Provider status</span>
+                        <span role="columnheader">Collection</span>
+                        <span role="columnheader">Last checked</span>
+                        <span role="columnheader">Actions</span>
+                      </div>
+                      {filteredProviderRows.map((row) => {
+                        const { provider, subs, status, paused, collectionAttention } = row;
+                        const mark = providerMark(provider.provider_kind);
+                        const checkedAt = provider.last_attempt_at || provider.last_success_at;
+                        const expanded = Boolean(expandedScopes[provider.id]);
+                        const chips = scopeChips(
+                          subs[0],
+                          provider,
+                          expanded ? 99 : 3,
+                        );
+                        const componentCount = Array.from(new Set(subs.flatMap((sub) => sub.components || []))).length;
+                        const pausedSub = subs.find((sub) => sub.notify_enabled === false);
+                        return (
+                          <article key={provider.id} className="ext-provider-row" role="row">
+                            <div className="ext-provider-row__provider" role="cell">
+                              <span className={`ext-provider-mark ext-provider-mark--${mark.tone}`} aria-hidden="true">
+                                {mark.initials}
+                              </span>
+                              <div>
+                                <strong>{provider.display_name}</strong>
+                                <small>{integrationLabel(provider.integration_type)}</small>
+                              </div>
+                            </div>
+                            <div className="ext-provider-row__scope" role="cell">
+                              <div className="ext-scope-chips">
+                                {chips.chips.map((chip) => (
+                                  <span key={chip} className="ext-scope-chip">{chip}</span>
+                                ))}
+                                {!expanded && chips.remaining > 0 ? (
+                                  <button
+                                    type="button"
+                                    className="ext-scope-chip ext-scope-chip--more"
+                                    onClick={() => setExpandedScopes((current) => ({ ...current, [provider.id]: true }))}
+                                  >
+                                    +{chips.remaining} more
+                                  </button>
+                                ) : null}
+                                {expanded && chips.all.length > 3 ? (
+                                  <button
+                                    type="button"
+                                    className="ext-scope-chip ext-scope-chip--more"
+                                    onClick={() => setExpandedScopes((current) => ({ ...current, [provider.id]: false }))}
+                                  >
+                                    Show less
+                                  </button>
+                                ) : null}
+                              </div>
+                              {componentCount > 0 ? (
+                                <button
+                                  type="button"
+                                  className="ext-expand-link"
+                                  onClick={() => setExpandedScopes((current) => ({ ...current, [provider.id]: !expanded }))}
+                                >
+                                  {componentCount} component{componentCount === 1 ? '' : 's'}
+                                  {subs.length > 1 ? ` · ${subs.length} subscriptions` : ''}
+                                </button>
+                              ) : null}
+                              {expanded ? (
+                                <ul className="ext-subscription-expand">
+                                  {subs.map((sub) => (
+                                    <li key={sub.id}>
+                                      <strong>{sub.environment || 'All environments'}</strong>
+                                      <span>
+                                        {(sub.regions || []).map((code) => regionsLabel([code])).join(', ') || 'No regions'}
+                                        {(sub.components || []).length
+                                          ? ` · ${(sub.components || []).map(componentLabel).join(', ')}`
+                                          : sub.all_services_in_regions
+                                            ? ' · All services'
+                                            : ''}
+                                      </span>
+                                      {!sub.notify_enabled ? (
+                                        <em>{pausedMonitoringLabel(sub)}</em>
+                                      ) : null}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                              {paused && pausedSub ? (
+                                <p className="ext-paused-note">{pausedMonitoringLabel(pausedSub)}</p>
+                              ) : null}
+                            </div>
+                            <div className="ext-provider-row__status" role="cell">
+                              <span className={`ext-badge ${operationalToneClass(status.tone)}`}>
+                                <StatusIcon tone={status.tone} />
+                                {status.label}
+                              </span>
+                            </div>
+                            <div className="ext-provider-row__collection" role="cell">
+                              <span className={`ext-badge ${collectionToneClass(provider.collection_state)}`}>
+                                <CollectionIcon state={provider.collection_state} />
                                 {collectionHealthLabel(provider.collection_state)}
                               </span>
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>Last checked</dt>
-                            <dd>{ago(provider.last_attempt_at || provider.last_success_at)}</dd>
-                          </div>
-                        </dl>
-                        <div className="portal-form-actions">
-                          <Link className="btn btn-primary btn-sm" href={`/external-status/providers/${provider.id}`}>
-                            View details
-                          </Link>
-                          {status.tone === 'disruption' ? (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              onClick={() => {
-                                setProviderFilter(provider.provider_kind);
-                                setView('now');
-                              }}
-                            >
-                              Open outage
-                            </button>
-                          ) : null}
-                          {canManage ? (
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => void deleteProvider(provider)}
-                              disabled={deletingId === provider.id}
-                            >
-                              {deletingId === provider.id ? 'Deleting…' : 'Delete'}
-                            </button>
-                          ) : null}
-                        </div>
-                      </article>
-                    ))}
-                  </div>
+                              {collectionAttention ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => void diagnoseProvider(provider)}
+                                >
+                                  Diagnose
+                                </button>
+                              ) : null}
+                            </div>
+                            <div className="ext-provider-row__checked" role="cell">
+                              <time dateTime={checkedAt || undefined} title={exactTimestamp(checkedAt)}>
+                                {ago(checkedAt)}
+                              </time>
+                            </div>
+                            <div className="ext-provider-row__actions" role="cell">
+                              <Link className="btn btn-secondary btn-sm" href={`/external-status/providers/${provider.id}`}>
+                                Manage
+                              </Link>
+                              <div className="ext-overflow" data-ext-menu={provider.id}>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm ext-overflow__trigger"
+                                  aria-expanded={menuOpenId === provider.id}
+                                  aria-haspopup="menu"
+                                  onClick={() => setMenuOpenId((current) => (current === provider.id ? null : provider.id))}
+                                >
+                                  ⋯
+                                </button>
+                                {menuOpenId === provider.id ? (
+                                  <div className="ext-overflow__menu" role="menu">
+                                    {status.tone === 'disruption' ? (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setProviderFilter(provider.provider_kind);
+                                          setMenuOpenId(null);
+                                          setViewAndTab('now');
+                                        }}
+                                      >
+                                        Open outage
+                                      </button>
+                                    ) : null}
+                                    <Link role="menuitem" href={`/external-status/providers/${provider.id}`}>
+                                      Open settings
+                                    </Link>
+                                    {canManage ? (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="is-danger"
+                                        onClick={() => void deleteProvider(provider)}
+                                        disabled={deletingId === provider.id}
+                                      >
+                                        {deletingId === provider.id ? 'Deleting…' : 'Delete'}
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                    <div className="ext-provider-cards-mobile">
+                      {filteredProviderRows.map((row) => {
+                        const { provider, subs, status, collectionAttention } = row;
+                        const mark = providerMark(provider.provider_kind);
+                        const checkedAt = provider.last_attempt_at || provider.last_success_at;
+                        const chips = scopeChips(subs[0], provider, 4);
+                        return (
+                          <article key={`mobile-${provider.id}`} className="ext-provider-mobile-card">
+                            <div className="ext-provider-row__provider">
+                              <span className={`ext-provider-mark ext-provider-mark--${mark.tone}`} aria-hidden="true">
+                                {mark.initials}
+                              </span>
+                              <div>
+                                <strong>{provider.display_name}</strong>
+                                <small>{integrationLabel(provider.integration_type)}</small>
+                              </div>
+                            </div>
+                            <div className="ext-scope-chips">
+                              {chips.chips.map((chip) => <span key={chip} className="ext-scope-chip">{chip}</span>)}
+                              {chips.remaining > 0 ? <span className="ext-scope-chip ext-scope-chip--more">+{chips.remaining} more</span> : null}
+                            </div>
+                            <div className="ext-provider-mobile-card__badges">
+                              <span className={`ext-badge ${operationalToneClass(status.tone)}`}>
+                                <StatusIcon tone={status.tone} />
+                                {status.label}
+                              </span>
+                              <span className={`ext-badge ${collectionToneClass(provider.collection_state)}`}>
+                                <CollectionIcon state={provider.collection_state} />
+                                {collectionHealthLabel(provider.collection_state)}
+                              </span>
+                            </div>
+                            <p className="access-hint">
+                              <time dateTime={checkedAt || undefined} title={exactTimestamp(checkedAt)}>
+                                Last checked {ago(checkedAt)}
+                              </time>
+                            </p>
+                            <div className="portal-form-actions">
+                              <Link className="btn btn-secondary btn-sm" href={`/external-status/providers/${provider.id}`}>
+                                Manage
+                              </Link>
+                              {collectionAttention ? (
+                                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void diagnoseProvider(provider)}>
+                                  Diagnose
+                                </button>
+                              ) : null}
+                              {canManage ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => void deleteProvider(provider)}
+                                  disabled={deletingId === provider.id}
+                                >
+                                  {deletingId === provider.id ? 'Deleting…' : 'Delete'}
+                                </button>
+                              ) : null}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
               </section>
             ) : null}
@@ -478,7 +910,10 @@ export default function ExternalStatusPage() {
                 </div>
                 {!maintenanceItems.length ? (
                   <div className="ext-clear-scorecard ext-clear-scorecard--ok">
-                    <span className={`ext-badge ${operationalToneClass('ok')}`}>None scheduled</span>
+                    <span className={`ext-badge ${operationalToneClass('ok')}`}>
+                      <StatusIcon tone="ok" />
+                      None scheduled
+                    </span>
                     <strong>No upcoming maintenance in this view</strong>
                   </div>
                 ) : (
@@ -553,7 +988,10 @@ function IncidentScorecard({ item }: { item: ExternalIncident }) {
   return (
     <article className="ext-detail-scorecard ext-detail-scorecard--incident">
       <div className="ext-detail-scorecard__top">
-        <span className={`ext-badge ${impactTone(item.impact, item.collection_state)}`}>{impactLabel(item.impact)}</span>
+        <span className={`ext-badge ${impactTone(item.impact, item.collection_state)}`}>
+          <StatusIcon tone={item.kind === 'maintenance' ? 'maintenance' : 'disruption'} />
+          {impactLabel(item.impact)}
+        </span>
         <span className="ext-badge ext-badge--neutral">{item.provider_name}</span>
       </div>
       <h3>{item.title}</h3>
@@ -577,7 +1015,7 @@ function IncidentScorecard({ item }: { item: ExternalIncident }) {
           <a className="btn btn-ghost btn-sm" href={item.source_url} target="_blank" rel="noreferrer">Official page</a>
         ) : null}
         {item.provider_id ? (
-          <Link className="btn btn-secondary btn-sm" href={`/external-status/providers/${item.provider_id}`}>Provider details</Link>
+          <Link className="btn btn-secondary btn-sm" href={`/external-status/providers/${item.provider_id}`}>Manage</Link>
         ) : null}
       </div>
     </article>

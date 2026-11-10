@@ -19,6 +19,9 @@ func migrateExternalStatusPhase23Schema() {
 	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_digest BOOLEAN NOT NULL DEFAULT FALSE`)
 	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_maintenance BOOLEAN NOT NULL DEFAULT TRUE`)
 	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS recipients_text TEXT NOT NULL DEFAULT ''`)
+	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_at TIMESTAMP`)
+	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_by INTEGER REFERENCES users(id) ON DELETE SET NULL`)
+	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_by_name TEXT NOT NULL DEFAULT ''`)
 	_, _ = DB.Exec(`
 		CREATE TABLE IF NOT EXISTS external_status_incident_links (
 			id SERIAL PRIMARY KEY,

@@ -12,12 +12,16 @@ import {
   channelLabel,
   channelsLabel,
   collectionHealthLabel,
+  collectionToneClass,
   componentLabel,
   componentsSummary,
+  exactTimestamp,
   integrationLabel,
   monitoredScopeLabel,
   operationalToneClass,
+  pausedMonitoringLabel,
   providerKindLabel,
+  providerMark,
   providerOperationalStatus,
   regionLabel,
   severityThresholdLabel,
@@ -309,8 +313,17 @@ export default function ExternalStatusProviderPage() {
         <div className="portal-page__header">
           <div>
             <span className="portal-page__eyebrow">External Status · Providers</span>
-            <h1 className="portal-page__title">{provider ? provider.display_name : 'Provider settings'}</h1>
-            <p className="portal-page__subtitle">Green means no relevant disruption — collection health stays separate.</p>
+            <h1 className="portal-page__title">
+              {provider ? (
+                <span className="ext-provider-title">
+                  <span className={`ext-provider-mark ext-provider-mark--${providerMark(provider.provider_kind).tone}`} aria-hidden="true">
+                    {providerMark(provider.provider_kind).initials}
+                  </span>
+                  {provider.display_name}
+                </span>
+              ) : 'Provider settings'}
+            </h1>
+            <p className="portal-page__subtitle">Status badges show outages. Collection health is tracked separately and stays quieter when current.</p>
           </div>
           <div className="portal-page__actions">
             <button type="button" className="btn btn-secondary" onClick={() => void refresh()} disabled={refreshState === 'Checking'}>
@@ -332,7 +345,7 @@ export default function ExternalStatusProviderPage() {
         {!loading && provider ? (
           <>
             <section className="ext-impact-split">
-              <div className={`ext-impact-panel${operational?.tone === 'ok' ? ' ext-impact-panel--ok' : ''}${operational?.tone === 'disruption' ? ' ext-impact-panel--alert' : ''}${operational?.tone === 'attention' || operational?.tone === 'unknown' ? ' ext-impact-panel--warn' : ''}`}>
+              <div className="ext-impact-panel">
                 <span className="ext-impact-panel__label">Provider status</span>
                 <strong>
                   <span className={`ext-badge ${operationalToneClass(operational?.tone || 'unknown')}`}>
@@ -341,10 +354,23 @@ export default function ExternalStatusProviderPage() {
                 </strong>
                 <p className="access-hint">{operational?.detail || providerStatus}</p>
               </div>
-              <div className={`ext-impact-panel${!needsAttention ? ' ext-impact-panel--ok' : ' ext-impact-panel--warn'}`}>
+              <div className="ext-impact-panel">
                 <span className="ext-impact-panel__label">Collection health</span>
-                <strong className={needsAttention ? 'ext-text--warn' : 'ext-text--ok'}>{collectionHealth}</strong>
-                <p className="access-hint">{needsAttention ? 'Not marked clear until collection succeeds.' : 'Feed is current.'}</p>
+                <div className="ext-collection-row">
+                  <span className={`ext-badge ${collectionToneClass(provider.collection_state)}`}>
+                    {collectionHealth}
+                  </span>
+                  {needsAttention ? (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setShowDiagnostics(true); void refresh(); }}>
+                      Diagnose
+                    </button>
+                  ) : null}
+                </div>
+                <p className="access-hint">
+                  {needsAttention
+                    ? 'Not marked clear until collection succeeds.'
+                    : 'Current collection is not proof the provider is healthy — only that the feed was read.'}
+                </p>
               </div>
             </section>
 
@@ -353,8 +379,18 @@ export default function ExternalStatusProviderPage() {
                 <h2 className="portal-surface__title">Connector diagnostics</h2>
                 <p>{diagnostics?.guidance || 'Latest status could not be verified. Showing the last known update.'}</p>
                 <dl className="expiry-facts">
-                  <div><dt>Last attempt</dt><dd>{ago(diagnostics?.last_attempt_at || provider.last_attempt_at)}</dd></div>
-                  <div><dt>Last success</dt><dd>{ago(diagnostics?.last_success_at || provider.last_success_at)}</dd></div>
+                  <div>
+                    <dt>Last attempt</dt>
+                    <dd title={exactTimestamp(diagnostics?.last_attempt_at || provider.last_attempt_at)}>
+                      {ago(diagnostics?.last_attempt_at || provider.last_attempt_at)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Last success</dt>
+                    <dd title={exactTimestamp(diagnostics?.last_success_at || provider.last_success_at)}>
+                      {ago(diagnostics?.last_success_at || provider.last_success_at)}
+                    </dd>
+                  </div>
                   <div><dt>Last error</dt><dd>{diagnostics?.last_error || provider.last_error || 'None recorded'}</dd></div>
                   <div><dt>Coverage</dt><dd>{diagnostics?.coverage_note || provider.coverage_note || 'No coverage note'}</dd></div>
                   <div><dt>Refresh job</dt><dd>{refreshState || 'Idle'}</dd></div>
@@ -376,7 +412,12 @@ export default function ExternalStatusProviderPage() {
                 <div><dt>Account / subscription</dt><dd>{provider.account_ref || 'Not set'}</dd></div>
                 <div><dt>Status URL</dt><dd>{provider.status_url || 'Not set'}</dd></div>
                 <div><dt>Include global events</dt><dd>{provider.include_global ? 'Yes' : 'No'}</dd></div>
-                <div><dt>Last checked</dt><dd>{ago(provider.last_attempt_at || provider.last_success_at)}</dd></div>
+                <div>
+                  <dt>Last checked</dt>
+                  <dd title={exactTimestamp(provider.last_attempt_at || provider.last_success_at)}>
+                    {ago(provider.last_attempt_at || provider.last_success_at)}
+                  </dd>
+                </div>
               </dl>
             </section>
 
@@ -393,7 +434,7 @@ export default function ExternalStatusProviderPage() {
                       <div>
                         <h3>{sub.environment || 'All environments'} · {monitoredScopeLabel(sub, provider)}</h3>
                         <p className="access-hint">
-                          {sub.notify_enabled ? 'Monitoring active' : 'Monitoring paused'}
+                          {pausedMonitoringLabel(sub)}
                           {' · '}
                           {severityThresholdLabel(sub.severity_threshold)}
                           {' · '}
@@ -403,7 +444,7 @@ export default function ExternalStatusProviderPage() {
                       {canManage ? (
                         <div className="portal-form-actions">
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEdit(sub)} disabled={Boolean(busy)}>
-                            Edit subscription
+                            Manage
                           </button>
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => togglePause(sub)} disabled={busy === String(sub.id)}>
                             {busy === String(sub.id) ? 'Saving…' : (sub.notify_enabled ? 'Pause monitoring' : 'Resume monitoring')}
