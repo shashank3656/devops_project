@@ -13990,53 +13990,293 @@ html[data-theme] .delivery-shell .delivery-table th {
 
 .ext-status .portal-page__actions .btn-primary,
 .ext-status .btn-primary {
-  background: #6D28D9;
+  background: #0F766E;
   box-shadow: none;
 }
 
 .ext-status .portal-page__actions .btn-primary:hover:not(:disabled),
 .ext-status .btn-primary:hover:not(:disabled) {
-  background: #5B21B6;
+  background: #0D9488;
 }
 
-.ext-freshness {
-  margin: 6px 0 0;
-  color: var(--ig-muted, #58677F);
-  font-size: 0.85rem;
-}
-
-.ext-scope-bar {
+.ext-landing-empty {
   display: grid;
-  gap: 10px;
-  margin: 0 0 16px;
+  gap: 12px;
+  justify-items: start;
+  padding: 28px 0 8px;
+  max-width: 40rem;
 }
 
-.ext-scope-bar__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+.ext-landing-empty h2 {
+  margin: 0;
+  font-size: 1.35rem;
 }
 
-.ext-filter-chips {
-  display: none;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+.ext-landing-empty p {
+  margin: 0;
+  color: var(--ig-text-2, #334155);
 }
 
-.ext-filter-chips.is-open {
-  display: flex;
+.ext-landing-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--ig-text-2, #334155);
+  display: grid;
+  gap: 6px;
 }
 
-.ext-filters-toggle {
-  display: inline-flex;
+.ext-status-hero {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 18px 0 4px;
+  border-bottom: 1px solid var(--ig-border, #E2E8F0);
 }
 
 @media (min-width: 900px) {
-  .ext-filter-chips { display: flex; }
-  .ext-filters-toggle { display: none; }
+  .ext-status-hero {
+    grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.9fr);
+    align-items: end;
+  }
+}
+
+.ext-status-hero__copy h2 {
+  margin: 10px 0 8px;
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  line-height: 1.25;
+  max-width: 34rem;
+}
+
+.ext-status-hero__copy p {
+  margin: 0;
+  max-width: 36rem;
+  color: var(--ig-text-2, #334155);
+}
+
+.ext-status-hero--ok .ext-status-hero__copy h2 { color: #166534; }
+.ext-status-hero--disruption .ext-status-hero__copy h2 { color: #B91C1C; }
+.ext-status-hero--attention .ext-status-hero__copy h2,
+.ext-status-hero--unknown .ext-status-hero__copy h2,
+.ext-status-hero--paused .ext-status-hero__copy h2 { color: #475569; }
+.ext-status-hero--maintenance .ext-status-hero__copy h2 { color: #1D4ED8; }
+
+.ext-status-hero__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ext-status-hero__stats--static {
+  margin: 0 0 16px;
+}
+
+.ext-status-stat {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--ig-border, #E2E8F0);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ext-status-hero__stats--static .ext-status-stat {
+  cursor: default;
+}
+
+.ext-status-stat strong {
+  font-size: 1.25rem;
+  line-height: 1.1;
+}
+
+.ext-status-stat span {
+  color: var(--ig-muted, #58677F);
+  font-size: 0.8rem;
+}
+
+.ext-simple-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--ig-border, #E2E8F0);
+}
+
+.ext-simple-nav__item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ig-muted, #58677F);
+  padding: 10px 12px;
+  font: inherit;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.ext-simple-nav__item.is-active {
+  color: var(--ig-text, #0F172A);
+  border-bottom-color: #0F766E;
+  font-weight: 600;
+}
+
+.ext-simple-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin: 0 0 18px;
+}
+
+.ext-simple-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--ig-muted, #58677F);
+}
+
+.ext-simple-filters select {
+  min-width: 10rem;
+  padding: 8px 10px;
+  border: 1px solid var(--ig-border, #E2E8F0);
+  border-radius: 8px;
+  background: var(--ig-surface, #fff);
+  color: var(--ig-text, #0F172A);
+  font: inherit;
+}
+
+.ext-section {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 28px;
+}
+
+.ext-section__head h2 {
+  margin: 0 0 4px;
+  font-size: 1.1rem;
+}
+
+.ext-section__head p {
+  margin: 0;
+  color: var(--ig-muted, #58677F);
+}
+
+.ext-section__head--spaced {
+  margin-top: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ig-border, #E2E8F0);
+}
+
+.ext-clear-panel {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 18px 0;
+}
+
+.ext-clear-panel h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.ext-clear-panel p {
+  margin: 0;
+  color: var(--ig-text-2, #334155);
+}
+
+.ext-callout {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 12px 0;
+}
+
+.ext-callout--warn strong {
+  color: #92400E;
+}
+
+.ext-plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+
+.ext-plain-list > li {
+  border-top: 1px solid var(--ig-border, #E2E8F0);
+}
+
+.ext-plain-list > li:last-child {
+  border-bottom: 1px solid var(--ig-border, #E2E8F0);
+}
+
+.ext-incident-row {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+@media (min-width: 800px) {
+  .ext-incident-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+
+.ext-incident-row__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.ext-incident-row h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.ext-incident-row p {
+  margin: 0 0 4px;
+  color: var(--ig-text-2, #334155);
+}
+
+.ext-incident-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ext-watch-table td,
+.ext-watch-table th {
+  vertical-align: top;
+}
+
+.ext-watch-row--ok td:first-child {
+  box-shadow: inset 3px 0 0 #15803D;
+}
+
+.ext-watch-row--disruption td:first-child {
+  box-shadow: inset 3px 0 0 #B91C1C;
+}
+
+.ext-watch-row--attention td:first-child,
+.ext-watch-row--unknown td:first-child,
+.ext-watch-row--paused td:first-child {
+  box-shadow: inset 3px 0 0 #64748B;
+}
+
+.ext-watch-row--maintenance td:first-child {
+  box-shadow: inset 3px 0 0 #1D4ED8;
+}
+
+.ext-watch-actions {
+  white-space: nowrap;
+}
+
+.ext-watch-actions .btn {
+  margin-left: 4px;
 }
 
 .ext-subscription-card {

@@ -197,21 +197,21 @@ export function providerOperationalStatus(
   if (outages > 0) {
     return {
       tone: 'disruption',
-      label: outages === 1 ? 'Disruption reported' : `${outages} disruptions`,
-      detail: 'A monitored dependency has a relevant provider outage. Application impact is unconfirmed.',
+      label: outages === 1 ? 'Outage' : `${outages} outages`,
+      detail: 'This provider has an outage that matches what you monitor. Your own services are not marked down automatically.',
     };
   }
   if (maintenance > 0) {
     return {
       tone: 'maintenance',
-      label: 'Maintenance scheduled',
-      detail: 'No active outage in your scope. Upcoming maintenance is listed separately.',
+      label: 'Maintenance',
+      detail: 'No outage right now. Scheduled maintenance is listed under Maintenance.',
     };
   }
   return {
     tone: 'ok',
-    label: 'No disruption',
-    detail: 'No relevant outage in your selected regions and services.',
+    label: 'No outage',
+    detail: 'No matching outage for your selected regions and services.',
   };
 }
 
@@ -237,32 +237,32 @@ export function overallExternalStatus(
   if (outages > 0) {
     return {
       tone: 'disruption',
-      label: outages === 1 ? 'Disruption in your scope' : `${outages} disruptions in your scope`,
-      detail: 'Open Relevant incidents to review what matches your configuration.',
+      label: outages === 1 ? 'Outage for you' : `${outages} outages for you`,
+      detail: 'Open Right now to review matching provider outages.',
     };
   }
   if (attention > 0) {
     return {
       tone: 'attention',
-      label: attention === 1 ? '1 source needs attention' : `${attention} sources need attention`,
-      detail: 'Collection is stale or failed — those providers are not shown as clear.',
+      label: attention === 1 ? '1 feed to fix' : `${attention} feeds to fix`,
+      detail: 'Those provider feeds are stale or failed, so their status is not confirmed.',
     };
   }
   if (maintenance > 0) {
     return {
       tone: 'maintenance',
       label: 'Clear · maintenance ahead',
-      detail: 'No active outage. Review upcoming maintenance when ready.',
+      detail: 'No active outage. Check Maintenance for scheduled work.',
     };
   }
   const connected = providers.some((provider) => provider.collection_state === 'ok' || provider.collection_state === 'current');
   if (!connected) {
-    return { tone: 'unknown', label: 'Checking providers…', detail: 'Waiting for the first successful collection.' };
+    return { tone: 'unknown', label: 'Checking…', detail: 'Waiting for the first successful status check.' };
   }
   return {
     tone: 'ok',
     label: 'All clear',
-    detail: 'Monitored providers report no relevant outage for your scope.',
+    detail: 'No matching provider outage for what you monitor.',
   };
 }
 
