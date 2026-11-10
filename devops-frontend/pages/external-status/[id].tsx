@@ -10,8 +10,10 @@ import {
   componentLabel,
   impactLabel,
   impactTone,
+  incidentScopeLabel,
+  isOpaqueComponentId,
   known,
-  regionsLabel,
+  readableComponents,
   relevanceLabel,
 } from '../../lib/externalStatus';
 
@@ -149,7 +151,9 @@ export default function ExternalStatusDetailPage() {
   };
 
   const latest = updates[0];
-  const component = componentLabel(incident?.affected_components?.[0] || incident?.kind);
+  const readableComponentNames = readableComponents(incident?.affected_components);
+  const component = componentLabel(readableComponentNames[0] || incident?.kind);
+  const opaqueComponentIds = (incident?.affected_components || []).filter((item) => isOpaqueComponentId(item));
 
   return (
     <DevOpsLayout>
@@ -170,6 +174,7 @@ export default function ExternalStatusDetailPage() {
                   <a href={incident.source_url} target="_blank" rel="noreferrer">Official source ↗</a>
                 ) : null}
               </div>
+              <p className="ext-status-caption">Impact in your monitored scope</p>
             ) : null}
           </div>
           <Link className="btn btn-secondary" href="/external-status">Back</Link>
@@ -208,12 +213,32 @@ export default function ExternalStatusDetailPage() {
             {tab === 'overview' ? (
               <section className="portal-surface">
                 <h2 className="portal-surface__title">Scope</h2>
-                <dl className="expiry-facts">
-                  <div><dt>Regions</dt><dd>{regionsLabel(incident.affected_regions)}</dd></div>
-                  <div><dt>Components</dt><dd>{(incident.affected_components || []).map(componentLabel).join(', ') || 'Unknown'}</dd></div>
-                  <div><dt>Why it matches</dt><dd>{incident.match_reason || relevanceLabel(incident.relevance)}</dd></div>
+                <dl className="ext-settings-grid">
+                  <div>
+                    <dt>Scope</dt>
+                    <dd>
+                      {incidentScopeLabel(incident.affected_regions, {
+                        scopeConfidence: incident.scope_confidence,
+                        matchReason: incident.match_reason,
+                      })}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Components</dt>
+                    <dd>{readableComponentNames.map(componentLabel).join(', ') || 'Unknown'}</dd>
+                  </div>
+                  <div className="ext-settings-grid__wide">
+                    <dt>Why it matches</dt>
+                    <dd>{incident.match_reason || relevanceLabel(incident.relevance)}</dd>
+                  </div>
                   <div><dt>Relevance</dt><dd>{relevanceLabel(incident.relevance)}</dd></div>
                   <div><dt>Source freshness</dt><dd>{known(incident.collection_state)}</dd></div>
+                  {opaqueComponentIds.length ? (
+                    <div className="ext-settings-grid__wide">
+                      <dt>Technical component IDs</dt>
+                      <dd><code>{opaqueComponentIds.join(', ')}</code></dd>
+                    </div>
+                  ) : null}
                 </dl>
 
                 <h2 className="portal-surface__title">Latest update</h2>

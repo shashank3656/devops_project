@@ -199,10 +199,9 @@ func parseStatuspageSummary(body []byte) ([]externalStatusCollectedEvent, error)
 		for _, component := range item.Components {
 			if name := strings.TrimSpace(component.Name); name != "" {
 				components = append(components, name)
+				continue
 			}
-			if id := strings.TrimSpace(component.ID); id != "" {
-				components = append(components, id)
-			}
+			// Prefer human-readable names; opaque Statuspage IDs stay out of the UI list.
 		}
 		event := externalStatusCollectedEvent{
 			ExternalID: firstNonEmpty(item.ID, item.Name),

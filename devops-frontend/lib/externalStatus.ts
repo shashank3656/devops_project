@@ -87,6 +87,30 @@ export function regionsLabel(regions?: string[]): string {
   return regions.map(regionLabel).join(' + ');
 }
 
+/** Opaque Statuspage-style IDs (e.g. 57srcl8zcn7c) should not appear as component labels. */
+export function isOpaqueComponentId(value?: string | null): boolean {
+  const raw = (value || '').trim();
+  if (!raw) return false;
+  if (/\s/.test(raw) || raw.includes('/') || raw.includes('-') && raw.length > 20) return false;
+  return /^[a-z0-9]{8,20}$/i.test(raw);
+}
+
+export function readableComponents(components?: string[]): string[] {
+  return Array.from(new Set((components || []).map((item) => item.trim()).filter((item) => item && !isOpaqueComponentId(item))));
+}
+
+export function incidentScopeLabel(
+  regions?: string[],
+  options?: { scopeConfidence?: string | null; matchReason?: string | null },
+): string {
+  if (regions?.length) return regions.map(regionLabel).join(' + ');
+  const confidence = (options?.scopeConfidence || '').toLowerCase();
+  const reason = (options?.matchReason || '').toLowerCase();
+  if (confidence === 'global' || reason.includes('global')) return 'Global';
+  if (confidence === 'missing' || confidence === 'ambiguous') return 'Region unknown';
+  return 'Region unknown';
+}
+
 export function known(value?: string | null): string {
   return (value || '').trim() || 'Unknown';
 }
@@ -145,6 +169,22 @@ export function collectionToneClass(state?: string): string {
   }
 }
 
+/** Same rules as backend summary.stale_sources: failed/stale/not_connected, or success older than 15 minutes. */
+export function sourceNeedsAttention(provider: Pick<ExternalProvider, 'collection_state' | 'last_success_at'>): boolean {
+  const state = (provider.collection_state || '').toLowerCase();
+  if (state === 'failed' || state === 'stale' || state === 'not_connected') return true;
+  if (!provider.last_success_at) return state !== 'ok' && state !== 'current';
+  const when = new Date(provider.last_success_at);
+  if (Number.isNaN(when.getTime())) return true;
+  return Date.now() - when.getTime() > 15 * 60 * 1000;
+}
+
+export function sourceIsCurrent(provider: Pick<ExternalProvider, 'collection_state' | 'last_success_at'>): boolean {
+  const state = (provider.collection_state || '').toLowerCase();
+  if (state !== 'ok' && state !== 'current') return false;
+  return !sourceNeedsAttention(provider);
+}
+
 export function providerMark(kind?: string): { initials: string; tone: string } {
   switch ((kind || '').toLowerCase()) {
     case 'aws':
@@ -164,20 +204,21 @@ export function scopeChips(sub?: ExternalSubscription | null, provider?: Externa
   chips: string[];
   remaining: number;
   all: string[];
+  coverage: string[];
 } {
-  if (!sub) return { chips: [], remaining: 0, all: [] };
+  if (!sub) return { chips: [], remaining: 0, all: [], coverage: [] };
   const all: string[] = [];
   if (provider?.provider_kind === 'github' || provider?.provider_kind === 'cloudflare') {
-    all.push(...(sub.components || []).map(componentLabel));
+    all.push(...readableComponents(sub.components).map(componentLabel));
   } else {
     all.push(...(sub.regions || []).map(regionLabel));
     if (sub.all_services_in_regions) all.push('All services');
-    else all.push(...(sub.components || []).map(componentLabel));
+    else all.push(...readableComponents(sub.components).map(componentLabel));
   }
-  if (sub.include_global) all.push('Global');
   const unique = Array.from(new Set(all.filter(Boolean)));
-  if (unique.length <= visible) return { chips: unique, remaining: 0, all: unique };
-  return { chips: unique.slice(0, visible), remaining: unique.length - visible, all: unique };
+  const coverage = sub.include_global ? ['Global'] : [];
+  if (unique.length <= visible) return { chips: unique, remaining: 0, all: unique, coverage };
+  return { chips: unique.slice(0, visible), remaining: unique.length - visible, all: unique, coverage };
 }
 
 export function relevanceLabel(value: string): string {
@@ -276,7 +317,7 @@ export function providerOperationalStatus(
     return {
       tone: 'disruption',
       label: outages === 1 ? 'Major outage' : `${outages} outages`,
-      detail: 'This provider has an outage that matches what you monitor. Your own services are not marked down automatically.',
+      detail: 'Provider-wide status from matching outages. Incident cards show impact in your monitored scope, which can differ.',
     };
   }
   if (maintenance > 0) {

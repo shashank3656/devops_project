@@ -18,15 +18,19 @@ import {
   exactTimestamp,
   impactLabel,
   impactTone,
+  incidentScopeLabel,
   integrationLabel,
   operationalToneClass,
   overallExternalStatus,
   pausedMonitoringLabel,
   providerMark,
   providerOperationalStatus,
-  regionsLabel,
+  readableComponents,
+  regionLabel,
   relevanceLabel,
   scopeChips,
+  sourceIsCurrent,
+  sourceNeedsAttention,
 } from '../../lib/externalStatus';
 
 const TOKEN_KEY = 'devops_token';
@@ -279,8 +283,8 @@ export default function ExternalStatusPage() {
     )).length;
     const paused = Boolean(subs.length) && subs.every((sub) => sub.notify_enabled === false);
     const notifyEnabled = !subs.length || subs.some((sub) => sub.notify_enabled !== false);
-    const collectionAttention = ['failed', 'stale', 'not_connected'].includes(provider.collection_state);
-    const collectionCurrent = provider.collection_state === 'ok' || provider.collection_state === 'current';
+    const collectionAttention = sourceNeedsAttention(provider);
+    const collectionCurrent = sourceIsCurrent(provider);
     const status = providerOperationalStatus(provider, {
       relevantOutageCount: relevantCount,
       maintenanceCount,
@@ -506,8 +510,8 @@ export default function ExternalStatusPage() {
                   onClick={() => onIncidentScorecard('providers')}
                 >
                   <strong>{summary.stale_sources}</strong>
-                  <span>{summary.stale_sources ? 'Feeds needing attention' : 'Feeds healthy'}</span>
-                  <small>{summary.stale_sources ? 'Open provider details' : 'Status checks are current'}</small>
+                  <span>Sources needing attention</span>
+                  <small>{summary.stale_sources ? 'Open provider details' : 'All sources are current'}</small>
                 </button>
               </section>
             ) : null}
@@ -674,7 +678,7 @@ export default function ExternalStatusPage() {
                       <div className="ext-provider-table__head" role="row">
                         <span role="columnheader">Provider</span>
                         <span role="columnheader">Monitored scope</span>
-                        <span role="columnheader">Provider status</span>
+                        <span role="columnheader">Provider-wide status</span>
                         <span role="columnheader">Collection</span>
                         <span role="columnheader">Last checked</span>
                         <span role="columnheader">Actions</span>
@@ -689,7 +693,7 @@ export default function ExternalStatusPage() {
                           provider,
                           expanded ? 99 : 3,
                         );
-                        const componentCount = Array.from(new Set(subs.flatMap((sub) => sub.components || []))).length;
+                        const componentCount = Array.from(new Set(subs.flatMap((sub) => readableComponents(sub.components)))).length;
                         const pausedSub = subs.find((sub) => sub.notify_enabled === false);
                         return (
                           <article key={provider.id} className="ext-provider-row" role="row">
@@ -704,6 +708,9 @@ export default function ExternalStatusPage() {
                             </div>
                             <div className="ext-provider-row__scope" role="cell">
                               <div className="ext-scope-chips">
+                                {chips.coverage.map((chip) => (
+                                  <span key={`coverage-${chip}`} className="ext-scope-chip ext-scope-chip--coverage">{chip}</span>
+                                ))}
                                 {chips.chips.map((chip) => (
                                   <span key={chip} className="ext-scope-chip">{chip}</span>
                                 ))}
@@ -738,22 +745,26 @@ export default function ExternalStatusPage() {
                               ) : null}
                               {expanded ? (
                                 <ul className="ext-subscription-expand">
-                                  {subs.map((sub) => (
-                                    <li key={sub.id}>
-                                      <strong>{sub.environment || 'All environments'}</strong>
-                                      <span>
-                                        {(sub.regions || []).map((code) => regionsLabel([code])).join(', ') || 'No regions'}
-                                        {(sub.components || []).length
-                                          ? ` · ${(sub.components || []).map(componentLabel).join(', ')}`
-                                          : sub.all_services_in_regions
-                                            ? ' · All services'
-                                            : ''}
-                                      </span>
-                                      {!sub.notify_enabled ? (
-                                        <em>{pausedMonitoringLabel(sub)}</em>
-                                      ) : null}
-                                    </li>
-                                  ))}
+                                  {subs.map((sub) => {
+                                    const names = readableComponents(sub.components).map(componentLabel);
+                                    return (
+                                      <li key={sub.id}>
+                                        <strong>{sub.environment || 'All environments'}</strong>
+                                        <span>
+                                          {(sub.regions || []).map((code) => regionLabel(code)).join(', ') || 'No regions'}
+                                          {names.length
+                                            ? ` · ${names.join(', ')}`
+                                            : sub.all_services_in_regions
+                                              ? ' · All services'
+                                              : ''}
+                                          {sub.include_global ? ' · Coverage: Global' : ''}
+                                        </span>
+                                        {!sub.notify_enabled ? (
+                                          <em>{pausedMonitoringLabel(sub)}</em>
+                                        ) : null}
+                                      </li>
+                                    );
+                                  })}
                                 </ul>
                               ) : null}
                               {paused && pausedSub ? (
@@ -765,6 +776,7 @@ export default function ExternalStatusPage() {
                                 <StatusIcon tone={status.tone} />
                                 {status.label}
                               </span>
+                              <small className="ext-status-caption">Provider-wide status</small>
                             </div>
                             <div className="ext-provider-row__collection" role="cell">
                               <span className={`ext-badge ${collectionToneClass(provider.collection_state)}`}>
@@ -855,14 +867,20 @@ export default function ExternalStatusPage() {
                               </div>
                             </div>
                             <div className="ext-scope-chips">
+                              {chips.coverage.map((chip) => (
+                                <span key={`coverage-${chip}`} className="ext-scope-chip ext-scope-chip--coverage">{chip}</span>
+                              ))}
                               {chips.chips.map((chip) => <span key={chip} className="ext-scope-chip">{chip}</span>)}
                               {chips.remaining > 0 ? <span className="ext-scope-chip ext-scope-chip--more">+{chips.remaining} more</span> : null}
                             </div>
                             <div className="ext-provider-mobile-card__badges">
-                              <span className={`ext-badge ${operationalToneClass(status.tone)}`}>
-                                <StatusIcon tone={status.tone} />
-                                {status.label}
-                              </span>
+                              <div>
+                                <span className={`ext-badge ${operationalToneClass(status.tone)}`}>
+                                  <StatusIcon tone={status.tone} />
+                                  {status.label}
+                                </span>
+                                <small className="ext-status-caption">Provider-wide status</small>
+                              </div>
                               <span className={`ext-badge ${collectionToneClass(provider.collection_state)}`}>
                                 <CollectionIcon state={provider.collection_state} />
                                 {collectionHealthLabel(provider.collection_state)}
@@ -985,6 +1003,7 @@ export default function ExternalStatusPage() {
 
 function IncidentScorecard({ item }: { item: ExternalIncident }) {
   const stale = ['failed', 'stale', 'not_connected'].includes(item.collection_state);
+  const components = readableComponents(item.affected_components).map(componentLabel);
   return (
     <article className="ext-detail-scorecard ext-detail-scorecard--incident">
       <div className="ext-detail-scorecard__top">
@@ -994,10 +1013,14 @@ function IncidentScorecard({ item }: { item: ExternalIncident }) {
         </span>
         <span className="ext-badge ext-badge--neutral">{item.provider_name}</span>
       </div>
+      <p className="ext-status-caption">Impact in your monitored scope</p>
       <h3>{item.title}</h3>
       <p className="ext-detail-scorecard__scope">
-        {regionsLabel(item.affected_regions)}
-        {item.affected_components?.length ? ` · ${item.affected_components.map(componentLabel).join(', ')}` : ''}
+        {incidentScopeLabel(item.affected_regions, {
+          scopeConfidence: item.scope_confidence,
+          matchReason: item.match_reason,
+        })}
+        {components.length ? ` · ${components.join(', ')}` : ''}
       </p>
       <p className="ext-detail-scorecard__copy">
         {item.match_reason || relevanceLabel(item.relevance)}
