@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -956,47 +957,79 @@ func getExternalStatusIncidentDetail(id int) (map[string]any, error) {
 		}
 	}
 	deps := []map[string]any{}
+	projectIDs := map[int]bool{}
 	depRows, err := DB.Query(`
-		SELECT d.service_name, d.team_name, COALESCE(xs.environment, ''), m.relevance, m.match_reason
+		SELECT d.service_name, d.team_name, COALESCE(d.service_id, 0), COALESCE(xs.environment, ''),
+		       COALESCE(xs.project_id, 0), COALESCE(p.name, ''), COALESCE(p.code, ''),
+		       COALESCE(owner_team.name, ''), m.relevance, m.match_reason
 		FROM external_status_matches m
 		JOIN external_status_dependencies d ON d.subscription_id = m.subscription_id
 		JOIN external_status_subscriptions xs ON xs.id = m.subscription_id
+		LEFT JOIN projects p ON p.id = xs.project_id
+		LEFT JOIN teams owner_team ON owner_team.id = p.owner_team_id
 		WHERE m.incident_id = $1
 		ORDER BY d.service_name
 	`, id)
 	if err == nil {
 		defer depRows.Close()
 		for depRows.Next() {
-			var service, team, environment, relevance, reason string
-			if err := depRows.Scan(&service, &team, &environment, &relevance, &reason); err != nil {
+			var service, team, environment, projectName, projectCode, ownerTeam, relevance, reason string
+			var serviceID, projectID int
+			if err := depRows.Scan(&service, &team, &serviceID, &environment, &projectID, &projectName, &projectCode, &ownerTeam, &relevance, &reason); err != nil {
 				break
 			}
-			serviceImpact := "Not confirmed"
+			serviceImpact := "Potentially affected"
 			if relevance == relevanceConfirmedResourceImpact {
 				serviceImpact = "Confirmed"
 			}
 			if found.Status == "resolved" {
 				serviceImpact = "Recovered"
 			}
+			if projectID > 0 {
+				projectIDs[projectID] = true
+			}
+			owner := strings.TrimSpace(team)
+			if owner == "" {
+				owner = strings.TrimSpace(ownerTeam)
+			}
 			deps = append(deps, map[string]any{
 				"service_name":    service,
-				"team_name":       team,
+				"service_id":      nilIfZero(serviceID),
+				"team_name":       owner,
+				"project_id":      nilIfZero(projectID),
+				"project_name":    projectName,
+				"project_code":    projectCode,
 				"environment":     environment,
 				"relevance":       relevance,
 				"match_reason":    reason,
 				"observed_health": "Unknown",
 				"service_impact":  serviceImpact,
-				"note":            "Provider outage matched a monitored dependency; application impact is unconfirmed unless relevance is confirmed_resource_impact.",
+				"exposure":        serviceImpact,
+				"note":            "Mapped from your subscription. Provider status alone does not confirm internal downtime.",
 			})
 		}
 	}
-	serviceImpact := "Not confirmed"
-	if found.Relevance == relevanceConfirmedResourceImpact {
+	potentialCount := 0
+	confirmedCount := 0
+	for _, dep := range deps {
+		switch dep["service_impact"] {
+		case "Confirmed":
+			confirmedCount++
+		case "Potentially affected":
+			potentialCount++
+		}
+	}
+	serviceImpact := "Potentially affected"
+	if found.Relevance == relevanceConfirmedResourceImpact || confirmedCount > 0 {
 		serviceImpact = "Confirmed"
+	}
+	if found.MappedServiceCount == 0 && len(deps) == 0 {
+		serviceImpact = "No mapped services"
 	}
 	if found.Status == "resolved" {
 		serviceImpact = "Recovered"
 	}
+	response := buildExternalStatusResponseContext(found, deps, projectIDs)
 	return map[string]any{
 		"incident":                found,
 		"updates":                 updates,
@@ -1004,14 +1037,225 @@ func getExternalStatusIncidentDetail(id int) (map[string]any, error) {
 		"links":                   listExternalStatusLinks(found.ID),
 		"activity":                listExternalStatusActivity(found.ID),
 		"service_impact":          serviceImpact,
+		"potential_exposure":      potentialCount,
+		"confirmed_impact_count":  confirmedCount,
 		"provider_reports_outage": found.Status != "resolved" && found.Kind != "maintenance",
+		"match_reason":            found.MatchReason,
+		"response":                response,
 		"labels": map[string]string{
-			"relevant_provider_outage":  "Relevant provider outage",
-			"confirmed_resource_impact": "Confirmed resource impact",
+			"relevant_provider_outage":  "Potentially affected",
+			"confirmed_resource_impact": "Confirmed internal impact",
 			"scope_unknown":             "Scope unknown",
 		},
 		"status": "ok",
 	}, nil
+}
+
+func nilIfZero(value int) any {
+	if value <= 0 {
+		return nil
+	}
+	return value
+}
+
+func buildExternalStatusResponseContext(incident *externalStatusIncidentView, deps []map[string]any, projectIDs map[int]bool) map[string]any {
+	primaryProjectID := 0
+	for id := range projectIDs {
+		if primaryProjectID == 0 || id < primaryProjectID {
+			primaryProjectID = id
+		}
+	}
+	if primaryProjectID == 0 {
+		subs, _ := listExternalStatusSubscriptions(incident.ProviderID, "")
+		for _, sub := range subs {
+			if sub.ProjectID != nil && *sub.ProjectID > 0 {
+				primaryProjectID = *sub.ProjectID
+				break
+			}
+		}
+	}
+
+	ownerTeam := ""
+	projectName := ""
+	projectCode := ""
+	if primaryProjectID > 0 {
+		if project, err := getProjectCatalogByID(primaryProjectID); err == nil && project != nil {
+			ownerTeam = strings.TrimSpace(project.OwnerTeam)
+			projectName = project.Name
+			projectCode = project.Code
+		}
+	}
+	if ownerTeam == "" {
+		for _, dep := range deps {
+			if name, _ := dep["team_name"].(string); strings.TrimSpace(name) != "" {
+				ownerTeam = strings.TrimSpace(name)
+				break
+			}
+		}
+	}
+
+	oncall := map[string]any{
+		"available": false,
+		"contacts":  []map[string]any{},
+	}
+	if primaryProjectID > 0 {
+		month := time.Now().UTC().Format("2006-01")
+		if days, _, today, err := buildOncallProjectDays(primaryProjectID, month, "UTC"); err == nil {
+			contacts := []map[string]any{}
+			for _, day := range days {
+				if !day.Today && day.Date != today {
+					continue
+				}
+				for _, shift := range day.Teams {
+					name := strings.TrimSpace(shift.CoverName)
+					if name == "" {
+						name = strings.TrimSpace(shift.Name)
+					}
+					if name == "" {
+						continue
+					}
+					contacts = append(contacts, map[string]any{
+						"team_id":   shift.TeamID,
+						"team_name": shift.TeamName,
+						"user_id":   firstNonZero(shift.CoverUser, shift.UserID),
+						"name":      name,
+						"role":      "primary",
+					})
+					if backup := strings.TrimSpace(shift.BackupName); backup != "" {
+						contacts = append(contacts, map[string]any{
+							"team_id":   shift.TeamID,
+							"team_name": shift.TeamName,
+							"user_id":   shift.BackupUserID,
+							"name":      backup,
+							"role":      "backup",
+						})
+					}
+				}
+				break
+			}
+			oncall["available"] = len(contacts) > 0
+			oncall["contacts"] = contacts
+			oncall["date"] = today
+		}
+	}
+
+	runbooks := []map[string]any{}
+	if primaryProjectID > 0 {
+		serviceHints := map[string]bool{}
+		for _, dep := range deps {
+			if name, _ := dep["service_name"].(string); strings.TrimSpace(name) != "" {
+				serviceHints[strings.ToLower(strings.TrimSpace(name))] = true
+			}
+		}
+		if listed, err := listProjectRunbooks(primaryProjectID); err == nil {
+			for _, item := range listed {
+				service := strings.ToLower(strings.TrimSpace(item.Service))
+				include := service == "" || len(serviceHints) == 0 || serviceHints[service]
+				if !include {
+					continue
+				}
+				runbooks = append(runbooks, map[string]any{
+					"id":         item.ID,
+					"title":      item.Title,
+					"service":    item.Service,
+					"link_url":   item.LinkURL,
+					"project_id": item.ProjectID,
+				})
+				if len(runbooks) >= 5 {
+					break
+				}
+			}
+		}
+	}
+
+	candidates := listExternalStatusCandidateIncidents(primaryProjectID, 8)
+	primaryService := ""
+	if len(deps) > 0 {
+		if name, _ := deps[0]["service_name"].(string); name != "" {
+			primaryService = name
+		}
+	}
+
+	return map[string]any{
+		"project_id":          nilIfZero(primaryProjectID),
+		"project_name":        projectName,
+		"project_code":        projectCode,
+		"owner_team":          ownerTeam,
+		"primary_service":     primaryService,
+		"oncall":              oncall,
+		"runbooks":            runbooks,
+		"candidate_incidents": candidates,
+		"recommended_action":  externalStatusRecommendedAction(incident, len(deps)),
+		"draft_summary":       strings.TrimSpace(incident.Title),
+		"draft_notes":         fmt.Sprintf("External provider: %s\nMatch: %s\nApplication impact unconfirmed until confirmed by operators.\nProvider resolution must not auto-close an internal incident.", incident.ProviderName, firstNonEmpty(incident.MatchReason, incident.Relevance)),
+	}
+}
+
+func firstNonZero(values ...int) int {
+	for _, value := range values {
+		if value > 0 {
+			return value
+		}
+	}
+	return 0
+}
+
+func externalStatusRecommendedAction(incident *externalStatusIncidentView, depCount int) string {
+	if incident == nil {
+		return "Review the provider update and mapped dependencies."
+	}
+	if incident.Status == "resolved" {
+		return "Provider reports recovery. Keep internal incidents open until your services recover."
+	}
+	if depCount == 0 {
+		return "No mapped internal services yet. Link or create an internal incident if you still need a response trail."
+	}
+	if incident.Relevance == relevanceConfirmedResourceImpact {
+		return "Internal impact is confirmed. Use the response panel to coordinate with the owner and on-call."
+	}
+	return "Treat mapped services as potentially affected until internal monitoring confirms impact."
+}
+
+func listExternalStatusCandidateIncidents(projectID, limit int) []map[string]any {
+	if DB == nil || limit <= 0 {
+		return []map[string]any{}
+	}
+	query := `
+		SELECT i.id, COALESCE(i.incident_number,''), COALESCE(i.summary,''), COALESCE(i.status,''),
+		       COALESCE(i.service,''), COALESCE(i.environment,''), COALESCE(p.name,'')
+		FROM request_incidents i
+		LEFT JOIN projects p ON p.id = i.project_id
+		WHERE COALESCE(i.status,'') NOT IN ('resolved','closed','cancelled')
+	`
+	args := []any{}
+	if projectID > 0 {
+		args = append(args, projectID)
+		query += fmt.Sprintf(` AND i.project_id = $%d`, len(args))
+	}
+	query += ` ORDER BY i.updated_at DESC LIMIT ` + strconv.Itoa(limit)
+	rows, err := DB.Query(query, args...)
+	if err != nil {
+		return []map[string]any{}
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var id int
+		var number, summary, status, service, environment, projectName string
+		if err := rows.Scan(&id, &number, &summary, &status, &service, &environment, &projectName); err != nil {
+			break
+		}
+		out = append(out, map[string]any{
+			"id":              id,
+			"incident_number": number,
+			"summary":         summary,
+			"status":          status,
+			"service":         service,
+			"environment":     environment,
+			"project_name":    projectName,
+		})
+	}
+	return out
 }
 
 func summarizeExternalStatus(relevant []externalStatusIncidentView, providers []externalStatusProvider) externalStatusSummary {

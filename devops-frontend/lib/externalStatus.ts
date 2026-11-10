@@ -222,8 +222,8 @@ export function scopeChips(sub?: ExternalSubscription | null, provider?: Externa
 }
 
 export function relevanceLabel(value: string): string {
-  if (value === 'confirmed_resource_impact') return 'Confirmed resource impact';
-  if (value === 'relevant_provider_outage') return 'Relevant provider outage';
+  if (value === 'confirmed_resource_impact') return 'Confirmed internal impact';
+  if (value === 'relevant_provider_outage') return 'Potentially affected';
   if (value === 'scope_unknown') return 'Scope unknown';
   return 'Not highlighted';
 }

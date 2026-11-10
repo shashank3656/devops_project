@@ -65,6 +65,10 @@ func serveExternalStatusPhase23Routes(w http.ResponseWriter, r *http.Request, us
 		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "incidents/"), "/create-internal"))
 		serveExternalStatusCreateInternalIncident(w, r, userID, id)
 		return true
+	case strings.HasPrefix(rest, "incidents/") && strings.HasSuffix(rest, "/confirm-impact"):
+		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "incidents/"), "/confirm-impact"))
+		serveExternalStatusConfirmImpact(w, r, userID, id)
+		return true
 	default:
 		return false
 	}
@@ -302,6 +306,50 @@ func serveExternalStatusLinkIncident(w http.ResponseWriter, r *http.Request, use
 	})
 }
 
+func serveExternalStatusConfirmImpact(w http.ResponseWriter, r *http.Request, userID, externalID int) {
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	if _, ok := requireDevopsManager(w, r); !ok {
+		return
+	}
+	if externalID <= 0 {
+		writeAPIError(w, r, http.StatusNotFound, "Incident not found.", errExternalStatusMissing)
+		return
+	}
+	var body struct {
+		Note string `json:"note"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	reason := firstNonEmpty(strings.TrimSpace(body.Note), "Impact confirmed by operator from External Status response panel.")
+	result, err := DB.Exec(`
+		UPDATE external_status_matches
+		SET relevance = $2, match_reason = $3, updated_at = CURRENT_TIMESTAMP
+		WHERE incident_id = $1
+	`, externalID, relevanceConfirmedResourceImpact, reason)
+	if err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "Impact could not be confirmed.", err)
+		return
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		writeAPIError(w, r, http.StatusBadRequest, "No matched subscriptions to confirm.", errExternalStatusInvalid)
+		return
+	}
+	_, _ = DB.Exec(`
+		INSERT INTO external_status_activity (external_incident_id, kind, detail, created_by)
+		VALUES ($1,'impact_confirmed',$2,$3)
+	`, externalID, reason, userID)
+	detail, _ := getExternalStatusIncidentDetail(externalID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"confirmed": true,
+		"detail":    detail,
+		"note":      "Marked as confirmed internal impact. Provider status remains separate.",
+		"status":    "ok",
+	})
+}
+
 func serveExternalStatusCreateInternalIncident(w http.ResponseWriter, r *http.Request, userID, externalID int) {
 	if r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r)
@@ -311,6 +359,15 @@ func serveExternalStatusCreateInternalIncident(w http.ResponseWriter, r *http.Re
 		writeAPIError(w, r, http.StatusNotFound, "Incident not found.", errExternalStatusMissing)
 		return
 	}
+	var body struct {
+		Status      string `json:"status"`
+		Summary     string `json:"summary"`
+		Notes       string `json:"notes"`
+		Service     string `json:"service"`
+		Environment string `json:"environment"`
+		ProjectID   int    `json:"project_id"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
 	var title, providerName, relevance string
 	var providerID int
 	err := DB.QueryRow(`
@@ -332,21 +389,38 @@ func serveExternalStatusCreateInternalIncident(w http.ResponseWriter, r *http.Re
 		writeAPIError(w, r, http.StatusNotFound, "Incident not found.", err)
 		return
 	}
-	projectID := 0
-	environment := ""
-	serviceName := ""
+	existingLinks := listExternalStatusLinks(externalID)
+	if len(existingLinks) > 0 {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"already_linked": true,
+			"links":          existingLinks,
+			"note":           "An internal incident is already linked. Open it instead of creating a duplicate.",
+			"status":         "ok",
+		})
+		return
+	}
+	projectID := body.ProjectID
+	environment := strings.TrimSpace(body.Environment)
+	serviceName := strings.TrimSpace(body.Service)
 	subs, _ := listExternalStatusSubscriptions(providerID, "")
 	for _, sub := range subs {
-		if sub.ProjectID != nil && *sub.ProjectID > 0 {
+		if projectID <= 0 && sub.ProjectID != nil && *sub.ProjectID > 0 {
 			projectID = *sub.ProjectID
+		}
+		if environment == "" {
 			environment = sub.Environment
 		}
 		if serviceName == "" {
 			_ = DB.QueryRow(`SELECT service_name FROM external_status_dependencies WHERE subscription_id = $1 ORDER BY id ASC LIMIT 1`, sub.ID).Scan(&serviceName)
 		}
 	}
-	summaryExtra := fmt.Sprintf("Provider %s · relevance %s. Application impact unconfirmed. Provider resolution must not auto-close this incident.", providerName, relevance)
-	created, err := createStandaloneIncident(nil, "sev2", "open", "L1", &userID, title, summaryExtra, &userID, projectID, serviceName, environment)
+	summary := firstNonEmpty(strings.TrimSpace(body.Summary), title)
+	summaryExtra := firstNonEmpty(strings.TrimSpace(body.Notes), fmt.Sprintf(
+		"Provider %s · relevance %s. Application impact unconfirmed. Provider resolution must not auto-close this incident.",
+		providerName, relevance,
+	))
+	status := firstNonEmpty(strings.TrimSpace(body.Status), "draft")
+	created, err := createStandaloneIncident(nil, "sev2", status, "L1", &userID, summary, summaryExtra, &userID, projectID, serviceName, environment)
 	if err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "Internal incident could not be created.", err)
 		return
@@ -359,10 +433,10 @@ func serveExternalStatusCreateInternalIncident(w http.ResponseWriter, r *http.Re
 	_, _ = DB.Exec(`
 		INSERT INTO external_status_activity (external_incident_id, kind, detail, created_by)
 		VALUES ($1,'created_internal',$2,$3)
-	`, externalID, fmt.Sprintf("Created internal incident %s", created.IncidentNumber), userID)
+	`, externalID, fmt.Sprintf("Created internal incident %s (%s)", created.IncidentNumber, created.Status), userID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"internal_incident": created,
-		"note":              "Created and linked. Provider resolution will not automatically resolve this internal incident.",
+		"note":              "Draft created and linked. Review before opening. Provider resolution will not automatically resolve this internal incident.",
 		"status":            "ok",
 	})
 }

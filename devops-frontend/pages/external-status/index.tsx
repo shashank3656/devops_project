@@ -492,8 +492,8 @@ export default function ExternalStatusPage() {
                   onClick={() => onIncidentScorecard('mapped')}
                 >
                   <strong>{summary.mapped_services_potentially_affected}</strong>
-                  <span>Services linked to outages</span>
-                  <small>{summary.mapped_services_potentially_affected ? 'Impact not confirmed' : 'None flagged'}</small>
+                  <span>Potentially affected services</span>
+                  <small>{summary.mapped_services_potentially_affected ? 'Until internal monitoring confirms' : 'None mapped'}</small>
                 </button>
                 <button
                   type="button"

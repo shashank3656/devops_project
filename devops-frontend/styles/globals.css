@@ -15283,6 +15283,34 @@ html[data-theme='dark'] .ext-provider-mark--custom { color: #C7D2FE; background:
   .ext-impact-split {
     grid-template-columns: 1fr 1fr;
   }
+
+  .ext-impact-split--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ext-response-panel .portal-surface__title {
+  margin-top: 18px;
+}
+
+.ext-response-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ext-response-candidate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ext-border, #E2E8F0);
+  border-radius: var(--ext-radius-control, 8px);
+  background: var(--ext-surface-2, #F1F5F9);
 }
 
 .ext-impact-panel {
