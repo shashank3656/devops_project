@@ -32,6 +32,9 @@ func externalStatusHandler(w http.ResponseWriter, r *http.Request) {
 		serveExternalStatusProviderDetail(w, r, userID, id)
 	case rest == "providers":
 		serveExternalStatusProviders(w, r, userID)
+	case strings.HasPrefix(rest, "subscriptions/"):
+		id, _ := strconv.Atoi(strings.TrimPrefix(rest, "subscriptions/"))
+		serveExternalStatusSubscriptionDetail(w, r, userID, id)
 	case rest == "subscriptions":
 		serveExternalStatusSubscriptions(w, r, userID)
 	case rest == "detect":
@@ -218,12 +221,16 @@ func serveExternalStatusSubscriptions(w http.ResponseWriter, r *http.Request, us
 			Components           []string            `json:"components"`
 			AllServicesInRegions bool                `json:"all_services_in_regions"`
 			IncludeGlobal        *bool               `json:"include_global"`
+			GlobalOnlyConfirmed  bool                `json:"global_only_confirmed"`
 			SeverityThreshold    string              `json:"severity_threshold"`
 			NotifyEnabled        *bool               `json:"notify_enabled"`
 			NotifyChannels       []string            `json:"notify_channels"`
 			NotifyDigest         bool                `json:"notify_digest"`
 			NotifyMaintenance    *bool               `json:"notify_maintenance"`
 			RecipientsText       string              `json:"recipients_text"`
+			UseInheritedEmail    bool                `json:"use_inherited_email"`
+			SlackDestination     string              `json:"slack_destination"`
+			TeamsDestination     string              `json:"teams_destination"`
 			Dependencies         []map[string]string `json:"dependencies"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -242,7 +249,25 @@ func serveExternalStatusSubscriptions(w http.ResponseWriter, r *http.Request, us
 		if body.NotifyMaintenance != nil {
 			notifyMaintenance = *body.NotifyMaintenance
 		}
-		item, err := createExternalStatusSubscription(userID, body.ProviderID, body.SpaceKey, body.ProjectID, body.Environment, body.Regions, body.Components, body.AllServicesInRegions, includeGlobal, notify, body.SeverityThreshold, body.NotifyChannels, body.NotifyDigest, notifyMaintenance, body.RecipientsText)
+		provider, providerErr := getExternalStatusProvider(body.ProviderID)
+		if providerErr != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Provider not found for this subscription.", providerErr)
+			return
+		}
+		if err := validateExternalStatusSubscriptionInput(provider.ProviderKind, body.Regions, includeGlobal, body.GlobalOnlyConfirmed, notify, body.NotifyChannels, body.RecipientsText, body.UseInheritedEmail, body.SlackDestination, body.TeamsDestination, body.SeverityThreshold); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
+			return
+		}
+		threshold := body.SeverityThreshold
+		if strings.EqualFold(strings.TrimSpace(threshold), "maintenance") {
+			threshold = "degraded"
+			notifyMaintenance = true
+		}
+		recipients := body.RecipientsText
+		if body.UseInheritedEmail {
+			recipients = ""
+		}
+		item, err := createExternalStatusSubscription(userID, body.ProviderID, body.SpaceKey, body.ProjectID, body.Environment, body.Regions, body.Components, body.AllServicesInRegions, includeGlobal, notify, threshold, body.NotifyChannels, body.NotifyDigest, notifyMaintenance, recipients)
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "Subscription could not be saved.", err)
 			return
@@ -255,6 +280,128 @@ func serveExternalStatusSubscriptions(w http.ResponseWriter, r *http.Request, us
 			"preview_note": "These events would match your configuration after the next successful collection.",
 			"status":       "ok",
 		})
+	default:
+		writeMethodNotAllowed(w, r)
+	}
+}
+
+func serveExternalStatusSubscriptionDetail(w http.ResponseWriter, r *http.Request, userID, id int) {
+	if id <= 0 {
+		writeAPIError(w, r, http.StatusNotFound, "Subscription not found.", errExternalStatusMissing)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		item, err := getExternalStatusSubscription(id)
+		if err != nil {
+			writeAPIError(w, r, http.StatusNotFound, "Subscription not found.", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"subscription": item, "status": "ok"})
+	case http.MethodPatch:
+		_, ok := requireDevopsManager(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			Environment          *string             `json:"environment"`
+			Regions              []string            `json:"regions"`
+			Components           []string            `json:"components"`
+			AllServicesInRegions *bool               `json:"all_services_in_regions"`
+			IncludeGlobal        *bool               `json:"include_global"`
+			GlobalOnlyConfirmed  bool                `json:"global_only_confirmed"`
+			SeverityThreshold    *string             `json:"severity_threshold"`
+			NotifyEnabled        *bool               `json:"notify_enabled"`
+			NotifyChannels       []string            `json:"notify_channels"`
+			NotifyDigest         *bool               `json:"notify_digest"`
+			NotifyMaintenance    *bool               `json:"notify_maintenance"`
+			RecipientsText       *string             `json:"recipients_text"`
+			UseInheritedEmail    bool                `json:"use_inherited_email"`
+			SlackDestination     string              `json:"slack_destination"`
+			TeamsDestination     string              `json:"teams_destination"`
+			Dependencies         []map[string]string `json:"dependencies"`
+			Pause                *bool               `json:"pause"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
+			return
+		}
+		current, err := getExternalStatusSubscription(id)
+		if err != nil {
+			writeAPIError(w, r, http.StatusNotFound, "Subscription not found.", err)
+			return
+		}
+		provider, providerErr := getExternalStatusProvider(current.ProviderID)
+		if providerErr != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Provider not found for this subscription.", providerErr)
+			return
+		}
+		regions := current.Regions
+		if body.Regions != nil {
+			regions = body.Regions
+		}
+		includeGlobal := current.IncludeGlobal
+		if body.IncludeGlobal != nil {
+			includeGlobal = *body.IncludeGlobal
+		}
+		notify := current.NotifyEnabled
+		if body.Pause != nil {
+			notify = !*body.Pause
+		}
+		if body.NotifyEnabled != nil {
+			notify = *body.NotifyEnabled
+		}
+		channels := current.NotifyChannels
+		if body.NotifyChannels != nil {
+			channels = body.NotifyChannels
+		}
+		threshold := current.SeverityThreshold
+		if body.SeverityThreshold != nil {
+			threshold = *body.SeverityThreshold
+		}
+		if strings.EqualFold(strings.TrimSpace(threshold), "maintenance") {
+			threshold = "degraded"
+		}
+		recipients := current.RecipientsText
+		if body.RecipientsText != nil {
+			recipients = *body.RecipientsText
+		}
+		if body.UseInheritedEmail {
+			recipients = ""
+		}
+		pauseOnly := body.Pause != nil && body.Regions == nil && body.Components == nil && body.NotifyChannels == nil && body.Environment == nil && body.SeverityThreshold == nil
+		if !pauseOnly {
+			useInherited := body.UseInheritedEmail || (recipients == "" && containsStringFold(channels, "email"))
+			if err := validateExternalStatusSubscriptionInput(provider.ProviderKind, regions, includeGlobal, body.GlobalOnlyConfirmed || len(normalizeExternalStatusTokenList(regions)) > 0, notify, channels, recipients, useInherited, body.SlackDestination, body.TeamsDestination, threshold); err != nil {
+				writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
+				return
+			}
+		}
+		item, err := updateExternalStatusSubscription(id, externalStatusSubscriptionUpdate{
+			Environment:          body.Environment,
+			Regions:              body.Regions,
+			Components:           body.Components,
+			AllServicesInRegions: body.AllServicesInRegions,
+			IncludeGlobal:        body.IncludeGlobal,
+			SeverityThreshold:    &threshold,
+			NotifyEnabled:        &notify,
+			NotifyChannels:       body.NotifyChannels,
+			NotifyDigest:         body.NotifyDigest,
+			NotifyMaintenance:    body.NotifyMaintenance,
+			RecipientsText:       &recipients,
+		})
+		if err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Subscription could not be updated.", err)
+			return
+		}
+		if body.Dependencies != nil {
+			_ = saveExternalStatusDependencies(item.ID, body.Dependencies)
+		}
+		_, _ = DB.Exec(`
+			INSERT INTO external_status_activity (provider_id, kind, detail, created_by)
+			VALUES ($1,'subscription_updated',$2,$3)
+		`, item.ProviderID, fmt.Sprintf("Subscription #%d updated (notify=%t)", item.ID, item.NotifyEnabled), userID)
+		writeJSON(w, http.StatusOK, map[string]any{"subscription": item, "status": "ok"})
 	default:
 		writeMethodNotAllowed(w, r)
 	}

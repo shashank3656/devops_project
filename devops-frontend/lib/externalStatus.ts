@@ -160,7 +160,95 @@ export function componentLabel(value?: string): string {
   if (raw.toLowerCase() === 'ec2') return 'EC2';
   if (raw.toLowerCase() === 'eks') return 'EKS';
   if (raw.toLowerCase() === 'aks') return 'AKS';
+  if (raw.toLowerCase() === 'git operations') return 'Git operations';
+  if (raw.toLowerCase() === 'api requests') return 'API requests';
   return raw;
+}
+
+export function componentsSummary(components?: string[], visible = 3): { summary: string; remaining: number; all: string[] } {
+  const all = Array.from(new Set((components || []).map((item) => item.trim()).filter(Boolean)));
+  const labels = all.map(componentLabel);
+  if (!labels.length) return { summary: 'No components', remaining: 0, all: labels };
+  if (labels.length <= visible) return { summary: labels.join(', '), remaining: 0, all: labels };
+  const shown = labels.slice(0, visible).join(', ');
+  const remaining = labels.length - visible;
+  return { summary: `${shown} +${remaining}`, remaining, all: labels };
+}
+
+export function channelLabel(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'in_app':
+      return 'In-app notifications';
+    case 'email':
+      return 'Email';
+    case 'slack':
+    case 'chat':
+      return 'Slack';
+    case 'teams':
+      return 'Microsoft Teams';
+    default:
+      return known(value);
+  }
+}
+
+export function channelsLabel(channels?: string[]): string {
+  if (!channels?.length) return 'In-app notifications';
+  return channels.map(channelLabel).join(', ');
+}
+
+export function integrationLabel(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'public_feed':
+      return 'Public status feed';
+    case 'statuspage':
+    case 'statuspage_v2':
+      return 'Statuspage API';
+    case 'service_health_webhook':
+      return 'Service Health webhook';
+    case 'eventbridge':
+    case 'account_health':
+      return 'Account health events';
+    case 'rss_atom':
+      return 'RSS / Atom feed';
+    case 'json_incidents':
+      return 'JSON incident feed';
+    case 'custom':
+      return 'Custom feed';
+    case 'public_status':
+      return 'Public status page';
+    default:
+      return known(value);
+  }
+}
+
+export function severityThresholdLabel(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'major':
+      return 'Major outage and above';
+    case 'degraded':
+      return 'Degraded performance or worse';
+    case 'minor':
+      return 'Minor / informational and above';
+    case 'maintenance':
+      return 'Degraded performance or worse';
+    default:
+      return known(value);
+  }
+}
+
+export function providerKindLabel(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'aws':
+      return 'AWS';
+    case 'azure':
+      return 'Azure';
+    case 'github':
+      return 'GitHub';
+    case 'custom':
+      return 'Custom provider';
+    default:
+      return known(value);
+  }
 }
 
 export function scopeSummary(subscriptions: ExternalSubscription[], providers: ExternalProvider[]): string {
@@ -176,7 +264,7 @@ export function scopeSummary(subscriptions: ExternalSubscription[], providers: E
     parts.push(`${providerName.split(' ')[0]} ${regionsLabel(regions)}`);
   }
   if (components.length) {
-    parts.push(components.slice(0, 3).map(componentLabel).join(', '));
+    parts.push(componentsSummary(components).summary);
   } else if (kinds.length) {
     parts.push(kinds.slice(0, 2).join(' · '));
   }
@@ -190,7 +278,18 @@ export function monitoredScopeLabel(sub?: ExternalSubscription | null, provider?
     ? 'all services'
     : `${sub.components?.length || 0} service${(sub.components?.length || 0) === 1 ? '' : 's'}`;
   if (provider?.provider_kind === 'github') {
-    return `${sub.components?.length || 0} component${(sub.components?.length || 0) === 1 ? '' : 's'}`;
+    return componentsSummary(sub.components).summary;
   }
   return [regionPart, servicePart].filter(Boolean).join(' · ');
+}
+
+export function canManageExternalStatus(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem('devops_user');
+    const user = raw ? (JSON.parse(raw) as { role?: string; devops_profile?: { is_manager?: boolean } }) : null;
+    return user?.role === 'admin' || Boolean(user?.devops_profile?.is_manager);
+  } catch {
+    return false;
+  }
 }

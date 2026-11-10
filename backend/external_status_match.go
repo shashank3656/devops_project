@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"time"
 )
@@ -170,12 +171,15 @@ func externalStatusImpactRank(impact string) int {
 	switch normalizeExternalStatusToken(impact) {
 	case "critical", "major":
 		return 4
-	case "partial_outage", "partial", "degraded", "minor":
+	case "partial_outage", "partial", "degraded":
 		return 3
-	case "maintenance":
+	case "minor":
 		return 2
-	case "none", "operational", "resolved":
+	case "maintenance":
+		// Maintenance is gated by notify_maintenance, not severity threshold.
 		return 1
+	case "none", "operational", "resolved":
+		return 0
 	default:
 		return 0
 	}
@@ -183,8 +187,68 @@ func externalStatusImpactRank(impact string) int {
 
 func externalStatusMeetsThreshold(impact, threshold string) bool {
 	want := normalizeExternalStatusToken(threshold)
-	if want == "" {
+	if want == "" || want == "maintenance" {
 		want = "degraded"
 	}
 	return externalStatusImpactRank(impact) >= externalStatusImpactRank(want)
+}
+
+func containsStringFold(values []string, want string) bool {
+	want = strings.ToLower(strings.TrimSpace(want))
+	for _, value := range values {
+		if strings.ToLower(strings.TrimSpace(value)) == want {
+			return true
+		}
+	}
+	return false
+}
+
+func validateExternalStatusSubscriptionInput(providerKind string, regions []string, includeGlobal, globalOnlyConfirmed, notifyEnabled bool, channels []string, recipientsText string, useInheritedEmail bool, slackDestination, teamsDestination, severityThreshold string) error {
+	kind := strings.ToLower(strings.TrimSpace(providerKind))
+	cleanRegions := normalizeExternalStatusTokenList(regions)
+	if (kind == "aws" || kind == "azure") && len(cleanRegions) == 0 {
+		if !includeGlobal || !globalOnlyConfirmed {
+			return fmt.Errorf("Select at least one region, or enable global events and confirm global-only monitoring.")
+		}
+	}
+	threshold := normalizeExternalStatusToken(severityThreshold)
+	if threshold == "maintenance" {
+		threshold = "degraded"
+	}
+	if threshold != "" && threshold != "major" && threshold != "degraded" && threshold != "minor" {
+		return fmt.Errorf("Severity threshold must be major, degraded, or minor. Maintenance is configured separately.")
+	}
+	if !notifyEnabled {
+		return nil
+	}
+	if len(channels) == 0 {
+		return fmt.Errorf("Choose at least one notification channel, or turn notifications off.")
+	}
+	settings, _ := loadOpsNotificationSettings()
+	for _, channel := range channels {
+		switch strings.ToLower(strings.TrimSpace(channel)) {
+		case "email":
+			emails := parseExternalStatusRecipientEmails(recipientsText)
+			if len(emails) == 0 && !useInheritedEmail {
+				return fmt.Errorf("Add email recipients, or choose the inherited project notification destination.")
+			}
+			if useInheritedEmail && !settings.EmailEnabled {
+				return fmt.Errorf("Inherited email delivery is unavailable until email is enabled in notification settings.")
+			}
+			for _, email := range emails {
+				if !strings.Contains(email, "@") || strings.Contains(email, " ") {
+					return fmt.Errorf("Enter valid email addresses, separated by commas.")
+				}
+			}
+		case "slack", "chat":
+			if strings.TrimSpace(slackDestination) != "ops_slack" || !settings.SlackEnabled || settings.effectiveSlackWebhookURL() == "" {
+				return fmt.Errorf("Choose a connected Slack destination in Notification settings.")
+			}
+		case "teams":
+			if strings.TrimSpace(teamsDestination) != "ops_teams" || !settings.TeamsEnabled || settings.effectiveTeamsWebhookURL() == "" {
+				return fmt.Errorf("Choose a connected Teams destination in Notification settings.")
+			}
+		}
+	}
+	return nil
 }

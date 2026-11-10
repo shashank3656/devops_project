@@ -11,6 +11,13 @@ const TOKEN_KEY = 'devops_token';
 
 type ProjectOption = { id: number; name: string; code?: string; environments?: string[] };
 type ServiceOption = { name: string; team?: string; owner?: string };
+type NotifySettings = {
+  email_enabled?: boolean;
+  slack_enabled?: boolean;
+  slack_configured?: boolean;
+  teams_enabled?: boolean;
+  teams_configured?: boolean;
+};
 
 const AWS_REGIONS = [
   { code: 'ap-south-1', name: 'Mumbai' },
@@ -33,6 +40,39 @@ const PROVIDER_TILES = [
   { id: 'github', title: 'GitHub', copy: 'Official Status API components' },
   { id: 'custom', title: 'Custom provider', copy: 'Statuspage-compatible API or documented feed' },
 ];
+const SEVERITY_OPTIONS = [
+  { value: 'major', label: 'Major outage and above' },
+  { value: 'degraded', label: 'Degraded performance or worse' },
+  { value: 'minor', label: 'Minor / informational and above' },
+];
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function parseRecipientEmails(raw: string): string[] {
+  return raw
+    .split(/[,;\s]+/)
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0);
+}
+
+function severityLabel(value: string): string {
+  return SEVERITY_OPTIONS.find((item) => item.value === value)?.label || value;
+}
+
+function channelLabel(value: string): string {
+  switch (value) {
+    case 'in_app':
+      return 'In-app notifications';
+    case 'email':
+      return 'Email';
+    case 'slack':
+      return 'Slack';
+    case 'teams':
+      return 'Microsoft Teams';
+    default:
+      return value;
+  }
+}
 
 export default function ExternalStatusOnboardPage() {
   const apiUrl = useApiUrl();
@@ -46,8 +86,10 @@ export default function ExternalStatusOnboardPage() {
   const [statusURL, setStatusURL] = useState('https://status.aws.amazon.com/rss/all.rss');
   const [accountRef, setAccountRef] = useState('');
   const [includeGlobal, setIncludeGlobal] = useState(true);
+  const [globalOnlyConfirmed, setGlobalOnlyConfirmed] = useState(false);
   const [projectId, setProjectId] = useState('');
   const [environment, setEnvironment] = useState('');
+  const [projectEnvs, setProjectEnvs] = useState<string[]>([]);
   const [regionQuery, setRegionQuery] = useState('');
   const [regions, setRegions] = useState<string[]>([]);
   const [components, setComponents] = useState<string[]>([]);
@@ -61,6 +103,10 @@ export default function ExternalStatusOnboardPage() {
   const [notifyDigest, setNotifyDigest] = useState(false);
   const [notifyMaintenance, setNotifyMaintenance] = useState(true);
   const [recipients, setRecipients] = useState('');
+  const [useInheritedEmail, setUseInheritedEmail] = useState(false);
+  const [slackDestination, setSlackDestination] = useState('');
+  const [teamsDestination, setTeamsDestination] = useState('');
+  const [notifySettings, setNotifySettings] = useState<NotifySettings>({});
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [detection, setDetection] = useState<any>(null);
   const [preview, setPreview] = useState<any>(null);
@@ -69,6 +115,12 @@ export default function ExternalStatusOnboardPage() {
   const [customComponent, setCustomComponent] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const needsRegionalScope = providerKind === 'aws' || providerKind === 'azure';
+  const selectedProject = projects.find((item) => String(item.id) === projectId);
+  const environmentOptions = projectEnvs.length
+    ? projectEnvs
+    : (selectedProject?.environments || []);
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -81,8 +133,21 @@ export default function ExternalStatusOnboardPage() {
           id: item.id,
           name: item.name || 'Project',
           code: item.code || '',
-          environments: Array.isArray(item.environments) ? item.environments : [],
+          environments: Array.isArray(item.environments) ? item.environments.map((value: unknown) => String(value)).filter(Boolean) : [],
         })).filter((item: ProjectOption) => item.id > 0));
+      })
+      .catch(() => undefined);
+    fetch(`${apiUrl}/api/devops/notification-settings`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => res.json().catch(() => ({})))
+      .then((body) => {
+        const settings = body?.settings || {};
+        setNotifySettings({
+          email_enabled: Boolean(settings.email_enabled),
+          slack_enabled: Boolean(settings.slack_enabled),
+          slack_configured: Boolean(settings.slack_configured),
+          teams_enabled: Boolean(settings.teams_enabled),
+          teams_configured: Boolean(settings.teams_configured),
+        });
       })
       .catch(() => undefined);
   }, [apiUrl]);
@@ -91,6 +156,36 @@ export default function ExternalStatusOnboardPage() {
     if (scope.projectId && !projectId) setProjectId(String(scope.projectId));
     if (scope.environment && !environment) setEnvironment(scope.environment);
   }, [environment, projectId, scope.environment, scope.projectId]);
+
+  useEffect(() => {
+    if (!projectId) {
+      setProjectEnvs([]);
+      return;
+    }
+    const token = localStorage.getItem(TOKEN_KEY);
+    const fromProject = selectedProject?.environments || [];
+    if (!token) {
+      setProjectEnvs(fromProject);
+      return;
+    }
+    const params = new URLSearchParams({ project_id: projectId });
+    fetch(`${apiUrl}/api/devops/environment-catalog?${params}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const names = Array.isArray(data?.environments)
+          ? data.environments.map((row: { name?: string }) => String(row?.name || '').trim()).filter(Boolean)
+          : [];
+        setProjectEnvs(names.length ? names : fromProject);
+      })
+      .catch(() => setProjectEnvs(fromProject));
+  }, [apiUrl, projectId, selectedProject?.environments]);
+
+  useEffect(() => {
+    if (!environment) return;
+    if (environmentOptions.length && !environmentOptions.includes(environment)) {
+      setEnvironment('');
+    }
+  }, [environment, environmentOptions]);
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -114,6 +209,7 @@ export default function ExternalStatusOnboardPage() {
   }, [apiUrl, environment, projectId]);
 
   useEffect(() => {
+    setGlobalOnlyConfirmed(false);
     if (providerKind === 'github') {
       setDisplayName('GitHub Status');
       setIntegrationType('statuspage');
@@ -145,6 +241,17 @@ export default function ExternalStatusOnboardPage() {
     }
   }, [providerKind]);
 
+  useEffect(() => {
+    if (!notifyChannels.includes('slack')) setSlackDestination('');
+    else if (!slackDestination && notifySettings.slack_configured && notifySettings.slack_enabled) {
+      setSlackDestination('ops_slack');
+    }
+    if (!notifyChannels.includes('teams')) setTeamsDestination('');
+    else if (!teamsDestination && notifySettings.teams_configured && notifySettings.teams_enabled) {
+      setTeamsDestination('ops_teams');
+    }
+  }, [notifyChannels, notifySettings, slackDestination, teamsDestination]);
+
   const regionOptions = providerKind === 'azure' ? AZURE_REGIONS : providerKind === 'aws' ? AWS_REGIONS : [];
   const componentOptions = providerKind === 'github'
     ? GITHUB_COMPONENTS
@@ -164,6 +271,83 @@ export default function ExternalStatusOnboardPage() {
     const q = serviceQuery.trim().toLowerCase();
     return serviceCatalog.filter((item) => !q || item.name.toLowerCase().includes(q) || (item.team || '').toLowerCase().includes(q));
   }, [serviceCatalog, serviceQuery]);
+
+  const isGlobalOnly = needsRegionalScope && regions.length === 0 && includeGlobal;
+  const scopeValid = !needsRegionalScope || regions.length > 0 || (includeGlobal && globalOnlyConfirmed);
+
+  const recipientEmails = useMemo(() => parseRecipientEmails(recipients), [recipients]);
+  const invalidRecipients = recipientEmails.filter((email) => !EMAIL_PATTERN.test(email));
+  const emailSelected = notifyChannels.includes('email');
+  const slackSelected = notifyChannels.includes('slack');
+  const teamsSelected = notifyChannels.includes('teams');
+  const emailDestinationOk = !notifyEnabled || !emailSelected
+    || recipientEmails.length > 0
+    || (useInheritedEmail && Boolean(notifySettings.email_enabled));
+  const slackDestinationOk = !notifyEnabled || !slackSelected || slackDestination === 'ops_slack';
+  const teamsDestinationOk = !notifyEnabled || !teamsSelected || teamsDestination === 'ops_teams';
+  const notifyValid = !notifyEnabled
+    || (
+      notifyChannels.length > 0
+      && emailDestinationOk
+      && slackDestinationOk
+      && teamsDestinationOk
+      && invalidRecipients.length === 0
+    );
+
+  const scopeError = useMemo(() => {
+    if (!needsRegionalScope) return '';
+    if (regions.length > 0) return '';
+    if (!includeGlobal) {
+      return 'Select at least one region, or enable global events and confirm global-only monitoring.';
+    }
+    if (!globalOnlyConfirmed) {
+      return 'No regions are selected. Confirm global-only monitoring, or choose at least one region.';
+    }
+    return '';
+  }, [globalOnlyConfirmed, includeGlobal, needsRegionalScope, regions.length]);
+
+  const notifyError = useMemo(() => {
+    if (!notifyEnabled) return '';
+    if (!notifyChannels.length) return 'Choose at least one notification channel, or turn notifications off.';
+    if (emailSelected) {
+      if (invalidRecipients.length) return 'Enter valid email addresses, separated by commas.';
+      if (!recipientEmails.length && !useInheritedEmail) {
+        return 'Add email recipients, or choose the inherited project notification destination.';
+      }
+      if (useInheritedEmail && !notifySettings.email_enabled) {
+        return 'Inherited email delivery is unavailable until email is enabled in notification settings.';
+      }
+    }
+    if (slackSelected && slackDestination !== 'ops_slack') {
+      return notifySettings.slack_configured && notifySettings.slack_enabled
+        ? 'Choose the connected Slack channel destination.'
+        : 'Slack is not connected. Open Notification settings to connect Slack, or remove the Slack channel.';
+    }
+    if (teamsSelected && teamsDestination !== 'ops_teams') {
+      return notifySettings.teams_configured && notifySettings.teams_enabled
+        ? 'Choose the connected Teams channel destination.'
+        : 'Teams is not connected. Open Notification settings to connect Teams, or remove the Teams channel.';
+    }
+    return '';
+  }, [
+    emailSelected,
+    invalidRecipients.length,
+    notifyChannels.length,
+    notifyEnabled,
+    notifySettings.email_enabled,
+    notifySettings.slack_configured,
+    notifySettings.slack_enabled,
+    notifySettings.teams_configured,
+    notifySettings.teams_enabled,
+    recipientEmails.length,
+    slackDestination,
+    slackSelected,
+    teamsDestination,
+    teamsSelected,
+    useInheritedEmail,
+  ]);
+
+  const canStartMonitoring = scopeValid && notifyValid && !saving;
 
   const detect = async () => {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -193,6 +377,10 @@ export default function ExternalStatusOnboardPage() {
   const runPreview = async () => {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
+    if (scopeError) {
+      setError(scopeError);
+      return;
+    }
     setError('');
     const response = await fetch(`${apiUrl}/api/devops/external-status/preview-match`, {
       method: 'POST',
@@ -235,23 +423,45 @@ export default function ExternalStatusOnboardPage() {
   const useConnectedRegions = () => {
     if (providerKind === 'aws') setRegions(['ap-south-1', 'ap-south-2']);
     if (providerKind === 'azure') setRegions(['centralindia', 'southindia']);
+    setGlobalOnlyConfirmed(false);
+  };
+
+  const goNext = () => {
+    if (step === 2 && scopeError) {
+      setError(scopeError);
+      return;
+    }
+    setError('');
+    setStep((current) => current + 1);
   };
 
   const monitorSummary = useMemo(() => {
     const serviceNames = allServices
       ? 'all services in selected regions'
       : (components.length ? components.map(componentLabel).join(' and ') : 'selected components');
-    const regionNames = regions.length ? regions.map(regionLabel).join(' and ') : 'no regional scope';
+    const regionNames = regions.length
+      ? regions.map(regionLabel).join(' and ')
+      : (isGlobalOnly ? 'global events only' : 'no regional scope');
     if (providerKind === 'github') {
       return `GitHub ${components.map(componentLabel).join(' and ') || 'components'}.`;
     }
     return `${displayName.split(' ')[0]} ${serviceNames} in ${regionNames}.`;
-  }, [allServices, components, displayName, providerKind, regions]);
+  }, [allServices, components, displayName, isGlobalOnly, providerKind, regions]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
+    if (scopeError) {
+      setError(scopeError);
+      setStep(2);
+      return;
+    }
+    if (notifyError) {
+      setError(notifyError);
+      setStep(4);
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -287,12 +497,16 @@ export default function ExternalStatusOnboardPage() {
           components,
           all_services_in_regions: allServices,
           include_global: includeGlobal,
-          severity_threshold: severity,
+          global_only_confirmed: isGlobalOnly && globalOnlyConfirmed,
+          severity_threshold: severity === 'maintenance' ? 'degraded' : severity,
           notify_enabled: notifyEnabled,
           notify_channels: notifyChannels.length ? notifyChannels : ['in_app'],
           notify_digest: notifyDigest,
           notify_maintenance: notifyMaintenance,
-          recipients_text: recipients,
+          recipients_text: emailSelected && !useInheritedEmail ? recipients.trim() : '',
+          use_inherited_email: emailSelected && useInheritedEmail,
+          slack_destination: slackSelected ? slackDestination : '',
+          teams_destination: teamsSelected ? teamsDestination : '',
           dependencies,
         }),
       });
@@ -392,16 +606,39 @@ export default function ExternalStatusOnboardPage() {
                 <div className="portal-form-grid">
                   <label className="label">
                     Project
-                    <select className="input" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+                    <select
+                      className="input"
+                      value={projectId}
+                      onChange={(event) => {
+                        setProjectId(event.target.value);
+                        setEnvironment('');
+                        setSelectedServices([]);
+                      }}
+                    >
                       <option value="">Space default</option>
                       {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                     </select>
                   </label>
                   <label className="label">
                     Environment
-                    <input className="input" value={environment} onChange={(event) => setEnvironment(event.target.value)} placeholder="production" />
+                    <select
+                      className="input"
+                      value={environment}
+                      onChange={(event) => setEnvironment(event.target.value)}
+                      disabled={!projectId}
+                    >
+                      <option value="">All environments</option>
+                      {environmentOptions.map((env) => (
+                        <option key={env} value={env}>{env}</option>
+                      ))}
+                    </select>
                   </label>
                 </div>
+                {!projectId ? (
+                  <p className="access-hint">Choose a project to load its environments (`prod`, `dev`, `uat`, …).</p>
+                ) : !environmentOptions.length ? (
+                  <p className="access-hint">This project has no environments configured yet. All environments remains available.</p>
+                ) : null}
 
                 {regionOptions.length ? (
                   <div className="ext-region-picker">
@@ -414,16 +651,23 @@ export default function ExternalStatusOnboardPage() {
                     </div>
                     <div className="ext-selected-chips">
                       {regions.map((code) => (
-                        <button key={code} type="button" className="ext-selected-chip" onClick={() => toggleValue(regions, code, setRegions)}>
+                        <button key={code} type="button" className="ext-selected-chip" onClick={() => { toggleValue(regions, code, setRegions); setGlobalOnlyConfirmed(false); }}>
                           {regionLabel(code)} ×
                         </button>
                       ))}
-                      {!regions.length ? <span className="access-hint">No regions selected. Avoid selecting every region by default.</span> : null}
+                      {!regions.length ? <span className="access-hint">No regions selected. Choose regions, or confirm global-only monitoring below.</span> : null}
                     </div>
                     <div className="ext-option-list">
                       {filteredRegions.map((item) => (
                         <label key={item.code} className="catalog-editor__toggle-label">
-                          <input type="checkbox" checked={regions.includes(item.code)} onChange={() => toggleValue(regions, item.code, setRegions)} />
+                          <input
+                            type="checkbox"
+                            checked={regions.includes(item.code)}
+                            onChange={() => {
+                              toggleValue(regions, item.code, setRegions);
+                              setGlobalOnlyConfirmed(false);
+                            }}
+                          />
                           <span>{item.name} <small>({item.code})</small></span>
                         </label>
                       ))}
@@ -516,29 +760,43 @@ export default function ExternalStatusOnboardPage() {
                   </div>
                 ) : null}
 
-              <label className="catalog-editor__toggle-label">
-                <input type="checkbox" checked={includeGlobal} onChange={(event) => setIncludeGlobal(event.target.checked)} />
-                <span>Global service events (separate from regional selections; matched by affected scope)</span>
-              </label>
-              <div className="portal-form-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => void runPreview()}>Preview matching events</button>
-              </div>
-              {preview ? (
-                <div className="ext-review-box">
-                  <p><strong>{preview.preview_note || 'These events would match your configuration.'}</strong></p>
-                  <p className="access-hint">
-                    Sample total {preview.sample_total || 0} · matching shown {(preview.matching_events || []).length} · suppressed {preview.suppressed_count || 0}
-                    {preview.supports_regions === false ? ' · Structured region filtering is limited for this feed.' : ''}
-                  </p>
-                  <ul className="ext-activity">
-                    {(preview.matching_events || []).slice(0, 5).map((item: any, index: number) => (
-                      <li key={`${item.title}-${index}`}>{item.title} · {item.relevance} · {(item.regions || []).join(', ') || 'region unknown'}</li>
-                    ))}
-                  </ul>
+                <label className="catalog-editor__toggle-label">
+                  <input
+                    type="checkbox"
+                    checked={includeGlobal}
+                    onChange={(event) => {
+                      setIncludeGlobal(event.target.checked);
+                      if (!event.target.checked) setGlobalOnlyConfirmed(false);
+                    }}
+                  />
+                  <span>Include global service events (matched by affected scope, separate from regional selections)</span>
+                </label>
+                {isGlobalOnly ? (
+                  <label className="catalog-editor__toggle-label">
+                    <input type="checkbox" checked={globalOnlyConfirmed} onChange={(event) => setGlobalOnlyConfirmed(event.target.checked)} />
+                    <span>Confirm global-only monitoring — no regions selected; only global events will match</span>
+                  </label>
+                ) : null}
+                {scopeError ? <p className="access-hint ext-text--warn">{scopeError}</p> : null}
+                <div className="portal-form-actions">
+                  <button type="button" className="btn btn-secondary" onClick={() => void runPreview()} disabled={Boolean(scopeError)}>Preview matching events</button>
                 </div>
-              ) : null}
-            </fieldset>
-          ) : null}
+                {preview ? (
+                  <div className="ext-review-box">
+                    <p><strong>{preview.preview_note || 'These events would match your configuration.'}</strong></p>
+                    <p className="access-hint">
+                      Sample total {preview.sample_total || 0} · matching shown {(preview.matching_events || []).length} · suppressed {preview.suppressed_count || 0}
+                      {preview.supports_regions === false ? ' · Structured region filtering is limited for this feed.' : ''}
+                    </p>
+                    <ul className="ext-activity">
+                      {(preview.matching_events || []).slice(0, 5).map((item: any, index: number) => (
+                        <li key={`${item.title}-${index}`}>{item.title} · {item.relevance} · {(item.regions || []).join(', ') || 'region unknown'}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </fieldset>
+            ) : null}
 
             {step === 3 ? (
               <fieldset className="form-section">
@@ -578,44 +836,132 @@ export default function ExternalStatusOnboardPage() {
                 <legend className="form-section__title">Configure alerts</legend>
                 <div className="portal-form-grid">
                   <label className="label">
-                    Severity threshold
+                    Incident severity threshold
                     <select className="input" value={severity} onChange={(event) => setSeverity(event.target.value)}>
-                      <option value="major">Major and above</option>
-                      <option value="degraded">Degraded / partial and above</option>
-                      <option value="maintenance">Include maintenance</option>
+                      {SEVERITY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
                     </select>
                   </label>
-                  <label className="label">
-                    Email / chat recipients
-                    <input className="input" value={recipients} onChange={(event) => setRecipients(event.target.value)} placeholder="ops@example.com, oncall@example.com" />
-                  </label>
                 </div>
+                <p className="access-hint">Severity applies to incident impact only. Maintenance is a separate event type below.</p>
+
                 <p className="form-section__copy">Channels</p>
                 <div className="ext-option-list">
-                  {(['in_app', 'email', 'slack', 'teams'] as const).map((channel) => (
-                    <label key={channel} className="catalog-editor__toggle-label">
-                      <input type="checkbox" checked={notifyChannels.includes(channel)} onChange={() => toggleChannel(channel)} />
-                      <span>{channel === 'in_app' ? 'In-app' : channel === 'slack' ? 'Slack / chat' : channel.charAt(0).toUpperCase() + channel.slice(1)}</span>
-                    </label>
-                  ))}
+                  <label className="catalog-editor__toggle-label">
+                    <input type="checkbox" checked={notifyChannels.includes('in_app')} onChange={() => toggleChannel('in_app')} />
+                    <span>In-app notifications</span>
+                  </label>
+                  <label className="catalog-editor__toggle-label">
+                    <input type="checkbox" checked={emailSelected} onChange={() => toggleChannel('email')} />
+                    <span>Email</span>
+                  </label>
+                  <label className="catalog-editor__toggle-label">
+                    <input type="checkbox" checked={slackSelected} onChange={() => toggleChannel('slack')} />
+                    <span>Slack</span>
+                  </label>
+                  <label className="catalog-editor__toggle-label">
+                    <input type="checkbox" checked={teamsSelected} onChange={() => toggleChannel('teams')} />
+                    <span>Microsoft Teams</span>
+                  </label>
                 </div>
+
+                {emailSelected ? (
+                  <div className="ext-review-box">
+                    <p className="form-section__copy">Email destination</p>
+                    <label className="catalog-editor__toggle-label">
+                      <input
+                        type="radio"
+                        name="email-destination"
+                        checked={!useInheritedEmail}
+                        onChange={() => setUseInheritedEmail(false)}
+                      />
+                      <span>Send to specific recipients</span>
+                    </label>
+                    {!useInheritedEmail ? (
+                      <label className="label">
+                        Recipients
+                        <input
+                          className="input"
+                          value={recipients}
+                          onChange={(event) => setRecipients(event.target.value)}
+                          placeholder="ops@example.com, oncall@example.com"
+                          required={!useInheritedEmail}
+                        />
+                      </label>
+                    ) : null}
+                    <label className="catalog-editor__toggle-label">
+                      <input
+                        type="radio"
+                        name="email-destination"
+                        checked={useInheritedEmail}
+                        onChange={() => setUseInheritedEmail(true)}
+                        disabled={!notifySettings.email_enabled}
+                      />
+                      <span>
+                        Use inherited project notification recipients
+                        {notifySettings.email_enabled
+                          ? ' (email delivery enabled in Notification settings)'
+                          : ' — unavailable until email is enabled in Notification settings'}
+                      </span>
+                    </label>
+                  </div>
+                ) : null}
+
+                {slackSelected ? (
+                  <label className="label">
+                    Slack destination
+                    <select className="input" value={slackDestination} onChange={(event) => setSlackDestination(event.target.value)}>
+                      <option value="">Choose a connected Slack destination</option>
+                      {notifySettings.slack_configured && notifySettings.slack_enabled ? (
+                        <option value="ops_slack">Ops notification Slack webhook (connected)</option>
+                      ) : null}
+                    </select>
+                  </label>
+                ) : null}
+                {slackSelected && !(notifySettings.slack_configured && notifySettings.slack_enabled) ? (
+                  <p className="access-hint">
+                    No Slack webhook is connected.{' '}
+                    <Link href="/notification-settings">Open Notification settings</Link>
+                  </p>
+                ) : null}
+
+                {teamsSelected ? (
+                  <label className="label">
+                    Teams destination
+                    <select className="input" value={teamsDestination} onChange={(event) => setTeamsDestination(event.target.value)}>
+                      <option value="">Choose a connected Teams destination</option>
+                      {notifySettings.teams_configured && notifySettings.teams_enabled ? (
+                        <option value="ops_teams">Ops notification Teams webhook (connected)</option>
+                      ) : null}
+                    </select>
+                  </label>
+                ) : null}
+                {teamsSelected && !(notifySettings.teams_configured && notifySettings.teams_enabled) ? (
+                  <p className="access-hint">
+                    No Teams webhook is connected.{' '}
+                    <Link href="/notification-settings">Open Notification settings</Link>
+                  </p>
+                ) : null}
+
                 <label className="catalog-editor__toggle-label">
                   <input type="checkbox" checked={notifyEnabled} onChange={(event) => setNotifyEnabled(event.target.checked)} />
                   <span>Notify on new incidents, severity increases and resolutions</span>
                 </label>
                 <label className="catalog-editor__toggle-label">
                   <input type="checkbox" checked={notifyMaintenance} onChange={(event) => setNotifyMaintenance(event.target.checked)} />
-                  <span>Include maintenance notifications</span>
+                  <span>Also notify for maintenance events</span>
                 </label>
                 <label className="catalog-editor__toggle-label">
                   <input type="checkbox" checked={notifyDigest} onChange={(event) => setNotifyDigest(event.target.checked)} />
                   <span>Group routine updates into a digest when enabled</span>
                 </label>
+                {notifyError ? <p className="access-hint ext-text--warn">{notifyError}</p> : null}
                 <div className="ext-review-box">
                   <p><strong>You will monitor:</strong> {monitorSummary}</p>
-                  <p><strong>You will receive:</strong> {notifyEnabled ? 'new incidents, severity increases and resolutions.' : 'no automated notifications.'}</p>
-                  <p><strong>Global events:</strong> {includeGlobal ? 'included for selected services.' : 'excluded.'}</p>
-                  <p><strong>Channels:</strong> {notifyChannels.join(', ') || 'in_app'}</p>
+                  <p><strong>You will receive:</strong> {notifyEnabled ? `${severityLabel(severity)}${notifyMaintenance ? '; maintenance events included' : '; maintenance events excluded'}.` : 'no automated notifications.'}</p>
+                  <p><strong>Global events:</strong> {includeGlobal ? (isGlobalOnly ? 'global-only monitoring.' : 'included with selected regions.') : 'excluded.'}</p>
+                  <p><strong>Channels:</strong> {notifyChannels.map(channelLabel).join(', ') || 'None'}</p>
                   <p className="access-hint">{coverageNote}</p>
                 </div>
               </fieldset>
@@ -623,8 +969,21 @@ export default function ExternalStatusOnboardPage() {
 
             <div className="portal-form-actions">
               {step > 1 ? <button type="button" className="btn btn-secondary" onClick={() => setStep((current) => current - 1)}>Back</button> : null}
-              {step < 4 ? <button type="button" className="btn btn-primary" onClick={() => setStep((current) => current + 1)}>Continue</button> : null}
-              {step === 4 ? <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Starting…' : 'Start monitoring'}</button> : null}
+              {step < 4 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={goNext}
+                  disabled={step === 2 && !scopeValid}
+                >
+                  Continue
+                </button>
+              ) : null}
+              {step === 4 ? (
+                <button type="submit" className="btn btn-primary" disabled={!canStartMonitoring}>
+                  {saving ? 'Starting…' : 'Start monitoring'}
+                </button>
+              ) : null}
             </div>
           </form>
 
@@ -632,13 +991,13 @@ export default function ExternalStatusOnboardPage() {
             <h2 className="portal-surface__title">Configuration</h2>
             <dl className="expiry-facts">
               <div><dt>Provider</dt><dd>{displayName}</dd></div>
-              <div><dt>Project</dt><dd>{projects.find((item) => String(item.id) === projectId)?.name || 'Space default'}</dd></div>
-              <div><dt>Environment</dt><dd>{environment || 'Not set'}</dd></div>
-              <div><dt>Regions</dt><dd>{regions.length ? regions.map(regionLabel).join(', ') : (providerKind === 'github' ? 'Components only' : 'None selected')}</dd></div>
+              <div><dt>Project</dt><dd>{selectedProject?.name || 'Space default'}</dd></div>
+              <div><dt>Environment</dt><dd>{environment || 'All environments'}</dd></div>
+              <div><dt>Regions</dt><dd>{regions.length ? regions.map(regionLabel).join(', ') : (providerKind === 'github' ? 'Components only' : (isGlobalOnly && globalOnlyConfirmed ? 'Global only' : 'None selected'))}</dd></div>
               <div><dt>Components</dt><dd>{allServices ? 'All services in selected regions' : (components.map(componentLabel).join(', ') || 'None')}</dd></div>
               <div><dt>Dependencies</dt><dd>{selectedServices.length ? selectedServices.map((item) => item.name).join(', ') : 'None mapped'}</dd></div>
               <div><dt>Global events</dt><dd>{includeGlobal ? 'Included' : 'Excluded'}</dd></div>
-              <div><dt>Alerts</dt><dd>{notifyEnabled ? `${severity} · ${notifyChannels.join(', ')}` : 'Off'}</dd></div>
+              <div><dt>Alerts</dt><dd>{notifyEnabled ? `${severityLabel(severity)} · ${notifyChannels.map(channelLabel).join(', ')}` : 'Off'}</dd></div>
             </dl>
           </aside>
         </div>

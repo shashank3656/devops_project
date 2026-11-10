@@ -203,6 +203,97 @@ func listExternalStatusProviders(spaceKey string) ([]externalStatusProvider, err
 	return out, nil
 }
 
+type externalStatusSubscriptionUpdate struct {
+	Environment          *string
+	Regions              []string
+	Components           []string
+	AllServicesInRegions *bool
+	IncludeGlobal        *bool
+	SeverityThreshold    *string
+	NotifyEnabled        *bool
+	NotifyChannels       []string
+	NotifyDigest         *bool
+	NotifyMaintenance    *bool
+	RecipientsText       *string
+}
+
+func updateExternalStatusSubscription(id int, patch externalStatusSubscriptionUpdate) (externalStatusSubscription, error) {
+	current, err := getExternalStatusSubscription(id)
+	if err != nil {
+		return externalStatusSubscription{}, err
+	}
+	environment := current.Environment
+	if patch.Environment != nil {
+		environment = strings.TrimSpace(*patch.Environment)
+	}
+	regions := current.Regions
+	if patch.Regions != nil {
+		regions = patch.Regions
+	}
+	components := current.Components
+	if patch.Components != nil {
+		components = patch.Components
+	}
+	allServices := current.AllServicesInRegions
+	if patch.AllServicesInRegions != nil {
+		allServices = *patch.AllServicesInRegions
+	}
+	includeGlobal := current.IncludeGlobal
+	if patch.IncludeGlobal != nil {
+		includeGlobal = *patch.IncludeGlobal
+	}
+	threshold := current.SeverityThreshold
+	if patch.SeverityThreshold != nil {
+		threshold = firstNonEmpty(strings.TrimSpace(*patch.SeverityThreshold), "degraded")
+		if strings.EqualFold(threshold, "maintenance") {
+			threshold = "degraded"
+		}
+	}
+	notify := current.NotifyEnabled
+	if patch.NotifyEnabled != nil {
+		notify = *patch.NotifyEnabled
+	}
+	channels := current.NotifyChannels
+	if patch.NotifyChannels != nil {
+		channels = patch.NotifyChannels
+	}
+	if len(channels) == 0 {
+		channels = []string{"in_app"}
+	}
+	digest := current.NotifyDigest
+	if patch.NotifyDigest != nil {
+		digest = *patch.NotifyDigest
+	}
+	notifyMaintenance := current.NotifyMaintenance
+	if patch.NotifyMaintenance != nil {
+		notifyMaintenance = *patch.NotifyMaintenance
+	}
+	recipients := current.RecipientsText
+	if patch.RecipientsText != nil {
+		recipients = strings.TrimSpace(*patch.RecipientsText)
+	}
+	_, err = DB.Exec(`
+		UPDATE external_status_subscriptions
+		SET environment = $2,
+		    regions = $3::jsonb,
+		    components = $4::jsonb,
+		    all_services_in_regions = $5,
+		    include_global = $6,
+		    severity_threshold = $7,
+		    notify_enabled = $8,
+		    notify_channels = $9::jsonb,
+		    notify_digest = $10,
+		    notify_maintenance = $11,
+		    recipients_text = $12,
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE id = $1
+	`, id, environment, encodeJSONList(regions), encodeJSONList(components), allServices, includeGlobal, threshold, notify, encodeJSONList(channels), digest, notifyMaintenance, recipients)
+	if err != nil {
+		return externalStatusSubscription{}, err
+	}
+	return getExternalStatusSubscription(id)
+}
+
 func createExternalStatusSubscription(userID, providerID int, spaceKey string, projectID int, environment string, regions, components []string, allServices, includeGlobal, notify bool, threshold string, channels []string, digest, notifyMaintenance bool, recipientsText string) (externalStatusSubscription, error) {
 	if DB == nil {
 		return externalStatusSubscription{}, fmt.Errorf("database not initialized")
@@ -472,7 +563,13 @@ func rematchExternalStatusIncidentWithPreviousImpact(incidentID int, previousImp
 		if err != nil {
 			return err
 		}
-		if !sub.NotifyEnabled || !externalStatusMeetsThreshold(impact, sub.SeverityThreshold) {
+		var incidentKind string
+		_ = DB.QueryRow(`SELECT kind FROM external_status_incidents WHERE id = $1`, incidentID).Scan(&incidentKind)
+		if incidentKind == "maintenance" {
+			if !sub.NotifyEnabled || !sub.NotifyMaintenance {
+				continue
+			}
+		} else if !sub.NotifyEnabled || !externalStatusMeetsThreshold(impact, sub.SeverityThreshold) {
 			continue
 		}
 		if result.Relevance != relevanceRelevantProviderOutage && result.Relevance != relevanceConfirmedResourceImpact {

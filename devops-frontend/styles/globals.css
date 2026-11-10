@@ -14011,20 +14011,65 @@ html[data-theme] .delivery-shell .delivery-table th {
   margin: 0 0 16px;
 }
 
+.ext-scope-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
 .ext-filter-chips {
   display: none;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
 }
 
-.ext-filter-chips.is-open,
+.ext-filter-chips.is-open {
+  display: flex;
+}
+
 .ext-filters-toggle {
   display: inline-flex;
 }
 
 @media (min-width: 900px) {
-  .ext-filters-toggle { display: none; }
   .ext-filter-chips { display: flex; }
+  .ext-filters-toggle { display: none; }
+}
+
+.ext-subscription-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--ig-border, #E2E8F0);
+}
+
+.ext-subscription-card:last-of-type {
+  border-bottom: 0;
+}
+
+.ext-subscription-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ext-subscription-card__head h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.ext-subscription-edit {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--ig-border, #E2E8F0);
+  border-radius: 12px;
+  background: var(--ig-surface-2, #F8FAFC);
 }
 
 .ext-chip {

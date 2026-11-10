@@ -13,6 +13,7 @@ import {
   ago,
   collectionHealthLabel,
   componentLabel,
+  componentsSummary,
   impactLabel,
   impactTone,
   monitoredScopeLabel,
@@ -55,6 +56,7 @@ export default function ExternalStatusPage() {
   const [environmentFilter, setEnvironmentFilter] = useState('');
   const [refreshState, setRefreshState] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [scopeExpanded, setScopeExpanded] = useState(false);
   const [historyReport, setHistoryReport] = useState<any>(null);
 
   const projectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
@@ -177,6 +179,11 @@ export default function ExternalStatusPage() {
   );
 
   const selectedScope = scopeSummary(subscriptions, providers);
+  const monitoredComponents = useMemo(
+    () => Array.from(new Set(subscriptions.flatMap((item) => item.components || []))),
+    [subscriptions],
+  );
+  const componentScope = componentsSummary(monitoredComponents);
   const hasProviders = providers.length > 0;
   const filtersActive = Boolean(providerFilter || regionFilter || componentFilter || environmentFilter || viewAll);
 
@@ -259,16 +266,27 @@ export default function ExternalStatusPage() {
         {hasProviders ? (
           <>
             <div className="ext-scope-bar">
-              <button type="button" className="btn btn-secondary btn-sm ext-filters-toggle" onClick={() => setFiltersOpen((open) => !open)}>
-                Filters
-              </button>
+              <div className="ext-scope-bar__row">
+                <p className="ext-scope-summary">
+                  <strong>{selectedScope}</strong>
+                  {componentScope.remaining > 0 ? (
+                    <>
+                      {' '}
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScopeExpanded((open) => !open)}>
+                        {scopeExpanded ? 'Hide components' : 'Show all components'}
+                      </button>
+                    </>
+                  ) : null}
+                </p>
+                <button type="button" className="btn btn-secondary btn-sm ext-filters-toggle" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}>
+                  {filtersOpen ? 'Hide filters' : 'Filters'}
+                  {filtersActive ? ' · on' : ''}
+                </button>
+              </div>
+              {scopeExpanded && componentScope.remaining > 0 ? (
+                <p className="access-hint">Components: {componentScope.all.join(', ')}</p>
+              ) : null}
               <div className={`ext-filter-chips${filtersOpen ? ' is-open' : ''}`}>
-                <label className="ext-chip">
-                  <span>Project</span>
-                  <select value={projectId || ''} disabled>
-                    <option value="">{projectId ? `Project ${projectId}` : 'All projects'}</option>
-                  </select>
-                </label>
                 <label className="ext-chip">
                   <span>Environment</span>
                   <select value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
@@ -297,8 +315,10 @@ export default function ExternalStatusPage() {
                     {componentOptions.map((item) => <option key={item} value={item}>{componentLabel(item)}</option>)}
                   </select>
                 </label>
+                {filtersActive ? (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>Clear</button>
+                ) : null}
               </div>
-              <p className="ext-scope-summary"><strong>{selectedScope}</strong></p>
             </div>
 
             <section className="ext-scorecards" aria-label="External status summary">
@@ -339,9 +359,11 @@ export default function ExternalStatusPage() {
                       <input type="checkbox" checked={compactTable} onChange={(event) => setCompactTable(event.target.checked)} />
                       <span>Compact table</span>
                     </label>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setViewAll((value) => !value)}>
-                      {viewAll ? 'Show relevant only' : 'Browse all provider events'}
-                    </button>
+                    {viewAll ? (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setViewAll(false)}>
+                        Show relevant only
+                      </button>
+                    ) : null}
                   </>
                 ) : null}
               </div>
