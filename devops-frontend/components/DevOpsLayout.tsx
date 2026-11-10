@@ -281,7 +281,7 @@ function notifyKindLabel(kind: string): string {
   return kind.trim() || 'Update';
 }
 
-function notifyItemHref(item: { kind?: string; request_id?: number; message?: string }): string {
+function notifyItemHref(item: { kind?: string; request_id?: number | null; message?: string }): string {
   if (item.request_id) return `/tickets?id=${item.request_id}`;
   if ((item.kind || '').trim().toLowerCase() === 'external_status') {
     const match = String(item.message || '').match(/\/external-status\/(\d+)/);
