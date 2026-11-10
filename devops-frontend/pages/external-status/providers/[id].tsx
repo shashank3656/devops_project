@@ -16,7 +16,9 @@ import {
   componentsSummary,
   integrationLabel,
   monitoredScopeLabel,
+  operationalToneClass,
   providerKindLabel,
+  providerOperationalStatus,
   regionLabel,
   severityThresholdLabel,
 } from '../../../lib/externalStatus';
@@ -72,6 +74,7 @@ export default function ExternalStatusProviderPage() {
   const [provider, setProvider] = useState<ExternalProvider | null>(null);
   const [subscriptions, setSubscriptions] = useState<ExternalSubscription[]>([]);
   const [providerStatus, setProviderStatus] = useState('Unknown');
+  const [relevantIncidents, setRelevantIncidents] = useState(0);
   const [collectionHealth, setCollectionHealth] = useState('Unknown');
   const [diagnostics, setDiagnostics] = useState<any>(null);
   const [error, setError] = useState('');
@@ -100,6 +103,7 @@ export default function ExternalStatusProviderPage() {
         setProvider(body.provider || null);
         setSubscriptions(Array.isArray(body.subscriptions) ? body.subscriptions : []);
         setProviderStatus(typeof body.provider_status === 'string' ? body.provider_status : 'Unknown');
+        setRelevantIncidents(Number(body.relevant_incidents) || 0);
         setCollectionHealth(typeof body.collection_health === 'string' ? body.collection_health : collectionHealthLabel(body.provider?.collection_state));
         setDiagnostics(body.diagnostics || null);
         const needsDiagnose = ['failed', 'stale', 'not_connected'].includes(body.provider?.collection_state || '');
@@ -244,6 +248,13 @@ export default function ExternalStatusProviderPage() {
   };
 
   const needsAttention = ['failed', 'stale', 'not_connected'].includes(provider?.collection_state || '');
+  const notifyEnabled = !subscriptions.length || subscriptions.some((sub) => sub.notify_enabled !== false);
+  const operational = provider
+    ? providerOperationalStatus(provider, {
+      relevantOutageCount: relevantIncidents,
+      notifyEnabled,
+    })
+    : null;
 
   return (
     <DevOpsLayout>
@@ -253,7 +264,7 @@ export default function ExternalStatusProviderPage() {
           <div>
             <span className="portal-page__eyebrow">External Status · Providers</span>
             <h1 className="portal-page__title">{provider ? provider.display_name : 'Provider settings'}</h1>
-            <p className="portal-page__subtitle">Provider status and collection health stay separate.</p>
+            <p className="portal-page__subtitle">Green means no relevant disruption — collection health stays separate.</p>
           </div>
           <div className="portal-page__actions">
             <button type="button" className="btn btn-secondary" onClick={() => void refresh()} disabled={refreshState === 'Checking'}>
@@ -270,13 +281,19 @@ export default function ExternalStatusProviderPage() {
         {!loading && provider ? (
           <>
             <section className="ext-impact-split">
-              <div className="ext-impact-panel">
+              <div className={`ext-impact-panel${operational?.tone === 'ok' ? ' ext-impact-panel--ok' : ''}${operational?.tone === 'disruption' ? ' ext-impact-panel--alert' : ''}${operational?.tone === 'attention' || operational?.tone === 'unknown' ? ' ext-impact-panel--warn' : ''}`}>
                 <span className="ext-impact-panel__label">Provider status</span>
-                <strong>{providerStatus}</strong>
+                <strong>
+                  <span className={`ext-badge ${operationalToneClass(operational?.tone || 'unknown')}`}>
+                    {operational?.label || providerStatus}
+                  </span>
+                </strong>
+                <p className="access-hint">{operational?.detail || providerStatus}</p>
               </div>
-              <div className="ext-impact-panel">
+              <div className={`ext-impact-panel${!needsAttention ? ' ext-impact-panel--ok' : ' ext-impact-panel--warn'}`}>
                 <span className="ext-impact-panel__label">Collection health</span>
                 <strong className={needsAttention ? 'ext-text--warn' : 'ext-text--ok'}>{collectionHealth}</strong>
+                <p className="access-hint">{needsAttention ? 'Not marked clear until collection succeeds.' : 'Feed is current.'}</p>
               </div>
             </section>
 

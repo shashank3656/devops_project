@@ -147,10 +147,140 @@ export function collectionHealthLabel(state?: string): string {
   }
 }
 
+export type ProviderOperationalTone = 'ok' | 'disruption' | 'maintenance' | 'attention' | 'paused' | 'unknown';
+
+export type ProviderOperationalStatus = {
+  tone: ProviderOperationalTone;
+  label: string;
+  detail: string;
+};
+
 export function providerStatusFromIncidents(count: number): string {
-  if (count <= 0) return 'No reported incidents';
-  if (count === 1) return '1 relevant incident';
-  return `${count} relevant incidents`;
+  if (count <= 0) return 'No disruption';
+  if (count === 1) return '1 relevant outage';
+  return `${count} relevant outages`;
+}
+
+/** Collection must be healthy before we call a provider green. Failed/stale/not_connected stay Unknown — never Healthy. */
+export function providerOperationalStatus(
+  provider: Pick<ExternalProvider, 'collection_state'>,
+  options?: {
+    relevantOutageCount?: number;
+    maintenanceCount?: number;
+    notifyEnabled?: boolean;
+  },
+): ProviderOperationalStatus {
+  const collection = (provider.collection_state || '').toLowerCase();
+  const outages = options?.relevantOutageCount || 0;
+  const maintenance = options?.maintenanceCount || 0;
+  if (options?.notifyEnabled === false) {
+    return {
+      tone: 'paused',
+      label: 'Paused',
+      detail: 'Monitoring is paused for this subscription.',
+    };
+  }
+  if (collection === 'failed' || collection === 'stale' || collection === 'not_connected') {
+    return {
+      tone: 'attention',
+      label: collectionHealthLabel(collection),
+      detail: 'Status cannot be confirmed until collection succeeds.',
+    };
+  }
+  if (collection !== 'ok' && collection !== 'current') {
+    return {
+      tone: 'unknown',
+      label: 'Status unknown',
+      detail: 'Waiting for the first successful collection.',
+    };
+  }
+  if (outages > 0) {
+    return {
+      tone: 'disruption',
+      label: outages === 1 ? 'Disruption reported' : `${outages} disruptions`,
+      detail: 'A monitored dependency has a relevant provider outage. Application impact is unconfirmed.',
+    };
+  }
+  if (maintenance > 0) {
+    return {
+      tone: 'maintenance',
+      label: 'Maintenance scheduled',
+      detail: 'No active outage in your scope. Upcoming maintenance is listed separately.',
+    };
+  }
+  return {
+    tone: 'ok',
+    label: 'No disruption',
+    detail: 'No relevant outage in your selected regions and services.',
+  };
+}
+
+export function overallExternalStatus(
+  providers: ExternalProvider[],
+  incidents: ExternalIncident[],
+  subscriptions: ExternalSubscription[],
+): ProviderOperationalStatus {
+  if (!providers.length) {
+    return { tone: 'unknown', label: 'No providers yet', detail: 'Add a provider to start monitoring.' };
+  }
+  const attention = providers.filter((provider) => ['failed', 'stale', 'not_connected'].includes(provider.collection_state)).length;
+  const outages = incidents.filter((item) => (
+    item.status !== 'resolved'
+    && item.kind !== 'maintenance'
+    && (item.relevance === 'relevant_provider_outage' || item.relevance === 'confirmed_resource_impact')
+  )).length;
+  const maintenance = incidents.filter((item) => item.kind === 'maintenance' && item.status !== 'resolved').length;
+  const paused = subscriptions.length > 0 && subscriptions.every((item) => item.notify_enabled === false);
+  if (paused) {
+    return { tone: 'paused', label: 'Monitoring paused', detail: 'All subscriptions are paused.' };
+  }
+  if (outages > 0) {
+    return {
+      tone: 'disruption',
+      label: outages === 1 ? 'Disruption in your scope' : `${outages} disruptions in your scope`,
+      detail: 'Open Relevant incidents to review what matches your configuration.',
+    };
+  }
+  if (attention > 0) {
+    return {
+      tone: 'attention',
+      label: attention === 1 ? '1 source needs attention' : `${attention} sources need attention`,
+      detail: 'Collection is stale or failed — those providers are not shown as clear.',
+    };
+  }
+  if (maintenance > 0) {
+    return {
+      tone: 'maintenance',
+      label: 'Clear · maintenance ahead',
+      detail: 'No active outage. Review upcoming maintenance when ready.',
+    };
+  }
+  const connected = providers.some((provider) => provider.collection_state === 'ok' || provider.collection_state === 'current');
+  if (!connected) {
+    return { tone: 'unknown', label: 'Checking providers…', detail: 'Waiting for the first successful collection.' };
+  }
+  return {
+    tone: 'ok',
+    label: 'All clear',
+    detail: 'Monitored providers report no relevant outage for your scope.',
+  };
+}
+
+export function operationalToneClass(tone: ProviderOperationalTone): string {
+  switch (tone) {
+    case 'ok':
+      return 'ext-badge--ok';
+    case 'disruption':
+      return 'ext-badge--major';
+    case 'maintenance':
+      return 'ext-badge--maintenance';
+    case 'paused':
+      return 'ext-badge--neutral';
+    case 'attention':
+      return 'ext-badge--stale';
+    default:
+      return 'ext-badge--unknown';
+  }
 }
 
 export function componentLabel(value?: string): string {

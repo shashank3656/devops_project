@@ -129,11 +129,11 @@ func serveExternalStatusProviderDetail(w http.ResponseWriter, r *http.Request, u
 			relevantCount++
 		}
 	}
-	providerStatus := "No reported incidents"
+	providerStatus := "No disruption"
 	if relevantCount == 1 {
-		providerStatus = "1 relevant incident"
+		providerStatus = "Disruption reported"
 	} else if relevantCount > 1 {
-		providerStatus = fmt.Sprintf("%d relevant incidents", relevantCount)
+		providerStatus = fmt.Sprintf("%d disruptions", relevantCount)
 	}
 	if provider.CollectionState == "failed" || provider.CollectionState == "stale" || provider.CollectionState == "not_connected" {
 		// Keep provider status separate from collection health; do not invent healthy.
