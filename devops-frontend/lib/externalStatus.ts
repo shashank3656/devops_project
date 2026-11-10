@@ -153,6 +153,8 @@ export function providerMark(kind?: string): { initials: string; tone: string } 
       return { initials: 'Az', tone: 'azure' };
     case 'github':
       return { initials: 'GH', tone: 'github' };
+    case 'cloudflare':
+      return { initials: 'CF', tone: 'cloudflare' };
     default:
       return { initials: 'FX', tone: 'custom' };
   }
@@ -165,7 +167,7 @@ export function scopeChips(sub?: ExternalSubscription | null, provider?: Externa
 } {
   if (!sub) return { chips: [], remaining: 0, all: [] };
   const all: string[] = [];
-  if (provider?.provider_kind === 'github') {
+  if (provider?.provider_kind === 'github' || provider?.provider_kind === 'cloudflare') {
     all.push(...(sub.components || []).map(componentLabel));
   } else {
     all.push(...(sub.regions || []).map(regionLabel));
@@ -450,6 +452,8 @@ export function providerKindLabel(value?: string): string {
       return 'Azure';
     case 'github':
       return 'GitHub';
+    case 'cloudflare':
+      return 'Cloudflare';
     case 'custom':
       return 'Custom provider';
     default:
@@ -479,11 +483,12 @@ export function scopeSummary(subscriptions: ExternalSubscription[], providers: E
 
 export function monitoredScopeLabel(sub?: ExternalSubscription | null, provider?: ExternalProvider | null): string {
   if (!sub) return 'No monitored scope';
-  const regionPart = sub.regions?.length ? `${sub.regions.length} region${sub.regions.length === 1 ? '' : 's'}` : (provider?.provider_kind === 'github' ? '' : '0 regions');
+  const componentOnly = provider?.provider_kind === 'github' || provider?.provider_kind === 'cloudflare';
+  const regionPart = sub.regions?.length ? `${sub.regions.length} region${sub.regions.length === 1 ? '' : 's'}` : (componentOnly ? '' : '0 regions');
   const servicePart = sub.all_services_in_regions
     ? 'all services'
     : `${sub.components?.length || 0} service${(sub.components?.length || 0) === 1 ? '' : 's'}`;
-  if (provider?.provider_kind === 'github') {
+  if (componentOnly) {
     return componentsSummary(sub.components).summary;
   }
   return [regionPart, servicePart].filter(Boolean).join(' · ');

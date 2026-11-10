@@ -114,9 +114,7 @@ func createExternalStatusProvider(userID int, spaceKey, kind, name, integrationT
 	if kind == "" || name == "" {
 		return externalStatusProvider{}, errExternalStatusInvalid
 	}
-	if statusURL == "" {
-		statusURL = defaultExternalStatusURL(kind)
-	}
+	statusURL = normalizeExternalStatusURL(kind, statusURL)
 	if statusURL != "" {
 		if err := externalStatusURLAllowed(statusURL); err != nil {
 			return externalStatusProvider{}, errExternalStatusInvalid
@@ -124,7 +122,7 @@ func createExternalStatusProvider(userID int, spaceKey, kind, name, integrationT
 	}
 	if integrationType == "" {
 		switch kind {
-		case "github":
+		case "github", "cloudflare":
 			integrationType = "statuspage"
 		case "aws":
 			integrationType = "public_feed"
@@ -175,6 +173,84 @@ func getExternalStatusProvider(id int) (externalStatusProvider, error) {
 		item.LastSuccessAt = &t
 	}
 	return item, nil
+}
+
+type externalStatusProviderUpdate struct {
+	DisplayName     *string
+	IntegrationType *string
+	StatusURL       *string
+	AccountRef      *string
+	IncludeGlobal   *bool
+	CoverageNote    *string
+}
+
+func updateExternalStatusProvider(id int, patch externalStatusProviderUpdate) (externalStatusProvider, error) {
+	current, err := getExternalStatusProvider(id)
+	if err != nil {
+		return externalStatusProvider{}, err
+	}
+	name := current.DisplayName
+	if patch.DisplayName != nil {
+		name = strings.TrimSpace(*patch.DisplayName)
+	}
+	if name == "" {
+		return externalStatusProvider{}, errExternalStatusInvalid
+	}
+	integrationType := current.IntegrationType
+	if patch.IntegrationType != nil {
+		integrationType = strings.ToLower(strings.TrimSpace(*patch.IntegrationType))
+	}
+	if integrationType == "" {
+		integrationType = current.IntegrationType
+	}
+	statusURL := current.StatusURL
+	urlChanged := false
+	if patch.StatusURL != nil {
+		statusURL = normalizeExternalStatusURL(current.ProviderKind, *patch.StatusURL)
+		urlChanged = statusURL != current.StatusURL
+	}
+	if statusURL != "" {
+		if err := externalStatusURLAllowed(statusURL); err != nil {
+			return externalStatusProvider{}, errExternalStatusInvalid
+		}
+	}
+	accountRef := current.AccountRef
+	if patch.AccountRef != nil {
+		accountRef = strings.TrimSpace(*patch.AccountRef)
+	}
+	includeGlobal := current.IncludeGlobal
+	if patch.IncludeGlobal != nil {
+		includeGlobal = *patch.IncludeGlobal
+	}
+	coverageNote := current.CoverageNote
+	if patch.CoverageNote != nil {
+		coverageNote = strings.TrimSpace(*patch.CoverageNote)
+	} else if urlChanged || (patch.IntegrationType != nil && integrationType != current.IntegrationType) {
+		coverageNote = coverageNoteForProvider(current.ProviderKind, integrationType)
+	}
+	collectionState := current.CollectionState
+	lastError := current.LastError
+	if urlChanged {
+		collectionState = "not_connected"
+		lastError = ""
+	}
+	_, err = DB.Exec(`
+		UPDATE external_status_providers
+		SET display_name = $2,
+		    integration_type = $3,
+		    status_url = $4,
+		    account_ref = $5,
+		    include_global = $6,
+		    coverage_note = $7,
+		    collection_state = $8,
+		    last_error = $9,
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE id = $1
+	`, id, name, integrationType, statusURL, accountRef, includeGlobal, coverageNote, collectionState, lastError)
+	if err != nil {
+		return externalStatusProvider{}, err
+	}
+	return getExternalStatusProvider(id)
 }
 
 func listExternalStatusProviders(spaceKey string) ([]externalStatusProvider, error) {

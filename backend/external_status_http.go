@@ -151,6 +151,48 @@ func serveExternalStatusProviderDetail(w http.ResponseWriter, r *http.Request, u
 			},
 			"status": "ok",
 		})
+	case http.MethodPatch:
+		userID, ok := requireDevopsManager(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			DisplayName     *string `json:"display_name"`
+			IntegrationType *string `json:"integration_type"`
+			StatusURL       *string `json:"status_url"`
+			AccountRef      *string `json:"account_ref"`
+			IncludeGlobal   *bool   `json:"include_global"`
+			CoverageNote    *string `json:"coverage_note"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
+			return
+		}
+		if _, err := getExternalStatusProvider(id); err != nil {
+			writeAPIError(w, r, http.StatusNotFound, "Provider not found.", err)
+			return
+		}
+		item, err := updateExternalStatusProvider(id, externalStatusProviderUpdate{
+			DisplayName:     body.DisplayName,
+			IntegrationType: body.IntegrationType,
+			StatusURL:       body.StatusURL,
+			AccountRef:      body.AccountRef,
+			IncludeGlobal:   body.IncludeGlobal,
+			CoverageNote:    body.CoverageNote,
+		})
+		if err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Provider could not be updated.", err)
+			return
+		}
+		_, _ = DB.Exec(`
+			INSERT INTO external_status_activity (provider_id, kind, detail, created_by)
+			VALUES ($1,'provider_updated',$2,$3)
+		`, item.ID, fmt.Sprintf("Provider settings updated (url=%s)", item.StatusURL), userID)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"provider": item,
+			"note":     "Provider settings saved. Refresh to re-check the status feed.",
+			"status":   "ok",
+		})
 	case http.MethodDelete:
 		_, ok := requireDevopsManager(w, r)
 		if !ok {

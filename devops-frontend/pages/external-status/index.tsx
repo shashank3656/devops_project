@@ -441,7 +441,7 @@ export default function ExternalStatusPage() {
             <h2>Nothing is being watched yet</h2>
             <p>Add a provider, choose the regions or components you care about, and OpsTrellis will highlight only matching outages.</p>
             <ol className="ext-landing-steps">
-              <li>Choose AWS, Azure, GitHub, or a custom status feed</li>
+              <li>Choose AWS, Azure, GitHub, Cloudflare, or a custom status feed</li>
               <li>Pick regions / components and optional internal services</li>
               <li>Get alerts when an outage matches that scope</li>
             </ol>

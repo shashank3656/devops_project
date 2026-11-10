@@ -45,6 +45,8 @@ func defaultExternalStatusURL(kind string) string {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "github":
 		return "https://www.githubstatus.com/api/v2/summary.json"
+	case "cloudflare":
+		return "https://www.cloudflarestatus.com/api/v2/summary.json"
 	case "aws":
 		return "https://status.aws.amazon.com/rss/all.rss"
 	case "azure":
@@ -54,12 +56,35 @@ func defaultExternalStatusURL(kind string) string {
 	}
 }
 
+func normalizeExternalStatusURL(kind, statusURL string) string {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	url := strings.TrimSpace(statusURL)
+	if url == "" {
+		return defaultExternalStatusURL(kind)
+	}
+	lower := strings.ToLower(strings.TrimRight(url, "/"))
+	switch {
+	case kind == "cloudflare" && (lower == "https://www.cloudflarestatus.com/api" || lower == "https://cloudflarestatus.com/api"):
+		return "https://www.cloudflarestatus.com/api/v2/summary.json"
+	case kind == "cloudflare" && strings.HasSuffix(lower, "/api/v2"):
+		return "https://www.cloudflarestatus.com/api/v2/summary.json"
+	case kind == "cloudflare" && strings.HasSuffix(lower, "/api/v2/components.json"):
+		return "https://www.cloudflarestatus.com/api/v2/summary.json"
+	case kind == "github" && (lower == "https://www.githubstatus.com/api" || lower == "https://githubstatus.com/api"):
+		return "https://www.githubstatus.com/api/v2/summary.json"
+	default:
+		return url
+	}
+}
+
 func coverageNoteForProvider(kind, integrationType string) string {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	integrationType = strings.ToLower(strings.TrimSpace(integrationType))
 	switch kind {
 	case "github":
 		return "GitHub Status API exposes incidents, components, and maintenance. Filter by component identifiers. This does not confirm impact on your repositories."
+	case "cloudflare":
+		return "Cloudflare Status API (Statuspage) exposes product components, PoP regions, incidents, and maintenance. Filter by component or region group. This does not confirm impact on your zones."
 	case "aws":
 		if integrationType == "eventbridge" || integrationType == "account_health" {
 			return "AWS Health account events provide targeted region and service context. Global events are matched by affected scope, not the delivery region."
@@ -78,10 +103,7 @@ func coverageNoteForProvider(kind, integrationType string) string {
 func collectExternalStatusProvider(ctx context.Context, kind, integrationType, statusURL string) (externalStatusCollectResult, error) {
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	integrationType = strings.ToLower(strings.TrimSpace(integrationType))
-	url := strings.TrimSpace(statusURL)
-	if url == "" {
-		url = defaultExternalStatusURL(kind)
-	}
+	url := normalizeExternalStatusURL(kind, statusURL)
 	note := coverageNoteForProvider(kind, integrationType)
 	if url == "" {
 		return externalStatusCollectResult{CoverageNote: note}, fmt.Errorf("no status URL configured")
@@ -91,7 +113,7 @@ func collectExternalStatusProvider(ctx context.Context, kind, integrationType, s
 		return externalStatusCollectResult{CoverageNote: note}, err
 	}
 	switch {
-	case kind == "github" || (strings.Contains(contentType, "json") && looksLikeStatuspageSummary(body)):
+	case kind == "github" || kind == "cloudflare" || (strings.Contains(contentType, "json") && looksLikeStatuspageSummary(body)):
 		events, parseErr := parseStatuspageSummary(body)
 		return externalStatusCollectResult{Events: events, CoverageNote: note}, parseErr
 	case kind == "aws" || strings.Contains(contentType, "xml") || strings.Contains(contentType, "rss") || strings.Contains(contentType, "atom"):

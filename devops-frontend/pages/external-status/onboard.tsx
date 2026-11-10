@@ -34,10 +34,27 @@ const AZURE_REGIONS = [
   { code: 'westeurope', name: 'West Europe' },
 ];
 const GITHUB_COMPONENTS = ['Actions', 'Git Operations', 'API Requests', 'Packages', 'Pages', 'Codespaces'];
+const CLOUDFLARE_COMPONENTS = [
+  'CDN/Cache',
+  'Authoritative DNS',
+  'Workers',
+  'Pages',
+  'R2',
+  'Firewall',
+  'WARP',
+  'Zero Trust',
+  'API',
+  'Dashboard',
+  'North America',
+  'Europe',
+  'Asia',
+  'Oceania',
+];
 const PROVIDER_TILES = [
   { id: 'aws', title: 'AWS', copy: 'Health events and public regional feeds' },
   { id: 'azure', title: 'Azure', copy: 'Service Health webhook with public fallback' },
   { id: 'github', title: 'GitHub', copy: 'Official Status API components' },
+  { id: 'cloudflare', title: 'Cloudflare', copy: 'Official Status API products and PoP regions' },
   { id: 'custom', title: 'Custom provider', copy: 'Statuspage-compatible API or documented feed' },
 ];
 const SEVERITY_OPTIONS = [
@@ -217,6 +234,13 @@ export default function ExternalStatusOnboardPage() {
       setCoverageNote('GitHub Status API exposes incidents, components, and maintenance. Filter by component identifiers.');
       setComponents(['Actions', 'Git Operations', 'API Requests']);
       setRegions([]);
+    } else if (providerKind === 'cloudflare') {
+      setDisplayName('Cloudflare Status');
+      setIntegrationType('statuspage');
+      setStatusURL('https://www.cloudflarestatus.com/api/v2/summary.json');
+      setCoverageNote('Cloudflare Status API exposes product components, PoP region groups, incidents, and maintenance. Filter by the products or regions you care about.');
+      setComponents(['CDN/Cache', 'Authoritative DNS', 'Workers', 'Asia']);
+      setRegions([]);
     } else if (providerKind === 'aws') {
       setDisplayName('AWS Health');
       setIntegrationType('public_feed');
@@ -255,11 +279,14 @@ export default function ExternalStatusOnboardPage() {
   const regionOptions = providerKind === 'azure' ? AZURE_REGIONS : providerKind === 'aws' ? AWS_REGIONS : [];
   const componentOptions = providerKind === 'github'
     ? GITHUB_COMPONENTS
-    : providerKind === 'aws'
-      ? ['ec2', 'rds', 'eks', 's3', 'lambda']
-      : providerKind === 'azure'
-        ? ['aks', 'storage', 'appservice', 'sql']
-        : [];
+    : providerKind === 'cloudflare'
+      ? CLOUDFLARE_COMPONENTS
+      : providerKind === 'aws'
+        ? ['ec2', 'rds', 'eks', 's3', 'lambda']
+        : providerKind === 'azure'
+          ? ['aks', 'storage', 'appservice', 'sql']
+          : [];
+  const isComponentProvider = providerKind === 'github' || providerKind === 'cloudflare';
 
   const filteredProviders = PROVIDER_TILES.filter((tile) => tile.title.toLowerCase().includes(providerSearch.trim().toLowerCase()));
   const filteredRegions = regionOptions.filter((item) => {
@@ -442,8 +469,8 @@ export default function ExternalStatusOnboardPage() {
     const regionNames = regions.length
       ? regions.map(regionLabel).join(' and ')
       : (isGlobalOnly ? 'global events only' : 'no regional scope');
-    if (providerKind === 'github') {
-      return `GitHub ${components.map(componentLabel).join(' and ') || 'components'}.`;
+    if (providerKind === 'github' || providerKind === 'cloudflare') {
+      return `${displayName.split(' ')[0]} ${components.map(componentLabel).join(' and ') || 'components'}.`;
     }
     return `${displayName.split(' ')[0]} ${serviceNames} in ${regionNames}.`;
   }, [allServices, components, displayName, isGlobalOnly, providerKind, regions]);
@@ -711,14 +738,20 @@ export default function ExternalStatusOnboardPage() {
 
                 {componentOptions.length || providerKind === 'custom' ? (
                   <div>
-                    <p className="form-section__copy">{providerKind === 'github' ? 'GitHub components' : 'Provider services / components'}</p>
-                    {providerKind !== 'github' ? (
+                    <p className="form-section__copy">
+                      {providerKind === 'github'
+                        ? 'GitHub components'
+                        : providerKind === 'cloudflare'
+                          ? 'Cloudflare products and region groups'
+                          : 'Provider services / components'}
+                    </p>
+                    {!isComponentProvider ? (
                       <label className="catalog-editor__toggle-label">
                         <input type="checkbox" checked={allServices} onChange={(event) => setAllServices(event.target.checked)} />
                         <span>All services in selected regions</span>
                       </label>
                     ) : null}
-                    {providerKind === 'custom' ? (
+                    {providerKind === 'custom' || providerKind === 'cloudflare' ? (
                       <div className="portal-form-grid">
                         <label className="label">
                           Add component / service
@@ -726,7 +759,7 @@ export default function ExternalStatusOnboardPage() {
                             className="input"
                             value={customComponent}
                             onChange={(event) => setCustomComponent(event.target.value)}
-                            placeholder="e.g. api, checkout"
+                            placeholder={providerKind === 'cloudflare' ? 'e.g. R2, Bangalore, India - (BLR)' : 'e.g. api, checkout'}
                             onKeyDown={(event) => {
                               if (event.key === 'Enter') {
                                 event.preventDefault();
@@ -751,7 +784,7 @@ export default function ExternalStatusOnboardPage() {
                       <div className="ext-option-list">
                         {componentOptions.map((component) => (
                           <label key={component} className="catalog-editor__toggle-label">
-                            <input type="checkbox" checked={components.includes(component)} onChange={() => toggleValue(components, component, setComponents)} disabled={allServices && providerKind !== 'github'} />
+                            <input type="checkbox" checked={components.includes(component)} onChange={() => toggleValue(components, component, setComponents)} disabled={allServices && !isComponentProvider} />
                             <span>{componentLabel(component)}</span>
                           </label>
                         ))}
@@ -993,7 +1026,7 @@ export default function ExternalStatusOnboardPage() {
               <div><dt>Provider</dt><dd>{displayName}</dd></div>
               <div><dt>Project</dt><dd>{selectedProject?.name || 'Space default'}</dd></div>
               <div><dt>Environment</dt><dd>{environment || 'All environments'}</dd></div>
-              <div><dt>Regions</dt><dd>{regions.length ? regions.map(regionLabel).join(', ') : (providerKind === 'github' ? 'Components only' : (isGlobalOnly && globalOnlyConfirmed ? 'Global only' : 'None selected'))}</dd></div>
+              <div><dt>Regions</dt><dd>{regions.length ? regions.map(regionLabel).join(', ') : (isComponentProvider ? 'Components only' : (isGlobalOnly && globalOnlyConfirmed ? 'Global only' : 'None selected'))}</dd></div>
               <div><dt>Components</dt><dd>{allServices ? 'All services in selected regions' : (components.map(componentLabel).join(', ') || 'None')}</dd></div>
               <div><dt>Dependencies</dt><dd>{selectedServices.length ? selectedServices.map((item) => item.name).join(', ') : 'None mapped'}</dd></div>
               <div><dt>Global events</dt><dd>{includeGlobal ? 'Included' : 'Excluded'}</dd></div>

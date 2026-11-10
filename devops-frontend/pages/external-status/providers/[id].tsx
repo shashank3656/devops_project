@@ -30,6 +30,22 @@ import {
 const TOKEN_KEY = 'devops_token';
 
 const GITHUB_COMPONENTS = ['Actions', 'Git Operations', 'API Requests', 'Packages', 'Pages', 'Codespaces'];
+const CLOUDFLARE_COMPONENTS = [
+  'CDN/Cache',
+  'Authoritative DNS',
+  'Workers',
+  'Pages',
+  'R2',
+  'Firewall',
+  'WARP',
+  'Zero Trust',
+  'API',
+  'Dashboard',
+  'North America',
+  'Europe',
+  'Asia',
+  'Oceania',
+];
 const AWS_REGIONS = ['ap-south-1', 'ap-south-2', 'ap-southeast-1', 'eu-west-1', 'us-east-1', 'us-west-2'];
 const AZURE_REGIONS = ['centralindia', 'southindia', 'eastus', 'westeurope'];
 const AWS_COMPONENTS = ['ec2', 'rds', 'eks', 's3', 'lambda'];
@@ -53,6 +69,25 @@ type EditDraft = {
   notify_digest: boolean;
   recipients_text: string;
 };
+
+type ProviderEditDraft = {
+  display_name: string;
+  integration_type: string;
+  status_url: string;
+  account_ref: string;
+  include_global: boolean;
+};
+
+const INTEGRATION_OPTIONS = [
+  { value: 'statuspage', label: 'Statuspage API' },
+  { value: 'public_feed', label: 'Public status feed' },
+  { value: 'public_status', label: 'Public status page' },
+  { value: 'rss_atom', label: 'RSS / Atom feed' },
+  { value: 'json_incidents', label: 'JSON incident feed' },
+  { value: 'service_health_webhook', label: 'Service Health webhook' },
+  { value: 'eventbridge', label: 'Account health events' },
+  { value: 'custom', label: 'Custom feed' },
+];
 
 function draftFromSubscription(sub: ExternalSubscription): EditDraft {
   return {
@@ -89,6 +124,8 @@ export default function ExternalStatusProviderPage() {
   const [canManage, setCanManage] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
+  const [editingProvider, setEditingProvider] = useState(false);
+  const [providerDraft, setProviderDraft] = useState<ProviderEditDraft | null>(null);
   const [busy, setBusy] = useState('');
   const [expandedComponents, setExpandedComponents] = useState<Record<number, boolean>>({});
   const [projectEnvs, setProjectEnvs] = useState<string[]>([]);
@@ -148,6 +185,7 @@ export default function ExternalStatusProviderPage() {
 
   const componentChoices = useMemo(() => {
     if (provider?.provider_kind === 'github') return GITHUB_COMPONENTS;
+    if (provider?.provider_kind === 'cloudflare') return CLOUDFLARE_COMPONENTS;
     if (provider?.provider_kind === 'aws') return AWS_COMPONENTS;
     if (provider?.provider_kind === 'azure') return AZURE_COMPONENTS;
     return [];
@@ -213,6 +251,61 @@ export default function ExternalStatusProviderPage() {
   const togglePause = (sub: ExternalSubscription) => {
     const pause = Boolean(sub.notify_enabled);
     void patchSubscription(sub.id, { pause }, pause ? 'Monitoring paused for this subscription.' : 'Monitoring resumed for this subscription.');
+  };
+
+  const startProviderEdit = () => {
+    if (!provider || !canManage) return;
+    setEditingProvider(true);
+    setProviderDraft({
+      display_name: provider.display_name || '',
+      integration_type: provider.integration_type || 'custom',
+      status_url: provider.status_url || '',
+      account_ref: provider.account_ref || '',
+      include_global: provider.include_global !== false,
+    });
+    setError('');
+    setNote('');
+  };
+
+  const cancelProviderEdit = () => {
+    setEditingProvider(false);
+    setProviderDraft(null);
+  };
+
+  const saveProviderEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token || !canManage || !provider || !providerDraft) return;
+    if (!providerDraft.display_name.trim()) {
+      setError('Display name is required.');
+      return;
+    }
+    setBusy('save-provider');
+    setError('');
+    setNote('');
+    try {
+      const response = await fetch(`${apiUrl}/api/devops/external-status/providers/${provider.id}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          display_name: providerDraft.display_name.trim(),
+          integration_type: providerDraft.integration_type,
+          status_url: providerDraft.status_url.trim(),
+          account_ref: providerDraft.account_ref.trim(),
+          include_global: providerDraft.include_global,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Provider could not be updated');
+      setNote(typeof body.note === 'string' ? body.note : 'Provider settings saved.');
+      setEditingProvider(false);
+      setProviderDraft(null);
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Provider could not be updated');
+    } finally {
+      setBusy('');
+    }
   };
 
   const deleteSubscription = async (sub: ExternalSubscription) => {
@@ -378,7 +471,7 @@ export default function ExternalStatusProviderPage() {
               <section className="portal-surface ext-diagnostics">
                 <h2 className="portal-surface__title">Connector diagnostics</h2>
                 <p>{diagnostics?.guidance || 'Latest status could not be verified. Showing the last known update.'}</p>
-                <dl className="expiry-facts">
+                <dl className="ext-settings-grid">
                   <div>
                     <dt>Last attempt</dt>
                     <dd title={exactTimestamp(diagnostics?.last_attempt_at || provider.last_attempt_at)}>
@@ -391,9 +484,15 @@ export default function ExternalStatusProviderPage() {
                       {ago(diagnostics?.last_success_at || provider.last_success_at)}
                     </dd>
                   </div>
-                  <div><dt>Last error</dt><dd>{diagnostics?.last_error || provider.last_error || 'None recorded'}</dd></div>
-                  <div><dt>Coverage</dt><dd>{diagnostics?.coverage_note || provider.coverage_note || 'No coverage note'}</dd></div>
                   <div><dt>Refresh job</dt><dd>{refreshState || 'Idle'}</dd></div>
+                  <div className="ext-settings-grid__wide">
+                    <dt>Last error</dt>
+                    <dd>{diagnostics?.last_error || provider.last_error || 'None recorded'}</dd>
+                  </div>
+                  <div className="ext-settings-grid__wide">
+                    <dt>Coverage</dt>
+                    <dd>{diagnostics?.coverage_note || provider.coverage_note || 'No coverage note'}</dd>
+                  </div>
                 </dl>
                 <div className="portal-form-actions">
                   <button type="button" className="btn btn-primary" onClick={() => void refresh()}>Diagnose / re-check</button>
@@ -404,21 +503,125 @@ export default function ExternalStatusProviderPage() {
               </section>
             ) : null}
 
-            <section className="portal-surface">
-              <h2 className="portal-surface__title">Provider settings</h2>
-              <dl className="expiry-facts">
-                <div><dt>Kind</dt><dd>{providerKindLabel(provider.provider_kind)}</dd></div>
-                <div><dt>Integration</dt><dd>{integrationLabel(provider.integration_type)}</dd></div>
-                <div><dt>Account / subscription</dt><dd>{provider.account_ref || 'Not set'}</dd></div>
-                <div><dt>Status URL</dt><dd>{provider.status_url || 'Not set'}</dd></div>
-                <div><dt>Include global events</dt><dd>{provider.include_global ? 'Yes' : 'No'}</dd></div>
-                <div>
-                  <dt>Last checked</dt>
-                  <dd title={exactTimestamp(provider.last_attempt_at || provider.last_success_at)}>
-                    {ago(provider.last_attempt_at || provider.last_success_at)}
-                  </dd>
-                </div>
-              </dl>
+            <section className="portal-surface ext-settings-card">
+              <div className="ext-settings-card__head">
+                <h2 className="portal-surface__title">Provider settings</h2>
+                {canManage && !editingProvider ? (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={startProviderEdit} disabled={Boolean(busy)}>
+                    Edit
+                  </button>
+                ) : null}
+              </div>
+
+              {editingProvider && providerDraft ? (
+                <form className="ext-subscription-edit" onSubmit={saveProviderEdit}>
+                  <div className="portal-form-grid">
+                    <label className="label">
+                      Display name
+                      <input
+                        className="input"
+                        value={providerDraft.display_name}
+                        onChange={(event) => setProviderDraft({ ...providerDraft, display_name: event.target.value })}
+                        required
+                      />
+                    </label>
+                    <label className="label">
+                      Integration type
+                      <select
+                        className="input"
+                        value={providerDraft.integration_type}
+                        onChange={(event) => setProviderDraft({ ...providerDraft, integration_type: event.target.value })}
+                      >
+                        {INTEGRATION_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                        {!INTEGRATION_OPTIONS.some((option) => option.value === providerDraft.integration_type) ? (
+                          <option value={providerDraft.integration_type}>{integrationLabel(providerDraft.integration_type)}</option>
+                        ) : null}
+                      </select>
+                    </label>
+                    <label className="label">
+                      Account / subscription
+                      <input
+                        className="input"
+                        value={providerDraft.account_ref}
+                        onChange={(event) => setProviderDraft({ ...providerDraft, account_ref: event.target.value })}
+                        placeholder="Optional account or subscription ref"
+                      />
+                    </label>
+                    <label className="catalog-editor__toggle-label" style={{ alignSelf: 'end' }}>
+                      <input
+                        type="checkbox"
+                        checked={providerDraft.include_global}
+                        onChange={(event) => setProviderDraft({ ...providerDraft, include_global: event.target.checked })}
+                      />
+                      <span>Include global events</span>
+                    </label>
+                  </div>
+                  <label className="label">
+                    Status API / feed URL
+                    <input
+                      className="input"
+                      type="url"
+                      value={providerDraft.status_url}
+                      onChange={(event) => setProviderDraft({ ...providerDraft, status_url: event.target.value })}
+                      placeholder="https://www.cloudflarestatus.com/api/v2/summary.json"
+                    />
+                  </label>
+                  <p className="access-hint">
+                    Kind stays {providerKindLabel(provider.provider_kind)}. Short Statuspage paths like `/api` are normalized to the summary endpoint when supported.
+                  </p>
+                  <div className="portal-form-actions">
+                    <button type="submit" className="btn btn-primary" disabled={busy === 'save-provider'}>
+                      {busy === 'save-provider' ? 'Saving…' : 'Save changes'}
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={cancelProviderEdit} disabled={busy === 'save-provider'}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <dl className="ext-settings-grid">
+                  <div>
+                    <dt>Kind</dt>
+                    <dd>{providerKindLabel(provider.provider_kind)}</dd>
+                  </div>
+                  <div>
+                    <dt>Integration</dt>
+                    <dd>{integrationLabel(provider.integration_type)}</dd>
+                  </div>
+                  <div>
+                    <dt>Account / subscription</dt>
+                    <dd>{provider.account_ref || 'Not set'}</dd>
+                  </div>
+                  <div>
+                    <dt>Include global events</dt>
+                    <dd>{provider.include_global ? 'Yes' : 'No'}</dd>
+                  </div>
+                  <div>
+                    <dt>Last checked</dt>
+                    <dd title={exactTimestamp(provider.last_attempt_at || provider.last_success_at)}>
+                      {ago(provider.last_attempt_at || provider.last_success_at)}
+                    </dd>
+                  </div>
+                  <div className="ext-settings-grid__wide">
+                    <dt>Status URL</dt>
+                    <dd>
+                      {provider.status_url ? (
+                        <a
+                          className="ext-settings-url"
+                          href={provider.status_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={provider.status_url}
+                        >
+                          {provider.status_url}
+                        </a>
+                      ) : 'Not set'}
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </section>
 
             <section className="portal-surface">
@@ -463,9 +666,12 @@ export default function ExternalStatusProviderPage() {
                       )}
                     </div>
 
-                    <dl className="expiry-facts">
-                      <div><dt>Regions</dt><dd>{(sub.regions || []).map(regionLabel).join(', ') || '—'}</dd></div>
+                    <dl className="ext-settings-grid">
                       <div>
+                        <dt>Regions</dt>
+                        <dd>{(sub.regions || []).map(regionLabel).join(', ') || '—'}</dd>
+                      </div>
+                      <div className="ext-settings-grid__wide">
                         <dt>Components</dt>
                         <dd>
                           {sub.all_services_in_regions ? 'All services in regions' : (
@@ -530,7 +736,7 @@ export default function ExternalStatusProviderPage() {
                         {componentChoices.length ? (
                           <div>
                             <p className="form-section__copy">Components</p>
-                            {provider.provider_kind !== 'github' ? (
+                            {provider.provider_kind !== 'github' && provider.provider_kind !== 'cloudflare' ? (
                               <label className="catalog-editor__toggle-label">
                                 <input type="checkbox" checked={draft.all_services_in_regions} onChange={(event) => setDraft({ ...draft, all_services_in_regions: event.target.checked })} />
                                 <span>All services in selected regions</span>
@@ -543,7 +749,7 @@ export default function ExternalStatusProviderPage() {
                                     type="checkbox"
                                     checked={draft.components.includes(component)}
                                     onChange={() => toggleDraftValue('components', component)}
-                                    disabled={draft.all_services_in_regions && provider.provider_kind !== 'github'}
+                                    disabled={draft.all_services_in_regions && provider.provider_kind !== 'github' && provider.provider_kind !== 'cloudflare'}
                                   />
                                   <span>{componentLabel(component)}</span>
                                 </label>
