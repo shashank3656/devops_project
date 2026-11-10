@@ -13999,6 +13999,12 @@ html[data-theme] .delivery-shell .delivery-table th {
   background: #0D9488;
 }
 
+.ext-freshness {
+  margin: 6px 0 0;
+  color: var(--ig-muted, #58677F);
+  font-size: 0.85rem;
+}
+
 .ext-landing-empty {
   display: grid;
   gap: 12px;
@@ -14393,6 +14399,111 @@ html[data-theme] .delivery-shell .delivery-table th {
 .ext-scorecard--ok {
   box-shadow: inset 4px 0 0 #15803D;
   background: linear-gradient(180deg, #F7FDF9 0%, #FFFFFF 70%);
+}
+
+.ext-scorecard-grid {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .ext-scorecard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ext-detail-scorecard {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--ig-border, #E2E8F0);
+  border-radius: 14px;
+  background: var(--ig-surface, #fff);
+  box-shadow: inset 4px 0 0 #94A3B8;
+}
+
+.ext-detail-scorecard--ok {
+  box-shadow: inset 4px 0 0 #15803D;
+  border-color: #BBF7D0;
+  background: linear-gradient(180deg, #F7FDF9 0%, #FFFFFF 72%);
+}
+
+.ext-detail-scorecard--disruption,
+.ext-detail-scorecard--incident {
+  box-shadow: inset 4px 0 0 #B91C1C;
+  border-color: #FECACA;
+}
+
+.ext-detail-scorecard--maintenance {
+  box-shadow: inset 4px 0 0 #1D4ED8;
+  border-color: #BFDBFE;
+}
+
+.ext-detail-scorecard--attention,
+.ext-detail-scorecard--unknown,
+.ext-detail-scorecard--paused {
+  box-shadow: inset 4px 0 0 #64748B;
+}
+
+.ext-detail-scorecard__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ext-detail-scorecard h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.ext-detail-scorecard__scope,
+.ext-detail-scorecard__copy {
+  margin: 0;
+  color: var(--ig-text-2, #334155);
+}
+
+.ext-detail-scorecard__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.ext-detail-scorecard__meta dt {
+  font-size: 0.75rem;
+  color: var(--ig-muted, #58677F);
+}
+
+.ext-detail-scorecard__meta dd {
+  margin: 2px 0 0;
+}
+
+.ext-clear-scorecard {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 18px 16px;
+  border: 1px solid var(--ig-border, #E2E8F0);
+  border-radius: 14px;
+  background: var(--ig-surface, #fff);
+}
+
+.ext-clear-scorecard--ok {
+  border-color: #BBF7D0;
+  background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 78%);
+  box-shadow: inset 4px 0 0 #15803D;
+}
+
+.ext-clear-scorecard strong {
+  font-size: 1.05rem;
+}
+
+.ext-clear-scorecard p {
+  margin: 0;
+  color: var(--ig-text-2, #334155);
 }
 
 .ext-health-banner {
