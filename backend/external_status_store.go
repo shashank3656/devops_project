@@ -1,0 +1,809 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+var (
+	errExternalStatusInvalid = errors.New("external status input is invalid")
+	errExternalStatusDenied  = errors.New("external status access denied")
+	errExternalStatusMissing = errors.New("external status record not found")
+)
+
+type externalStatusProvider struct {
+	ID              int        `json:"id"`
+	SpaceKey        string     `json:"space_key"`
+	ProviderKind    string     `json:"provider_kind"`
+	DisplayName     string     `json:"display_name"`
+	IntegrationType string     `json:"integration_type"`
+	StatusURL       string     `json:"status_url"`
+	AccountRef      string     `json:"account_ref,omitempty"`
+	IncludeGlobal   bool       `json:"include_global"`
+	CollectionState string     `json:"collection_state"`
+	LastAttemptAt   *time.Time `json:"last_attempt_at,omitempty"`
+	LastSuccessAt   *time.Time `json:"last_success_at,omitempty"`
+	LastError       string     `json:"last_error,omitempty"`
+	CoverageNote    string     `json:"coverage_note,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type externalStatusSubscription struct {
+	ID                   int      `json:"id"`
+	ProviderID           int      `json:"provider_id"`
+	SpaceKey             string   `json:"space_key"`
+	ProjectID            *int     `json:"project_id,omitempty"`
+	Environment          string   `json:"environment,omitempty"`
+	Regions              []string `json:"regions"`
+	Components           []string `json:"components"`
+	AllServicesInRegions bool     `json:"all_services_in_regions"`
+	IncludeGlobal        bool     `json:"include_global"`
+	SeverityThreshold    string   `json:"severity_threshold"`
+	NotifyEnabled        bool     `json:"notify_enabled"`
+	NotifyChannels       []string `json:"notify_channels,omitempty"`
+	NotifyDigest         bool     `json:"notify_digest"`
+	NotifyMaintenance    bool     `json:"notify_maintenance"`
+	RecipientsText       string   `json:"recipients_text,omitempty"`
+}
+
+type externalStatusIncidentView struct {
+	ID                 int        `json:"id"`
+	ProviderID         int        `json:"provider_id"`
+	ProviderKind       string     `json:"provider_kind"`
+	ProviderName       string     `json:"provider_name"`
+	ExternalID         string     `json:"external_id"`
+	Title              string     `json:"title"`
+	Status             string     `json:"status"`
+	Impact             string     `json:"impact"`
+	Kind               string     `json:"kind"`
+	SourceURL          string     `json:"source_url,omitempty"`
+	AffectedRegions    []string   `json:"affected_regions"`
+	AffectedComponents []string   `json:"affected_components"`
+	ScopeConfidence    string     `json:"scope_confidence"`
+	Relevance          string     `json:"relevance"`
+	MatchReason        string     `json:"match_reason,omitempty"`
+	MappedServiceCount int        `json:"mapped_service_count"`
+	StartedAt          *time.Time `json:"started_at,omitempty"`
+	UpdatedAtSource    *time.Time `json:"updated_at_source,omitempty"`
+	ResolvedAt         *time.Time `json:"resolved_at,omitempty"`
+	CollectionState    string     `json:"collection_state"`
+	LastSuccessAt      *time.Time `json:"last_success_at,omitempty"`
+}
+
+type externalStatusSummary struct {
+	RelevantActive      int `json:"relevant_active"`
+	MappedServices      int `json:"mapped_services_potentially_affected"`
+	UpcomingMaintenance int `json:"upcoming_maintenance"`
+	StaleSources        int `json:"stale_sources"`
+}
+
+func encodeJSONList(values []string) string {
+	raw, _ := json.Marshal(normalizeExternalStatusTokenList(values))
+	return string(raw)
+}
+
+func decodeJSONList(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return []string{}
+	}
+	var values []string
+	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+		return []string{}
+	}
+	return normalizeExternalStatusTokenList(values)
+}
+
+func createExternalStatusProvider(userID int, spaceKey, kind, name, integrationType, statusURL, accountRef string, includeGlobal bool) (externalStatusProvider, error) {
+	if DB == nil {
+		return externalStatusProvider{}, fmt.Errorf("database not initialized")
+	}
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	name = strings.TrimSpace(name)
+	integrationType = strings.ToLower(strings.TrimSpace(integrationType))
+	statusURL = strings.TrimSpace(statusURL)
+	spaceKey = firstNonEmpty(strings.TrimSpace(spaceKey), "default")
+	if kind == "" || name == "" {
+		return externalStatusProvider{}, errExternalStatusInvalid
+	}
+	if statusURL == "" {
+		statusURL = defaultExternalStatusURL(kind)
+	}
+	if statusURL != "" {
+		if err := externalStatusURLAllowed(statusURL); err != nil {
+			return externalStatusProvider{}, errExternalStatusInvalid
+		}
+	}
+	if integrationType == "" {
+		switch kind {
+		case "github":
+			integrationType = "statuspage"
+		case "aws":
+			integrationType = "public_feed"
+		case "azure":
+			integrationType = "public_status"
+		default:
+			integrationType = "custom"
+		}
+	}
+	note := coverageNoteForProvider(kind, integrationType)
+	var id int
+	err := DB.QueryRow(`
+		INSERT INTO external_status_providers (
+			space_key, provider_kind, display_name, integration_type, status_url, account_ref,
+			include_global, collection_state, coverage_note, created_by
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,'not_connected',$8,$9)
+		RETURNING id
+	`, spaceKey, kind, name, integrationType, statusURL, strings.TrimSpace(accountRef), includeGlobal, note, userID).Scan(&id)
+	if err != nil {
+		return externalStatusProvider{}, err
+	}
+	return getExternalStatusProvider(id)
+}
+
+func getExternalStatusProvider(id int) (externalStatusProvider, error) {
+	var item externalStatusProvider
+	var lastAttempt, lastSuccess sql.NullTime
+	err := DB.QueryRow(`
+		SELECT id, space_key, provider_kind, display_name, integration_type, status_url, account_ref,
+		       include_global, collection_state, last_attempt_at, last_success_at, last_error, coverage_note, created_at, updated_at
+		FROM external_status_providers WHERE id = $1
+	`, id).Scan(
+		&item.ID, &item.SpaceKey, &item.ProviderKind, &item.DisplayName, &item.IntegrationType, &item.StatusURL, &item.AccountRef,
+		&item.IncludeGlobal, &item.CollectionState, &lastAttempt, &lastSuccess, &item.LastError, &item.CoverageNote, &item.CreatedAt, &item.UpdatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return externalStatusProvider{}, errExternalStatusMissing
+	}
+	if err != nil {
+		return externalStatusProvider{}, err
+	}
+	if lastAttempt.Valid {
+		t := lastAttempt.Time.UTC()
+		item.LastAttemptAt = &t
+	}
+	if lastSuccess.Valid {
+		t := lastSuccess.Time.UTC()
+		item.LastSuccessAt = &t
+	}
+	return item, nil
+}
+
+func listExternalStatusProviders(spaceKey string) ([]externalStatusProvider, error) {
+	if DB == nil {
+		return []externalStatusProvider{}, nil
+	}
+	spaceKey = firstNonEmpty(strings.TrimSpace(spaceKey), "default")
+	rows, err := DB.Query(`
+		SELECT id FROM external_status_providers
+		WHERE space_key = $1 OR $1 = 'default'
+		ORDER BY id DESC
+	`, spaceKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []externalStatusProvider{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		item, err := getExternalStatusProvider(id)
+		if err != nil {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func createExternalStatusSubscription(userID, providerID int, spaceKey string, projectID int, environment string, regions, components []string, allServices, includeGlobal, notify bool, threshold string, channels []string, digest, notifyMaintenance bool, recipientsText string) (externalStatusSubscription, error) {
+	if DB == nil {
+		return externalStatusSubscription{}, fmt.Errorf("database not initialized")
+	}
+	if providerID <= 0 {
+		return externalStatusSubscription{}, errExternalStatusInvalid
+	}
+	if _, err := getExternalStatusProvider(providerID); err != nil {
+		return externalStatusSubscription{}, err
+	}
+	spaceKey = firstNonEmpty(strings.TrimSpace(spaceKey), "default")
+	threshold = firstNonEmpty(strings.TrimSpace(threshold), "degraded")
+	if len(channels) == 0 {
+		channels = []string{"in_app"}
+	}
+	var projectArg any
+	if projectID > 0 {
+		projectArg = projectID
+	}
+	var id int
+	err := DB.QueryRow(`
+		INSERT INTO external_status_subscriptions (
+			provider_id, space_key, project_id, environment, regions, components,
+			all_services_in_regions, include_global, severity_threshold, notify_enabled,
+			notify_channels, notify_digest, notify_maintenance, recipients_text, created_by
+		) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15)
+		RETURNING id
+	`, providerID, spaceKey, projectArg, strings.TrimSpace(environment), encodeJSONList(regions), encodeJSONList(components),
+		allServices, includeGlobal, threshold, notify, encodeJSONList(channels), digest, notifyMaintenance, strings.TrimSpace(recipientsText), userID).Scan(&id)
+	if err != nil {
+		return externalStatusSubscription{}, err
+	}
+	return getExternalStatusSubscription(id)
+}
+
+func getExternalStatusSubscription(id int) (externalStatusSubscription, error) {
+	var item externalStatusSubscription
+	var projectID sql.NullInt64
+	var regionsRaw, componentsRaw, channelsRaw string
+	err := DB.QueryRow(`
+		SELECT id, provider_id, space_key, project_id, environment, regions::text, components::text,
+		       all_services_in_regions, include_global, severity_threshold, notify_enabled,
+		       COALESCE(notify_channels::text, '["in_app"]'), COALESCE(notify_digest, false),
+		       COALESCE(notify_maintenance, true), COALESCE(recipients_text, '')
+		FROM external_status_subscriptions WHERE id = $1
+	`, id).Scan(
+		&item.ID, &item.ProviderID, &item.SpaceKey, &projectID, &item.Environment, &regionsRaw, &componentsRaw,
+		&item.AllServicesInRegions, &item.IncludeGlobal, &item.SeverityThreshold, &item.NotifyEnabled,
+		&channelsRaw, &item.NotifyDigest, &item.NotifyMaintenance, &item.RecipientsText,
+	)
+	if err == sql.ErrNoRows {
+		return externalStatusSubscription{}, errExternalStatusMissing
+	}
+	if err != nil {
+		return externalStatusSubscription{}, err
+	}
+	if projectID.Valid {
+		value := int(projectID.Int64)
+		item.ProjectID = &value
+	}
+	item.Regions = decodeJSONList(regionsRaw)
+	item.Components = decodeJSONList(componentsRaw)
+	item.NotifyChannels = decodeJSONList(channelsRaw)
+	if len(item.NotifyChannels) == 0 {
+		item.NotifyChannels = []string{"in_app"}
+	}
+	return item, nil
+}
+
+func listExternalStatusSubscriptions(providerID int, spaceKey string) ([]externalStatusSubscription, error) {
+	if DB == nil {
+		return []externalStatusSubscription{}, nil
+	}
+	args := []any{}
+	query := `SELECT id FROM external_status_subscriptions WHERE 1=1`
+	if providerID > 0 {
+		args = append(args, providerID)
+		query += fmt.Sprintf(` AND provider_id = $%d`, len(args))
+	}
+	if strings.TrimSpace(spaceKey) != "" {
+		args = append(args, strings.TrimSpace(spaceKey))
+		query += fmt.Sprintf(` AND space_key = $%d`, len(args))
+	}
+	query += ` ORDER BY id DESC`
+	rows, err := DB.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []externalStatusSubscription{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		item, err := getExternalStatusSubscription(id)
+		if err != nil {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func saveExternalStatusDependencies(subscriptionID int, services []map[string]string) error {
+	if DB == nil || subscriptionID <= 0 {
+		return errExternalStatusInvalid
+	}
+	_, _ = DB.Exec(`DELETE FROM external_status_dependencies WHERE subscription_id = $1`, subscriptionID)
+	for _, service := range services {
+		name := strings.TrimSpace(service["service_name"])
+		team := strings.TrimSpace(service["team_name"])
+		if name == "" {
+			continue
+		}
+		_, err := DB.Exec(`
+			INSERT INTO external_status_dependencies (subscription_id, service_name, team_name)
+			VALUES ($1,$2,$3)
+		`, subscriptionID, name, team)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func countExternalStatusDependencies(subscriptionID int) int {
+	if DB == nil {
+		return 0
+	}
+	var count int
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM external_status_dependencies WHERE subscription_id = $1`, subscriptionID).Scan(&count)
+	return count
+}
+
+func upsertExternalStatusIncident(providerID int, event externalStatusCollectedEvent) (int, bool, string, error) {
+	if DB == nil {
+		return 0, false, "", fmt.Errorf("database not initialized")
+	}
+	var existingID int
+	var previousStatus, previousImpact string
+	var previousUpdated sql.NullTime
+	err := DB.QueryRow(`
+		SELECT id, status, impact, updated_at_source
+		FROM external_status_incidents
+		WHERE provider_id = $1 AND external_id = $2
+	`, providerID, event.ExternalID).Scan(&existingID, &previousStatus, &previousImpact, &previousUpdated)
+	if err != nil && err != sql.ErrNoRows {
+		return 0, false, "", err
+	}
+	regions := encodeJSONList(event.Regions)
+	components := encodeJSONList(event.Components)
+	confidence := firstNonEmpty(event.Confidence, scopeConfidenceKnown)
+	if existingID == 0 {
+		err = DB.QueryRow(`
+			INSERT INTO external_status_incidents (
+				provider_id, external_id, title, status, impact, kind, source_url,
+				affected_regions, affected_components, scope_confidence, started_at, updated_at_source, resolved_at
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13)
+			RETURNING id
+		`, providerID, event.ExternalID, event.Title, event.Status, event.Impact, firstNonEmpty(event.Kind, "incident"), event.SourceURL,
+			regions, components, confidence, event.StartedAt, event.UpdatedAt, event.ResolvedAt).Scan(&existingID)
+		if err != nil {
+			return 0, false, "", err
+		}
+		for _, update := range event.Updates {
+			_, _ = DB.Exec(`
+				INSERT INTO external_status_incident_updates (incident_id, external_update_id, status, body, observed_at)
+				VALUES ($1,$2,$3,$4,$5)
+				ON CONFLICT (incident_id, external_update_id) DO NOTHING
+			`, existingID, firstNonEmpty(update.ExternalID, update.ObservedAt.UTC().Format(time.RFC3339Nano)), update.Status, update.Body, update.ObservedAt.UTC())
+		}
+		return existingID, true, "", nil
+	}
+	var prevUpdatedPtr *time.Time
+	if previousUpdated.Valid {
+		t := previousUpdated.Time.UTC()
+		prevUpdatedPtr = &t
+	}
+	applyLifecycle := externalStatusShouldApplyLifecycle(previousStatus, prevUpdatedPtr, event.Status, event.UpdatedAt)
+	if applyLifecycle {
+		_, err = DB.Exec(`
+			UPDATE external_status_incidents
+			SET title = $2, status = $3, impact = $4, kind = $5, source_url = $6,
+			    affected_regions = $7::jsonb, affected_components = $8::jsonb, scope_confidence = $9,
+			    started_at = COALESCE($10, started_at), updated_at_source = COALESCE($11, updated_at_source),
+			    resolved_at = COALESCE($12, resolved_at), updated_at = CURRENT_TIMESTAMP
+			WHERE id = $1
+		`, existingID, event.Title, event.Status, event.Impact, firstNonEmpty(event.Kind, "incident"), event.SourceURL,
+			regions, components, confidence, event.StartedAt, event.UpdatedAt, event.ResolvedAt)
+	} else {
+		// Keep lifecycle fields stable; still enrich scope/title when useful and retain update history.
+		_, err = DB.Exec(`
+			UPDATE external_status_incidents
+			SET title = CASE WHEN $2 <> '' THEN $2 ELSE title END,
+			    source_url = CASE WHEN $3 <> '' THEN $3 ELSE source_url END,
+			    affected_regions = CASE WHEN $4::jsonb <> '[]'::jsonb THEN $4::jsonb ELSE affected_regions END,
+			    affected_components = CASE WHEN $5::jsonb <> '[]'::jsonb THEN $5::jsonb ELSE affected_components END,
+			    scope_confidence = CASE WHEN $6 <> '' THEN $6 ELSE scope_confidence END,
+			    updated_at = CURRENT_TIMESTAMP
+			WHERE id = $1
+		`, existingID, event.Title, event.SourceURL, regions, components, confidence)
+	}
+	if err != nil {
+		return 0, false, previousImpact, err
+	}
+	for _, update := range event.Updates {
+		_, _ = DB.Exec(`
+			INSERT INTO external_status_incident_updates (incident_id, external_update_id, status, body, observed_at)
+			VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (incident_id, external_update_id) DO NOTHING
+		`, existingID, firstNonEmpty(update.ExternalID, update.ObservedAt.UTC().Format(time.RFC3339Nano)), update.Status, update.Body, update.ObservedAt.UTC())
+	}
+	changed := applyLifecycle && (previousStatus != event.Status || previousImpact != event.Impact)
+	return existingID, changed, previousImpact, nil
+}
+
+func rematchExternalStatusIncident(incidentID int) error {
+	return rematchExternalStatusIncidentWithPreviousImpact(incidentID, "")
+}
+
+func rematchExternalStatusIncidentWithPreviousImpact(incidentID int, previousImpact string) error {
+	if DB == nil {
+		return nil
+	}
+	var providerID int
+	var regionsRaw, componentsRaw, confidence string
+	var impact, status string
+	err := DB.QueryRow(`
+		SELECT provider_id, affected_regions::text, affected_components::text, scope_confidence, impact, status
+		FROM external_status_incidents WHERE id = $1
+	`, incidentID).Scan(&providerID, &regionsRaw, &componentsRaw, &confidence, &impact, &status)
+	if err != nil {
+		return err
+	}
+	subs, err := listExternalStatusSubscriptions(providerID, "")
+	if err != nil {
+		return err
+	}
+	event := externalStatusEventScope{
+		Regions:    decodeJSONList(regionsRaw),
+		Components: decodeJSONList(componentsRaw),
+		Confidence: confidence,
+		IsGlobal:   confidence == scopeConfidenceGlobal || (len(decodeJSONList(regionsRaw)) == 0 && confidence != scopeConfidenceMissing),
+	}
+	for _, sub := range subs {
+		var previousRelevance string
+		_ = DB.QueryRow(`SELECT relevance FROM external_status_matches WHERE incident_id = $1 AND subscription_id = $2`, incidentID, sub.ID).Scan(&previousRelevance)
+		result := matchExternalStatusEvent(externalStatusScope{
+			Regions:             sub.Regions,
+			Components:          sub.Components,
+			AllServicesInRegion: sub.AllServicesInRegions,
+			IncludeGlobal:       sub.IncludeGlobal,
+		}, event)
+		if result.Relevance == relevanceSuppressed {
+			_, _ = DB.Exec(`DELETE FROM external_status_matches WHERE incident_id = $1 AND subscription_id = $2`, incidentID, sub.ID)
+			continue
+		}
+		mapped := countExternalStatusDependencies(sub.ID)
+		_, err = DB.Exec(`
+			INSERT INTO external_status_matches (incident_id, subscription_id, relevance, match_reason, mapped_service_count)
+			VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (incident_id, subscription_id) DO UPDATE
+			SET relevance = EXCLUDED.relevance, match_reason = EXCLUDED.match_reason,
+			    mapped_service_count = EXCLUDED.mapped_service_count, updated_at = CURRENT_TIMESTAMP
+		`, incidentID, sub.ID, result.Relevance, result.Reason, mapped)
+		if err != nil {
+			return err
+		}
+		if !sub.NotifyEnabled || !externalStatusMeetsThreshold(impact, sub.SeverityThreshold) {
+			continue
+		}
+		if result.Relevance != relevanceRelevantProviderOutage && result.Relevance != relevanceConfirmedResourceImpact {
+			continue
+		}
+		transition := ""
+		switch {
+		case status == "resolved":
+			transition = "resolved"
+		case previousRelevance == relevanceSuppressed:
+			transition = "scope_expanded"
+		case previousRelevance == "":
+			transition = "appeared"
+		case previousImpact != "" && impactSeverityRank(impact) > impactSeverityRank(previousImpact):
+			transition = "severity_increased"
+		default:
+			// Routine provider text updates are not re-notified.
+			continue
+		}
+		dedupe := fmt.Sprintf("%s:%d:%d:%s", sub.SpaceKey, sub.ID, incidentID, transition)
+		if transition == "severity_increased" {
+			dedupe = fmt.Sprintf("%s:%d:%d:%s:%s", sub.SpaceKey, sub.ID, incidentID, transition, impact)
+		}
+		_, _ = DB.Exec(`
+			INSERT INTO external_status_notifications (space_key, subscription_id, incident_id, dedupe_key, transition, channel, delivery_state)
+			VALUES ($1,$2,$3,$4,$5,'in_app','queued')
+			ON CONFLICT (dedupe_key) DO NOTHING
+		`, sub.SpaceKey, sub.ID, incidentID, dedupe, transition)
+		if transition == "resolved" {
+			var title string
+			_ = DB.QueryRow(`SELECT title FROM external_status_incidents WHERE id = $1`, incidentID).Scan(&title)
+			propagateExternalStatusResolutionToLinks(incidentID, title, status)
+		}
+	}
+	return nil
+}
+
+func markExternalStatusProviderCollection(providerID int, state, lastError, coverageNote string, success bool) {
+	if DB == nil || providerID <= 0 {
+		return
+	}
+	now := time.Now().UTC()
+	if success {
+		_, _ = DB.Exec(`
+			UPDATE external_status_providers
+			SET collection_state = $2, last_attempt_at = $3, last_success_at = $3, last_error = '', coverage_note = COALESCE(NULLIF($4,''), coverage_note), updated_at = CURRENT_TIMESTAMP
+			WHERE id = $1
+		`, providerID, state, now, coverageNote)
+		return
+	}
+	_, _ = DB.Exec(`
+		UPDATE external_status_providers
+		SET collection_state = $2, last_attempt_at = $3, last_error = $4, coverage_note = COALESCE(NULLIF($5,''), coverage_note), updated_at = CURRENT_TIMESTAMP
+		WHERE id = $1
+	`, providerID, state, now, lastError, coverageNote)
+}
+
+func runExternalStatusCollection(ctx context.Context, providerID int, requestedBy int) (string, error) {
+	provider, err := getExternalStatusProvider(providerID)
+	if err != nil {
+		return "", err
+	}
+	var jobID int
+	_ = DB.QueryRow(`
+		INSERT INTO external_status_collection_jobs (provider_id, state, requested_by, detail)
+		VALUES ($1,'checking',$2,'Checking provider feed')
+		RETURNING id
+	`, providerID, nullInt(requestedBy)).Scan(&jobID)
+	markExternalStatusProviderCollection(providerID, "checking", "", provider.CoverageNote, false)
+	result, err := collectExternalStatusProvider(ctx, provider.ProviderKind, provider.IntegrationType, provider.StatusURL)
+	if err != nil {
+		markExternalStatusProviderCollection(providerID, "failed", err.Error(), result.CoverageNote, false)
+		if jobID > 0 {
+			_, _ = DB.Exec(`UPDATE external_status_collection_jobs SET state = 'failed', detail = $2, finished_at = CURRENT_TIMESTAMP WHERE id = $1`, jobID, err.Error())
+		}
+		return "failed", err
+	}
+	for _, event := range result.Events {
+		incidentID, _, previousImpact, upsertErr := upsertExternalStatusIncident(providerID, event)
+		if upsertErr != nil {
+			continue
+		}
+		_ = rematchExternalStatusIncidentWithPreviousImpact(incidentID, previousImpact)
+	}
+	markExternalStatusProviderCollection(providerID, "ok", "", result.CoverageNote, true)
+	if jobID > 0 {
+		_, _ = DB.Exec(`UPDATE external_status_collection_jobs SET state = 'updated', detail = $2, finished_at = CURRENT_TIMESTAMP WHERE id = $1`, jobID, fmt.Sprintf("Updated %d events", len(result.Events)))
+	}
+	return "updated", nil
+}
+
+func nullInt(value int) any {
+	if value <= 0 {
+		return nil
+	}
+	return value
+}
+
+func listExternalStatusIncidents(filter map[string]string, relevantOnly bool) ([]externalStatusIncidentView, error) {
+	if DB == nil {
+		return []externalStatusIncidentView{}, nil
+	}
+	query := `
+		SELECT i.id, i.provider_id, p.provider_kind, p.display_name, i.external_id, i.title, i.status, i.impact, i.kind, i.source_url,
+		       i.affected_regions::text, i.affected_components::text, i.scope_confidence, i.started_at, i.updated_at_source, i.resolved_at,
+		       p.collection_state, p.last_success_at,
+		       COALESCE(m.relevance, CASE WHEN i.scope_confidence IN ('missing','ambiguous') THEN 'scope_unknown' ELSE 'suppressed' END),
+		       COALESCE(m.match_reason, ''), COALESCE(m.mapped_service_count, 0)
+		FROM external_status_incidents i
+		JOIN external_status_providers p ON p.id = i.provider_id
+		LEFT JOIN LATERAL (
+			SELECT relevance, match_reason, mapped_service_count
+			FROM external_status_matches
+			WHERE incident_id = i.id
+			ORDER BY CASE relevance
+				WHEN 'confirmed_resource_impact' THEN 1
+				WHEN 'relevant_provider_outage' THEN 2
+				WHEN 'scope_unknown' THEN 3
+				ELSE 4 END
+			LIMIT 1
+		) m ON TRUE
+		WHERE 1=1
+	`
+	args := []any{}
+	if relevantOnly {
+		query += ` AND COALESCE(m.relevance, '') IN ('relevant_provider_outage','confirmed_resource_impact','scope_unknown')`
+	}
+	if provider := strings.TrimSpace(filter["provider"]); provider != "" {
+		args = append(args, provider)
+		query += fmt.Sprintf(` AND p.provider_kind = $%d`, len(args))
+	}
+	if status := strings.TrimSpace(filter["status"]); status != "" {
+		args = append(args, status)
+		query += fmt.Sprintf(` AND i.status = $%d`, len(args))
+	}
+	if region := strings.TrimSpace(filter["region"]); region != "" {
+		args = append(args, normalizeExternalStatusToken(region))
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM jsonb_array_elements_text(i.affected_regions) AS region(value)
+			WHERE lower(region.value) = $%d
+		)`, len(args))
+	}
+	if component := strings.TrimSpace(filter["component"]); component != "" {
+		args = append(args, normalizeExternalStatusToken(component))
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM jsonb_array_elements_text(i.affected_components) AS component(value)
+			WHERE lower(component.value) = $%d
+		)`, len(args))
+	}
+	if projectID := strings.TrimSpace(filter["project_id"]); projectID != "" {
+		args = append(args, projectID)
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM external_status_matches xm
+			JOIN external_status_subscriptions xs ON xs.id = xm.subscription_id
+			WHERE xm.incident_id = i.id AND xs.project_id = $%d
+		)`, len(args))
+	}
+	if environment := strings.TrimSpace(filter["environment"]); environment != "" {
+		args = append(args, strings.ToLower(environment))
+		query += fmt.Sprintf(` AND EXISTS (
+			SELECT 1 FROM external_status_matches xm
+			JOIN external_status_subscriptions xs ON xs.id = xm.subscription_id
+			WHERE xm.incident_id = i.id AND lower(COALESCE(xs.environment, '')) = $%d
+		)`, len(args))
+	}
+	query += ` ORDER BY COALESCE(i.updated_at_source, i.updated_at) DESC LIMIT 200`
+	rows, err := DB.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []externalStatusIncidentView{}
+	for rows.Next() {
+		var item externalStatusIncidentView
+		var regionsRaw, componentsRaw string
+		var started, updated, resolved, lastSuccess sql.NullTime
+		if err := rows.Scan(
+			&item.ID, &item.ProviderID, &item.ProviderKind, &item.ProviderName, &item.ExternalID, &item.Title, &item.Status, &item.Impact, &item.Kind, &item.SourceURL,
+			&regionsRaw, &componentsRaw, &item.ScopeConfidence, &started, &updated, &resolved,
+			&item.CollectionState, &lastSuccess, &item.Relevance, &item.MatchReason, &item.MappedServiceCount,
+		); err != nil {
+			return nil, err
+		}
+		item.AffectedRegions = decodeJSONList(regionsRaw)
+		item.AffectedComponents = decodeJSONList(componentsRaw)
+		if started.Valid {
+			t := started.Time.UTC()
+			item.StartedAt = &t
+		}
+		if updated.Valid {
+			t := updated.Time.UTC()
+			item.UpdatedAtSource = &t
+		}
+		if resolved.Valid {
+			t := resolved.Time.UTC()
+			item.ResolvedAt = &t
+		}
+		if lastSuccess.Valid {
+			t := lastSuccess.Time.UTC()
+			item.LastSuccessAt = &t
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func getExternalStatusIncidentDetail(id int) (map[string]any, error) {
+	items, err := listExternalStatusIncidents(map[string]string{}, false)
+	if err != nil {
+		return nil, err
+	}
+	var found *externalStatusIncidentView
+	for i := range items {
+		if items[i].ID == id {
+			found = &items[i]
+			break
+		}
+	}
+	if found == nil {
+		return nil, errExternalStatusMissing
+	}
+	updates := []map[string]any{}
+	rows, err := DB.Query(`
+		SELECT external_update_id, status, body, observed_at
+		FROM external_status_incident_updates
+		WHERE incident_id = $1 AND status <> 'impact_marker'
+		ORDER BY observed_at DESC, id DESC
+	`, id)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var externalID, status, body string
+			var observed time.Time
+			if err := rows.Scan(&externalID, &status, &body, &observed); err != nil {
+				break
+			}
+			updates = append(updates, map[string]any{
+				"external_update_id": externalID,
+				"status":             status,
+				"body":               body,
+				"observed_at":        observed.UTC(),
+			})
+		}
+	}
+	deps := []map[string]any{}
+	depRows, err := DB.Query(`
+		SELECT d.service_name, d.team_name, COALESCE(xs.environment, ''), m.relevance, m.match_reason
+		FROM external_status_matches m
+		JOIN external_status_dependencies d ON d.subscription_id = m.subscription_id
+		JOIN external_status_subscriptions xs ON xs.id = m.subscription_id
+		WHERE m.incident_id = $1
+		ORDER BY d.service_name
+	`, id)
+	if err == nil {
+		defer depRows.Close()
+		for depRows.Next() {
+			var service, team, environment, relevance, reason string
+			if err := depRows.Scan(&service, &team, &environment, &relevance, &reason); err != nil {
+				break
+			}
+			serviceImpact := "Not confirmed"
+			if relevance == relevanceConfirmedResourceImpact {
+				serviceImpact = "Confirmed"
+			}
+			if found.Status == "resolved" {
+				serviceImpact = "Recovered"
+			}
+			deps = append(deps, map[string]any{
+				"service_name":    service,
+				"team_name":       team,
+				"environment":     environment,
+				"relevance":       relevance,
+				"match_reason":    reason,
+				"observed_health": "Unknown",
+				"service_impact":  serviceImpact,
+				"note":            "Provider outage matched a monitored dependency; application impact is unconfirmed unless relevance is confirmed_resource_impact.",
+			})
+		}
+	}
+	serviceImpact := "Not confirmed"
+	if found.Relevance == relevanceConfirmedResourceImpact {
+		serviceImpact = "Confirmed"
+	}
+	if found.Status == "resolved" {
+		serviceImpact = "Recovered"
+	}
+	return map[string]any{
+		"incident":                found,
+		"updates":                 updates,
+		"dependencies":            deps,
+		"links":                   listExternalStatusLinks(found.ID),
+		"activity":                listExternalStatusActivity(found.ID),
+		"service_impact":          serviceImpact,
+		"provider_reports_outage": found.Status != "resolved" && found.Kind != "maintenance",
+		"labels": map[string]string{
+			"relevant_provider_outage":  "Relevant provider outage",
+			"confirmed_resource_impact": "Confirmed resource impact",
+			"scope_unknown":             "Scope unknown",
+		},
+		"status": "ok",
+	}, nil
+}
+
+func summarizeExternalStatus(relevant []externalStatusIncidentView, providers []externalStatusProvider) externalStatusSummary {
+	summary := externalStatusSummary{}
+	serviceSet := map[string]bool{}
+	for _, item := range relevant {
+		if item.Kind == "maintenance" && item.Status != "resolved" {
+			summary.UpcomingMaintenance++
+		}
+		if item.Kind != "maintenance" && item.Status != "resolved" &&
+			(item.Relevance == relevanceRelevantProviderOutage || item.Relevance == relevanceConfirmedResourceImpact) {
+			summary.RelevantActive++
+			if item.MappedServiceCount > 0 {
+				serviceSet[fmt.Sprintf("%d", item.ID)] = true
+				summary.MappedServices += item.MappedServiceCount
+			}
+		}
+	}
+	for _, provider := range providers {
+		if provider.CollectionState == "failed" || provider.CollectionState == "stale" || provider.CollectionState == "not_connected" {
+			summary.StaleSources++
+			continue
+		}
+		if provider.LastSuccessAt == nil || time.Since(provider.LastSuccessAt.UTC()) > 15*time.Minute {
+			if provider.CollectionState != "ok" || provider.LastSuccessAt == nil {
+				summary.StaleSources++
+			} else if time.Since(provider.LastSuccessAt.UTC()) > 15*time.Minute {
+				summary.StaleSources++
+			}
+		}
+	}
+	return summary
+}

@@ -93,6 +93,9 @@ const PAGE_TITLES: Record<string, string> = {
   '/on-call': 'On-call',
   '/on-call/handovers': 'Handovers',
   '/certificates': 'Certificates & domains',
+  '/external-status': 'External Status',
+  '/external-status/onboard': 'Add provider',
+  '/external-status/providers': 'Providers',
   '/cost': 'Cost overview',
   '/cost/accounts': 'Account spend',
   '/cost/projects': 'Project spend',
@@ -273,7 +276,19 @@ function notifyKindLabel(kind: string): string {
   if (value === 'assigned') return 'Assigned';
   if (value === 'pr_created') return 'Pull request';
   if (value === 'pending_approval') return 'Waiting for approval';
+  if (value === 'external_status') return 'External Status';
+  if (value === 'resource_lifecycle') return 'Resource lifecycle';
   return kind.trim() || 'Update';
+}
+
+function notifyItemHref(item: { kind?: string; request_id?: number; message?: string }): string {
+  if (item.request_id) return `/tickets?id=${item.request_id}`;
+  if ((item.kind || '').trim().toLowerCase() === 'external_status') {
+    const match = String(item.message || '').match(/\/external-status\/(\d+)/);
+    if (match?.[1]) return `/external-status/${match[1]}`;
+    return '/external-status';
+  }
+  return '';
 }
 
 function groupNotify<T>(items: T[], keyOf: (item: T) => string): { key: string; items: T[] }[] {
@@ -876,6 +891,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/on-call/projects', label: 'Schedules' },
         ] },
         { href: '/certificates', label: 'Certificates & domains', Icon: IconShield },
+        { href: '/external-status', label: 'External Status', Icon: IconAlertTriangle, children: [
+          { href: '/external-status', label: 'Relevant incidents' },
+          { href: '/external-status/onboard', label: 'Add provider' },
+        ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
@@ -902,6 +921,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/on-call/projects', label: 'Schedules' },
         ] },
         { href: '/certificates', label: 'Certificates & domains', Icon: IconShield },
+        { href: '/external-status', label: 'External Status', Icon: IconAlertTriangle, children: [
+          { href: '/external-status', label: 'Relevant incidents' },
+          { href: '/external-status/onboard', label: 'Add provider' },
+        ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
@@ -1378,7 +1401,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                         <p className="devops-navbar__notify-empty">No notifications are stored for this account.</p>
                       ) : (
                         inboxItems.map((item) => {
-                          const href = item.request_id ? `/tickets?id=${item.request_id}` : '';
+                          const href = notifyItemHref(item);
                           const unread = !item.read_at;
                           const body = (
                             <>

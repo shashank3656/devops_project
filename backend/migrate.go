@@ -1554,6 +1554,7 @@ func MigrateDatabase() error {
 	migrateOncallDutySchema()
 	migrateOncallHandoverSchema()
 	migrateIncidentImprovementSchema()
+	migrateExternalStatusSchema()
 	migrateExpiryAssetSchema()
 	migrateMaintenanceNoticeSchema()
 	migrateMaintenanceWindowSchema()

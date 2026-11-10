@@ -106,6 +106,10 @@ func normalizeUserNotificationKind(raw string) string {
 		return "project_access_removed"
 	case "project_catalog_updated":
 		return "project_catalog_updated"
+	case "external_status":
+		return "external_status"
+	case "resource_lifecycle":
+		return "resource_lifecycle"
 	default:
 		return ""
 	}
