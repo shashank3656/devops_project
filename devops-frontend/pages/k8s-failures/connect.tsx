@@ -140,9 +140,15 @@ export default function ConnectK8sFailureCollectorPage() {
     if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY) || '';
     const headers = { Authorization: `Bearer ${token}` };
+    type TeamsPayload = { teams?: TeamOption[]; owner_teams?: TeamOption[] };
+    const emptyTeams: TeamsPayload = {};
     Promise.all([
-      fetch(`${apiUrl}/api/devops/my-teams`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
-      fetch(`${apiUrl}/api/devops/project-options`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
+      fetch(`${apiUrl}/api/devops/my-teams`, { headers })
+        .then((res) => (res.ok ? res.json() as Promise<TeamsPayload> : emptyTeams))
+        .catch(() => emptyTeams),
+      fetch(`${apiUrl}/api/devops/project-options`, { headers })
+        .then((res) => (res.ok ? res.json() as Promise<TeamsPayload> : emptyTeams))
+        .catch(() => emptyTeams),
     ]).then(([mine, options]) => {
       const map = new Map<number, TeamOption>();
       const push = (list: unknown) => {
@@ -152,9 +158,9 @@ export default function ConnectK8sFailureCollectorPage() {
           map.set(row.id, { id: row.id, name: row.name, slug: row.slug });
         });
       };
-      push(mine?.teams);
-      push(options?.owner_teams);
-      push(options?.teams);
+      push(mine.teams);
+      push(options.owner_teams);
+      push(options.teams);
       setTeams(Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name)));
     });
   }, [apiUrl]);
