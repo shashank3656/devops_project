@@ -56,6 +56,8 @@ export default function ConnectK8sFailureCollectorPage() {
   const [canManage, setCanManage] = useState(false);
   const [clusterMode, setClusterMode] = useState<'existing' | 'manual'>('existing');
   const [connections, setConnections] = useState<K8sConnection[]>([]);
+  const [connectionsLoading, setConnectionsLoading] = useState(false);
+  const [connectionsError, setConnectionsError] = useState('');
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
   const [clusterUid, setClusterUid] = useState('');
   const [clusterName, setClusterName] = useState('');
@@ -130,18 +132,32 @@ export default function ConnectK8sFailureCollectorPage() {
   useEffect(() => {
     if (!apiUrl || !projectId) {
       setConnections([]);
+      setConnectionsError('');
+      setConnectionsLoading(false);
       return;
     }
+    let active = true;
+    setConnectionsLoading(true);
+    setConnectionsError('');
     fetchK8sConnections(apiUrl)
       .then((data) => {
+        if (!active) return;
         const rows = (data.connections || []).filter((item) => String(item.project_id) === String(projectId));
         setConnections(rows);
-        if (!rows.length) setClusterMode('manual');
+        // Keep whatever mode the operator chose; only default to manual when nothing is available.
+        if (!rows.length) setClusterMode((current) => (current === 'existing' ? 'existing' : 'manual'));
       })
-      .catch(() => {
+      .catch((err) => {
+        if (!active) return;
         setConnections([]);
-        setClusterMode('manual');
+        setConnectionsError(err instanceof Error ? err.message : 'Kubernetes connections could not be loaded.');
+      })
+      .finally(() => {
+        if (active) setConnectionsLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [apiUrl, projectId]);
 
   useEffect(() => {
@@ -249,10 +265,13 @@ export default function ConnectK8sFailureCollectorPage() {
 
   const projectConnections = useMemo(() => {
     if (!formEnvironment) return connections;
-    return connections.filter((item) => !item.environment || item.environment.toLowerCase() === formEnvironment.toLowerCase());
+    const matched = connections.filter((item) => !item.environment || item.environment.toLowerCase() === formEnvironment.toLowerCase());
+    // If the selected env has no matches, still show all project connections so the picker is usable.
+    return matched.length ? matched : connections;
   }, [connections, formEnvironment]);
 
   function applyConnection(connection: K8sConnection) {
+    setClusterMode('existing');
     setSelectedConnectionId(String(connection.id));
     setConnectionId(connection.id);
     setClusterName(connection.cluster_name || '');
@@ -498,7 +517,6 @@ export default function ConnectK8sFailureCollectorPage() {
                   type="button"
                   className={`btn btn-sm ${clusterMode === 'existing' ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setClusterMode('existing')}
-                  disabled={!projectConnections.length && !connections.length}
                 >
                   Existing connection
                 </button>
@@ -509,6 +527,8 @@ export default function ConnectK8sFailureCollectorPage() {
                     setClusterMode('manual');
                     setSelectedConnectionId('');
                     setConnectionId(null);
+                    setClusterUid('');
+                    setClusterName('');
                   }}
                 >
                   Manual registration
@@ -516,26 +536,65 @@ export default function ConnectK8sFailureCollectorPage() {
               </div>
 
               {clusterMode === 'existing' ? (
-                <label>
-                  <span className="kfr-label">Kubernetes connection <RequiredMark /></span>
-                  <select
-                    value={selectedConnectionId}
-                    onChange={(event) => {
-                      const next = connections.find((item) => String(item.id) === event.target.value);
-                      if (next) applyConnection(next);
-                      else setSelectedConnectionId('');
-                    }}
-                    required
-                  >
-                    <option value="">Select a connected cluster</option>
-                    {(projectConnections.length ? projectConnections : connections).map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.cluster_name} · {item.environment || 'env unknown'} · {item.cloud || 'cloud'}
-                      </option>
-                    ))}
-                  </select>
-                  <small>Uses the project’s onboarded Kubernetes connections. Cluster UID is derived as <code>conn:&lt;id&gt;</code>.</small>
-                </label>
+                <>
+                  {connectionsLoading ? <p className="kfr-note">Loading onboarded Kubernetes connections…</p> : null}
+                  {connectionsError ? <div className="kfr-banner kfr-banner--critical" role="alert">{connectionsError}</div> : null}
+                  {!connectionsLoading && !connectionsError && !connections.length ? (
+                    <div className="kfr-scope-confirm" role="status">
+                      <h3>No onboarded cluster for this project</h3>
+                      <p className="kfr-note">
+                        Existing connection needs a Kubernetes connection under this project first.
+                        Onboard one in the Kubernetes workspace, or use Manual registration.
+                      </p>
+                      <div className="kfr-form__actions">
+                        <Link className="btn btn-secondary" href="/k8s/onboard">
+                          Open Kubernetes onboard
+                        </Link>
+                        <button type="button" className="btn btn-primary" onClick={() => setClusterMode('manual')}>
+                          Use manual registration
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {connections.length ? (
+                    <label>
+                      <span className="kfr-label">Kubernetes connection <RequiredMark /></span>
+                      <select
+                        value={selectedConnectionId}
+                        onChange={(event) => {
+                          const next = connections.find((item) => String(item.id) === event.target.value);
+                          if (next) applyConnection(next);
+                          else {
+                            setSelectedConnectionId('');
+                            setConnectionId(null);
+                            setClusterUid('');
+                            setClusterName('');
+                          }
+                        }}
+                        required
+                      >
+                        <option value="">Select a connected cluster</option>
+                        {projectConnections.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.cluster_name} · {item.environment || 'env unknown'} · {item.cloud || 'cloud'}
+                          </option>
+                        ))}
+                      </select>
+                      <small>
+                        Uses the project’s onboarded Kubernetes connections. Cluster UID is derived as <code>conn:&lt;id&gt;</code>.
+                        {formEnvironment && projectConnections.length !== connections.length
+                          ? ' Showing connections for the selected environment when available.'
+                          : ''}
+                      </small>
+                    </label>
+                  ) : null}
+                  {selectedConnectionId ? (
+                    <dl className="kfr-dl">
+                      <div><dt>Cluster name</dt><dd>{clusterName || '—'}</dd></div>
+                      <div><dt>Cluster UID</dt><dd><code>{clusterUid || '—'}</code></dd></div>
+                    </dl>
+                  ) : null}
+                </>
               ) : (
                 <>
                   <label>
@@ -553,13 +612,6 @@ export default function ConnectK8sFailureCollectorPage() {
                   </label>
                 </>
               )}
-
-              {clusterMode === 'existing' && selectedConnectionId ? (
-                <dl className="kfr-dl">
-                  <div><dt>Cluster name</dt><dd>{clusterName || '—'}</dd></div>
-                  <div><dt>Cluster UID</dt><dd><code>{clusterUid || '—'}</code></dd></div>
-                </dl>
-              ) : null}
             </section>
 
             <section className="kfr-form-section">
