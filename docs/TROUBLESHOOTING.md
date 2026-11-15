@@ -78,3 +78,16 @@ Check:
 | `secret_ref … is not configured` | Missing server env | Set `K8S_SECRET_REF_<REF>` or `K8S_SECRET_REFS` on the API host ([CONFIGURATION.md](./CONFIGURATION.md)). |
 | `could not reach cluster endpoint` | Network / firewall | Ensure the API host can reach the cluster API (443). For dev without reachability, use `K8S_SKIP_ENDPOINT_PROBE=true`. |
 | Test passes but workspace empty | Synthetic vs live data | Dashboard data may be seeded/demo until live K8s API integration is enabled for that environment. |
+
+## Connectivity Investigator (CLOUD-NET-01)
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| `External destinations are disabled until allowlisted` | Default closed policy | Allowlist the hostname under **Probe agents**, or set `CONNECTIVITY_ALLOW_EXTERNAL=true` for an approved env. |
+| Preview OK but run returns 503 | Kill-switch | Unset `CONNECTIVITY_DISABLE_NEW_RUNS`. |
+| Run stays running / times out | Agent not polling | Start `workers/connectivity-agent` with `CONNECTIVITY_AGENT_TOKEN`, or enable non-prod `CONNECTIVITY_LOCAL_PROBE`. |
+| Verdict **Inconclusive** after agent outage | By design | Agent disconnect is never treated as Blocked. |
+| Static analysis “Unsupported” on TCP/TLS | By design | AWS Reachability Analyzer-style path is configuration-only; use a live agent for TCP/TLS. |
+| 429 on start run | Destination rate limit | Wait for `Retry-After`, or raise `CONNECTIVITY_RATE_MAX` / window for non-prod only. |
+| Paid provider analysis 403 | Missing approval | Re-preview, check charge warning, send `X-Connectivity-Approve: 1`. |
+| Fixtures seed forbidden | Production runtime | Fixtures are hard-disabled when `APP_ENV=production`. |

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: connectivity-agent
+description: OpsTrellis Cloud Connectivity Investigator outbound probe agent
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

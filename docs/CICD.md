@@ -68,8 +68,42 @@ Each environment pipeline follows the same gated path:
 | `deploy-dev.yaml` | manual dispatch | `dev` | Fast-moving environment |
 | `deploy-uat.yaml` | manual dispatch | `uat` | Validation environment |
 | `deploy-prod.yaml` | manual dispatch with release notes | `prod` | Protected environment with approval gate |
+| `publish-workers.yaml` | manual dispatch only | — | Build/scan/push worker images (`connectivity-agent`, `kfr-collector`); optional Helm deploy |
 
-At the moment, all three deployment workflows are manual-only. Pushing to `dev`, `uat`, or any other branch will not automatically start a deployment.
+At the moment, all three deployment workflows are manual-only. Pushing to `dev`, `uat`, or any other branch will not automatically start a deployment. Worker images are also **manual-only** (no push/PR trigger).
+
+## Publish Workers (manual)
+
+Workflow: [`.github/workflows/publish-workers.yaml`](../.github/workflows/publish-workers.yaml)
+
+**Actions → Publish Workers → Run workflow**
+
+| Input | Purpose |
+| --- | --- |
+| `worker` | `connectivity-agent`, `kfr-collector`, or `all` |
+| `image_tag` | Optional tag (default: short commit SHA) |
+| `push_latest` | Also push `:latest` |
+| `fail_on_trivy_critical` | Fail when Trivy finds CRITICAL issues (default on) |
+| `deploy_helm` | After push, `helm upgrade --install` the matching chart |
+| `api_url` | Required when `deploy_helm=true` (`https://…`) |
+| `helm_namespace` | Optional namespace override |
+
+Images published to GHCR:
+
+- `ghcr.io/<owner>/connectivity-agent:<tag>`
+- `ghcr.io/<owner>/kfr-collector:<tag>`
+
+Build context is always `workers/` with Dockerfiles under `workers/<agent>/Dockerfile`.
+
+Optional Helm deploy secrets/vars:
+
+| Name | Kind | Used for |
+| --- | --- | --- |
+| `KUBECONFIG` | secret (base64 kubeconfig) | Cluster access |
+| `CONNECTIVITY_AGENT_TOKEN` | secret | connectivity-agent chart |
+| `KFR_COLLECTOR_TOKEN` | secret | kfr-collector chart |
+| `KFR_COLLECTOR_ID` | variable | kfr-collector `collectorId` (default `1`) |
+| `KFR_NAMESPACES` | variable | kfr-collector namespaces (default `*`) |
 
 ## Production Approval
 

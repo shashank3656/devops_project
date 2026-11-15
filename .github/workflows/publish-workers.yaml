@@ -1,0 +1,335 @@
+# Manual publish for outbound worker images (CLOUD-NET-01 + SRE-FR-01).
+# Does not run on push/PR. Actions → Publish Workers → Run workflow.
+name: Publish Workers
+
+on:
+  workflow_dispatch:
+    inputs:
+      worker:
+        description: Which worker image(s) to build and push
+        required: true
+        type: choice
+        options:
+          - connectivity-agent
+          - kfr-collector
+          - all
+        default: all
+      image_tag:
+        description: Image tag (empty = short git SHA)
+        required: false
+        type: string
+        default: ""
+      push_latest:
+        description: Also push the floating :latest tag
+        required: true
+        type: boolean
+        default: false
+      fail_on_trivy_critical:
+        description: Fail the job when Trivy reports CRITICAL vulnerabilities
+        required: true
+        type: boolean
+        default: true
+      deploy_helm:
+        description: After push, helm upgrade --install (needs KUBECONFIG + agent token secrets)
+        required: true
+        type: boolean
+        default: false
+      api_url:
+        description: OpsTrellis API URL for Helm (required when deploy_helm is true; must be https://)
+        required: false
+        type: string
+        default: ""
+      helm_namespace:
+        description: Override Helm namespace (empty = chart default)
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-workers-${{ github.ref }}-${{ inputs.worker }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      image_tag: ${{ steps.plan.outputs.image_tag }}
+      owner: ${{ steps.plan.outputs.owner }}
+    steps:
+      - name: Plan matrix and tag
+        id: plan
+        shell: bash
+        env:
+          WORKER: ${{ inputs.worker }}
+          INPUT_TAG: ${{ inputs.image_tag }}
+          SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          owner="$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          if [ -n "${INPUT_TAG}" ]; then
+            tag="${INPUT_TAG}"
+          else
+            tag="$(echo "$SHA" | cut -c1-12)"
+          fi
+          echo "owner=${owner}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${tag}" >> "$GITHUB_OUTPUT"
+          python3 <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          worker = os.environ["WORKER"]
+          rows = {
+              "connectivity-agent": [{
+                  "name": "connectivity-agent",
+                  "context": "workers",
+                  "dockerfile": "workers/connectivity-agent/Dockerfile",
+                  "chart": "helm/connectivity-agent",
+                  "default_ns": "opstrellis-connectivity",
+                  "token_secret": "CONNECTIVITY_AGENT_TOKEN",
+                  "token_value_key": "agentToken",
+              }],
+              "kfr-collector": [{
+                  "name": "kfr-collector",
+                  "context": "workers",
+                  "dockerfile": "workers/kfr-collector/Dockerfile",
+                  "chart": "helm/kfr-collector",
+                  "default_ns": "opstrellis-failure-recorder",
+                  "token_secret": "KFR_COLLECTOR_TOKEN",
+                  "token_value_key": "collectorToken",
+              }],
+          }
+          if worker == "all":
+              include = rows["connectivity-agent"] + rows["kfr-collector"]
+          else:
+              include = rows[worker]
+          print("matrix=" + json.dumps({"include": include}))
+          PY
+
+  build-and-push:
+    name: Build ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image refs
+        id: refs
+        shell: bash
+        env:
+          OWNER: ${{ needs.plan.outputs.owner }}
+          NAME: ${{ matrix.name }}
+          TAG: ${{ needs.plan.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          uri="${{ env.REGISTRY }}/${OWNER}/${NAME}"
+          echo "image_uri=${uri}" >> "$GITHUB_OUTPUT"
+          echo "primary=${uri}:${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build local image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          load: true
+          push: false
+          tags: ${{ steps.refs.outputs.primary }}
+          cache-from: type=gha,scope=worker-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=worker-${{ matrix.name }}
+
+      - name: Trivy container scan
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: ${{ steps.refs.outputs.primary }}
+          format: json
+          output: trivy-results.json
+          exit-code: "0"
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          severity: "CRITICAL,HIGH,MEDIUM,LOW"
+          scanners: "vuln"
+          timeout: "10m"
+
+      - name: Evaluate Trivy results
+        shell: bash
+        env:
+          FAIL_ON_CRITICAL: ${{ inputs.fail_on_trivy_critical }}
+          IMAGE_REF: ${{ steps.refs.outputs.primary }}
+        run: |
+          set -euo pipefail
+          REPORT=trivy-results.json
+          if [ ! -s "$REPORT" ]; then
+            echo "::error::Trivy did not produce $REPORT"
+            exit 1
+          fi
+          CRITICAL=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$REPORT")
+          HIGH=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$REPORT")
+          {
+            echo "## Trivy — \`${IMAGE_REF}\`"
+            echo ""
+            echo "| Severity | Count |"
+            echo "| --- | ---: |"
+            echo "| CRITICAL | ${CRITICAL} |"
+            echo "| HIGH | ${HIGH} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${FAIL_ON_CRITICAL}" = "true" ] && [ "${CRITICAL}" -gt 0 ]; then
+            echo "::error::Trivy found ${CRITICAL} CRITICAL issue(s) in ${IMAGE_REF}"
+            exit 1
+          fi
+
+      - name: Push image tags
+        shell: bash
+        env:
+          PRIMARY: ${{ steps.refs.outputs.primary }}
+          IMAGE_URI: ${{ steps.refs.outputs.image_uri }}
+          PUSH_LATEST: ${{ inputs.push_latest }}
+        run: |
+          set -euo pipefail
+          docker push "${PRIMARY}"
+          if [ "${PUSH_LATEST}" = "true" ]; then
+            docker tag "${PRIMARY}" "${IMAGE_URI}:latest"
+            docker push "${IMAGE_URI}:latest"
+          fi
+          {
+            echo "### Published"
+            echo "- \`${PRIMARY}\`"
+            if [ "${PUSH_LATEST}" = "true" ]; then
+              echo "- \`${IMAGE_URI}:latest\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  helm-deploy:
+    name: Helm deploy ${{ matrix.name }}
+    needs: [plan, build-and-push]
+    if: ${{ inputs.deploy_helm }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require API URL
+        shell: bash
+        env:
+          API_URL: ${{ inputs.api_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${API_URL}" ]; then
+            echo "::error::api_url input is required when deploy_helm=true"
+            exit 1
+          fi
+          case "${API_URL}" in
+            https://*) ;;
+            *)
+              echo "::error::api_url must be https://"
+              exit 1
+              ;;
+          esac
+
+      - name: Configure kubectl
+        shell: bash
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KUBECONFIG_B64}" ]; then
+            echo "::error::Secret KUBECONFIG is required for Helm deploy (base64-encoded kubeconfig)"
+            exit 1
+          fi
+          mkdir -p "$HOME/.kube"
+          echo "${KUBECONFIG_B64}" | base64 --decode > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          echo "KUBECONFIG=$HOME/.kube/config" >> "$GITHUB_ENV"
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      - name: Resolve agent token
+        id: token
+        shell: bash
+        env:
+          TOKEN_SECRET_NAME: ${{ matrix.token_secret }}
+          CONNECTIVITY_AGENT_TOKEN: ${{ secrets.CONNECTIVITY_AGENT_TOKEN }}
+          KFR_COLLECTOR_TOKEN: ${{ secrets.KFR_COLLECTOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          case "${TOKEN_SECRET_NAME}" in
+            CONNECTIVITY_AGENT_TOKEN) value="${CONNECTIVITY_AGENT_TOKEN}" ;;
+            KFR_COLLECTOR_TOKEN) value="${KFR_COLLECTOR_TOKEN}" ;;
+            *) value="" ;;
+          esac
+          if [ -z "${value}" ]; then
+            echo "::error::Secret ${TOKEN_SECRET_NAME} is required for Helm deploy of ${{ matrix.name }}"
+            exit 1
+          fi
+          echo "::add-mask::${value}"
+          {
+            echo "value<<EOF"
+            echo "${value}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Helm upgrade --install
+        shell: bash
+        env:
+          API_URL: ${{ inputs.api_url }}
+          NS_INPUT: ${{ inputs.helm_namespace }}
+          DEFAULT_NS: ${{ matrix.default_ns }}
+          CHART: ${{ matrix.chart }}
+          NAME: ${{ matrix.name }}
+          TOKEN_KEY: ${{ matrix.token_value_key }}
+          TOKEN_VALUE: ${{ steps.token.outputs.value }}
+          IMAGE_REPO: ${{ env.REGISTRY }}/${{ needs.plan.outputs.owner }}/${{ matrix.name }}
+          IMAGE_TAG: ${{ needs.plan.outputs.image_tag }}
+          KFR_COLLECTOR_ID: ${{ vars.KFR_COLLECTOR_ID || '1' }}
+          KFR_NAMESPACES: ${{ vars.KFR_NAMESPACES || '*' }}
+        run: |
+          set -euo pipefail
+          ns="${NS_INPUT:-$DEFAULT_NS}"
+          release="${NAME}"
+          extra=()
+          if [ "${NAME}" = "kfr-collector" ]; then
+            extra+=(--set "collectorId=${KFR_COLLECTOR_ID}")
+            extra+=(--set "namespaces=${KFR_NAMESPACES}")
+          fi
+          helm upgrade --install "${release}" "./${CHART}" \
+            --namespace "${ns}" \
+            --create-namespace \
+            --set "apiUrl=${API_URL}" \
+            --set "${TOKEN_KEY}=${TOKEN_VALUE}" \
+            --set "image.repository=${IMAGE_REPO}" \
+            --set "image.tag=${IMAGE_TAG}" \
+            --set "image.pullPolicy=IfNotPresent" \
+            "${extra[@]}" \
+            --wait --timeout 5m
+          {
+            echo "### Helm"
+            echo "- release: \`${release}\`"
+            echo "- namespace: \`${ns}\`"
+            echo "- image: \`${IMAGE_REPO}:${IMAGE_TAG}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

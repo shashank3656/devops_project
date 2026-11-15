@@ -125,6 +125,23 @@ Recommended pattern:
 2. create an environment-specific override file
 3. inject real secrets from CI/CD or secret management, not by editing the chart defaults directly
 
+### Cloud Connectivity Investigator (CLOUD-NET-01)
+
+| Variable | Purpose |
+| --- | --- |
+| `CONNECTIVITY_LOCAL_PROBE` | When `true`/`false`, force or disable API-host DNS/TCP/TLS fallback. Default: enabled outside production. |
+| `CONNECTIVITY_ALLOW_EXTERNAL` | When `true`, allow non-allowlisted public destinations. Default: closed. |
+| `CONNECTIVITY_ALLOW_UNLISTED_EXTERNAL` | Non-prod escape hatch for unlisted public hosts when explicitly `true`. |
+| `CONNECTIVITY_AWS_ENABLED` | Enable AWS Reachability Analyzer static adapter. |
+| `CONNECTIVITY_AZURE_ENABLED` | Enable Azure Connection Troubleshoot after capability tests. |
+| `CONNECTIVITY_GCP_ENABLED` | Enable GCP Connectivity Tests after capability tests. |
+| `CONNECTIVITY_WORKER_INTERVAL_SEC` | Queue poll interval (default `5`). |
+| `CONNECTIVITY_RATE_WINDOW_SEC` | Per-destination rate window (default `60`). |
+| `CONNECTIVITY_RATE_MAX` | Max runs per destination per window (default `5`). |
+| `CONNECTIVITY_RETAIN_DAYS` | Metadata retention for completed runs (default `90`). |
+| `CONNECTIVITY_DISABLE_NEW_RUNS` | Rollback kill-switch: when `true`, blocks new runs; does not alter networks or delete evidence. |
+| `ALLOW_CONNECTIVITY_FIXTURES` | Seed fixtures; hard-disabled when `APP_ENV` is production. |
+
 ## Recommended Production Practice
 
 - prefer `DATABASE_URL` when using Supabase

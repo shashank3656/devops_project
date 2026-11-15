@@ -104,6 +104,7 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/certificates', key: 'certificates' },
   { prefix: '/external-status', key: 'external-status' },
   { prefix: '/k8s-failures', key: 'k8s-failures' },
+  { prefix: '/connectivity', key: 'connectivity' },
   { prefix: '/cost', key: 'cost' },
   { prefix: '/operations/webhooks', key: 'webhooks' },
   { prefix: '/integrations/jira', key: 'jira' },
@@ -207,6 +208,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
   if (grants.infrastructure) {
     if (pageOn(grants, 'iam', true)) prefixes.push('/iam');
     if (pageOn(grants, 'kubernetes', true)) prefixes.push('/k8s');
+    if (pageOn(grants, 'connectivity', true)) prefixes.push('/connectivity');
     if (pageOn(grants, 'projects', grants.manager)) prefixes.push('/projects');
     if (pageOn(grants, 'environments', grants.manager)) prefixes.push('/environments');
     if (pageOn(grants, 'cloud-accounts', grants.manager)) prefixes.push('/cloud-accounts');

@@ -98,6 +98,10 @@ const PAGE_TITLES: Record<string, string> = {
   '/external-status/providers': 'Providers',
   '/k8s-failures': 'Kubernetes failures',
   '/k8s-failures/connect': 'Connect cluster',
+  '/connectivity': 'Connectivity',
+  '/connectivity/new': 'New diagnostic',
+  '/connectivity/agents': 'Probe agents',
+  '/connectivity/[id]': 'Diagnostic',
   '/cost': 'Cost overview',
   '/cost/accounts': 'Account spend',
   '/cost/projects': 'Project spend',
@@ -973,6 +977,11 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     { href: '/cloud-resources', label: 'Cloud inventory', Icon: IconFileText },
     iamNavItem,
     { href: '/k8s', label: 'Kubernetes', Icon: IconK8s },
+    { href: '/connectivity', label: 'Connectivity', Icon: IconAlertTriangle, children: [
+      { href: '/connectivity', label: 'Diagnostics' },
+      { href: '/connectivity/new', label: 'New diagnostic' },
+      { href: '/connectivity/agents', label: 'Probe agents' },
+    ] },
     { href: '/promotions', label: 'Releases', Icon: IconFileText },
     { href: '/deploy-intelligence', label: 'Delivery', Icon: IconFileText },
   ];

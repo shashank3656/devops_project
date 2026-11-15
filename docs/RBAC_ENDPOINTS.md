@@ -39,6 +39,16 @@ Group and project levels are saved by an admin at `GET/PUT /api/admin/teams/:id/
 | POST | `/api/devops/k8s-workload-actions` | Write on that project. Env freeze → **409**. |
 | POST/GET | `/api/devops/k8s-terminal-launch`, `k8s-terminal-session`, `k8s-terminal-attach`, `k8s-terminal-command` | Write on that project. |
 
+## Connectivity investigator (CLOUD-NET-01)
+
+Infrastructure section page `connectivity`. Project access uses `catalogEnvironmentsAllowed` (same pattern as Kubernetes failures). Agents authenticate with `X-Connectivity-Agent-Token`, not portal grants.
+
+| Method | Path | Guard |
+| --- | --- | --- |
+| GET/POST | `/api/connectivity/*` and `/api/devops/connectivity/*` | `requireDevopsUser` + project access |
+| POST | `/api/connectivity/runs` | Preview + plan hash; paid provider needs `X-Connectivity-Approve: 1` |
+| POST | `/api/connectivity/agent/heartbeat`, `.../agent/jobs`, `.../agent/jobs/:id/result` | Agent token only (section gate skipped) |
+
 ## DevOps user (`requireDevopsUser` → 401/403)
 
 Any authenticated DevOps user (or admin acting in DevOps) may call read-heavy DevOps APIs: tickets list, incidents, changes, scorecards, **cloud inventory** list/detail (scoped to **member devops teams**; **read-only**, no cloud mutate routes), **cloud account** catalog/detail (scoped to **member devops teams**; no secrets in JSON), health, etc. Mutations that change production state still require manager where noted above.

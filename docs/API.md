@@ -619,7 +619,36 @@ Operations section. UI: `/k8s-failures`. Collector uses a revocable bearer token
 
 Legacy `/api/sre/failures*` still works and bridges new writes into this recorder.
 
-Collector packaging: `workers/kfr_collector.py`, `workers/Dockerfile.kfr-collector`, `helm/kfr-collector/`.
+Collector packaging: `workers/kfr-collector/`, `helm/kfr-collector/`.
+
+---
+
+## DevOps — Cloud Connectivity Investigator (CLOUD-NET-01)
+
+Infrastructure section. UI: `/connectivity`. Aliased under `/api/devops/connectivity/*`. Agents use `X-Connectivity-Agent-Token` (or Bearer agent token), not a user session. Outbound TLS HTTPS only; agents pull expiring signed jobs (no inbound listener).
+
+| Method | Path | Auth | What it does |
+| --- | --- | --- | --- |
+| GET | `/api/connectivity` | devops | Home: summary cards, recent runs, agents, saved pairs for `project_id`. |
+| GET | `/api/connectivity/capabilities` | devops | Provider capability manifests (agent/AWS/Azure/GCP). |
+| POST | `/api/connectivity/previews` | devops | Preview plan: source agent, destination, protocol, port, mode. Returns `plan_hash`, gaps, charge warning. |
+| GET/POST | `/api/connectivity/runs` | devops | List runs or start from `preview_id` + `plan_hash` (202). Idempotency-Key supported. Rate-limited per destination. Paid analysis needs `X-Connectivity-Approve: 1`. |
+| GET | `/api/connectivity/runs/:id` | devops | Phase results, config snapshots, activity. Cross-project denied. |
+| POST | `/api/connectivity/runs/:id/cancel` | devops | Cancel; preserves completed evidence. |
+| GET | `/api/connectivity/runs/:id/compare` | devops | Compare with prior run only when endpoints and mode match. |
+| POST | `/api/connectivity/runs/:id/incident-link` | devops | Link existing internal incident. |
+| POST | `/api/connectivity/runs/:id/create-incident` | devops | Create internal incident and attach diagnostic evidence. |
+| POST | `/api/connectivity/runs/:id/save-pair` | devops | Save endpoint pair for re-run. |
+| GET/POST | `/api/connectivity/agents` | devops | List or register probe agent (token shown once). |
+| GET | `/api/connectivity/agents/:id` | devops | Agent detail. |
+| GET | `/api/connectivity/agents/:id/install` | devops | Install instructions for outbound agent. |
+| GET/POST | `/api/connectivity/endpoints` | devops | Catalogue / allowlist destinations. |
+| POST | `/api/connectivity/seed-fixtures` | devops | Non-prod fixtures only; hard-disabled in production runtime. |
+| POST | `/api/connectivity/agent/heartbeat` | agent token | Heartbeat. |
+| GET | `/api/connectivity/agent/jobs` | agent token | Claim next signed expiring job. |
+| POST | `/api/connectivity/agent/jobs/:id/result` | agent token | Submit DNS/TCP/TLS phase observations. |
+
+Agent packaging: `workers/connectivity-agent/`, `helm/connectivity-agent/`.
 
 ---
 
