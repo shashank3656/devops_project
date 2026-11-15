@@ -198,15 +198,13 @@ export default function ConnectivityAgentsPage() {
           <section className="cnet-form">
             <h2>Allowlist destination</h2>
             <p className="cnet-muted">External targets are disabled by default until allowlisted. Private destinations also require explicit policy.</p>
-            <div className="cnet-form-row">
-              <label>
-                Hostname
-                <input value={allowHost} onChange={(e) => setAllowHost(e.target.value)} placeholder="api.internal.example" />
-              </label>
-              <button type="button" className="btn btn-secondary" disabled={allowBusy} onClick={allowlistHost}>
-                {allowBusy ? 'Saving…' : 'Allowlist'}
-              </button>
-            </div>
+            <label>
+              Hostname
+              <input value={allowHost} onChange={(e) => setAllowHost(e.target.value)} placeholder="api.internal.example" />
+            </label>
+            <button type="button" className="btn btn-secondary" disabled={allowBusy} onClick={allowlistHost}>
+              {allowBusy ? 'Saving…' : 'Allowlist'}
+            </button>
           </section>
         )}
 

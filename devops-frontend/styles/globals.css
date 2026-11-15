@@ -16646,9 +16646,17 @@ html.dark {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+  align-items: end;
+}
+.cnet-form-row > .btn {
+  align-self: end;
+  justify-self: start;
+  width: fit-content;
+  margin-bottom: 16px;
 }
 @media (max-width: 640px) {
   .cnet-form-row { grid-template-columns: 1fr; }
+  .cnet-form-row > .btn { margin-bottom: 0; }
 }
 .cnet-check {
   display: flex !important;
