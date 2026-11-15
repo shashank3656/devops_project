@@ -118,10 +118,24 @@ export type K8sFailureSummary = {
 };
 
 export function canManageK8sFailures(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
-    const raw = localStorage.getItem('user');
-    const user = raw ? (JSON.parse(raw) as { role?: string; devops_profile?: { is_manager?: boolean } }) : null;
-    return user?.role === 'admin' || Boolean(user?.devops_profile?.is_manager);
+    // DevOps portal persists the session as devops_user (not "user").
+    const raw = localStorage.getItem('devops_user') || localStorage.getItem('user');
+    const user = raw
+      ? (JSON.parse(raw) as {
+          role?: string;
+          user_type?: string;
+          devops_profile?: { is_manager?: boolean } | null;
+          grants?: { manager?: boolean; operations?: boolean } | null;
+        })
+      : null;
+    if (!user) return false;
+    if (String(user.role || '').toLowerCase() === 'admin') return true;
+    if (user.user_type === 'devops_user') return true; // managers and regular operators
+    if (Boolean(user.devops_profile?.is_manager)) return true;
+    if (Boolean(user.grants?.manager) || Boolean(user.grants?.operations)) return true;
+    return false;
   } catch {
     return false;
   }

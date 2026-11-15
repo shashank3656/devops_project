@@ -606,12 +606,12 @@ Operations section. UI: `/k8s-failures`. Collector uses a revocable bearer token
 | GET | `/api/devops/k8s-failures/failures` | devops | Filtered failure list. |
 | GET | `/api/devops/k8s-failures/failures/:id` | devops | Detail with evidence, correlations, evidence-based summary. Cross-project access denied. |
 | POST | `/api/devops/k8s-failures/ingest` | collector token **or** devops | Single object or `{ items: [...] }` batch. Namespace must match collector allowlist. |
-| GET/POST | `/api/devops/k8s-failures/collectors` | devops / manager write | List or register collector (token shown once). |
-| GET/POST/DELETE | `/api/devops/k8s-failures/collectors/:id` | devops / manager write | Detail, heartbeat, remove (revokes token). |
-| POST | `/api/devops/k8s-failures/collectors/:id/rotate-token` | manager | Issue new token; previous hash revoked. |
+| GET/POST | `/api/devops/k8s-failures/collectors` | devops (admin, manager, or operator) | List or register collector (token shown once). |
+| GET/POST/DELETE | `/api/devops/k8s-failures/collectors/:id` | devops (admin, manager, or operator) | Detail, heartbeat, remove (revokes token). |
+| POST | `/api/devops/k8s-failures/collectors/:id/rotate-token` | devops (admin, manager, or operator) | Issue new token; previous hash revoked. |
 | GET | `/api/devops/k8s-failures/collectors/:id/install` | devops | Install YAML for the outbound collector. |
 | GET | `/api/devops/k8s-failures/manifest` | devops | Permission manifest (optional `capture_logs=true`). |
-| POST | `/api/devops/k8s-failures/seed-fixtures` | manager | Non-production acceptance fixtures. |
+| POST | `/api/devops/k8s-failures/seed-fixtures` | devops (admin, manager, or operator) | Non-production acceptance fixtures. |
 | POST | `/api/devops/k8s-failures/failures/:id/incident-link` | devops | Link existing internal incident. |
 | POST | `/api/devops/k8s-failures/failures/:id/create-incident` | devops | Create draft internal incident. |
 | POST | `/api/devops/k8s-failures/failures/:id/investigation` | devops | Set investigation status (`open`/`reviewed`/`linked`/`closed`). |

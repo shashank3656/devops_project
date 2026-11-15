@@ -160,7 +160,7 @@ export default function ConnectK8sFailureCollectorPage() {
         <Head><title>Connect cluster | OpsTrellis</title></Head>
         <div className="kfr-page">
           <div className="kfr-banner kfr-banner--critical" role="alert">
-            Manager access is required to connect a Kubernetes failure collector.
+            Sign in as an Admin or DevOps user to connect a Kubernetes failure collector.
           </div>
           <Link className="btn btn-secondary" href="/k8s-failures">Back</Link>
         </div>

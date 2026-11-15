@@ -933,6 +933,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         ] },
         { href: '/k8s-failures', label: 'Kubernetes failures', Icon: IconAlertTriangle, children: [
           { href: '/k8s-failures', label: 'Failure history' },
+          { href: '/k8s-failures/connect', label: 'Connect cluster' },
         ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },

@@ -186,9 +186,7 @@ func serveK8sFailureCollectors(w http.ResponseWriter, r *http.Request, userID in
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"collectors": items, "status": "ok"})
 	case http.MethodPost:
-		if _, ok := requireDevopsManager(w, r); !ok {
-			return
-		}
+		// Admin, DevOps manager, and regular DevOps operator may register collectors.
 		var body struct {
 			ProjectID    int      `json:"project_id"`
 			Environment  string   `json:"environment"`
@@ -280,9 +278,6 @@ func serveK8sFailureCollectorDetail(w http.ResponseWriter, r *http.Request, user
 		enrichCollectorExtras(&item)
 		writeJSON(w, http.StatusOK, map[string]any{"collector": item, "manifest": collectorPermissionManifest(item.CaptureLogs), "status": "ok"})
 	case http.MethodPost:
-		if _, ok := requireDevopsManager(w, r); !ok {
-			return
-		}
 		var body struct {
 			CoverageState string `json:"coverage_state"`
 			LastError     string `json:"last_error"`
@@ -299,9 +294,7 @@ func serveK8sFailureCollectorDetail(w http.ResponseWriter, r *http.Request, user
 		updated, _ := getK8sFailureCollector(id)
 		writeJSON(w, http.StatusOK, map[string]any{"collector": updated, "status": "ok"})
 	case http.MethodDelete:
-		if _, ok := requireDevopsManager(w, r); !ok {
-			return
-		}
+		// Admin, DevOps manager, and regular DevOps operator may remove collectors.
 		// Clear token first so any in-flight ingest using the old secret is denied immediately.
 		_, _ = DB.Exec(`UPDATE k8s_failure_collectors SET token_hash = '', coverage_state = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, id, k8sCollectorCoverageNotConnected)
 		if _, err := DB.Exec(`DELETE FROM k8s_failure_collectors WHERE id = $1`, id); err != nil {
@@ -334,9 +327,6 @@ func serveK8sFailureCollectorManifest(w http.ResponseWriter, r *http.Request, _ 
 func serveK8sFailureRotateToken(w http.ResponseWriter, r *http.Request, userID, id int) {
 	if r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r)
-		return
-	}
-	if _, ok := requireDevopsManager(w, r); !ok {
 		return
 	}
 	item, err := getK8sFailureCollector(id)
@@ -612,9 +602,6 @@ func decodeK8sFailureIngestBody(r *http.Request) ([]k8sFailureIngestItem, error)
 func serveK8sFailureSeedFixtures(w http.ResponseWriter, r *http.Request, userID int) {
 	if r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r)
-		return
-	}
-	if _, ok := requireDevopsManager(w, r); !ok {
 		return
 	}
 	var body struct {
