@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -29,13 +30,22 @@ func presentCollector(item k8sFailureCollector) k8sFailureCollector {
 	if item.Namespaces == nil {
 		item.Namespaces = []string{}
 	}
+	if item.NamespaceMappings == nil {
+		item.NamespaceMappings = []k8sFailureNamespaceMapping{}
+	}
 	if item.CoverageState == "" {
 		item.CoverageState = k8sCollectorCoverageUnknown
 	}
 	if item.HeartbeatAt != nil && time.Since(item.HeartbeatAt.UTC()) > 15*time.Minute && item.CoverageState == k8sCollectorCoverageCurrent {
 		item.CoverageState = k8sCollectorCoverageStale
 	}
+	if strings.TrimSpace(item.LastError) != "" && item.CoverageState == k8sCollectorCoverageCurrent {
+		item.CoverageState = k8sCollectorCoverageGap
+	}
 	item.Attention = collectorNeedsAttention(item)
+	// connection_tested is derived from heartbeat evidence — never from policy save.
+	item.ConnectionTested = item.HeartbeatAt != nil && item.CoverageState == k8sCollectorCoverageCurrent
+	item.LifecycleStatus = collectorLifecycleStatus(item)
 	if item.PermissionNote == "" {
 		item.PermissionNote = "Collector needs namespace-scoped get/list/watch for pods and events. Pods/log read is optional. No secrets, exec, or mutation permissions."
 	}
@@ -52,6 +62,142 @@ func presentCollector(item k8sFailureCollector) k8sFailureCollector {
 	return item
 }
 
+// collectorLifecycleStatus maps coverage to the operator-facing lifecycle.
+// Policy save is never "connected".
+func collectorLifecycleStatus(item k8sFailureCollector) string {
+	state := strings.ToLower(strings.TrimSpace(item.CoverageState))
+	switch state {
+	case k8sCollectorCoverageNotConnected:
+		return "awaiting_collector"
+	case k8sCollectorCoverageCurrent:
+		return "connected"
+	case k8sCollectorCoverageStale:
+		return "stale"
+	case k8sCollectorCoverageGap:
+		return "failed"
+	default:
+		if strings.TrimSpace(item.LastError) != "" {
+			return "failed"
+		}
+		if item.HeartbeatAt == nil {
+			return "policy_saved"
+		}
+		return "unknown"
+	}
+}
+
+func encodeK8sFailureNamespaceMappings(items []k8sFailureNamespaceMapping) string {
+	if items == nil {
+		items = []k8sFailureNamespaceMapping{}
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func decodeK8sFailureNamespaceMappings(raw string) []k8sFailureNamespaceMapping {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return []k8sFailureNamespaceMapping{}
+	}
+	var items []k8sFailureNamespaceMapping
+	if err := json.Unmarshal([]byte(raw), &items); err != nil || items == nil {
+		return []k8sFailureNamespaceMapping{}
+	}
+	out := make([]k8sFailureNamespaceMapping, 0, len(items))
+	for _, item := range items {
+		item.Namespace = strings.TrimSpace(item.Namespace)
+		item.ServiceName = strings.TrimSpace(item.ServiceName)
+		item.Environment = strings.TrimSpace(item.Environment)
+		if item.Namespace == "" {
+			continue
+		}
+		item.Mapped = item.ServiceID != nil || item.ServiceName != ""
+		item.Suggested = false
+		out = append(out, item)
+	}
+	return out
+}
+
+func normalizeK8sFailureNamespaceMappings(namespaces []string, mappings []k8sFailureNamespaceMapping, environment string) []k8sFailureNamespaceMapping {
+	byNS := map[string]k8sFailureNamespaceMapping{}
+	for _, item := range mappings {
+		ns := strings.TrimSpace(item.Namespace)
+		if ns == "" {
+			continue
+		}
+		item.Namespace = ns
+		item.Environment = firstNonEmpty(strings.TrimSpace(item.Environment), environment)
+		item.Mapped = item.ServiceID != nil || strings.TrimSpace(item.ServiceName) != ""
+		byNS[strings.ToLower(ns)] = item
+	}
+	out := make([]k8sFailureNamespaceMapping, 0, len(namespaces))
+	for _, ns := range namespaces {
+		ns = strings.TrimSpace(ns)
+		if ns == "" {
+			continue
+		}
+		if item, ok := byNS[strings.ToLower(ns)]; ok {
+			out = append(out, item)
+			continue
+		}
+		out = append(out, k8sFailureNamespaceMapping{
+			Namespace:   ns,
+			Environment: environment,
+			Mapped:      false,
+		})
+	}
+	return out
+}
+
+func scanK8sFailureCollector(scanner interface {
+	Scan(dest ...any) error
+}) (k8sFailureCollector, error) {
+	var item k8sFailureCollector
+	var namespacesJSON, mappingsJSON string
+	var connectionID, ownerTeamID, createdBy sql.NullInt64
+	var heartbeat, retention sql.NullTime
+	if err := scanner.Scan(
+		&item.ID, &item.ProjectID, &item.Environment, &item.ClusterUID, &item.ClusterName, &connectionID, &namespacesJSON,
+		&item.OwnerTeam, &ownerTeamID, &mappingsJSON, &item.PolicyVersion, &item.CaptureLogs, &item.RetainDays, &heartbeat, &item.CoverageState,
+		&item.LastError, &createdBy, &item.CreatedAt, &item.UpdatedAt, &item.CheckpointRV, &item.SpoolDrops, &retention,
+	); err != nil {
+		return k8sFailureCollector{}, err
+	}
+	if connectionID.Valid {
+		id := int(connectionID.Int64)
+		item.ConnectionID = &id
+	}
+	if ownerTeamID.Valid {
+		id := int(ownerTeamID.Int64)
+		item.OwnerTeamID = &id
+	}
+	if heartbeat.Valid {
+		t := heartbeat.Time.UTC()
+		item.HeartbeatAt = &t
+	}
+	if retention.Valid {
+		t := retention.Time.UTC()
+		item.LastRetentionAt = &t
+	}
+	if createdBy.Valid {
+		id := int(createdBy.Int64)
+		item.CreatedBy = &id
+	}
+	item.Namespaces = decodeJSONList(namespacesJSON)
+	item.NamespaceMappings = decodeK8sFailureNamespaceMappings(mappingsJSON)
+	return presentCollector(item), nil
+}
+
+const k8sFailureCollectorSelectCols = `
+	id, project_id, environment, cluster_uid, cluster_name, connection_id, namespaces_json, owner_team,
+	owner_team_id, COALESCE(namespace_mappings_json,'[]'),
+	policy_version, capture_logs, retain_days, heartbeat_at, coverage_state, last_error, created_by, created_at, updated_at,
+	COALESCE(checkpoint_rv,''), COALESCE(spool_drops,0), last_retention_at
+`
+
 func saveK8sFailureCollector(item k8sFailureCollector) (k8sFailureCollector, error) {
 	if DB == nil {
 		return k8sFailureCollector{}, errInboxStored
@@ -61,7 +207,12 @@ func saveK8sFailureCollector(item k8sFailureCollector) (k8sFailureCollector, err
 	item.Environment = strings.ToLower(strings.TrimSpace(item.Environment))
 	item.OwnerTeam = strings.TrimSpace(item.OwnerTeam)
 	item.PolicyVersion = firstNonEmpty(strings.TrimSpace(item.PolicyVersion), "v1")
-	if item.ProjectID <= 0 || item.ClusterUID == "" || item.ClusterName == "" || item.OwnerTeam == "" {
+	if item.OwnerTeamID != nil && *item.OwnerTeamID > 0 {
+		if team, err := GetTeamByID(*item.OwnerTeamID); err == nil && team != nil {
+			item.OwnerTeam = firstNonEmpty(item.OwnerTeam, team.Name)
+		}
+	}
+	if item.ProjectID <= 0 || item.ClusterUID == "" || item.ClusterName == "" || (item.OwnerTeam == "" && (item.OwnerTeamID == nil || *item.OwnerTeamID <= 0)) {
 		return k8sFailureCollector{}, errK8sFailureInvalid
 	}
 	if item.RetainDays < 1 || item.RetainDays > 90 {
@@ -70,30 +221,35 @@ func saveK8sFailureCollector(item k8sFailureCollector) (k8sFailureCollector, err
 	if item.CoverageState == "" {
 		item.CoverageState = k8sCollectorCoverageNotConnected
 	}
+	item.NamespaceMappings = normalizeK8sFailureNamespaceMappings(item.Namespaces, item.NamespaceMappings, item.Environment)
 	namespacesJSON := encodeJSONList(item.Namespaces)
+	mappingsJSON := encodeK8sFailureNamespaceMappings(item.NamespaceMappings)
 	err := DB.QueryRow(`
 		INSERT INTO k8s_failure_collectors (
-			project_id, environment, cluster_uid, cluster_name, connection_id, namespaces_json, owner_team,
-			policy_version, capture_logs, retain_days, coverage_state, last_error, created_by
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			project_id, environment, cluster_uid, cluster_name, connection_id, namespaces_json, owner_team, owner_team_id,
+			namespace_mappings_json, policy_version, capture_logs, retain_days, coverage_state, last_error, created_by
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		ON CONFLICT (project_id, cluster_uid) DO UPDATE SET
 			environment = EXCLUDED.environment,
 			cluster_name = EXCLUDED.cluster_name,
 			connection_id = EXCLUDED.connection_id,
 			namespaces_json = EXCLUDED.namespaces_json,
 			owner_team = EXCLUDED.owner_team,
+			owner_team_id = EXCLUDED.owner_team_id,
+			namespace_mappings_json = EXCLUDED.namespace_mappings_json,
 			policy_version = EXCLUDED.policy_version,
 			capture_logs = EXCLUDED.capture_logs,
 			retain_days = EXCLUDED.retain_days,
 			updated_at = CURRENT_TIMESTAMP
 		RETURNING id, created_at, updated_at
 	`, item.ProjectID, item.Environment, item.ClusterUID, item.ClusterName, item.ConnectionID, namespacesJSON,
-		item.OwnerTeam, item.PolicyVersion, item.CaptureLogs, item.RetainDays, item.CoverageState, item.LastError, item.CreatedBy,
+		item.OwnerTeam, item.OwnerTeamID, mappingsJSON, item.PolicyVersion, item.CaptureLogs, item.RetainDays, item.CoverageState, item.LastError, item.CreatedBy,
 	).Scan(&item.ID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return k8sFailureCollector{}, err
 	}
 	item.Namespaces = decodeJSONList(namespacesJSON)
+	item.NamespaceMappings = decodeK8sFailureNamespaceMappings(mappingsJSON)
 	return presentCollector(item), nil
 }
 
@@ -101,12 +257,7 @@ func listK8sFailureCollectors(projectID int, environment string) ([]k8sFailureCo
 	if DB == nil {
 		return []k8sFailureCollector{}, nil
 	}
-	query := `
-		SELECT id, project_id, environment, cluster_uid, cluster_name, connection_id, namespaces_json, owner_team,
-			policy_version, capture_logs, retain_days, heartbeat_at, coverage_state, last_error, created_by, created_at, updated_at,
-			COALESCE(checkpoint_rv,''), COALESCE(spool_drops,0), last_retention_at
-		FROM k8s_failure_collectors WHERE project_id = $1
-	`
+	query := `SELECT ` + k8sFailureCollectorSelectCols + ` FROM k8s_failure_collectors WHERE project_id = $1`
 	args := []interface{}{projectID}
 	if strings.TrimSpace(environment) != "" {
 		query += ` AND environment = $2`
@@ -120,36 +271,11 @@ func listK8sFailureCollectors(projectID int, environment string) ([]k8sFailureCo
 	defer rows.Close()
 	list := []k8sFailureCollector{}
 	for rows.Next() {
-		var item k8sFailureCollector
-		var namespacesJSON string
-		var connectionID sql.NullInt64
-		var heartbeat, retention sql.NullTime
-		var createdBy sql.NullInt64
-		if err := rows.Scan(
-			&item.ID, &item.ProjectID, &item.Environment, &item.ClusterUID, &item.ClusterName, &connectionID, &namespacesJSON,
-			&item.OwnerTeam, &item.PolicyVersion, &item.CaptureLogs, &item.RetainDays, &heartbeat, &item.CoverageState,
-			&item.LastError, &createdBy, &item.CreatedAt, &item.UpdatedAt, &item.CheckpointRV, &item.SpoolDrops, &retention,
-		); err != nil {
+		item, err := scanK8sFailureCollector(rows)
+		if err != nil {
 			return nil, err
 		}
-		if connectionID.Valid {
-			id := int(connectionID.Int64)
-			item.ConnectionID = &id
-		}
-		if heartbeat.Valid {
-			t := heartbeat.Time.UTC()
-			item.HeartbeatAt = &t
-		}
-		if retention.Valid {
-			t := retention.Time.UTC()
-			item.LastRetentionAt = &t
-		}
-		if createdBy.Valid {
-			id := int(createdBy.Int64)
-			item.CreatedBy = &id
-		}
-		item.Namespaces = decodeJSONList(namespacesJSON)
-		list = append(list, presentCollector(item))
+		list = append(list, item)
 	}
 	return list, rows.Err()
 }
@@ -158,43 +284,11 @@ func getK8sFailureCollector(id int) (k8sFailureCollector, error) {
 	if DB == nil || id <= 0 {
 		return k8sFailureCollector{}, errK8sFailureMissing
 	}
-	var item k8sFailureCollector
-	var namespacesJSON string
-	var connectionID sql.NullInt64
-	var heartbeat sql.NullTime
-	var createdBy sql.NullInt64
-	var retention sql.NullTime
-	err := DB.QueryRow(`
-		SELECT id, project_id, environment, cluster_uid, cluster_name, connection_id, namespaces_json, owner_team,
-			policy_version, capture_logs, retain_days, heartbeat_at, coverage_state, last_error, created_by, created_at, updated_at,
-			COALESCE(checkpoint_rv,''), COALESCE(spool_drops,0), last_retention_at
-		FROM k8s_failure_collectors WHERE id = $1
-	`, id).Scan(
-		&item.ID, &item.ProjectID, &item.Environment, &item.ClusterUID, &item.ClusterName, &connectionID, &namespacesJSON,
-		&item.OwnerTeam, &item.PolicyVersion, &item.CaptureLogs, &item.RetainDays, &heartbeat, &item.CoverageState,
-		&item.LastError, &createdBy, &item.CreatedAt, &item.UpdatedAt, &item.CheckpointRV, &item.SpoolDrops, &retention,
-	)
+	item, err := scanK8sFailureCollector(DB.QueryRow(`SELECT `+k8sFailureCollectorSelectCols+` FROM k8s_failure_collectors WHERE id = $1`, id))
 	if err != nil {
 		return k8sFailureCollector{}, errK8sFailureMissing
 	}
-	if connectionID.Valid {
-		cid := int(connectionID.Int64)
-		item.ConnectionID = &cid
-	}
-	if heartbeat.Valid {
-		t := heartbeat.Time.UTC()
-		item.HeartbeatAt = &t
-	}
-	if retention.Valid {
-		t := retention.Time.UTC()
-		item.LastRetentionAt = &t
-	}
-	if createdBy.Valid {
-		uid := int(createdBy.Int64)
-		item.CreatedBy = &uid
-	}
-	item.Namespaces = decodeJSONList(namespacesJSON)
-	return presentCollector(item), nil
+	return item, nil
 }
 
 func touchK8sFailureCollector(id int, coverageState, lastError string) error {
@@ -791,48 +885,18 @@ func listAllK8sFailureCollectors() ([]k8sFailureCollector, error) {
 	if DB == nil {
 		return []k8sFailureCollector{}, nil
 	}
-	rows, err := DB.Query(`
-		SELECT id, project_id, environment, cluster_uid, cluster_name, connection_id, namespaces_json, owner_team,
-			policy_version, capture_logs, retain_days, heartbeat_at, coverage_state, last_error, created_by, created_at, updated_at,
-			COALESCE(checkpoint_rv,''), COALESCE(spool_drops,0), last_retention_at
-		FROM k8s_failure_collectors ORDER BY id
-	`)
+	rows, err := DB.Query(`SELECT ` + k8sFailureCollectorSelectCols + ` FROM k8s_failure_collectors ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	list := []k8sFailureCollector{}
 	for rows.Next() {
-		var item k8sFailureCollector
-		var namespacesJSON string
-		var connectionID sql.NullInt64
-		var heartbeat, retention sql.NullTime
-		var createdBy sql.NullInt64
-		if err := rows.Scan(
-			&item.ID, &item.ProjectID, &item.Environment, &item.ClusterUID, &item.ClusterName, &connectionID, &namespacesJSON,
-			&item.OwnerTeam, &item.PolicyVersion, &item.CaptureLogs, &item.RetainDays, &heartbeat, &item.CoverageState,
-			&item.LastError, &createdBy, &item.CreatedAt, &item.UpdatedAt, &item.CheckpointRV, &item.SpoolDrops, &retention,
-		); err != nil {
+		item, err := scanK8sFailureCollector(rows)
+		if err != nil {
 			return nil, err
 		}
-		if connectionID.Valid {
-			id := int(connectionID.Int64)
-			item.ConnectionID = &id
-		}
-		if heartbeat.Valid {
-			t := heartbeat.Time.UTC()
-			item.HeartbeatAt = &t
-		}
-		if retention.Valid {
-			t := retention.Time.UTC()
-			item.LastRetentionAt = &t
-		}
-		if createdBy.Valid {
-			id := int(createdBy.Int64)
-			item.CreatedBy = &id
-		}
-		item.Namespaces = decodeJSONList(namespacesJSON)
-		list = append(list, presentCollector(item))
+		list = append(list, item)
 	}
 	return list, rows.Err()
 }

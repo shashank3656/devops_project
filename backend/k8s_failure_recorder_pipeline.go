@@ -292,10 +292,19 @@ func resolveK8sFailureObservabilityRefs(projectID int, environment, workload, na
 		return "", ""
 	}
 	env := firstNonEmpty(strings.ToLower(strings.TrimSpace(environment)), strings.ToLower(strings.TrimSpace(namespace)))
-	entries, err := listServiceMap(projectID, env, workload)
+	query := workload
+	if collectors, err := listK8sFailureCollectors(projectID, env); err == nil {
+		for i := range collectors {
+			if mapped := serviceNameForK8sFailureNamespace(&collectors[i], namespace); mapped != "" {
+				query = mapped
+				break
+			}
+		}
+	}
+	entries, err := listServiceMap(projectID, env, query)
 	if err == nil {
 		for _, entry := range entries {
-			if workload != "" && !strings.EqualFold(entry.Service, workload) && !strings.Contains(strings.ToLower(entry.Service), strings.ToLower(workload)) {
+			if query != "" && !strings.EqualFold(entry.Service, query) && !strings.Contains(strings.ToLower(entry.Service), strings.ToLower(query)) {
 				continue
 			}
 			if metricRef == "" {

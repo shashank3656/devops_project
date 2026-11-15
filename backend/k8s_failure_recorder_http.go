@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +57,8 @@ func k8sFailureRecorderHandler(w http.ResponseWriter, r *http.Request) {
 		serveK8sFailureList(w, r, userID)
 	case rest == "manifest":
 		serveK8sFailureCollectorManifest(w, r, userID)
+	case rest == "mapping-preview":
+		serveK8sFailureMappingPreview(w, r, userID)
 	default:
 		writeAPIError(w, r, http.StatusNotFound, "Unknown Kubernetes failures route.", nil)
 	}
@@ -100,14 +103,20 @@ func serveK8sFailureHome(w http.ResponseWriter, r *http.Request, userID int) {
 		return
 	}
 	summary := summarizeK8sFailures(failures, collectors)
+	note := "Completed capture means evidence was stored. It does not mean the workload is healthy. Zero failures is not a healthy-workload guarantee."
+	if len(collectors) == 0 {
+		note = "No collector connected. Counts are Unknown until a collector heartbeats — never treat empty as Healthy."
+	} else if summary.CollectorsNeedingAttention > 0 {
+		note = "One or more collectors need attention. Incomplete or unavailable evidence is Partial/Unknown, never Healthy."
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"summary":     summary,
-		"collectors":  collectors,
-		"failures":    failures,
-		"since":       since,
+		"summary":      summary,
+		"collectors":   collectors,
+		"failures":     failures,
+		"since":        since,
 		"setup_needed": len(collectors) == 0,
-		"note":        "Completed capture means evidence was stored. It does not mean the workload is healthy. Collector Current means the feed was read successfully.",
-		"status":      "ok",
+		"note":         note,
+		"status":       "ok",
 	})
 }
 
@@ -188,53 +197,55 @@ func serveK8sFailureCollectors(w http.ResponseWriter, r *http.Request, userID in
 	case http.MethodPost:
 		// Admin, DevOps manager, and regular DevOps operator may register collectors.
 		var body struct {
-			ProjectID    int      `json:"project_id"`
-			Environment  string   `json:"environment"`
-			ClusterUID   string   `json:"cluster_uid"`
-			ClusterName  string   `json:"cluster_name"`
-			ConnectionID *int     `json:"connection_id"`
-			Namespaces   []string `json:"namespaces"`
-			OwnerTeam    string   `json:"owner_team"`
-			CaptureLogs  bool     `json:"capture_logs"`
-			RetainDays   int      `json:"retain_days"`
-			TestOnly     bool     `json:"test_only"`
+			ProjectID         int                          `json:"project_id"`
+			Environment       string                       `json:"environment"`
+			ClusterUID        string                       `json:"cluster_uid"`
+			ClusterName       string                       `json:"cluster_name"`
+			ConnectionID      *int                         `json:"connection_id"`
+			Namespaces        []string                     `json:"namespaces"`
+			NamespaceMappings []k8sFailureNamespaceMapping `json:"namespace_mappings"`
+			OwnerTeamID       *int                         `json:"owner_team_id"`
+			OwnerTeam         string                       `json:"owner_team"`
+			CaptureLogs       bool                         `json:"capture_logs"`
+			RetainDays        int                          `json:"retain_days"`
+			TestOnly          bool                         `json:"test_only"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "Invalid collector payload.", errK8sFailureInvalid)
 			return
 		}
-		if body.ProjectID <= 0 || strings.TrimSpace(body.ClusterUID) == "" || strings.TrimSpace(body.ClusterName) == "" || strings.TrimSpace(body.OwnerTeam) == "" {
-			writeAPIError(w, r, http.StatusUnprocessableEntity, "cluster, scope owner, and project are required. Do not paste kubeconfig in the browser.", errK8sFailureInvalid)
-			return
-		}
 		body.Environment = strings.ToLower(strings.TrimSpace(body.Environment))
-		if !isConcreteK8sFailureEnvironment(body.Environment) {
-			writeAPIError(w, r, http.StatusUnprocessableEntity, "Select a concrete environment. All environments is not a valid collector scope.", errK8sFailureInvalid)
-			return
-		}
-		if !userCanAccessK8sFailureProject(userID, body.ProjectID) {
-			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errK8sFailureDenied)
+		body.ClusterUID = strings.TrimSpace(body.ClusterUID)
+		body.ClusterName = strings.TrimSpace(body.ClusterName)
+		body.Namespaces = normalizeK8sFailureNamespaces(body.Namespaces)
+		if issues := validateK8sFailureCollectorScope(userID, body.ProjectID, body.Environment, body.ClusterUID, body.ClusterName, body.ConnectionID, body.Namespaces, body.OwnerTeamID, &body.OwnerTeam, body.NamespaceMappings, body.RetainDays); len(issues) > 0 {
+			if body.TestOnly {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"tested":             true,
+					"capable":            false,
+					"issues":             issues,
+					"namespace_mappings": buildK8sFailureMappingPreview(body.ProjectID, body.Environment, body.Namespaces, body.NamespaceMappings),
+					"note":               "Policy validation checks configuration only. This is not a connection test and does not mean Connected.",
+					"manifest":           collectorPermissionManifest(body.CaptureLogs),
+					"lifecycle_status":   "policy_saved",
+					"status":             "ok",
+				})
+				return
+			}
+			writeAPIError(w, r, http.StatusUnprocessableEntity, issues[0], errK8sFailureInvalid)
 			return
 		}
 		if body.TestOnly {
-			issues := []string{}
-			if !isConcreteK8sFailureEnvironment(body.Environment) {
-				issues = append(issues, "a concrete environment is required")
-			}
-			if len(body.Namespaces) == 0 {
-				issues = append(issues, "namespace scope is required")
-			}
-			if body.RetainDays != 0 && (body.RetainDays < 1 || body.RetainDays > 90) {
-				issues = append(issues, "retention must be 1-90 days")
-			}
-			capable := len(issues) == 0
 			writeJSON(w, http.StatusOK, map[string]any{
-				"tested":   true,
-				"capable":  capable,
-				"issues":   issues,
-				"note":     "Policy validation checks configuration only, not workload health. Live reachability is confirmed by the first collector heartbeat after install.",
-				"manifest": collectorPermissionManifest(body.CaptureLogs),
-				"status":   "ok",
+				"tested":             true,
+				"capable":            true,
+				"issues":             []string{},
+				"namespace_mappings": buildK8sFailureMappingPreview(body.ProjectID, body.Environment, body.Namespaces, body.NamespaceMappings),
+				"note":               "Policy validation checks configuration only, not workload health and not live connectivity. Status stays Awaiting collector until the first heartbeat.",
+				"manifest":           collectorPermissionManifest(body.CaptureLogs),
+				"lifecycle_status":   "policy_saved",
+				"connection_tested":  false,
+				"status":             "ok",
 			})
 			return
 		}
@@ -246,8 +257,9 @@ func serveK8sFailureCollectors(w http.ResponseWriter, r *http.Request, userID in
 		}
 		saved, err := saveK8sFailureCollector(k8sFailureCollector{
 			ProjectID: body.ProjectID, Environment: body.Environment, ClusterUID: body.ClusterUID, ClusterName: body.ClusterName,
-			ConnectionID: body.ConnectionID, Namespaces: body.Namespaces, OwnerTeam: body.OwnerTeam, CaptureLogs: body.CaptureLogs,
-			RetainDays: body.RetainDays, CoverageState: k8sCollectorCoverageNotConnected, CreatedBy: &uid, ConnectionTested: true,
+			ConnectionID: body.ConnectionID, Namespaces: body.Namespaces, NamespaceMappings: body.NamespaceMappings,
+			OwnerTeamID: body.OwnerTeamID, OwnerTeam: body.OwnerTeam, CaptureLogs: body.CaptureLogs,
+			RetainDays: body.RetainDays, CoverageState: k8sCollectorCoverageNotConnected, CreatedBy: &uid, ConnectionTested: false,
 		})
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "Collector could not be saved.", err)
@@ -260,11 +272,13 @@ func serveK8sFailureCollectors(w http.ResponseWriter, r *http.Request, userID in
 		saved, _ = getK8sFailureCollector(saved.ID)
 		enrichCollectorExtras(&saved)
 		writeJSON(w, http.StatusCreated, map[string]any{
-			"collector":       saved,
-			"collector_token": token,
-			"manifest":        collectorPermissionManifest(body.CaptureLogs),
-			"note":            "Collector starts as not_connected until the first heartbeat. Store the token securely; it is shown once. No kubeconfig is stored from the browser.",
-			"status":          "ok",
+			"collector":         saved,
+			"collector_token":   token,
+			"manifest":          collectorPermissionManifest(body.CaptureLogs),
+			"lifecycle_status":  "awaiting_collector",
+			"connection_tested": false,
+			"note":              "Policy saved. Lifecycle is Awaiting collector — not Connected. Install the collector and wait for a heartbeat. Token is shown once; no kubeconfig is stored from the browser.",
+			"status":            "ok",
 		})
 	default:
 		writeMethodNotAllowed(w, r)
@@ -511,11 +525,15 @@ func collectorPermissionManifest(captureLogs bool) map[string]any {
 		optional = append(optional, "pods/log")
 	}
 	return map[string]any{
-		"api_groups":          []string{"", "apps", "batch"},
-		"resources":           resources,
-		"verbs":               verbs,
-		"optional_resources":  optional,
-		"denied_by_default":   []string{"secrets", "pods/exec", "pods/attach", "nodes"},
+		"api_groups":         []string{"", "apps", "batch"},
+		"resources":          resources,
+		"verbs":              verbs,
+		"optional_resources": optional,
+		"denied_by_default": []string{
+			"secrets", "pods/exec", "pods/attach", "pods/portforward", "nodes",
+			"create", "update", "patch", "delete", "deletecollection",
+		},
+		"log_access_separate": true,
 		"outbound_only":       true,
 		"ingestion_port":      443,
 		"redaction_at_source": true,
@@ -610,6 +628,10 @@ func decodeK8sFailureIngestBody(r *http.Request) ([]k8sFailureIngestItem, error)
 func serveK8sFailureSeedFixtures(w http.ResponseWriter, r *http.Request, userID int) {
 	if r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r)
+		return
+	}
+	if !k8sFailureFixturesAllowed() {
+		writeAPIError(w, r, http.StatusForbidden, "Acceptance fixtures are disabled in production runtimes.", errK8sFailureDenied)
 		return
 	}
 	var body struct {
@@ -809,6 +831,280 @@ func isProductionK8sFailureEnvironment(env string) bool {
 		return false
 	}
 	return e == "prod" || e == "production" || strings.HasPrefix(e, "prod-") || strings.HasPrefix(e, "production-") || strings.HasPrefix(e, "prod_")
+}
+
+func k8sFailureFixturesAllowed() bool {
+	// Hard-disable in production runtimes regardless of UI. Opt-in only outside production.
+	if isProductionRuntime() {
+		return false
+	}
+	flag := strings.ToLower(strings.TrimSpace(os.Getenv("ALLOW_K8S_FAILURE_FIXTURES")))
+	if flag == "" {
+		return true // non-prod default: allowed when target env is also non-prod
+	}
+	return flag == "1" || flag == "true" || flag == "yes"
+}
+
+func normalizeK8sFailureNamespaces(values []string) []string {
+	out := make([]string, 0, len(values))
+	seen := map[string]bool{}
+	for _, value := range values {
+		ns := strings.ToLower(strings.TrimSpace(value))
+		if ns == "" || seen[ns] {
+			continue
+		}
+		seen[ns] = true
+		out = append(out, ns)
+	}
+	return out
+}
+
+func userIsK8sFailureTeamMember(userID, teamID int) bool {
+	if userID <= 0 || teamID <= 0 || DB == nil {
+		return false
+	}
+	if user, err := GetUserByID(userID); err == nil && user != nil && strings.EqualFold(user.Role, "admin") {
+		return true
+	}
+	var ok bool
+	_ = DB.QueryRow(`SELECT EXISTS(SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2)`, teamID, userID).Scan(&ok)
+	return ok
+}
+
+func projectHasK8sFailureEnvironment(projectID int, environment string) bool {
+	if DB == nil || projectID <= 0 || !isConcreteK8sFailureEnvironment(environment) {
+		return false
+	}
+	env := strings.ToLower(strings.TrimSpace(environment))
+	var catalogCount, matchCount int
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM project_environments WHERE project_id = $1`, projectID).Scan(&catalogCount)
+	_ = DB.QueryRow(`
+		SELECT COUNT(*) FROM project_environments
+		WHERE project_id = $1 AND LOWER(environment) = $2
+	`, projectID, env).Scan(&matchCount)
+	if matchCount > 0 {
+		return true
+	}
+	var connCount, connMatch int
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM project_k8s_connections WHERE project_id = $1`, projectID).Scan(&connCount)
+	_ = DB.QueryRow(`
+		SELECT COUNT(*) FROM project_k8s_connections
+		WHERE project_id = $1 AND LOWER(environment) = $2
+	`, projectID, env).Scan(&connMatch)
+	if connMatch > 0 {
+		return true
+	}
+	// If the project has no catalogued environments yet, allow the concrete env so first-time setup works.
+	return catalogCount == 0 && connCount == 0
+}
+
+func validateK8sFailureCollectorScope(
+	userID, projectID int,
+	environment, clusterUID, clusterName string,
+	connectionID *int,
+	namespaces []string,
+	ownerTeamID *int,
+	ownerTeamName *string,
+	mappings []k8sFailureNamespaceMapping,
+	retainDays int,
+) []string {
+	issues := []string{}
+	if projectID <= 0 {
+		issues = append(issues, "project_id is required")
+	}
+	if !userCanAccessK8sFailureProject(userID, projectID) {
+		issues = append(issues, "this project is not permitted")
+	}
+	if !isConcreteK8sFailureEnvironment(environment) {
+		issues = append(issues, "select a concrete environment; All environments is not a valid collector scope")
+	} else if projectID > 0 && !projectHasK8sFailureEnvironment(projectID, environment) {
+		issues = append(issues, "environment is not registered for this project")
+	}
+	if strings.TrimSpace(clusterUID) == "" {
+		issues = append(issues, "cluster UID is required")
+	}
+	if strings.TrimSpace(clusterName) == "" {
+		issues = append(issues, "cluster name is required")
+	}
+	if len(namespaces) == 0 {
+		issues = append(issues, "at least one namespace scope is required")
+	}
+	if ownerTeamID == nil || *ownerTeamID <= 0 {
+		issues = append(issues, "owner_team_id is required")
+	} else {
+		team, err := GetTeamByID(*ownerTeamID)
+		if err != nil || team == nil {
+			issues = append(issues, "owner team was not found")
+		} else {
+			if ownerTeamName != nil {
+				*ownerTeamName = firstNonEmpty(strings.TrimSpace(*ownerTeamName), team.Name)
+			}
+			if !userIsK8sFailureTeamMember(userID, *ownerTeamID) {
+				issues = append(issues, "you must be a member of the owner team")
+			}
+		}
+	}
+	if connectionID != nil && *connectionID > 0 {
+		conn, err := getK8sConnectionByID(*connectionID)
+		if err != nil || conn == nil || conn.ProjectID != projectID {
+			issues = append(issues, "kubernetes connection does not belong to this project")
+		} else if strings.TrimSpace(conn.Environment) != "" && !strings.EqualFold(conn.Environment, environment) {
+			issues = append(issues, "kubernetes connection environment does not match collector environment")
+		}
+	}
+	if retainDays != 0 && (retainDays < 1 || retainDays > 90) {
+		issues = append(issues, "retention must be 1-90 days")
+	}
+	if mappingIssue := validateK8sFailureNamespaceMappings(projectID, environment, namespaces, mappings); mappingIssue != "" {
+		issues = append(issues, mappingIssue)
+	}
+	return issues
+}
+
+func validateK8sFailureNamespaceMappings(projectID int, environment string, namespaces []string, mappings []k8sFailureNamespaceMapping) string {
+	if len(mappings) == 0 {
+		return ""
+	}
+	allowed := map[string]bool{}
+	for _, ns := range namespaces {
+		allowed[strings.ToLower(strings.TrimSpace(ns))] = true
+	}
+	services, _ := listServiceMap(projectID, environment, "")
+	byID := map[int]serviceMapEntry{}
+	for _, svc := range services {
+		byID[svc.ID] = svc
+	}
+	for _, mapping := range mappings {
+		ns := strings.ToLower(strings.TrimSpace(mapping.Namespace))
+		if ns == "" {
+			continue
+		}
+		if !allowed[ns] {
+			return "namespace mapping references a namespace outside collector scope"
+		}
+		if mapping.ServiceID == nil || *mapping.ServiceID <= 0 {
+			continue
+		}
+		if _, ok := byID[*mapping.ServiceID]; !ok {
+			return "namespace mapping references a service outside this project/environment"
+		}
+	}
+	return ""
+}
+
+func serveK8sFailureMappingPreview(w http.ResponseWriter, r *http.Request, userID int) {
+	if r.Method != http.MethodGet {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	projectID, _ := strconv.Atoi(r.URL.Query().Get("project_id"))
+	if projectID <= 0 {
+		writeAPIError(w, r, http.StatusBadRequest, "project_id is required.", errK8sFailureInvalid)
+		return
+	}
+	if !userCanAccessK8sFailureProject(userID, projectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errK8sFailureDenied)
+		return
+	}
+	environment := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("environment")))
+	namespaces := []string{}
+	for _, part := range strings.Split(r.URL.Query().Get("namespaces"), ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			namespaces = append(namespaces, part)
+		}
+	}
+	services, _ := listServiceMap(projectID, environment, "")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mappings":  buildK8sFailureMappingPreview(projectID, environment, namespaces, nil),
+		"services":  services,
+		"note":      "Mappings are operator-controlled. Suggested matches come from Service inventory and are not applied until you save them.",
+		"status":    "ok",
+	})
+}
+
+func buildK8sFailureMappingPreview(projectID int, environment string, namespaces []string, chosen []k8sFailureNamespaceMapping) []k8sFailureNamespaceMapping {
+	services, _ := listServiceMap(projectID, environment, "")
+	chosenByNS := map[string]k8sFailureNamespaceMapping{}
+	for _, item := range chosen {
+		ns := strings.ToLower(strings.TrimSpace(item.Namespace))
+		if ns == "" {
+			continue
+		}
+		chosenByNS[ns] = item
+	}
+	out := make([]k8sFailureNamespaceMapping, 0, len(namespaces))
+	for _, ns := range namespaces {
+		ns = strings.TrimSpace(ns)
+		if ns == "" {
+			continue
+		}
+		key := strings.ToLower(ns)
+		if item, ok := chosenByNS[key]; ok && (item.ServiceID != nil || strings.TrimSpace(item.ServiceName) != "") {
+			item.Namespace = ns
+			item.Environment = firstNonEmpty(item.Environment, environment)
+			item.Mapped = true
+			item.Suggested = false
+			out = append(out, item)
+			continue
+		}
+		match := suggestServiceForNamespace(services, ns)
+		if match != nil {
+			id := match.ID
+			out = append(out, k8sFailureNamespaceMapping{
+				Namespace:   ns,
+				ServiceID:   &id,
+				ServiceName: match.Service,
+				Environment: firstNonEmpty(match.Environment, environment),
+				Mapped:      true,
+				Suggested:   true,
+			})
+			continue
+		}
+		out = append(out, k8sFailureNamespaceMapping{
+			Namespace:   ns,
+			Environment: environment,
+			Mapped:      false,
+		})
+	}
+	return out
+}
+
+func suggestServiceForNamespace(services []serviceMapEntry, namespace string) *serviceMapEntry {
+	ns := strings.ToLower(strings.TrimSpace(namespace))
+	if ns == "" {
+		return nil
+	}
+	var contains *serviceMapEntry
+	for i := range services {
+		name := strings.ToLower(strings.TrimSpace(services[i].Service))
+		if name == "" {
+			continue
+		}
+		if name == ns {
+			return &services[i]
+		}
+		if contains == nil && (strings.Contains(name, ns) || strings.Contains(ns, name)) {
+			contains = &services[i]
+		}
+	}
+	return contains
+}
+
+func serviceNameForK8sFailureNamespace(collector *k8sFailureCollector, namespace string) string {
+	if collector == nil {
+		return ""
+	}
+	ns := strings.ToLower(strings.TrimSpace(namespace))
+	for _, item := range collector.NamespaceMappings {
+		if strings.ToLower(strings.TrimSpace(item.Namespace)) != ns {
+			continue
+		}
+		if name := strings.TrimSpace(item.ServiceName); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 func ternary(cond bool, a, b string) string {

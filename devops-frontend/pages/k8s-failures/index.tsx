@@ -14,8 +14,8 @@ import {
   canSeedK8sFailureFixtures,
   completenessLabel,
   completenessTone,
-  coverageLabel,
   coverageTone,
+  lifecycleLabel,
   exactTimestamp,
   failureKindLabel,
   isConcreteEnvironment,
@@ -328,11 +328,22 @@ export default function K8sFailuresPage() {
                   <div key={collector.id} className="kfr-collector-chip">
                     <strong>{collector.cluster_name}</strong>
                     <Badge tone={coverageTone(collector.coverage_state, collector.attention)}>
-                      {coverageLabel(collector.coverage_state)}
+                      {lifecycleLabel(collector.lifecycle_status, collector.coverage_state)}
                     </Badge>
                     <small>
-                      {collector.environment || 'env unknown'} · Heartbeat {ago(collector.heartbeat_at)}
+                      {collector.environment || 'env unknown'}
+                      {collector.owner_team ? ` · ${collector.owner_team}` : ''}
+                      {collector.owner_team_id ? ` (#${collector.owner_team_id})` : ''}
+                      {' · '}Heartbeat {ago(collector.heartbeat_at)}
                     </small>
+                    {Array.isArray(collector.namespace_mappings) && collector.namespace_mappings.length ? (
+                      <small>
+                        Mappings:{' '}
+                        {collector.namespace_mappings.filter((row) => row.mapped || row.service_id || row.service_name).length}
+                        /
+                        {collector.namespace_mappings.length}
+                      </small>
+                    ) : null}
                     {collector.spool_drops ? <small>Spool drops: {collector.spool_drops}</small> : null}
                     {collector.retention_health ? <small>Retention: {collector.retention_health}</small> : null}
                     {canManage ? (

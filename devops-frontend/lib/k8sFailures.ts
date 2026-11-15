@@ -1,3 +1,12 @@
+export type K8sFailureNamespaceMapping = {
+  namespace: string;
+  service_id?: number | null;
+  service_name?: string;
+  environment?: string;
+  mapped?: boolean;
+  suggested?: boolean;
+};
+
 export type K8sFailureCollector = {
   id: number;
   project_id: number;
@@ -6,12 +15,16 @@ export type K8sFailureCollector = {
   cluster_name: string;
   connection_id?: number | null;
   namespaces: string[];
+  namespace_mappings?: K8sFailureNamespaceMapping[];
+  owner_team_id?: number | null;
   owner_team: string;
   policy_version?: string;
   capture_logs?: boolean;
   retain_days?: number;
   heartbeat_at?: string | null;
   coverage_state: string;
+  lifecycle_status?: string;
+  connection_tested?: boolean;
   last_error?: string;
   attention?: boolean;
   permission_note?: string;
@@ -235,15 +248,41 @@ export function completenessTone(value?: string): string {
 export function coverageLabel(value?: string): string {
   switch ((value || '').toLowerCase()) {
     case 'current':
-      return 'Collection current';
+    case 'connected':
+      return 'Connected';
     case 'gap':
-      return 'Coverage gap';
+    case 'failed':
+      return 'Failed';
     case 'stale':
-      return 'Stale heartbeat';
+      return 'Stale';
     case 'not_connected':
-      return 'Not connected';
+    case 'awaiting_collector':
+      return 'Awaiting collector';
+    case 'policy_saved':
+      return 'Policy saved';
     default:
-      return 'Coverage unknown';
+      return 'Unknown';
+  }
+}
+
+export function lifecycleLabel(value?: string, coverage?: string): string {
+  const key = String(value || coverage || '').toLowerCase();
+  switch (key) {
+    case 'policy_saved':
+      return 'Policy saved';
+    case 'awaiting_collector':
+    case 'not_connected':
+      return 'Awaiting collector';
+    case 'connected':
+    case 'current':
+      return 'Connected';
+    case 'stale':
+      return 'Stale';
+    case 'failed':
+    case 'gap':
+      return 'Failed';
+    default:
+      return coverageLabel(coverage || value);
   }
 }
 

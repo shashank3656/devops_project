@@ -26,32 +26,44 @@ const (
 	k8sCollectorCoverageUnknown      = "unknown"
 )
 
+type k8sFailureNamespaceMapping struct {
+	Namespace   string `json:"namespace"`
+	ServiceID   *int   `json:"service_id,omitempty"`
+	ServiceName string `json:"service_name,omitempty"`
+	Environment string `json:"environment,omitempty"`
+	Mapped      bool   `json:"mapped"`
+	Suggested   bool   `json:"suggested,omitempty"`
+}
+
 type k8sFailureCollector struct {
-	ID               int        `json:"id"`
-	ProjectID        int        `json:"project_id"`
-	Environment      string     `json:"environment"`
-	ClusterUID       string     `json:"cluster_uid"`
-	ClusterName      string     `json:"cluster_name"`
-	ConnectionID     *int       `json:"connection_id,omitempty"`
-	Namespaces       []string   `json:"namespaces"`
-	OwnerTeam        string     `json:"owner_team"`
-	PolicyVersion    string     `json:"policy_version"`
-	CaptureLogs      bool       `json:"capture_logs"`
-	RetainDays       int        `json:"retain_days"`
-	HeartbeatAt      *time.Time `json:"heartbeat_at,omitempty"`
-	CoverageState    string     `json:"coverage_state"`
-	LastError        string     `json:"last_error"`
-	CreatedBy        *int       `json:"created_by,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	Attention        bool       `json:"attention"`
-	PermissionNote   string     `json:"permission_note"`
-	ConnectionTested bool       `json:"connection_tested"`
-	TokenHint        string     `json:"token_hint,omitempty"`
-	CheckpointRV     string     `json:"checkpoint_rv,omitempty"`
-	SpoolDrops       int        `json:"spool_drops"`
-	LastRetentionAt  *time.Time `json:"last_retention_at,omitempty"`
-	RetentionHealth  string     `json:"retention_health,omitempty"`
+	ID                 int                           `json:"id"`
+	ProjectID          int                           `json:"project_id"`
+	Environment        string                        `json:"environment"`
+	ClusterUID         string                        `json:"cluster_uid"`
+	ClusterName        string                        `json:"cluster_name"`
+	ConnectionID       *int                          `json:"connection_id,omitempty"`
+	Namespaces         []string                      `json:"namespaces"`
+	NamespaceMappings  []k8sFailureNamespaceMapping  `json:"namespace_mappings"`
+	OwnerTeamID        *int                          `json:"owner_team_id,omitempty"`
+	OwnerTeam          string                        `json:"owner_team"`
+	PolicyVersion      string                        `json:"policy_version"`
+	CaptureLogs        bool                          `json:"capture_logs"`
+	RetainDays         int                           `json:"retain_days"`
+	HeartbeatAt        *time.Time                    `json:"heartbeat_at,omitempty"`
+	CoverageState      string                        `json:"coverage_state"`
+	LastError          string                        `json:"last_error"`
+	CreatedBy          *int                          `json:"created_by,omitempty"`
+	CreatedAt          time.Time                     `json:"created_at"`
+	UpdatedAt          time.Time                     `json:"updated_at"`
+	Attention          bool                          `json:"attention"`
+	PermissionNote     string                        `json:"permission_note"`
+	ConnectionTested   bool                          `json:"connection_tested"`
+	LifecycleStatus    string                        `json:"lifecycle_status"`
+	TokenHint          string                        `json:"token_hint,omitempty"`
+	CheckpointRV       string                        `json:"checkpoint_rv,omitempty"`
+	SpoolDrops         int                           `json:"spool_drops"`
+	LastRetentionAt    *time.Time                    `json:"last_retention_at,omitempty"`
+	RetentionHealth    string                        `json:"retention_health,omitempty"`
 }
 
 type k8sFailureRecord struct {
@@ -186,6 +198,9 @@ func migrateK8sFailureRecorderSchema() {
 		)
 	`)
 	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_project ON k8s_failure_collectors(project_id)`)
+	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS owner_team_id INTEGER`)
+	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS namespace_mappings_json TEXT NOT NULL DEFAULT '[]'`)
+	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_owner_team ON k8s_failure_collectors(owner_team_id)`)
 
 	_, _ = DB.Exec(`
 		CREATE TABLE IF NOT EXISTS k8s_failure_records (

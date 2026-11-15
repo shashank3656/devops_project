@@ -8,9 +8,10 @@ import { useWorkspaceScope } from '@infragate/ui';
 import {
   canManageK8sFailures,
   clusterUidFromConnection,
-  coverageLabel,
   coverageTone,
   isConcreteEnvironment,
+  lifecycleLabel,
+  type K8sFailureNamespaceMapping,
 } from '../../lib/k8sFailures';
 import { fetchK8sConnections, type K8sConnection } from '../../lib/k8sWorkspace';
 
@@ -30,13 +31,18 @@ type Manifest = {
 };
 
 type TeamOption = { id: number; name: string; slug?: string };
-type ServiceRow = { service?: string; environment?: string; team?: string };
+type ServiceRow = { id?: number; service?: string; environment?: string; team?: string };
 type SavedCollector = {
   id: number;
   cluster_name: string;
   environment?: string;
   coverage_state: string;
+  lifecycle_status?: string;
+  connection_tested?: boolean;
   namespaces?: string[];
+  owner_team_id?: number | null;
+  owner_team?: string;
+  namespace_mappings?: K8sFailureNamespaceMapping[];
 };
 
 function RequiredMark() {
@@ -60,6 +66,8 @@ export default function ConnectK8sFailureCollectorPage() {
   const [ownerTeamId, setOwnerTeamId] = useState('');
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [services, setServices] = useState<ServiceRow[]>([]);
+  const [serviceByNamespace, setServiceByNamespace] = useState<Record<string, string>>({});
+  const [mappingHints, setMappingHints] = useState<K8sFailureNamespaceMapping[]>([]);
   const [retainDays, setRetainDays] = useState(30);
   const [captureLogs, setCaptureLogs] = useState(false);
   const [manifest, setManifest] = useState<Manifest | null>(null);
@@ -165,51 +173,79 @@ export default function ConnectK8sFailureCollectorPage() {
     });
   }, [apiUrl]);
 
-  useEffect(() => {
-    if (!apiUrl || !projectId) {
-      setServices([]);
-      return;
-    }
-    const params = new URLSearchParams({ project_id: projectId });
-    fetch(`${apiUrl}/api/devops/services?${params}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const rows = Array.isArray(data?.services) ? data.services : Array.isArray(data?.items) ? data.items : [];
-        setServices(rows);
-      })
-      .catch(() => setServices([]));
-  }, [apiUrl, projectId]);
-
   const namespaceList = useMemo(
     () => namespaces.split(/[,\n]/).map((item) => item.trim()).filter(Boolean),
     [namespaces],
   );
+
+  useEffect(() => {
+    if (!apiUrl || !projectId || !isConcreteEnvironment(formEnvironment) || !namespaceList.length) {
+      setServices([]);
+      setMappingHints([]);
+      return;
+    }
+    const params = new URLSearchParams({
+      project_id: projectId,
+      environment: formEnvironment,
+      namespaces: namespaceList.join(','),
+    });
+    fetch(`${apiUrl}/api/devops/k8s-failures/mapping-preview?${params}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const rows = Array.isArray(data?.services) ? data.services : [];
+        setServices(rows);
+        const hints = Array.isArray(data?.mappings) ? (data.mappings as K8sFailureNamespaceMapping[]) : [];
+        setMappingHints(hints);
+        setServiceByNamespace((current) => {
+          const next = { ...current };
+          hints.forEach((hint) => {
+            if (!hint.namespace) return;
+            if (next[hint.namespace]) return;
+            if (hint.service_id) next[hint.namespace] = String(hint.service_id);
+          });
+          // Drop mappings for namespaces that were removed.
+          Object.keys(next).forEach((ns) => {
+            if (!namespaceList.includes(ns)) delete next[ns];
+          });
+          return next;
+        });
+      })
+      .catch(() => {
+        setServices([]);
+        setMappingHints([]);
+      });
+  }, [apiUrl, formEnvironment, namespaceList, projectId]);
 
   const selectedTeam = useMemo(
     () => teams.find((team) => String(team.id) === ownerTeamId) || null,
     [ownerTeamId, teams],
   );
 
-  const mappingPreview = useMemo(() => {
-    const env = formEnvironment || '—';
+  const namespaceMappings = useMemo((): K8sFailureNamespaceMapping[] => {
     return namespaceList.map((ns) => {
-      const match = services.find((service) => {
-        const name = String(service.service || '').trim().toLowerCase();
-        const serviceEnv = String(service.environment || '').trim().toLowerCase();
-        if (name !== ns.toLowerCase()) return false;
-        if (!formEnvironment) return true;
-        return !serviceEnv || serviceEnv === formEnvironment.toLowerCase();
-      });
+      const serviceIdRaw = serviceByNamespace[ns] || '';
+      const service = services.find((row) => String(row.id || '') === serviceIdRaw);
+      const hint = mappingHints.find((row) => row.namespace === ns);
+      if (service?.id) {
+        return {
+          namespace: ns,
+          service_id: service.id,
+          service_name: service.service || '',
+          environment: formEnvironment || service.environment || '',
+          mapped: true,
+          suggested: Boolean(hint?.suggested && String(hint.service_id || '') === String(service.id)),
+        };
+      }
       return {
         namespace: ns,
-        environment: env,
-        service: match?.service || 'Not mapped in Service inventory',
-        mapped: Boolean(match),
+        environment: formEnvironment,
+        mapped: false,
+        suggested: false,
       };
     });
-  }, [formEnvironment, namespaceList, services]);
+  }, [formEnvironment, mappingHints, namespaceList, serviceByNamespace, services]);
 
   const projectConnections = useMemo(() => {
     if (!formEnvironment) return connections;
@@ -250,10 +286,12 @@ export default function ConnectK8sFailureCollectorPage() {
     cluster_name: clusterName.trim(),
     connection_id: connectionId || undefined,
     namespaces: namespaceList,
+    namespace_mappings: namespaceMappings,
+    owner_team_id: selectedTeam ? selectedTeam.id : undefined,
     owner_team: selectedTeam?.name || '',
     capture_logs: captureLogs,
     retain_days: retainDays,
-  }), [captureLogs, clusterName, clusterUid, connectionId, formEnvironment, namespaceList, projectId, retainDays, selectedTeam]);
+  }), [captureLogs, clusterName, clusterUid, connectionId, formEnvironment, namespaceList, namespaceMappings, projectId, retainDays, selectedTeam]);
 
   async function validatePolicy() {
     const issues = validate();
@@ -356,10 +394,10 @@ export default function ConnectK8sFailureCollectorPage() {
       if (!response.ok) throw new Error(data.error || 'Connection status could not be checked.');
       const collector = data.collector as SavedCollector;
       setSavedCollector(collector);
-      if (collector.coverage_state === 'current' || collector.coverage_state === 'connected') {
-        setVerifyNote('Collector verified. Heartbeat received — evidence collection can begin.');
+      if (collector.lifecycle_status === 'connected' || collector.coverage_state === 'current') {
+        setVerifyNote('Connected. Heartbeat received — evidence collection can begin.');
       } else {
-        setVerifyNote(`Still pending verification (${coverageLabel(collector.coverage_state)}). Install the agent and wait for the first heartbeat.`);
+        setVerifyNote(`Still ${lifecycleLabel(collector.lifecycle_status, collector.coverage_state)}. Install the agent and wait for the first heartbeat. Policy save is not a successful connection.`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Connection status could not be checked.');
@@ -382,7 +420,10 @@ export default function ConnectK8sFailureCollectorPage() {
     );
   }
 
-  const verified = savedCollector && (savedCollector.coverage_state === 'current' || savedCollector.coverage_state === 'connected');
+  const verified = Boolean(
+    savedCollector
+    && (savedCollector.lifecycle_status === 'connected' || savedCollector.coverage_state === 'current'),
+  );
 
   return (
     <DevOpsLayout>
@@ -419,10 +460,10 @@ export default function ConnectK8sFailureCollectorPage() {
             <div className="kfr-panel__head">
               <h2>Installation and verification</h2>
               <span className={`kfr-badge kfr-badge--${verified ? 'ok' : coverageTone(savedCollector.coverage_state)}`}>
-                {verified ? 'Verified' : coverageLabel(savedCollector.coverage_state)}
+                {lifecycleLabel(savedCollector.lifecycle_status, savedCollector.coverage_state)}
               </span>
             </div>
-            <p className="kfr-note">Saving the policy does not mean Connected. Status turns green only after a verified heartbeat.</p>
+            <p className="kfr-note">Lifecycle: Policy saved → Awaiting collector → Connected → Stale/Failed. Saving configuration never reports Connected.</p>
             {verifyNote ? <p className="kfr-note">{verifyNote}</p> : null}
             {issuedToken ? (
               <div className="kfr-banner kfr-banner--info" role="status">
@@ -558,24 +599,55 @@ export default function ConnectK8sFailureCollectorPage() {
                 <small>Comma or newline separated. Namespaces are the allowlist for ingest. Service inventory mapping is separate and may be incomplete.</small>
               </label>
 
-              {mappingPreview.length ? (
+              {namespaceList.length ? (
                 <div className="kfr-mapping">
-                  <h3>Namespace → service preview</h3>
-                  <p className="kfr-note">This is a best-effort match against Service inventory. Unmapped namespaces still collect evidence.</p>
+                  <h3>Namespace → service mapping</h3>
+                  <p className="kfr-note">
+                    Assign each namespace to a Service inventory entry for this environment. Suggestions are optional.
+                    Unmapped namespaces still collect evidence; they just will not resolve service context.
+                  </p>
                   <table className="kfr-table">
                     <thead>
                       <tr>
                         <th>Namespace</th>
                         <th>Environment</th>
                         <th>Service</th>
+                        <th>Status</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {mappingPreview.map((row) => (
+                      {namespaceMappings.map((row) => (
                         <tr key={row.namespace}>
                           <td>{row.namespace}</td>
-                          <td>{row.environment}</td>
-                          <td>{row.mapped ? row.service : <em>{row.service}</em>}</td>
+                          <td>{formEnvironment || '—'}</td>
+                          <td>
+                            <select
+                              value={serviceByNamespace[row.namespace] || ''}
+                              onChange={(event) => {
+                                const value = event.target.value;
+                                setServiceByNamespace((current) => {
+                                  const next = { ...current };
+                                  if (value) next[row.namespace] = value;
+                                  else delete next[row.namespace];
+                                  return next;
+                                });
+                              }}
+                              aria-label={`Service for namespace ${row.namespace}`}
+                            >
+                              <option value="">Not mapped</option>
+                              {services.map((service) => (
+                                <option key={`${service.id}-${service.service}`} value={String(service.id || '')}>
+                                  {service.service || `Service ${service.id}`}
+                                  {service.environment ? ` · ${service.environment}` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            {row.mapped
+                              ? (row.suggested ? 'Suggested — confirm or change' : 'Mapped')
+                              : 'Unmapped'}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -591,7 +663,7 @@ export default function ConnectK8sFailureCollectorPage() {
                     <option key={team.id} value={team.id}>{team.name}</option>
                   ))}
                 </select>
-                <small>Choose from teams you can access. The stable team name is stored on the collector policy.</small>
+                <small>Stores the stable team ID and current name on the collector policy.</small>
               </label>
 
               {isConcreteEnvironment(formEnvironment) && clusterName && namespaceList.length && selectedTeam ? (
@@ -602,7 +674,13 @@ export default function ConnectK8sFailureCollectorPage() {
                     <div><dt>Environment</dt><dd>{formEnvironment}</dd></div>
                     <div><dt>Cluster</dt><dd>{clusterName}</dd></div>
                     <div><dt>Namespaces</dt><dd>{namespaceList.join(', ')}</dd></div>
-                    <div><dt>Owner team</dt><dd>{selectedTeam.name}</dd></div>
+                    <div><dt>Owner team</dt><dd>{selectedTeam.name} (id {selectedTeam.id})</dd></div>
+                    <div>
+                      <dt>Service mappings</dt>
+                      <dd>
+                        {namespaceMappings.filter((row) => row.mapped).length}/{namespaceMappings.length} mapped
+                      </dd>
+                    </div>
                   </dl>
                 </div>
               ) : null}

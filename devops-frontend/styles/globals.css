@@ -15923,6 +15923,15 @@ html.dark {
   padding: 12px;
   background: var(--kfr-surface-2, rgba(255,255,255,0.03));
 }
+.kfr-mapping .kfr-table select {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--kfr-border);
+  border-radius: 8px;
+  background: var(--kfr-surface);
+  color: var(--kfr-text);
+  padding: 6px 10px;
+}
 .kfr-install-list {
   margin: 0 0 16px;
   padding-left: 20px;
