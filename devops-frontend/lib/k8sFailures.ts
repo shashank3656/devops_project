@@ -141,6 +141,33 @@ export function canManageK8sFailures(): boolean {
   }
 }
 
+/** Concrete environment required for collector registration (not "All environments"). */
+export function isConcreteEnvironment(value?: string | null): boolean {
+  const env = String(value || '').trim().toLowerCase();
+  return Boolean(env) && env !== 'all' && env !== '*' && env !== 'all environments';
+}
+
+export function isProductionEnvironment(value?: string | null): boolean {
+  const env = String(value || '').trim().toLowerCase();
+  if (!env) return false;
+  return env === 'prod' || env === 'production' || env.startsWith('prod-') || env.startsWith('production-') || env.startsWith('prod_');
+}
+
+/** Acceptance fixtures stay off production landing pages and production scopes. */
+export function canSeedK8sFailureFixtures(environment?: string | null): boolean {
+  if (!isConcreteEnvironment(environment)) return false;
+  return !isProductionEnvironment(environment);
+}
+
+export function clusterUidFromConnection(connection: {
+  id: number;
+  project_id: number;
+  environment?: string;
+  cluster_name?: string;
+}): string {
+  return `conn:${connection.id}`;
+}
+
 export function ago(value?: string | null): string {
   if (!value) return 'Unknown';
   const when = new Date(value);

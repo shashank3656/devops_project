@@ -207,12 +207,20 @@ func serveK8sFailureCollectors(w http.ResponseWriter, r *http.Request, userID in
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "cluster, scope owner, and project are required. Do not paste kubeconfig in the browser.", errK8sFailureInvalid)
 			return
 		}
+		body.Environment = strings.ToLower(strings.TrimSpace(body.Environment))
+		if !isConcreteK8sFailureEnvironment(body.Environment) {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Select a concrete environment. All environments is not a valid collector scope.", errK8sFailureInvalid)
+			return
+		}
 		if !userCanAccessK8sFailureProject(userID, body.ProjectID) {
 			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errK8sFailureDenied)
 			return
 		}
 		if body.TestOnly {
 			issues := []string{}
+			if !isConcreteK8sFailureEnvironment(body.Environment) {
+				issues = append(issues, "a concrete environment is required")
+			}
 			if len(body.Namespaces) == 0 {
 				issues = append(issues, "namespace scope is required")
 			}
@@ -224,7 +232,7 @@ func serveK8sFailureCollectors(w http.ResponseWriter, r *http.Request, userID in
 				"tested":   true,
 				"capable":  capable,
 				"issues":   issues,
-				"note":     "Connection test validates collection capability configuration, not workload health. Live cluster reachability is confirmed by the first collector heartbeat.",
+				"note":     "Policy validation checks configuration only, not workload health. Live reachability is confirmed by the first collector heartbeat after install.",
 				"manifest": collectorPermissionManifest(body.CaptureLogs),
 				"status":   "ok",
 			})
@@ -617,6 +625,7 @@ func serveK8sFailureSeedFixtures(w http.ResponseWriter, r *http.Request, userID 
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errK8sFailureDenied)
 		return
 	}
+	body.Environment = strings.ToLower(strings.TrimSpace(body.Environment))
 	var collector *k8sFailureCollector
 	if body.CollectorID > 0 {
 		item, err := getK8sFailureCollector(body.CollectorID)
@@ -625,11 +634,22 @@ func serveK8sFailureSeedFixtures(w http.ResponseWriter, r *http.Request, userID 
 			return
 		}
 		collector = &item
+		if body.Environment == "" {
+			body.Environment = strings.ToLower(strings.TrimSpace(item.Environment))
+		}
 	} else {
 		list, _ := listK8sFailureCollectors(body.ProjectID, body.Environment)
 		if len(list) > 0 {
 			collector = &list[0]
 		}
+	}
+	if !isConcreteK8sFailureEnvironment(body.Environment) {
+		writeAPIError(w, r, http.StatusUnprocessableEntity, "Seed fixtures require a concrete non-production environment.", errK8sFailureInvalid)
+		return
+	}
+	if isProductionK8sFailureEnvironment(body.Environment) {
+		writeAPIError(w, r, http.StatusForbidden, "Acceptance fixtures cannot be seeded into production. Use a non-production environment.", errK8sFailureDenied)
+		return
 	}
 	failures, err := seedK8sFailureAcceptanceFixtures(body.ProjectID, body.Environment, collector, userID)
 	if err != nil {
@@ -776,6 +796,19 @@ func userCanAccessK8sFailureProject(userID, projectID int) bool {
 		return true
 	}
 	return catalogEnvironmentsAllowed(authzSubjectForUser(userID), projectID, nil, authzRead)
+}
+
+func isConcreteK8sFailureEnvironment(env string) bool {
+	e := strings.ToLower(strings.TrimSpace(env))
+	return e != "" && e != "all" && e != "*" && e != "all environments"
+}
+
+func isProductionK8sFailureEnvironment(env string) bool {
+	e := strings.ToLower(strings.TrimSpace(env))
+	if e == "" {
+		return false
+	}
+	return e == "prod" || e == "production" || strings.HasPrefix(e, "prod-") || strings.HasPrefix(e, "production-") || strings.HasPrefix(e, "prod_")
 }
 
 func ternary(cond bool, a, b string) string {

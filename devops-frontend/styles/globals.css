@@ -15763,7 +15763,176 @@ html.dark {
 .kfr-header__actions {
   display: flex;
   gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.kfr-header__lede {
+  max-width: 42rem;
+}
+
+@media (max-width: 900px) {
+  .kfr-header { flex-direction: column; }
+  .kfr-header__actions { flex-wrap: wrap; }
+}
+
+.kfr-info {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--kfr-border);
+  border-radius: 10px;
+  background: var(--kfr-surface);
+  color: var(--kfr-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.kfr-info summary {
+  cursor: pointer;
+  color: var(--kfr-text);
+  font-weight: 600;
+}
+.kfr-info p { margin: 8px 0 0; }
+
+.kfr-start-card {
+  background: var(--kfr-surface);
+  border: 1px solid var(--kfr-border);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 720px;
+  margin-bottom: 24px;
+}
+.kfr-start-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  line-height: 28px;
+}
+.kfr-start-card > p {
+  margin: 0 0 16px;
+  color: var(--kfr-muted);
+}
+.kfr-start-steps {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.kfr-start-steps li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--kfr-info-fg);
+  background: var(--kfr-surface-2, rgba(255,255,255,0.03));
+  border-radius: 0 8px 8px 0;
+}
+.kfr-start-steps strong { color: var(--kfr-text); }
+.kfr-start-steps span { color: var(--kfr-muted); font-size: 14px; line-height: 20px; }
+
+.kfr-setup-steps {
+  list-style: none;
+  display: flex;
   flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 0;
+}
+.kfr-setup-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--kfr-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.kfr-setup-steps li span {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--kfr-border);
+  font-size: 12px;
+}
+.kfr-setup-steps li.is-active { color: var(--kfr-text); font-weight: 600; }
+.kfr-setup-steps li.is-active span {
+  background: #7C3AED;
+  border-color: #7C3AED;
+  color: #fff;
+}
+.kfr-setup-steps li.is-done { color: var(--kfr-ok-fg); }
+.kfr-setup-steps li.is-done span {
+  background: var(--kfr-ok-bg);
+  border-color: var(--kfr-ok-fg);
+  color: var(--kfr-ok-fg);
+}
+
+.kfr-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.kfr-panel__head h2 { margin: 0; }
+.kfr-panel--pending { border-color: var(--kfr-warn-fg); }
+.kfr-panel--ok { border-color: var(--kfr-ok-fg); }
+.kfr-panel--nested {
+  margin: 0;
+  padding: 16px;
+  background: var(--kfr-surface-2, rgba(255,255,255,0.03));
+}
+
+.kfr-form-section {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--kfr-border);
+  border-radius: 12px;
+  background: var(--kfr-surface);
+}
+.kfr-form-section h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
+}
+.kfr-form-section h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.kfr-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.kfr-req {
+  color: #F87171;
+  font-weight: 700;
+  line-height: 1;
+}
+.kfr-mode-toggle {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kfr-mapping,
+.kfr-scope-confirm {
+  border: 1px solid var(--kfr-border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--kfr-surface-2, rgba(255,255,255,0.03));
+}
+.kfr-install-list {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  color: var(--kfr-muted);
+  display: grid;
+  gap: 6px;
+}
+.kfr-install-list code {
+  font-size: 12px;
+  color: var(--kfr-text);
 }
 
 .kfr-scorecards {
@@ -15841,6 +16010,7 @@ html.dark {
 .kfr-filters input,
 .kfr-filters select,
 .kfr-form input,
+.kfr-form select,
 .kfr-form textarea,
 .kfr-response input {
   width: 100%;
@@ -15856,6 +16026,7 @@ html.dark {
 .kfr-filters input:focus,
 .kfr-filters select:focus,
 .kfr-form input:focus,
+.kfr-form select:focus,
 .kfr-form textarea:focus,
 .kfr-response input:focus,
 .kfr-tabs button:focus-visible,

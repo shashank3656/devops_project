@@ -11,12 +11,14 @@ import {
   K8sFailureSummary,
   ago,
   canManageK8sFailures,
+  canSeedK8sFailureFixtures,
   completenessLabel,
   completenessTone,
   coverageLabel,
   coverageTone,
   exactTimestamp,
   failureKindLabel,
+  isConcreteEnvironment,
   reasonTone,
   workloadLabel,
 } from '../../lib/k8sFailures';
@@ -54,6 +56,8 @@ export default function K8sFailuresPage() {
 
   const projectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
   const environment = scope.environment || (typeof router.query.environment === 'string' ? router.query.environment : '');
+  const showSeed = canManage && canSeedK8sFailureFixtures(environment);
+  const connectHref = '/k8s-failures/connect';
 
   const load = useCallback(async () => {
     if (!apiUrl || !projectId) {
@@ -144,7 +148,7 @@ export default function K8sFailuresPage() {
   async function downloadInstall(collectorId: number) {
     if (!apiUrl) return;
     try {
-      const response = await fetch(`${apiUrl}/api/devops/k8s-failures/collectors/${collectorId}/install`, {
+      const response = await fetch(`${apiUrl}/api/devops/k8s-failures/collectors/${collectorId}/install?api_url=${encodeURIComponent(apiUrl)}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` },
       });
       const data = await response.json().catch(() => ({}));
@@ -162,7 +166,7 @@ export default function K8sFailuresPage() {
   }
 
   async function seedFixtures() {
-    if (!apiUrl || !projectId) return;
+    if (!apiUrl || !projectId || !showSeed) return;
     setSeeding(true);
     setError('');
     try {
@@ -174,7 +178,7 @@ export default function K8sFailuresPage() {
         },
         body: JSON.stringify({
           project_id: Number(projectId),
-          environment: environment || undefined,
+          environment,
           collector_id: collectors[0]?.id || undefined,
         }),
       });
@@ -209,24 +213,34 @@ export default function K8sFailuresPage() {
         <header className="kfr-header">
           <div>
             <h1>Investigate workload failures</h1>
-            <p>Preserve pod and container termination evidence after replacements. Capture complete does not mean healthy.</p>
+            <p className="kfr-header__lede">Preserve pod and container termination evidence after replacements.</p>
           </div>
           <div className="kfr-header__actions">
-            {canManage ? (
-              <Link className="btn btn-primary" href="/k8s-failures/connect">
-                {setupNeeded ? 'Connect cluster' : 'Add collector'}
+            {canManage && projectId && !setupNeeded ? (
+              <Link className="btn btn-primary" href={connectHref}>
+                Add collector
               </Link>
             ) : null}
-            {canManage && projectId ? (
+            {showSeed && !setupNeeded ? (
               <button type="button" className="btn btn-secondary" onClick={() => void seedFixtures()} disabled={seeding}>
                 {seeding ? 'Seeding…' : 'Seed acceptance fixtures'}
               </button>
             ) : null}
-            <button type="button" className="btn btn-secondary" onClick={() => void load()} disabled={loading || !projectId}>
-              Refresh evidence
-            </button>
+            {projectId && !setupNeeded ? (
+              <button type="button" className="btn btn-secondary" onClick={() => void load()} disabled={loading}>
+                {loading ? 'Refreshing…' : 'Check connection status'}
+              </button>
+            ) : null}
           </div>
         </header>
+
+        <details className="kfr-info">
+          <summary>Capture complete is not healthy</summary>
+          <p>
+            A complete capture means evidence was stored for a termination. It does not mean the workload recovered
+            or that every failure in the cluster was observed.
+          </p>
+        </details>
 
         {!projectId ? (
           <div className="kfr-empty" role="status">
@@ -245,11 +259,43 @@ export default function K8sFailuresPage() {
         ) : null}
 
         {setupNeeded && projectId ? (
-          <div className="kfr-empty" role="status">
-            <h2>No collector connected</h2>
-            <p>Connect an authorised cluster to capture termination status, events, and optional bounded logs.</p>
-            {canManage ? <Link className="btn btn-primary" href="/k8s-failures/connect">Connect cluster</Link> : null}
-          </div>
+          <section className="kfr-start-card" aria-label="Start capturing failure evidence">
+            <h2>Start capturing failure evidence</h2>
+            <p>
+              No collector is connected
+              {isConcreteEnvironment(environment) ? ` for ${environment}` : ' in this project scope'}.
+              {!isConcreteEnvironment(environment)
+                ? ' Choose a concrete environment in the workspace bar before registering a collector.'
+                : null}
+            </p>
+            <ol className="kfr-start-steps">
+              <li>
+                <strong>Choose cluster and scope</strong>
+                <span>Pick an existing Kubernetes connection or register manually with a concrete environment and namespaces.</span>
+              </li>
+              <li>
+                <strong>Install the collector</strong>
+                <span>Download the install YAML, place the token in-cluster, and apply outbound-only RBAC.</span>
+              </li>
+              <li>
+                <strong>Verify collection</strong>
+                <span>Status stays pending until the first heartbeat. Saving policy alone is not Connected.</span>
+              </li>
+            </ol>
+            {canManage ? (
+              isConcreteEnvironment(environment) ? (
+                <Link className="btn btn-primary" href={connectHref}>
+                  Connect cluster
+                </Link>
+              ) : (
+                <p className="kfr-note" role="status">
+                  Select a concrete environment in the workspace bar (not All environments), then connect a cluster.
+                </p>
+              )
+            ) : (
+              <p className="kfr-note">Ask an Admin or DevOps user to connect a collector for this project.</p>
+            )}
+          </section>
         ) : null}
 
         {projectId && !setupNeeded ? (
@@ -284,7 +330,9 @@ export default function K8sFailuresPage() {
                     <Badge tone={coverageTone(collector.coverage_state, collector.attention)}>
                       {coverageLabel(collector.coverage_state)}
                     </Badge>
-                    <small>Heartbeat {ago(collector.heartbeat_at)}</small>
+                    <small>
+                      {collector.environment || 'env unknown'} · Heartbeat {ago(collector.heartbeat_at)}
+                    </small>
                     {collector.spool_drops ? <small>Spool drops: {collector.spool_drops}</small> : null}
                     {collector.retention_health ? <small>Retention: {collector.retention_health}</small> : null}
                     {canManage ? (
