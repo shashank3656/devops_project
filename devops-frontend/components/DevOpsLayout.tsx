@@ -96,6 +96,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/external-status': 'External Status',
   '/external-status/onboard': 'Add provider',
   '/external-status/providers': 'Providers',
+  '/k8s-failures': 'Kubernetes failures',
+  '/k8s-failures/connect': 'Connect cluster',
   '/cost': 'Cost overview',
   '/cost/accounts': 'Account spend',
   '/cost/projects': 'Project spend',
@@ -895,6 +897,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/external-status', label: 'Relevant incidents' },
           { href: '/external-status/onboard', label: 'Add provider' },
         ] },
+        { href: '/k8s-failures', label: 'Kubernetes failures', Icon: IconAlertTriangle, children: [
+          { href: '/k8s-failures', label: 'Failure history' },
+          { href: '/k8s-failures/connect', label: 'Connect cluster' },
+        ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
@@ -924,6 +930,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         { href: '/external-status', label: 'External Status', Icon: IconAlertTriangle, children: [
           { href: '/external-status', label: 'Relevant incidents' },
           { href: '/external-status/onboard', label: 'Add provider' },
+        ] },
+        { href: '/k8s-failures', label: 'Kubernetes failures', Icon: IconAlertTriangle, children: [
+          { href: '/k8s-failures', label: 'Failure history' },
         ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },

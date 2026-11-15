@@ -103,6 +103,7 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/on-call', key: 'on-call' },
   { prefix: '/certificates', key: 'certificates' },
   { prefix: '/external-status', key: 'external-status' },
+  { prefix: '/k8s-failures', key: 'k8s-failures' },
   { prefix: '/cost', key: 'cost' },
   { prefix: '/operations/webhooks', key: 'webhooks' },
   { prefix: '/integrations/jira', key: 'jira' },
@@ -196,6 +197,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'on-call', true)) prefixes.push('/on-call');
     if (pageOn(grants, 'certificates', true)) prefixes.push('/certificates');
     if (pageOn(grants, 'external-status', true)) prefixes.push('/external-status');
+    if (pageOn(grants, 'k8s-failures', true)) prefixes.push('/k8s-failures');
     if (pageOn(grants, 'maintenance', true)) prefixes.push('/maintenance');
     if (pageOn(grants, 'reports', true)) prefixes.push('/reports-automation');
     if (pageOn(grants, 'webhooks', true)) prefixes.push('/operations/webhooks');

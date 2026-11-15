@@ -1,0 +1,246 @@
+export type K8sFailureCollector = {
+  id: number;
+  project_id: number;
+  environment?: string;
+  cluster_uid: string;
+  cluster_name: string;
+  connection_id?: number | null;
+  namespaces: string[];
+  owner_team: string;
+  policy_version?: string;
+  capture_logs?: boolean;
+  retain_days?: number;
+  heartbeat_at?: string | null;
+  coverage_state: string;
+  last_error?: string;
+  attention?: boolean;
+  permission_note?: string;
+  token_hint?: string;
+  checkpoint_rv?: string;
+  spool_drops?: number;
+  last_retention_at?: string | null;
+  retention_health?: string;
+};
+
+export type K8sFailureEvidence = {
+  id: number;
+  failure_id: number;
+  kind: string;
+  object_ref?: string;
+  checksum?: string;
+  redaction_version?: string;
+  availability: string;
+  availability_reason?: string;
+  snippet?: string;
+};
+
+export type K8sFailureCorrelation = {
+  id: number;
+  failure_id: number;
+  source_kind: string;
+  source_ref: string;
+  title?: string;
+  time_delta_seconds?: number;
+  confidence_basis?: string;
+  occurred_at?: string;
+};
+
+export type K8sFailureTimelineItem = {
+  kind: string;
+  label: string;
+  occurred_at: string;
+  tone: string;
+  detail?: string;
+};
+
+export type K8sFailureActivity = {
+  id: number;
+  failure_id: number;
+  actor_user_id?: number | null;
+  action: string;
+  summary: string;
+  created_at: string;
+};
+
+export type K8sFailureRecord = {
+  id: number;
+  project_id: number;
+  environment?: string;
+  collector_id?: number | null;
+  cluster_uid: string;
+  cluster_name?: string;
+  namespace: string;
+  pod_uid: string;
+  pod_name?: string;
+  container_name: string;
+  execution_key: string;
+  workload: string;
+  owner_ref?: string;
+  exit_reason: string;
+  exit_code?: number | null;
+  signal?: number | null;
+  restart_count?: number;
+  failure_kind: string;
+  completeness: string;
+  investigation_status: string;
+  resources_json?: string;
+  status_json?: string;
+  occurred_at: string;
+  ingested_at?: string;
+  started_at?: string;
+  finished_at?: string;
+  clock_skew?: boolean;
+  revision?: string;
+  image_digest?: string;
+  linked_incident_id?: number | null;
+  linked_incident_number?: string;
+  evidence?: K8sFailureEvidence[];
+  correlations?: K8sFailureCorrelation[];
+  timeline?: K8sFailureTimelineItem[];
+  activity?: K8sFailureActivity[];
+  what_we_know?: string[];
+  what_is_unavailable?: string[];
+  evidence_summary?: {
+    headline: string;
+    bullets: string[];
+    source_links: { kind: string; label: string; url?: string; available: boolean; reason?: string }[];
+    limitations: string[];
+    generated_at: string;
+    note: string;
+  };
+};
+
+export type K8sFailureSummary = {
+  failures_in_period: number;
+  affected_workloads: number;
+  partial_captures: number;
+  collectors_needing_attention: number;
+};
+
+export function canManageK8sFailures(): boolean {
+  try {
+    const raw = localStorage.getItem('user');
+    const user = raw ? (JSON.parse(raw) as { role?: string; devops_profile?: { is_manager?: boolean } }) : null;
+    return user?.role === 'admin' || Boolean(user?.devops_profile?.is_manager);
+  } catch {
+    return false;
+  }
+}
+
+export function ago(value?: string | null): string {
+  if (!value) return 'Unknown';
+  const when = new Date(value);
+  if (Number.isNaN(when.getTime())) return 'Unknown';
+  const seconds = Math.round((Date.now() - when.getTime()) / 1000);
+  if (seconds < 60) return 'Just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  return `${Math.floor(seconds / 86400)}d ago`;
+}
+
+export function exactTimestamp(value?: string | null): string {
+  if (!value) return 'Unknown';
+  const when = new Date(value);
+  if (Number.isNaN(when.getTime())) return value;
+  return when.toLocaleString();
+}
+
+export function failureKindLabel(kind?: string): string {
+  switch ((kind || '').toLowerCase()) {
+    case 'container_restart':
+      return 'Container restart';
+    case 'pod_replacement':
+      return 'Pod replacement';
+    case 'eviction':
+      return 'Eviction';
+    case 'node_unavailable':
+      return 'Node unavailability';
+    case 'rollout':
+      return 'Rollout';
+    default:
+      return kind || 'Unknown';
+  }
+}
+
+export function completenessLabel(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'complete':
+      return 'Capture complete';
+    case 'partial':
+      return 'Partial capture';
+    case 'enriching':
+      return 'Enriching';
+    case 'observed':
+      return 'Observed';
+    default:
+      return value || 'Unknown';
+  }
+}
+
+export function completenessTone(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'complete':
+      return 'ok';
+    case 'partial':
+    case 'observed':
+      return 'warn';
+    case 'enriching':
+      return 'info';
+    default:
+      return 'neutral';
+  }
+}
+
+export function coverageLabel(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'current':
+      return 'Collection current';
+    case 'gap':
+      return 'Coverage gap';
+    case 'stale':
+      return 'Stale heartbeat';
+    case 'not_connected':
+      return 'Not connected';
+    default:
+      return 'Coverage unknown';
+  }
+}
+
+export function coverageTone(value?: string, attention?: boolean): string {
+  if (attention) return 'warn';
+  switch ((value || '').toLowerCase()) {
+    case 'current':
+      return 'ok';
+    case 'gap':
+    case 'stale':
+    case 'not_connected':
+      return 'warn';
+    default:
+      return 'neutral';
+  }
+}
+
+export function reasonTone(reason?: string): string {
+  const key = (reason || '').toLowerCase();
+  if (key.includes('oom') || key.includes('error') || key.includes('crash') || key.includes('kill')) return 'critical';
+  return 'neutral';
+}
+
+export function investigationLabel(value?: string): string {
+  switch ((value || '').toLowerCase()) {
+    case 'open':
+      return 'Open';
+    case 'reviewed':
+      return 'Reviewed';
+    case 'linked':
+      return 'Linked';
+    case 'closed':
+      return 'Closed';
+    default:
+      return value || 'Open';
+  }
+}
+
+export function workloadLabel(item: K8sFailureRecord): string {
+  return `${item.workload}/${item.container_name}`;
+}
