@@ -96,6 +96,10 @@ func pageForPath(path string) string {
 	switch {
 	case strings.HasPrefix(path, "/api/devops/iam"):
 		return "iam"
+	case strings.HasPrefix(path, "/api/devops/k8s-failures"):
+		return "k8s-failures"
+	case strings.HasPrefix(path, "/api/devops/external-status"):
+		return "external-status"
 	case strings.HasPrefix(path, "/api/devops/k8s"):
 		return "kubernetes"
 	case strings.HasPrefix(path, "/api/devops/projects"), strings.HasPrefix(path, "/api/devops/project-"):
@@ -217,6 +221,8 @@ func sectionForPath(path string) string {
 		strings.HasPrefix(path, "/api/devops/approval-notification-analytics"),
 		strings.HasPrefix(path, "/api/devops/inbound-sources"),
 		strings.HasPrefix(path, "/api/devops/integrations/jira"),
+		strings.HasPrefix(path, "/api/devops/external-status"),
+		strings.HasPrefix(path, "/api/devops/k8s-failures"),
 		strings.HasPrefix(path, "/api/reports/"):
 		return "operations"
 	case strings.HasPrefix(path, "/api/cost/"):

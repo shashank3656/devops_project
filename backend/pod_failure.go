@@ -123,7 +123,36 @@ func recordPodFailure(actor authzSubject, input podFailureInput) (podFailure, er
 		return podFailure{}, err
 	}
 	_ = saveFailureAudit(failureAuditRecord{ProjectID: saved.ProjectID, PodUID: saved.PodUID, ActorUserID: actor.UserID, Summary: "pod failure retained"})
+	bridgePodFailureToK8sRecorder(saved, actor.UserID)
 	return presentPodFailure(saved)
+}
+
+// bridgePodFailureToK8sRecorder mirrors legacy /api/sre/failures writes into the Operations recorder.
+func bridgePodFailureToK8sRecorder(item podFailure, actorUserID int) {
+	ingest := k8sFailureIngestItem{
+		ProjectID: item.ProjectID, Environment: item.Namespace, Namespace: item.Namespace, PodUID: item.PodUID,
+		PodName: item.Workload, ContainerName: "main", Workload: item.Workload, ExitReason: item.ExitReason,
+		OccurredAt: item.FinishedAt, StartedAt: item.StartedAt, FinishedAt: item.FinishedAt,
+		Revision: item.Revision, ImageDigest: item.ImageDigest, Completeness: k8sFailureCompletenessPartial,
+		StatusJSON:   `{"bridged_from":"pod_failure"}`,
+		LogAvailable: false,
+		LogReason:    "Bridged from legacy pod failure API; previous-container log snippet was not included",
+		EventsJSON:   item.ExitReason,
+		ExecutionKey: "legacy:" + item.PodUID + ":main:" + item.FinishedAt,
+		ClusterUID:   "legacy-sre-failures",
+		ClusterName:  "legacy-sre-failures",
+	}
+	saved, err := applyK8sFailureIngest(ingest, actorUserID)
+	if err != nil || saved.ID <= 0 {
+		return
+	}
+	if strings.TrimSpace(item.LogLink) != "" {
+		_, _ = upsertK8sFailureEvidence(k8sFailureEvidence{
+			FailureID: saved.ID, Kind: "logs", ObjectRef: item.LogLink, Availability: "available",
+			AvailabilityReason: "", Checksum: "logs", RedactionVersion: k8sFailureRedactionVer,
+			Snippet: "",
+		})
+	}
 }
 
 func normalizePodFailure(input podFailureInput, namespace string) (podFailure, error) {

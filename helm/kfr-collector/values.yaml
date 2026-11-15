@@ -1,0 +1,19 @@
+namespace: opstrellis-failure-recorder
+apiUrl: https://opstrellis.example
+collectorId: ""
+collectorToken: ""
+clusterUid: ""
+clusterName: kubernetes
+namespaces: "*"
+captureLogs: false
+image:
+  repository: ghcr.io/opstrellis/kfr-collector
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi

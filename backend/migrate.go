@@ -1544,6 +1544,7 @@ func MigrateDatabase() error {
 	migrateRiskExceptionSchema()
 	migrateSLOSchema()
 	migratePodFailureSchema()
+	migrateK8sFailureRecorderSchema()
 	migrateSREIncidentSchema()
 	migrateEpisodeSchema()
 	migrateAutomationSchema()

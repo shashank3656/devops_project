@@ -596,6 +596,33 @@ ChatOps slash commands (on-call, status). Signed with the Slack/Teams app secret
 
 ---
 
+## DevOps — Kubernetes Failure Recorder (SRE-FR-01)
+
+Operations section. UI: `/k8s-failures`. Collector uses a revocable bearer token (not a user session) on ingest. Outbound TLS HTTPS only.
+
+| Method | Path | Auth | What it does |
+| --- | --- | --- | --- |
+| GET | `/api/devops/k8s-failures` | devops | Home: summary, collectors, failures for `project_id`. |
+| GET | `/api/devops/k8s-failures/failures` | devops | Filtered failure list. |
+| GET | `/api/devops/k8s-failures/failures/:id` | devops | Detail with evidence, correlations, evidence-based summary. Cross-project access denied. |
+| POST | `/api/devops/k8s-failures/ingest` | collector token **or** devops | Single object or `{ items: [...] }` batch. Namespace must match collector allowlist. |
+| GET/POST | `/api/devops/k8s-failures/collectors` | devops (admin, manager, or operator) | List or register collector (token shown once). Requires concrete `environment`, `cluster_uid`/`cluster_name`, namespace allowlist, and **`owner_team_id` with membership**. Optional `connection_id` must match project/env. Create returns `lifecycle_status=awaiting_collector` and `connection_tested=false` — never Connected. |
+| GET/POST/DELETE | `/api/devops/k8s-failures/collectors/:id` | devops (admin, manager, or operator) | Detail, heartbeat, remove (revokes token). |
+| POST | `/api/devops/k8s-failures/collectors/:id/rotate-token` | devops (admin, manager, or operator) | Issue new token; previous hash revoked. |
+| GET | `/api/devops/k8s-failures/collectors/:id/install` | devops | Install YAML for the outbound collector. |
+| GET | `/api/devops/k8s-failures/manifest` | devops | Permission manifest (optional `capture_logs=true`). |
+| GET | `/api/devops/k8s-failures/mapping-preview` | devops | `project_id`, `environment`, `namespaces` → suggested namespace→service mappings plus Service inventory options. Suggestions are not persisted until collector save. |
+| POST | `/api/devops/k8s-failures/seed-fixtures` | devops (admin, manager, or operator) | Acceptance fixtures. **Hard-disabled when `APP_ENV` is production**, and also forbidden for production target environments. Optional `ALLOW_K8S_FAILURE_FIXTURES=false` disables in non-prod too. |
+| POST | `/api/devops/k8s-failures/failures/:id/incident-link` | devops | Link existing internal incident. |
+| POST | `/api/devops/k8s-failures/failures/:id/create-incident` | devops | Create draft internal incident. |
+| POST | `/api/devops/k8s-failures/failures/:id/investigation` | devops | Set investigation status (`open`/`reviewed`/`linked`/`closed`). |
+
+Legacy `/api/sre/failures*` still works and bridges new writes into this recorder.
+
+Collector packaging: `workers/kfr_collector.py`, `workers/Dockerfile.kfr-collector`, `helm/kfr-collector/`.
+
+---
+
 ## Example: record a Change Request from GitHub Actions
 
 See [CICD.md](./CICD.md) for the full **single POST** and **two-phase** (`implementing` → `implemented`) samples, including `summary` from the PR body. Do **not** send a hardcoded `environment: dev` unless you must pin env. The same snippets are on DevOps **Changes** (webhook panel).

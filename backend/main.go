@@ -743,6 +743,7 @@ func main() {
 		startOncallHandoverWorker()
 		startExpiryAssetWorker()
 		startExternalStatusWorker()
+		startK8sFailureRecorderWorker()
 		startJiraWorkerScheduler()
 	}
 	InitRuntimeResilience()
@@ -842,6 +843,8 @@ func main() {
 	http.HandleFunc("/api/devops/integrations/health", integrationHealthHandler)
 	http.HandleFunc("/api/devops/external-status", externalStatusHandler)
 	http.HandleFunc("/api/devops/external-status/", externalStatusHandler)
+	http.HandleFunc("/api/devops/k8s-failures", k8sFailureRecorderHandler)
+	http.HandleFunc("/api/devops/k8s-failures/", k8sFailureRecorderHandler)
 	http.HandleFunc("/api/devops/integrations/jira", jiraIntegrationsHandler)
 	http.HandleFunc("/api/devops/integrations/jira/", jiraIntegrationsHandler)
 	http.HandleFunc("/api/integrations/jira/oauth/callback", jiraOAuthCallbackHandler)
