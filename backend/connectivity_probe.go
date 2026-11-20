@@ -108,6 +108,43 @@ func validateConnectivityPort(port int) error {
 	return nil
 }
 
+func validateConnectivityHostname(host string) error {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return errConnectivityInvalid
+	}
+	lower := strings.ToLower(host)
+	if strings.Contains(lower, "://") || strings.Contains(host, "/") || strings.Contains(host, " ") {
+		return errConnectivityInvalid
+	}
+	// Reject host:port or IPv6 bracket forms with port — destination port is a separate field.
+	if strings.Count(host, ":") == 1 {
+		hostPart, portPart, ok := strings.Cut(host, ":")
+		if ok && hostPart != "" && portPart != "" {
+			if _, err := strconv.Atoi(portPart); err == nil {
+				return errConnectivityInvalid
+			}
+		}
+	}
+	if strings.HasPrefix(host, "[") && strings.Contains(host, "]:") {
+		return errConnectivityInvalid
+	}
+	return nil
+}
+
+func alwaysBlockedConnectivityIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+		return true
+	}
+	if ip4 := ip.To4(); ip4 != nil && ip4[0] == 169 && ip4[1] == 254 {
+		return true
+	}
+	return false
+}
+
 type connectivityProbeResult struct {
 	Phases      []connectivityPhaseObservation
 	Verdict     string
@@ -118,6 +155,10 @@ type connectivityProbeResult struct {
 }
 
 func runLocalConnectivityProbe(host string, port int, protocol string, connectTimeout time.Duration, cancelCheck func() bool) connectivityProbeResult {
+	return runLocalConnectivityProbeWithPolicy(host, port, protocol, connectTimeout, false, cancelCheck)
+}
+
+func runLocalConnectivityProbeWithPolicy(host string, port int, protocol string, connectTimeout time.Duration, allowPrivate bool, cancelCheck func() bool) connectivityProbeResult {
 	now := time.Now().UTC()
 	phases := make([]connectivityPhaseObservation, 0, 4)
 	limitations := []string{
@@ -136,7 +177,7 @@ func runLocalConnectivityProbe(host string, port int, protocol string, connectTi
 		}
 	}
 
-	// DNS phase
+	// DNS phase — resolve once, policy-check every address, then dial only a validated IP.
 	dnsStart := time.Now()
 	ips, err := net.LookupIP(host)
 	dnsMS := int(time.Since(dnsStart).Milliseconds())
@@ -157,9 +198,22 @@ func runLocalConnectivityProbe(host string, port int, protocol string, connectTi
 		}
 	}
 	resolved := make([]string, 0, len(ips))
+	approved := make([]net.IP, 0, len(ips))
 	for _, ip := range ips {
 		resolved = append(resolved, ip.String())
-		if blocked, reason := isBlockedConnectivityTarget(ip.String(), false); blocked {
+		if alwaysBlockedConnectivityIP(ip) {
+			phases = append(phases, connectivityPhaseObservation{
+				Phase: connPhaseDNS, Mode: connModeLive, State: connPhaseFailed,
+				LatencyMS: &dnsMS, Detail: "DNS resolved to a disallowed address (loopback, link-local, or metadata)",
+				Evidence: strings.Join(resolved, ", "), ErrorCategory: "rebinding_or_blocked", OccurredAt: now.Format(time.RFC3339),
+			})
+			phases = append(phases, notCheckedPhases(connPhaseRouting, connPhaseTCP, connPhaseTLS)...)
+			return connectivityProbeResult{
+				Phases: phases, Verdict: connVerdictBlocked, Headline: "Resolved destination blocked by policy",
+				Explanation: "Every resolved address is rechecked before connect; loopback/link-local/metadata targets are never dialled.", Limitations: limitations, Status: connRunCompleted,
+			}
+		}
+		if blocked, reason := isBlockedConnectivityTarget(ip.String(), allowPrivate); blocked {
 			phases = append(phases, connectivityPhaseObservation{
 				Phase: connPhaseDNS, Mode: connModeLive, State: connPhaseFailed,
 				LatencyMS: &dnsMS, Detail: "DNS resolved to a disallowed address: " + reason,
@@ -171,13 +225,13 @@ func runLocalConnectivityProbe(host string, port int, protocol string, connectTi
 				Explanation: reason, Limitations: limitations, Status: connRunCompleted,
 			}
 		}
+		approved = append(approved, ip)
 	}
 	phases = append(phases, connectivityPhaseObservation{
 		Phase: connPhaseDNS, Mode: connModeLive, State: connPhaseChecked,
 		LatencyMS: &dnsMS, Detail: "Resolved " + strconv.Itoa(len(resolved)) + " address(es)",
 		Evidence: strings.Join(resolved, ", "), OccurredAt: now.Format(time.RFC3339),
 	})
-	// Routing/security is unknown without provider path analysis
 	phases = append(phases, connectivityPhaseObservation{
 		Phase: connPhaseRouting, Mode: connModeLive, State: connPhaseNotChecked,
 		Detail: "Intermediate hops are not invented. Use a provider static analysis for routing/security evidence where supported.",
@@ -198,8 +252,17 @@ func runLocalConnectivityProbe(host string, port int, protocol string, connectTi
 			Explanation: "Cancel stopped new probes; completed evidence is preserved.", Limitations: limitations, Status: connRunCancelled,
 		}
 	}
+	if len(approved) == 0 {
+		phases = append(phases, notCheckedPhases(connPhaseTCP, connPhaseTLS)...)
+		return connectivityProbeResult{
+			Phases: phases, Verdict: connVerdictBlocked, Headline: "Resolved destination blocked by policy",
+			Explanation: "No approved address remained after policy recheck.", Limitations: limitations, Status: connRunCompleted,
+		}
+	}
 
-	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	// Dial the first approved IP only — do not re-resolve the hostname (DNS rebinding TOCTOU).
+	dialIP := approved[0]
+	addr := net.JoinHostPort(dialIP.String(), strconv.Itoa(port))
 	tcpStart := time.Now()
 	conn, err := net.DialTimeout("tcp", addr, connectTimeout)
 	tcpMS := int(time.Since(tcpStart).Milliseconds())
@@ -215,7 +278,7 @@ func runLocalConnectivityProbe(host string, port int, protocol string, connectTi
 		}
 		phases = append(phases, connectivityPhaseObservation{
 			Phase: connPhaseTCP, Mode: connModeLive, State: connPhaseFailed,
-			LatencyMS: &tcpMS, Detail: err.Error(), ErrorCategory: category, OccurredAt: time.Now().UTC().Format(time.RFC3339),
+			LatencyMS: &tcpMS, Detail: err.Error() + " (dialled " + addr + ")", ErrorCategory: category, OccurredAt: time.Now().UTC().Format(time.RFC3339),
 		})
 		phases = append(phases, notCheckedPhases(connPhaseTLS)...)
 		return connectivityProbeResult{
@@ -226,7 +289,7 @@ func runLocalConnectivityProbe(host string, port int, protocol string, connectTi
 	defer conn.Close()
 	phases = append(phases, connectivityPhaseObservation{
 		Phase: connPhaseTCP, Mode: connModeLive, State: connPhaseChecked,
-		LatencyMS: &tcpMS, Detail: "TCP handshake completed", OccurredAt: time.Now().UTC().Format(time.RFC3339),
+		LatencyMS: &tcpMS, Detail: "TCP handshake completed to " + addr, OccurredAt: time.Now().UTC().Format(time.RFC3339),
 	})
 
 	if protocol == connProtocolTCP {

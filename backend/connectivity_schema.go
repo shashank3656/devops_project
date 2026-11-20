@@ -52,6 +52,7 @@ type connectivityAgent struct {
 	LastError     string     `json:"last_error"`
 	Capabilities  []string   `json:"capabilities"`
 	TokenHint     string     `json:"token_hint,omitempty"`
+	IsFixture     bool       `json:"is_fixture"`
 	CreatedBy     *int       `json:"created_by,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
 	UpdatedAt     time.Time  `json:"updated_at"`
@@ -226,6 +227,7 @@ func migrateConnectivitySchema() {
 		)
 	`)
 	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_connectivity_agents_project ON connectivity_agents(project_id)`)
+	_, _ = DB.Exec(`ALTER TABLE connectivity_agents ADD COLUMN IF NOT EXISTS is_fixture BOOLEAN NOT NULL DEFAULT FALSE`)
 
 	_, _ = DB.Exec(`
 		CREATE TABLE IF NOT EXISTS connectivity_endpoints (

@@ -13,6 +13,7 @@ export type ConnectivityAgent = {
   last_error: string;
   capabilities?: string[];
   token_hint?: string;
+  is_fixture?: boolean;
 };
 
 export type ConnectivityPhase = {
@@ -49,6 +50,7 @@ export type ConnectivityRun = {
   provider_operation_id?: string;
   cancel_requested?: boolean;
   linked_incident_id?: number;
+  // cancel_requested + status=running → "Cancel requested"; status=cancelled → "Cancelled"
   linked_incident_number?: string;
   phases?: ConnectivityPhase[];
   config_snapshots?: Array<{
@@ -151,10 +153,41 @@ export function phaseStateLabel(state: string): string {
   switch ((state || '').toLowerCase()) {
     case 'checked': return 'Checked';
     case 'failed': return 'Failed';
-    case 'not_checked': return 'Not checked';
+    case 'not_checked': return 'Not tested';
     case 'unsupported': return 'Unsupported';
     default: return state || 'Unknown';
   }
+}
+
+export function validateConnectivityHostname(host: string): string | null {
+  const value = String(host || '').trim();
+  if (!value) return 'Enter a hostname or IP.';
+  if (value.includes('://') || value.includes('/') || value.includes(' ')) {
+    return 'Use a bare hostname or IP — no scheme, path, or URL.';
+  }
+  if (value.includes(':') && !value.startsWith('[')) {
+    const parts = value.split(':');
+    if (parts.length === 2 && parts[0] && /^\d+$/.test(parts[1] || '')) {
+      return 'Do not embed a port in the hostname; use the Port field.';
+    }
+  }
+  if (value.startsWith('[') && value.includes(']:')) {
+    return 'Do not embed a port in the hostname; use the Port field.';
+  }
+  return null;
+}
+
+export function validateConnectivityPort(port: string | number, protocol: string): string | null {
+  if ((protocol || '').toLowerCase() === 'dns') return null;
+  const num = Number(port);
+  if (!Number.isInteger(num) || num < 1 || num > 65535) return 'Port must be an integer from 1 to 65535.';
+  return null;
+}
+
+export function runStatusLabel(run: { status?: string; cancel_requested?: boolean }): string {
+  if (run.cancel_requested && (run.status === 'running' || run.status === 'queued')) return 'Cancel requested';
+  if (run.status === 'cancelled') return 'Cancelled';
+  return run.status || 'unknown';
 }
 
 export function phaseTone(state: string): string {
@@ -179,4 +212,92 @@ export function verdictTone(verdict: string, status: string): string {
 export function modeBadge(mode: string): { label: string; tone: string } {
   if ((mode || '').toLowerCase() === 'static') return { label: 'Static', tone: 'static' };
   return { label: 'Live', tone: 'live' };
+}
+
+export function formatConnectivityDestination(host: string, port: number | string | undefined, protocol: string): string {
+  const hostname = String(host || '').trim() || '—';
+  if ((protocol || '').toLowerCase() === 'dns') return hostname;
+  if (port === undefined || port === null || port === '') return hostname;
+  return `${hostname}:${port}`;
+}
+
+export function isConcreteConnectivityEnvironment(env: string): boolean {
+  const e = String(env || '').trim().toLowerCase();
+  return Boolean(e) && e !== 'all' && e !== '*' && e !== 'all environments';
+}
+
+export function parseCatalogEnvironments(payload: unknown): string[] {
+  const rows = (payload as { environments?: unknown })?.environments;
+  if (!Array.isArray(rows)) return [];
+  const names = rows
+    .map((row) => {
+      if (typeof row === 'string') return row.trim();
+      if (!row || typeof row !== 'object') return '';
+      const item = row as { name?: string; environment?: string };
+      return String(item.name || item.environment || '').trim();
+    })
+    .filter(Boolean);
+  return Array.from(new Set(names));
+}
+
+export function catalogProjectName(payload: unknown, projectId: string | number): string {
+  const rows = (payload as { environments?: unknown })?.environments;
+  if (!Array.isArray(rows)) return '';
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    const item = row as { project_id?: number | string; project_name?: string };
+    if (String(item.project_id || '') === String(projectId) && item.project_name) {
+      return String(item.project_name);
+    }
+  }
+  return '';
+}
+
+export function regionHintsForCloud(cloud: string): { placeholder: string; options: string[] } {
+  const value = String(cloud || '').toLowerCase();
+  if (value.includes('gcp') || value.includes('google')) {
+    return { placeholder: 'asia-south1', options: ['asia-south1', 'asia-southeast1', 'us-central1', 'europe-west1'] };
+  }
+  if (value.includes('azure')) {
+    return { placeholder: 'centralindia', options: ['centralindia', 'southindia', 'eastus', 'westeurope'] };
+  }
+  if (value.includes('aws') || value.includes('amazon')) {
+    return { placeholder: 'ap-south-1', options: ['ap-south-1', 'ap-southeast-1', 'us-east-1', 'eu-west-1'] };
+  }
+  return { placeholder: 'region', options: [] };
+}
+
+export function sourceRefExamplesForCloud(cloud: string): {
+  account: string;
+  cluster: string;
+  namespace: string;
+} {
+  const value = String(cloud || '').toLowerCase();
+  if (value.includes('gcp') || value.includes('google')) {
+    return { account: 'projects/setuops-dev', cluster: 'payments-gke-dev', namespace: 'checkout' };
+  }
+  if (value.includes('azure')) {
+    return { account: 'subscriptions/…/resourceGroups/…', cluster: 'payments-aks-dev', namespace: 'checkout' };
+  }
+  return { account: '123456789012', cluster: 'payments-eks-dev', namespace: 'checkout' };
+}
+
+export function composeConnectivitySourceRef(parts: {
+  account?: string;
+  cluster?: string;
+  namespace?: string;
+}): string {
+  const chunks: string[] = [];
+  if (parts.account?.trim()) chunks.push(`account/${parts.account.trim()}`);
+  if (parts.cluster?.trim()) chunks.push(`cluster/${parts.cluster.trim()}`);
+  if (parts.namespace?.trim()) chunks.push(`ns/${parts.namespace.trim()}`);
+  return chunks.join(' · ');
+}
+
+export function scopeHref(path: string, projectId?: string, environment?: string): string {
+  const params = new URLSearchParams();
+  if (projectId) params.set('project_id', String(projectId));
+  if (environment && isConcreteConnectivityEnvironment(environment)) params.set('environment', environment);
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
 }

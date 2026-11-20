@@ -129,7 +129,7 @@ Recommended pattern:
 
 | Variable | Purpose |
 | --- | --- |
-| `CONNECTIVITY_LOCAL_PROBE` | When `true`/`false`, force or disable API-host DNS/TCP/TLS fallback. Default: enabled outside production. |
+| `CONNECTIVITY_LOCAL_PROBE` | When `true`, may run API-host DNS/TCP/TLS **only if a healthy agent is selected**. Offline agents always finalise Inconclusive. Default: enabled outside production. |
 | `CONNECTIVITY_ALLOW_EXTERNAL` | When `true`, allow non-allowlisted public destinations. Default: closed. |
 | `CONNECTIVITY_ALLOW_UNLISTED_EXTERNAL` | Non-prod escape hatch for unlisted public hosts when explicitly `true`. |
 | `CONNECTIVITY_AWS_ENABLED` | Enable AWS Reachability Analyzer static adapter. |

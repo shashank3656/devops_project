@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -104,15 +105,18 @@ func TestRunStaticProviderAnalysisLabelsStatic(t *testing.T) {
 	}
 	foundRouting := false
 	for _, p := range phases {
-		if p.Phase == connPhaseRouting && p.Mode == connModeStatic && p.State == connPhaseChecked {
+		if p.Phase == connPhaseRouting && p.Mode == connModeStatic && p.State == connPhaseNotChecked {
 			foundRouting = true
 		}
 		if p.Phase == connPhaseTCP && p.State != connPhaseUnsupported {
 			t.Fatal("static must not claim TCP checked")
 		}
+		if p.State == connPhaseChecked {
+			t.Fatalf("static scaffold must not mark %s checked without provider API", p.Phase)
+		}
 	}
 	if !foundRouting {
-		t.Fatal("expected routing static checked phase")
+		t.Fatal("expected routing static not_checked phase until provider API is wired")
 	}
 	if result.Verdict != connVerdictInconclusive {
 		t.Fatalf("static should be inconclusive for runtime, got %s", result.Verdict)
@@ -183,6 +187,9 @@ func TestConnectivityStaticNotPacketTest(t *testing.T) {
 		if p.Phase == connPhaseTCP && p.State == connPhaseChecked {
 			t.Fatal("static must not claim TCP checked")
 		}
+		if p.Phase == connPhaseRouting && p.State == connPhaseChecked {
+			t.Fatal("static scaffold must not claim routing checked without provider API")
+		}
 	}
 	if result.Status != connRunPartial || result.Verdict != connVerdictInconclusive {
 		t.Fatalf("static runtime unproven expected partial/inconclusive, got %s/%s", result.Status, result.Verdict)
@@ -210,6 +217,36 @@ func TestConnectivityProbeCountAndPortBounds(t *testing.T) {
 	}
 	if validateConnectivityPort(-1) == nil || validateConnectivityPort(65536) == nil {
 		t.Fatal("out of range ports invalid")
+	}
+}
+
+func TestValidateConnectivityHostname(t *testing.T) {
+	if validateConnectivityHostname("api.example.com") != nil {
+		t.Fatal("bare hostname should pass")
+	}
+	if validateConnectivityHostname("https://api.example.com/path") == nil {
+		t.Fatal("URL with scheme/path must fail")
+	}
+	if validateConnectivityHostname("api.example.com:443") == nil {
+		t.Fatal("embedded port must fail")
+	}
+	if validateConnectivityHostname("api.example.com/foo") == nil {
+		t.Fatal("path must fail")
+	}
+	if validateConnectivityHostname("[2001:db8::1]:443") == nil {
+		t.Fatal("IPv6 host with embedded port must fail")
+	}
+}
+
+func TestAlwaysBlockedConnectivityIP(t *testing.T) {
+	if !alwaysBlockedConnectivityIP(net.ParseIP("127.0.0.1")) {
+		t.Fatal("loopback must always block")
+	}
+	if !alwaysBlockedConnectivityIP(net.ParseIP("169.254.169.254")) {
+		t.Fatal("metadata must always block")
+	}
+	if alwaysBlockedConnectivityIP(net.ParseIP("10.0.0.5")) {
+		t.Fatal("RFC1918 is not always-blocked; allowlist decides")
 	}
 }
 

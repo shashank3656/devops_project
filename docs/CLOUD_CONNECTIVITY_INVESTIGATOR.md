@@ -7,12 +7,14 @@ Help operators locate the evidenced boundary where an authorised connection fail
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Registered-agent DNS/TCP/TLS plus read-only results | Implemented |
-| 2 | AWS static adapter (capability manifest); Azure/GCP gated behind env flags | Implemented (adapters + manifests; live Azure/GCP disabled until capability tests) |
+| 2 | AWS static adapter (capability manifest); Azure/GCP gated behind env flags | Implemented as capability gating + labelled static scaffold. Live Reachability Analyzer / Connectivity Test API calls are not wired yet — routing stays Not checked. |
 | 3 | Comparisons and incident evidence links | Implemented |
 
 ## Navigation
 
 Infrastructure → **Connectivity** (`/connectivity`)
+
+Wizard order: **Scope → Method (live/static) → Source and destination → Review**. Live mode requires a registered agent; static mode uses an enabled provider adapter only.
 
 ## API (BRD)
 
@@ -57,7 +59,7 @@ helm upgrade --install cnet-agent ./helm/connectivity-agent \
 
 CI (manual only): **Actions → Publish Workers** — choose `connectivity-agent`. See [CICD.md](./CICD.md#publish-workers-manual).
 
-Non-production default: `CONNECTIVITY_LOCAL_PROBE` runs bounded DNS/TCP/TLS on the API host so the wizard produces evidence without a deployed agent. Disable with `CONNECTIVITY_LOCAL_PROBE=false`.
+Non-production optional: `CONNECTIVITY_LOCAL_PROBE=true` may run a bounded DNS/TCP/TLS probe on the API host **only when a healthy agent is selected**. Offline or never-seen agents finalise **Inconclusive** — they never fall through to a local probe that could look like destination failure. Seed fixtures are labelled `[FIXTURE]`, stay unavailable, and cannot run live diagnostics.
 
 ## Provider flags
 
@@ -67,5 +69,4 @@ Non-production default: `CONNECTIVITY_LOCAL_PROBE` runs bounded DNS/TCP/TLS on t
 
 ## Acceptance coverage (tests)
 
-`backend/test/connectivity_test.go` covers blocked targets, plan hash, capability gaps, static labelling, NXDOMAIN, and access denials.
-EOF
+`backend/test/connectivity_test.go` covers blocked targets, plan hash, capability gaps, static labelling, NXDOMAIN, hostname validation, and access denials.

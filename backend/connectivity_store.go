@@ -85,7 +85,7 @@ func scanConnectivityAgent(scanner interface{ Scan(dest ...any) error }) (connec
 	var createdBy sql.NullInt64
 	err := scanner.Scan(
 		&item.ID, &item.ProjectID, &item.Environment, &item.Name, &item.SourceKind, &item.SourceRef, &item.Region,
-		&ownerTeamID, &item.OwnerTeam, &item.Status, &lastSeen, &item.LastError, &caps, &item.TokenHint,
+		&ownerTeamID, &item.OwnerTeam, &item.Status, &lastSeen, &item.LastError, &caps, &item.TokenHint, &item.IsFixture,
 		&createdBy, &item.CreatedAt, &item.UpdatedAt,
 	)
 	if err != nil {
@@ -113,7 +113,7 @@ func listConnectivityAgents(projectID int, environment string) ([]connectivityAg
 	}
 	q := `
 		SELECT id, project_id, environment, name, source_kind, source_ref, region, owner_team_id, owner_team,
-		       status, last_seen_at, last_error, capabilities_json, token_hint, created_by, created_at, updated_at
+		       status, last_seen_at, last_error, capabilities_json, token_hint, COALESCE(is_fixture, FALSE), created_by, created_at, updated_at
 		FROM connectivity_agents WHERE project_id = $1`
 	args := []any{projectID}
 	if strings.TrimSpace(environment) != "" {
@@ -143,7 +143,7 @@ func getConnectivityAgent(id int) (connectivityAgent, error) {
 	}
 	row := DB.QueryRow(`
 		SELECT id, project_id, environment, name, source_kind, source_ref, region, owner_team_id, owner_team,
-		       status, last_seen_at, last_error, capabilities_json, token_hint, created_by, created_at, updated_at
+		       status, last_seen_at, last_error, capabilities_json, token_hint, COALESCE(is_fixture, FALSE), created_by, created_at, updated_at
 		FROM connectivity_agents WHERE id = $1`, id)
 	item, err := scanConnectivityAgent(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -159,7 +159,7 @@ func getConnectivityAgentByToken(plain string) (connectivityAgent, error) {
 	hash := hashConnectivityToken(plain)
 	row := DB.QueryRow(`
 		SELECT id, project_id, environment, name, source_kind, source_ref, region, owner_team_id, owner_team,
-		       status, last_seen_at, last_error, capabilities_json, token_hint, created_by, created_at, updated_at
+		       status, last_seen_at, last_error, capabilities_json, token_hint, COALESCE(is_fixture, FALSE), created_by, created_at, updated_at
 		FROM connectivity_agents WHERE token_hash = $1`, hash)
 	item, err := scanConnectivityAgent(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -187,11 +187,11 @@ func createConnectivityAgent(item connectivityAgent, createdBy int) (connectivit
 	err = DB.QueryRow(`
 		INSERT INTO connectivity_agents (
 			project_id, environment, name, source_kind, source_ref, region, owner_team_id, owner_team,
-			status, last_error, capabilities_json, token_hash, token_hint, created_by
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'unavailable','',$9,$10,$11,$12)
+			status, last_error, capabilities_json, token_hash, token_hint, is_fixture, created_by
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'unavailable','',$9,$10,$11,$12,$13)
 		RETURNING id, created_at, updated_at
 	`, item.ProjectID, item.Environment, item.Name, item.SourceKind, item.SourceRef, item.Region,
-		ownerTeamID, item.OwnerTeam, caps, hash, hint, createdBy).Scan(&item.ID, &item.CreatedAt, &item.UpdatedAt)
+		ownerTeamID, item.OwnerTeam, caps, hash, hint, item.IsFixture, createdBy).Scan(&item.ID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return connectivityAgent{}, "", err
 	}
@@ -311,6 +311,17 @@ func createConnectivityRun(item connectivityRun, createdBy int, idempotencyKey s
 		item.DestinationPort, item.Protocol, item.Mode, item.Provider, limitations, idempotencyKey, createdBy,
 	).Scan(&item.ID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
+		// Concurrent duplicate key → replay the existing run (paid analyses must not duplicate).
+		if idempotencyKey != "" {
+			existing, replayErr := getConnectivityRunByIdempotency(item.ProjectID, idempotencyKey)
+			if replayErr == nil {
+				same := existing.PreviewID == item.PreviewID && existing.PlanHash == item.PlanHash
+				if !same {
+					return connectivityRun{}, false, errConnectivityConflict
+				}
+				return existing, true, nil
+			}
+		}
 		return connectivityRun{}, false, err
 	}
 	item.Status = connRunQueued
@@ -622,12 +633,23 @@ func requestConnectivityRunCancel(runID int, actor *int) error {
 	if DB == nil || runID <= 0 {
 		return errConnectivityInvalid
 	}
+	var priorStatus string
+	_ = DB.QueryRow(`SELECT status FROM connectivity_runs WHERE id = $1`, runID).Scan(&priorStatus)
 	res, err := DB.Exec(`
 		UPDATE connectivity_runs
 		SET cancel_requested = TRUE,
 		    status = CASE WHEN status = 'queued' THEN 'cancelled' ELSE status END,
 		    finished_at = CASE WHEN status = 'queued' THEN CURRENT_TIMESTAMP ELSE finished_at END,
-		    headline = CASE WHEN status = 'queued' THEN 'Analysis cancelled' ELSE headline END,
+		    headline = CASE
+		      WHEN status = 'queued' THEN 'Analysis cancelled'
+		      WHEN status = 'running' THEN 'Cancel requested'
+		      ELSE headline
+		    END,
+		    explanation = CASE
+		      WHEN status = 'queued' THEN 'Queued diagnostic cancelled before probes started. No destination verdict was recorded.'
+		      WHEN status = 'running' THEN 'Cancel requested. New probes stop; completed evidence is preserved until the run finalises as Cancelled.'
+		      ELSE explanation
+		    END,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $1 AND status IN ('queued','running')`, runID)
 	if err != nil {
@@ -637,7 +659,11 @@ func requestConnectivityRunCancel(runID int, actor *int) error {
 	if n == 0 {
 		return errConnectivityInvalid
 	}
-	_ = appendConnectivityActivity(runID, actor, "cancel_requested", "Cancel requested. New probes stop; completed evidence is preserved.")
+	note := "Cancel requested. New probes stop; completed evidence is preserved."
+	if priorStatus == connRunQueued {
+		note = "Queued diagnostic cancelled before probes started."
+	}
+	_ = appendConnectivityActivity(runID, actor, "cancel_requested", note)
 	return nil
 }
 
@@ -819,6 +845,39 @@ func upsertConnectivityEndpoint(item connectivityEndpoint, createdBy int) (conne
 	).Scan(&item.ID, &item.CreatedAt)
 	item.CreatedBy = &createdBy
 	return item, err
+}
+
+func deleteConnectivityEndpoint(id, userID int) error {
+	if DB == nil || id <= 0 {
+		return errConnectivityInvalid
+	}
+	res, err := DB.Exec(`DELETE FROM connectivity_endpoints WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return errConnectivityMissing
+	}
+	_ = userID
+	return nil
+}
+
+func getConnectivityEndpoint(id int) (connectivityEndpoint, error) {
+	var item connectivityEndpoint
+	var createdBy sql.NullInt64
+	err := DB.QueryRow(`
+		SELECT id, project_id, environment, kind, label, hostname, port, protocol, resource_ref, allowlisted, created_by, created_at
+		FROM connectivity_endpoints WHERE id = $1`, id,
+	).Scan(&item.ID, &item.ProjectID, &item.Environment, &item.Kind, &item.Label, &item.Hostname, &item.Port, &item.Protocol, &item.ResourceRef, &item.Allowlisted, &createdBy, &item.CreatedAt)
+	if err != nil {
+		return connectivityEndpoint{}, err
+	}
+	if createdBy.Valid {
+		v := int(createdBy.Int64)
+		item.CreatedBy = &v
+	}
+	return item, nil
 }
 
 func hostnameAllowlisted(projectID int, environment, host string) bool {

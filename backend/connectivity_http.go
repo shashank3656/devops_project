@@ -70,6 +70,9 @@ func connectivityHandler(w http.ResponseWriter, r *http.Request) {
 		serveConnectivityAgentDetail(w, r, userID, id)
 	case rest == "endpoints":
 		serveConnectivityEndpoints(w, r, userID)
+	case strings.HasPrefix(rest, "endpoints/"):
+		id, _ := strconv.Atoi(strings.TrimPrefix(rest, "endpoints/"))
+		serveConnectivityEndpointDetail(w, r, userID, id)
 	case rest == "seed-fixtures":
 		serveConnectivitySeedFixtures(w, r, userID)
 	default:
@@ -92,6 +95,10 @@ func serveConnectivityHome(w http.ResponseWriter, r *http.Request, userID int) {
 		return
 	}
 	environment := strings.TrimSpace(r.URL.Query().Get("environment"))
+	if !isConcreteConnectivityEnvironment(environment) {
+		writeAPIError(w, r, http.StatusUnprocessableEntity, "A concrete environment is required. All environments is not a valid connectivity scope.", errConnectivityInvalid)
+		return
+	}
 	periodHours, _ := strconv.Atoi(r.URL.Query().Get("period_hours"))
 	if periodHours <= 0 {
 		periodHours = 24
@@ -109,9 +116,15 @@ func serveConnectivityHome(w http.ResponseWriter, r *http.Request, userID int) {
 	agents, _ := listConnectivityAgents(projectID, environment)
 	pairs, _ := listConnectivitySavedPairs(projectID, environment)
 	note := "Recent diagnostics and saved endpoint pairs. A successful probe proves only the tested source, destination, protocol, and time."
-	setupNeeded := len(agents) == 0
+	setupNeeded := true
+	for _, agent := range agents {
+		if !agent.IsFixture && !strings.EqualFold(agent.SourceKind, "fixture") {
+			setupNeeded = false
+			break
+		}
+	}
 	if setupNeeded {
-		note = "No probe agent connected. Connect an agent or choose a supported provider source before running live diagnostics."
+		note = "No probe agent connected. Connect an agent or choose a supported provider source before running live diagnostics. Fixture rows are not genuine evidence."
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"summary":      summary,
@@ -164,18 +177,25 @@ func serveConnectivityPreviews(w http.ResponseWriter, r *http.Request, userID in
 		writeAPIError(w, r, http.StatusUnprocessableEntity, "A concrete environment is required.", errConnectivityInvalid)
 		return
 	}
+	if !projectHasConnectivityEnvironment(body.ProjectID, body.Environment) {
+		writeAPIError(w, r, http.StatusUnprocessableEntity, "Environment is not registered for this project.", errConnectivityInvalid)
+		return
+	}
 	protocol := normalizeConnectivityProtocol(body.Protocol)
 	mode := normalizeConnectivityMode(body.Mode)
 	if protocol == "" || mode == "" {
 		writeAPIError(w, r, http.StatusUnprocessableEntity, "protocol and mode are required (dns|tcp|tls and live|static).", errConnectivityInvalid)
 		return
 	}
-	if err := validateConnectivityPort(body.Port); err != nil && protocol != connProtocolDNS {
+	if protocol == connProtocolDNS {
+		if body.Port == 0 {
+			body.Port = 53
+		}
+		// DNS does not use a destination service port; ignore non-default values in the plan.
+		body.Port = 53
+	} else if err := validateConnectivityPort(body.Port); err != nil {
 		writeAPIError(w, r, http.StatusUnprocessableEntity, "port must be 1–65535.", errConnectivityInvalid)
 		return
-	}
-	if protocol == connProtocolDNS && body.Port == 0 {
-		body.Port = 53
 	}
 	provider := strings.ToLower(strings.TrimSpace(body.Provider))
 	if provider == "" {
@@ -191,6 +211,10 @@ func serveConnectivityPreviews(w http.ResponseWriter, r *http.Request, userID in
 	}
 	if host == "" {
 		writeAPIError(w, r, http.StatusUnprocessableEntity, "destination_host or destination_ref is required.", errConnectivityInvalid)
+		return
+	}
+	if err := validateConnectivityHostname(host); err != nil {
+		writeAPIError(w, r, http.StatusUnprocessableEntity, "hostname must be a bare hostname or IP — no scheme, path, or embedded port.", errConnectivityInvalid)
 		return
 	}
 	allowPrivate := hostnameAllowlisted(body.ProjectID, body.Environment, host)
@@ -209,6 +233,10 @@ func serveConnectivityPreviews(w http.ResponseWriter, r *http.Request, userID in
 
 	agentID := body.SourceAgentID
 	sourceLabel := strings.TrimSpace(body.SourceRef)
+	if mode == connModeStatic && sourceLabel == "" {
+		writeAPIError(w, r, http.StatusUnprocessableEntity, "A concrete cloud source resource is required for static analysis.", errConnectivityInvalid)
+		return
+	}
 	if provider == "agent" || mode == connModeLive {
 		if agentID <= 0 {
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "A registered probe agent is required for live checks.", errConnectivityInvalid)
@@ -219,13 +247,18 @@ func serveConnectivityPreviews(w http.ResponseWriter, r *http.Request, userID in
 			writeAPIError(w, r, http.StatusForbidden, "Selected source agent is not permitted.", errConnectivityDenied)
 			return
 		}
+		if agent.IsFixture || strings.EqualFold(agent.SourceKind, "fixture") {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Fixture agents cannot be used for live diagnostics. Register a real probe agent.", errConnectivityInvalid)
+			return
+		}
 		if agent.OwnerTeamID != nil && !userIsConnectivityTeamMember(userID, *agent.OwnerTeamID) {
 			writeAPIError(w, r, http.StatusForbidden, "You are not a member of the agent owner team.", errConnectivityDenied)
 			return
 		}
 		sourceLabel = agent.Name
-		if agent.Status == connAgentMissing {
-			// Preview still allowed; run will mark inconclusive if agent stays unavailable.
+		presented := presentConnectivityAgent(agent)
+		if presented.Status == connAgentMissing {
+			// Preview still allowed; run finalises Inconclusive if the agent stays offline.
 		}
 	}
 	gaps := connectivityCapabilityGaps(provider, mode, protocol)
@@ -317,6 +350,11 @@ func serveConnectivityRuns(w http.ResponseWriter, r *http.Request, userID int) {
 			writeAPIError(w, r, http.StatusForbidden, "Paid provider analysis requires explicit approval (X-Connectivity-Approve: 1) after reviewing the preview charge warning.", errConnectivityDenied)
 			return
 		}
+		idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+		if preview.ApprovalRequired && idemKey == "" {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Paid provider analysis requires an Idempotency-Key so charges are not duplicated.", errConnectivityInvalid)
+			return
+		}
 		if connectivityNewRunsDisabled() {
 			writeAPIError(w, r, http.StatusServiceUnavailable, "New connectivity runs are disabled (rollback kill-switch). Existing evidence is unchanged.", errConnectivityDenied)
 			return
@@ -330,7 +368,7 @@ func serveConnectivityRuns(w http.ResponseWriter, r *http.Request, userID int) {
 			ProjectID: preview.ProjectID, Environment: preview.Environment, PreviewID: preview.ID, PlanHash: preview.PlanHash,
 			SourceAgentID: preview.SourceAgentID, SourceLabel: preview.SourceLabel, DestinationHost: preview.DestinationHost,
 			DestinationPort: preview.DestinationPort, Protocol: preview.Protocol, Mode: preview.Mode, Provider: preview.Provider,
-		}, userID, r.Header.Get("Idempotency-Key"))
+		}, userID, idemKey)
 		if errors.Is(err, errConnectivityConflict) {
 			writeAPIError(w, r, http.StatusConflict, "Idempotency-Key was reused with a different payload.", err)
 			return
@@ -562,6 +600,10 @@ func serveConnectivityAgents(w http.ResponseWriter, r *http.Request, userID int)
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "A concrete environment is required.", errConnectivityInvalid)
 			return
 		}
+		if !projectHasConnectivityEnvironment(body.ProjectID, body.Environment) {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Environment is not registered for this project.", errConnectivityInvalid)
+			return
+		}
 		body.Name = strings.TrimSpace(body.Name)
 		if body.Name == "" {
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "Agent name is required.", errConnectivityInvalid)
@@ -657,9 +699,21 @@ func serveConnectivityEndpoints(w http.ResponseWriter, r *http.Request, userID i
 			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errConnectivityDenied)
 			return
 		}
+		if !isConcreteConnectivityEnvironment(body.Environment) {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "A concrete environment is required.", errConnectivityInvalid)
+			return
+		}
+		if !projectHasConnectivityEnvironment(body.ProjectID, body.Environment) {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Environment is not registered for this project.", errConnectivityInvalid)
+			return
+		}
 		body.Hostname = strings.TrimSpace(strings.ToLower(body.Hostname))
 		if body.Hostname == "" {
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "hostname is required.", errConnectivityInvalid)
+			return
+		}
+		if err := validateConnectivityHostname(body.Hostname); err != nil {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "hostname must be a bare hostname or IP — no scheme, path, or embedded port.", errConnectivityInvalid)
 			return
 		}
 		if blocked, reason := isBlockedConnectivityTarget(body.Hostname, true); blocked && !body.Allowlisted {
@@ -672,8 +726,21 @@ func serveConnectivityEndpoints(w http.ResponseWriter, r *http.Request, userID i
 		if body.Protocol == "" {
 			body.Protocol = connProtocolTLS
 		}
-		if body.Port == 0 {
-			body.Port = 443
+		body.Protocol = normalizeConnectivityProtocol(body.Protocol)
+		if body.Protocol == "" {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "protocol must be dns, tcp, or tls.", errConnectivityInvalid)
+			return
+		}
+		if body.Protocol == connProtocolDNS {
+			body.Port = 53
+		} else {
+			if body.Port == 0 {
+				body.Port = 443
+			}
+			if err := validateConnectivityPort(body.Port); err != nil {
+				writeAPIError(w, r, http.StatusUnprocessableEntity, "port must be 1–65535.", errConnectivityInvalid)
+				return
+			}
 		}
 		if body.Label == "" {
 			body.Label = body.Hostname
@@ -684,6 +751,30 @@ func serveConnectivityEndpoints(w http.ResponseWriter, r *http.Request, userID i
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"endpoint": item, "status": "ok"})
+	default:
+		writeMethodNotAllowed(w, r)
+	}
+}
+
+func serveConnectivityEndpointDetail(w http.ResponseWriter, r *http.Request, userID, id int) {
+	item, err := getConnectivityEndpoint(id)
+	if err != nil {
+		writeAPIError(w, r, http.StatusNotFound, "Allowlist entry not found.", err)
+		return
+	}
+	if !userCanAccessConnectivityProject(userID, item.ProjectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This allowlist entry is not permitted.", errConnectivityDenied)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"endpoint": item, "status": "ok"})
+	case http.MethodDelete:
+		if err := deleteConnectivityEndpoint(id, userID); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "Allowlist entry could not be removed.", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "note": "Allowlist entry removed for this project environment."})
 	default:
 		writeMethodNotAllowed(w, r)
 	}
@@ -712,23 +803,23 @@ func serveConnectivitySeedFixtures(w http.ResponseWriter, r *http.Request, userI
 		return
 	}
 	agent, token, err := createConnectivityAgent(connectivityAgent{
-		ProjectID: body.ProjectID, Environment: body.Environment, Name: "fixture-agent",
-		SourceKind: "registered_agent", SourceRef: "fixture", Region: "local",
+		ProjectID: body.ProjectID, Environment: body.Environment, Name: "[FIXTURE] demo-agent",
+		SourceKind: "fixture", SourceRef: "fixture", Region: "local", IsFixture: true,
 		Capabilities: []string{connProtocolDNS, connProtocolTCP, connProtocolTLS},
 	}, userID)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Fixture agent failed.", err)
 		return
 	}
-	_ = touchConnectivityAgent(agent.ID, "")
+	// Leave unavailable — fixtures must not appear as genuine healthy diagnostic evidence.
 	_, _ = upsertConnectivityEndpoint(connectivityEndpoint{
-		ProjectID: body.ProjectID, Environment: body.Environment, Kind: "hostname", Label: "example.com",
+		ProjectID: body.ProjectID, Environment: body.Environment, Kind: "hostname", Label: "[FIXTURE] example.com",
 		Hostname: "example.com", Port: 443, Protocol: connProtocolTLS, Allowlisted: true,
 	}, userID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"agent":       agent,
 		"agent_token": token,
-		"note":        "Fixture agent marked healthy for non-production UI walkthroughs.",
+		"note":        "Non-prod fixtures only. Fixture agents stay unavailable and cannot produce genuine live diagnostics.",
 		"status":      "ok",
 	})
 }
@@ -793,6 +884,23 @@ func applyConnectivityAgentResult(runID int, resultJSON string) {
 		Error       string                         `json:"error"`
 	}
 	_ = json.Unmarshal([]byte(resultJSON), &payload)
+	// Always keep completed phase evidence, even when cancel was requested mid-flight.
+	if len(payload.Phases) > 0 {
+		_ = replaceConnectivityPhases(runID, payload.Phases)
+	}
+	if connectivityRunCancelRequested(runID) || run.CancelRequested {
+		run.Status = connRunCancelled
+		run.Verdict = connVerdictInconclusive
+		run.Headline = "Analysis cancelled"
+		run.Explanation = "Cancel stopped new probes; completed evidence is preserved."
+		if payload.Explanation != "" {
+			run.Explanation = payload.Explanation + " Cancelled before further probes."
+		}
+		run.Limitations = append(payload.Limitations, "Cancel requested while running — completed phases kept; no destination-unreachable verdict.")
+		_ = updateConnectivityRunResult(run)
+		_ = appendConnectivityActivity(runID, nil, "cancelled", "Run finalised as Cancelled; completed evidence preserved.")
+		return
+	}
 	if payload.Error != "" && len(payload.Phases) == 0 {
 		run.Status = connRunFailed
 		run.Verdict = connVerdictInconclusive
@@ -811,7 +919,6 @@ func applyConnectivityAgentResult(runID int, resultJSON string) {
 	run.Headline = connectivityHeadlineForStatus(payload.Status, payload.Verdict, payload.Headline)
 	run.Explanation = payload.Explanation
 	run.Limitations = payload.Limitations
-	_ = replaceConnectivityPhases(runID, payload.Phases)
 	_ = updateConnectivityRunResult(run)
 	_ = appendConnectivityActivity(runID, nil, "agent_result", "Agent submitted phase observations.")
 }
@@ -861,6 +968,24 @@ func userIsConnectivityTeamMember(userID, teamID int) bool {
 func isConcreteConnectivityEnvironment(env string) bool {
 	e := strings.ToLower(strings.TrimSpace(env))
 	return e != "" && e != "all" && e != "*" && e != "all environments"
+}
+
+func projectHasConnectivityEnvironment(projectID int, environment string) bool {
+	if DB == nil || projectID <= 0 || !isConcreteConnectivityEnvironment(environment) {
+		return false
+	}
+	env := strings.ToLower(strings.TrimSpace(environment))
+	var catalogCount, matchCount int
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM project_environments WHERE project_id = $1`, projectID).Scan(&catalogCount)
+	_ = DB.QueryRow(`
+		SELECT COUNT(*) FROM project_environments
+		WHERE project_id = $1 AND LOWER(environment) = $2
+	`, projectID, env).Scan(&matchCount)
+	if matchCount > 0 {
+		return true
+	}
+	// First-time projects with no catalogued environments may use any concrete env.
+	return catalogCount == 0
 }
 
 func isProductionConnectivityEnvironment(env string) bool {

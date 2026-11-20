@@ -4,17 +4,25 @@ import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
+import { useWorkspaceScope } from '@infragate/ui';
 import {
   ConnectivityPhase,
   ConnectivityRun,
+  formatConnectivityDestination,
   modeBadge,
   phaseStateLabel,
   phaseTone,
+  runStatusLabel,
+  scopeHref,
   verdictTone,
 } from '../../lib/connectivity';
 
 const TOKEN_KEY = 'devops_token';
 const TABS = ['Summary', 'Path evidence', 'Probe details', 'Compare', 'Activity'] as const;
+
+function destinationLabel(run: ConnectivityRun): string {
+  return formatConnectivityDestination(run.destination_host, run.destination_port, run.protocol);
+}
 
 function Badge({ tone, children }: { tone: string; children: React.ReactNode }) {
   return <span className={`cnet-badge cnet-badge--${tone}`}>{children}</span>;
@@ -53,6 +61,7 @@ function PhaseList({ phases }: { phases: ConnectivityPhase[] }) {
 export default function ConnectivityRunDetailPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
+  const { updateScope } = useWorkspaceScope();
   const id = typeof router.query.id === 'string' ? router.query.id : '';
   const [run, setRun] = useState<ConnectivityRun | null>(null);
   const [previous, setPrevious] = useState<ConnectivityRun | null>(null);
@@ -85,6 +94,14 @@ export default function ConnectivityRunDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!run?.project_id) return;
+    updateScope({
+      projectId: String(run.project_id),
+      environment: run.environment || '',
+    });
+  }, [run?.environment, run?.project_id, updateScope]);
 
   useEffect(() => {
     if (!run || !apiUrl) return;
@@ -206,15 +223,19 @@ export default function ConnectivityRunDetailPage() {
       <div className="cnet-page">
         <header className="cnet-header">
           <div>
-            <p className="cnet-eyebrow"><Link href="/connectivity">Connectivity</Link></p>
+            <p className="cnet-eyebrow">
+              <Link href={scopeHref('/connectivity', run?.project_id ? String(run.project_id) : undefined, run?.environment)}>
+                Connectivity
+              </Link>
+            </p>
             <h1>{loading ? 'Loading' : (run?.headline || 'Diagnostic')}</h1>
             {run && (
               <p className="cnet-subtitle cnet-mono cnet-wrap">
-                {run.source_label} → {run.destination_host}:{run.destination_port}
+                {run.source_label} → {destinationLabel(run)}
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm cnet-copy"
-                  onClick={() => copyText(`${run.source_label} → ${run.destination_host}:${run.destination_port}`)}
+                  onClick={() => copyText(`${run.source_label} → ${destinationLabel(run)}`)}
                 >
                   Copy
                 </button>
@@ -222,10 +243,18 @@ export default function ConnectivityRunDetailPage() {
             )}
           </div>
           <div className="cnet-header-actions">
-            {run && (run.status === 'queued' || run.status === 'running') && (
+            {run && (run.status === 'queued' || run.status === 'running') && !run.cancel_requested && (
               <button type="button" className="btn btn-danger" disabled={busy} onClick={cancelRun}>Cancel</button>
             )}
-            <Link className="btn btn-secondary" href="/connectivity">Back</Link>
+            {run?.cancel_requested && run.status !== 'cancelled' && (
+              <span className="cnet-badge cnet-badge--warning">Cancel requested</span>
+            )}
+            <Link
+              className="btn btn-secondary"
+              href={scopeHref('/connectivity', run?.project_id ? String(run.project_id) : undefined, run?.environment)}
+            >
+              Back
+            </Link>
           </div>
         </header>
 
@@ -236,7 +265,9 @@ export default function ConnectivityRunDetailPage() {
             <div className="cnet-result-meta">
               <Badge tone={verdictTone(run.verdict, run.status)}>{run.verdict}</Badge>
               <Badge tone={mode.tone}>{mode.label}</Badge>
-              <Badge tone="neutral">{run.status}</Badge>
+              <Badge tone={run.cancel_requested && run.status !== 'cancelled' ? 'warning' : 'neutral'}>
+                {runStatusLabel(run)}
+              </Badge>
               {run.linked_incident_number && (
                 <Badge tone="info">Incident {run.linked_incident_number}</Badge>
               )}
@@ -374,7 +405,7 @@ export default function ConnectivityRunDetailPage() {
                 <button type="button" className="btn btn-secondary btn-sm" autoFocus onClick={() => setDrawerPhase(null)}>Close</button>
               </header>
               <p><strong>Phase:</strong> {drawerPhase.phase}</p>
-              <p><strong>Direction / scope:</strong> source → {run?.destination_host}:{run?.destination_port}</p>
+              <p><strong>Direction / scope:</strong> source → {run ? destinationLabel(run) : '—'}</p>
               <p><strong>Protocol:</strong> {run?.protocol}</p>
               <p><strong>Timestamp:</strong> {new Date(drawerPhase.occurred_at).toLocaleString()}</p>
               <p>{drawerPhase.detail}</p>

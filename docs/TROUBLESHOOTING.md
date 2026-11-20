@@ -85,7 +85,9 @@ Check:
 | --- | --- | --- |
 | `External destinations are disabled until allowlisted` | Default closed policy | Allowlist the hostname under **Probe agents**, or set `CONNECTIVITY_ALLOW_EXTERNAL=true` for an approved env. |
 | Preview OK but run returns 503 | Kill-switch | Unset `CONNECTIVITY_DISABLE_NEW_RUNS`. |
-| Run stays running / times out | Agent not polling | Start `workers/connectivity-agent` with `CONNECTIVITY_AGENT_TOKEN`, or enable non-prod `CONNECTIVITY_LOCAL_PROBE`. |
+| Run stays running / times out | Agent not polling | Start `workers/connectivity-agent` with `CONNECTIVITY_AGENT_TOKEN` and wait for a healthy heartbeat. |
+| Live run is Inconclusive with offline agent | By design | Offline/unavailable agents never fall through to an API-host probe that could look like destination failure. |
+| Fixture agent cannot start a live run | By design | Seed fixtures are labelled and blocked from genuine diagnostics. |
 | Verdict **Inconclusive** after agent outage | By design | Agent disconnect is never treated as Blocked. |
 | Static analysis “Unsupported” on TCP/TLS | By design | AWS Reachability Analyzer-style path is configuration-only; use a live agent for TCP/TLS. |
 | 429 on start run | Destination rate limit | Wait for `Retry-After`, or raise `CONNECTIVITY_RATE_MAX` / window for non-prod only. |

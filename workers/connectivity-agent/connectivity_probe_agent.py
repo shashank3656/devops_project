@@ -9,6 +9,7 @@ No HTTP body, login, packet capture, or port scanning.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import socket
@@ -42,23 +43,23 @@ def api_request(api: str, path: str, token: str, method: str = "GET", body: dict
         return json.loads(resp.read().decode("utf-8"))
 
 
-def blocked_target(host: str) -> str | None:
-    host = (host or "").strip().lower()
-    if not host:
-        return "destination host is required"
-    if host in {"localhost", "metadata", "metadata.google.internal"} or host.endswith(".local"):
-        return "localhost, link-local metadata, and .local names are blocked"
-    if host.startswith("169.254.") or host == "169.254.169.254":
-        return "link-local and cloud metadata addresses are blocked"
+def always_blocked_ip(ip: str) -> bool:
     try:
-        infos = socket.getaddrinfo(host, None)
-    except socket.gaierror:
-        return None
-    for info in infos:
-        ip = info[4][0]
-        if ip.startswith("127.") or ip.startswith("169.254.") or ip == "::1":
-            return "resolved destination is loopback or link-local (possible rebinding)"
-    return None
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    if addr.is_loopback or addr.is_link_local or addr.is_unspecified or addr.is_multicast:
+        return True
+    if addr.version == 4 and str(addr).startswith("169.254."):
+        return True
+    return False
+
+
+def private_ip(ip: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip).is_private
+    except ValueError:
+        return False
 
 
 def phase(name: str, state: str, detail: str, **extra) -> dict:
@@ -73,49 +74,77 @@ def phase(name: str, state: str, detail: str, **extra) -> dict:
     return item
 
 
-def run_probe(host: str, port: int, protocol: str, connect_timeout: float) -> dict:
+def not_checked(*names: str) -> list[dict]:
+    return [phase(name, "not_checked", "Not checked for this run.") for name in names]
+
+
+def run_probe(host: str, port: int, protocol: str, connect_timeout: float, allow_private: bool = False) -> dict:
     limitations = [
         "A successful probe proves only the tested source, destination, protocol, and time.",
         "DNS success with a TCP timeout does not identify a firewall as the definite cause.",
     ]
     phases: list[dict] = []
-    reason = blocked_target(host)
-    if reason:
-        phases.append(phase("dns", "failed", reason, error_category="rebinding_or_blocked"))
+    host = (host or "").strip()
+    if not host or "://" in host or "/" in host or " " in host:
+        phases.append(phase("dns", "failed", "hostname must be a bare hostname or IP", error_category="invalid_host"))
+        phases.extend(not_checked("routing", "tcp", "tls"))
         return {
             "phases": phases,
             "verdict": "blocked",
-            "headline": "Resolved destination blocked by policy",
-            "explanation": reason,
+            "headline": "Invalid destination hostname",
+            "explanation": "Hostname must not include a scheme, path, or embedded port.",
             "limitations": limitations,
             "status": "completed",
         }
 
     started = time.time()
     try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
         latency = int((time.time() - started) * 1000)
         addrs = sorted({item[4][0] for item in infos})
+        approved: list[str] = []
         for ip in addrs:
-            if ip.startswith("127.") or ip.startswith("169.254."):
+            if always_blocked_ip(ip):
                 phases.append(
                     phase(
                         "dns",
                         "failed",
-                        "DNS resolved to a disallowed address",
+                        "DNS resolved to a disallowed address (loopback, link-local, or metadata)",
                         latency_ms=latency,
                         evidence=", ".join(addrs),
                         error_category="rebinding_or_blocked",
                     )
                 )
+                phases.extend(not_checked("routing", "tcp", "tls"))
                 return {
                     "phases": phases,
                     "verdict": "blocked",
                     "headline": "Resolved destination blocked by policy",
-                    "explanation": "Agent rejected DNS rebinding or unapproved redirect targets.",
+                    "explanation": "Every resolved address is rechecked before connect; loopback/link-local/metadata targets are never dialled.",
                     "limitations": limitations,
                     "status": "completed",
                 }
+            if private_ip(ip) and not allow_private:
+                phases.append(
+                    phase(
+                        "dns",
+                        "failed",
+                        "DNS resolved to a private address that is not allowlisted",
+                        latency_ms=latency,
+                        evidence=", ".join(addrs),
+                        error_category="rebinding_or_blocked",
+                    )
+                )
+                phases.extend(not_checked("routing", "tcp", "tls"))
+                return {
+                    "phases": phases,
+                    "verdict": "blocked",
+                    "headline": "Resolved destination blocked by policy",
+                    "explanation": "Private destinations require an explicit allowlist policy.",
+                    "limitations": limitations,
+                    "status": "completed",
+                }
+            approved.append(ip)
         phases.append(
             phase("dns", "checked", f"Resolved {len(addrs)} address(es)", latency_ms=latency, evidence=", ".join(addrs))
         )
@@ -124,13 +153,7 @@ def run_probe(host: str, port: int, protocol: str, connect_timeout: float) -> di
         detail = str(exc)
         category = "nxdomain" if "not known" in detail.lower() or "nodename" in detail.lower() else "dns_failure"
         phases.append(phase("dns", "failed", detail, latency_ms=latency, error_category=category))
-        phases.extend(
-            [
-                phase("routing", "not_checked", "Not checked for this run."),
-                phase("tcp", "not_checked", "Not checked for this run."),
-                phase("tls", "not_checked", "Not checked for this run."),
-            ]
-        )
+        phases.extend(not_checked("routing", "tcp", "tls"))
         return {
             "phases": phases,
             "verdict": "blocked",
@@ -149,12 +172,7 @@ def run_probe(host: str, port: int, protocol: str, connect_timeout: float) -> di
     )
 
     if protocol == "dns":
-        phases.extend(
-            [
-                phase("tcp", "not_checked", "Not checked for this run."),
-                phase("tls", "not_checked", "Not checked for this run."),
-            ]
-        )
+        phases.extend(not_checked("tcp", "tls"))
         return {
             "phases": phases,
             "verdict": "reachable",
@@ -164,12 +182,25 @@ def run_probe(host: str, port: int, protocol: str, connect_timeout: float) -> di
             "status": "completed",
         }
 
+    if not approved:
+        phases.extend(not_checked("tcp", "tls"))
+        return {
+            "phases": phases,
+            "verdict": "blocked",
+            "headline": "Resolved destination blocked by policy",
+            "explanation": "No approved address remained after policy recheck.",
+            "limitations": limitations,
+            "status": "completed",
+        }
+
+    # Dial the first approved IP only — do not re-resolve the hostname (DNS rebinding TOCTOU).
+    dial_ip = approved[0]
     started = time.time()
     try:
-        sock = socket.create_connection((host, port), timeout=connect_timeout)
+        sock = socket.create_connection((dial_ip, port), timeout=connect_timeout)
     except OSError as exc:
         latency = int((time.time() - started) * 1000)
-        detail = str(exc)
+        detail = f"{exc} (dialled {dial_ip}:{port})"
         lower = detail.lower()
         category = "timeout" if "timed out" in lower else "connection_refused" if "refused" in lower else "tcp_failure"
         headline = "TCP connection timed out" if category == "timeout" else "TCP connection failed"
@@ -185,7 +216,7 @@ def run_probe(host: str, port: int, protocol: str, connect_timeout: float) -> di
         }
 
     latency = int((time.time() - started) * 1000)
-    phases.append(phase("tcp", "checked", "TCP handshake completed", latency_ms=latency))
+    phases.append(phase("tcp", "checked", f"TCP handshake completed to {dial_ip}:{port}", latency_ms=latency))
 
     if protocol == "tcp":
         sock.close()
@@ -228,80 +259,80 @@ def run_probe(host: str, port: int, protocol: str, connect_timeout: float) -> di
         }
     except ssl.SSLError as exc:
         latency = int((time.time() - started) * 1000)
-        phases.append(
-            phase(
-                "tls",
-                "failed",
-                str(exc),
-                latency_ms=latency,
-                error_category="hostname_mismatch_or_cert",
-            )
-        )
+        detail = str(exc)
+        category = "hostname_mismatch_or_cert" if "certificate" in detail.lower() or "hostname" in detail.lower() else "tls_failure"
+        headline = "TLS certificate validation failed" if category == "hostname_mismatch_or_cert" else "TLS handshake failed"
         try:
             sock.close()
         except OSError:
             pass
+        phases.append(phase("tls", "failed", detail, latency_ms=latency, error_category=category))
         return {
             "phases": phases,
             "verdict": "blocked",
-            "headline": "TLS certificate validation failed",
+            "headline": headline,
             "explanation": "TCP succeeded but TLS validation failed. TLS validation remains enabled.",
             "limitations": limitations,
             "status": "completed",
         }
 
 
-def process_once(api: str, token: str) -> int:
-    api_request(api, "/api/connectivity/agent/heartbeat", token, method="POST", body={})
-    payload = api_request(api, "/api/connectivity/agent/jobs", token)
-    job = payload.get("job")
-    if not job:
-        return 0
+def poll_once(api: str, token: str) -> bool:
+    try:
+        payload = api_request(api, "/api/connectivity/agent/jobs", token)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 204:
+            return False
+        raise
+    job = payload.get("job") or {}
+    job_id = job.get("id")
     task = job.get("task") or {}
+    if isinstance(task, str):
+        task = json.loads(task)
+    if not job_id:
+        return False
     host = str(task.get("destination_host") or "")
     port = int(task.get("destination_port") or 443)
     protocol = str(task.get("protocol") or "tls").lower()
     timeout = float(task.get("connect_timeout_sec") or 5)
-    # Re-validate destination before probing.
-    reason = blocked_target(host)
-    if reason:
-        result = {
-            "phases": [phase("dns", "failed", reason, error_category="rebinding_or_blocked")],
-            "verdict": "blocked",
-            "headline": "Destination rejected by agent policy",
-            "explanation": reason,
-            "limitations": ["Agent revalidates resolved destination and rejects DNS rebinding."],
-            "status": "completed",
-        }
-    else:
-        result = run_probe(host, port, protocol, timeout)
-    job_id = int(job["job_id"])
+    allow_private = bool(task.get("allow_private"))
+    result = run_probe(host, port, protocol, timeout, allow_private=allow_private)
     api_request(api, f"/api/connectivity/agent/jobs/{job_id}/result", token, method="POST", body=result)
-    print(json.dumps({"job_id": job_id, "headline": result.get("headline"), "verdict": result.get("verdict")}))
-    return 1
+    return True
+
+
+def heartbeat(api: str, token: str) -> None:
+    api_request(api, "/api/connectivity/agent/heartbeat", token, method="POST", body={})
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Connectivity probe agent")
-    parser.add_argument("--api", default="")
-    parser.add_argument("--token", default="")
-    parser.add_argument("--poll", action="store_true")
-    parser.add_argument("--interval", type=float, default=5.0)
+    parser = argparse.ArgumentParser(description="OpsTrellis connectivity probe agent")
+    parser.add_argument("--poll", action="store_true", help="Poll for jobs continuously")
+    parser.add_argument("--once", action="store_true", help="Claim at most one job")
     args = parser.parse_args()
-    api = args.api or env_text("OPSTRELLIS_API_URL", "http://localhost:8080")
-    token = args.token or env_text("CONNECTIVITY_AGENT_TOKEN")
-    if not token:
-        print("Set CONNECTIVITY_AGENT_TOKEN", file=sys.stderr)
-        return 1
-    if not args.poll:
-        process_once(api, token)
+
+    api = env_text("OPSTRELLIS_API_URL")
+    token = env_text("CONNECTIVITY_AGENT_TOKEN")
+    if not api or not token:
+        print("OPSTRELLIS_API_URL and CONNECTIVITY_AGENT_TOKEN are required", file=sys.stderr)
+        return 2
+
+    if args.once:
+        heartbeat(api, token)
+        poll_once(api, token)
         return 0
+
+    if not args.poll:
+        parser.print_help()
+        return 2
+
     while True:
         try:
-            process_once(api, token)
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError, ValueError) as exc:
-            print(str(exc), file=sys.stderr)
-        time.sleep(max(1.0, args.interval))
+            heartbeat(api, token)
+            poll_once(api, token)
+        except Exception as exc:  # noqa: BLE001 — keep agent looping
+            print(f"agent error: {exc}", file=sys.stderr)
+        time.sleep(3)
 
 
 if __name__ == "__main__":

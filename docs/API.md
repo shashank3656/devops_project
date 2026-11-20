@@ -643,6 +643,7 @@ Infrastructure section. UI: `/connectivity`. Aliased under `/api/devops/connecti
 | GET | `/api/connectivity/agents/:id` | devops | Agent detail. |
 | GET | `/api/connectivity/agents/:id/install` | devops | Install instructions for outbound agent. |
 | GET/POST | `/api/connectivity/endpoints` | devops | Catalogue / allowlist destinations. |
+| GET/DELETE | `/api/connectivity/endpoints/:id` | devops | Fetch or remove an allowlist entry. |
 | POST | `/api/connectivity/seed-fixtures` | devops | Non-prod fixtures only; hard-disabled in production runtime. |
 | POST | `/api/connectivity/agent/heartbeat` | agent token | Heartbeat. |
 | GET | `/api/connectivity/agent/jobs` | agent token | Claim next signed expiring job. |
