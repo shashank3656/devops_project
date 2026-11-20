@@ -16658,6 +16658,14 @@ html.dark {
   font-size: 16px;
   line-height: 24px;
 }
+.cnet-form input:disabled,
+.cnet-form select:disabled,
+.cnet-form textarea:disabled {
+  background: var(--cnet-disabled);
+  color: var(--cnet-disabled-text);
+  opacity: 1;
+  cursor: not-allowed;
+}
 .cnet-form input:focus,
 .cnet-form select:focus,
 .cnet-form button:focus,
@@ -16675,10 +16683,21 @@ html.dark {
   align-self: start;
   justify-self: start;
   width: fit-content;
-  margin-bottom: 16px;
+  margin-top: 28px;
+  margin-bottom: 0;
+  white-space: nowrap;
 }
 .cnet-form-row--identity {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cnet-form-row--source {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+.cnet-form-row--dest {
+  grid-template-columns: minmax(220px, 2fr) minmax(120px, 0.8fr) minmax(100px, 0.6fr);
+}
+.cnet-form-row--dest-dns {
+  grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr);
 }
 .cnet-form-row--allowlist {
   align-items: start;
@@ -16699,11 +16718,13 @@ html.dark {
   min-height: 18px;
 }
 @media (max-width: 900px) {
-  .cnet-form-row--identity { grid-template-columns: 1fr; }
+  .cnet-form-row--identity,
+  .cnet-form-row--dest,
+  .cnet-form-row--dest-dns { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .cnet-form-row { grid-template-columns: 1fr; }
-  .cnet-form-row > .btn { margin-bottom: 0; }
+  .cnet-form-row > .btn { margin-top: 0; margin-bottom: 0; }
   .cnet-form-row--allowlist,
   .cnet-form-row--allowlist-dns { grid-template-columns: 1fr; }
   .cnet-form-row--allowlist > .btn { margin-top: 0; }

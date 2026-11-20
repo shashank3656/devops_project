@@ -310,9 +310,9 @@ export default function ConnectivityRunDetailPage() {
                     <Link className="btn btn-secondary" href={`/incidents/${run.linked_incident_id}`}>Open incident</Link>
                   )}
                 </div>
-                <div className="cnet-form-row" style={{ marginTop: 16 }}>
+                <div className="cnet-form-row cnet-form-row--source" style={{ marginTop: 16 }}>
                   <label>
-                    Link existing incident ID
+                    <span className="cnet-label-text">Link existing incident ID</span>
                     <input value={incidentId} onChange={(e) => setIncidentId(e.target.value)} inputMode="numeric" />
                   </label>
                   <button type="button" className="btn btn-secondary" disabled={busy || !incidentId} onClick={linkIncident}>

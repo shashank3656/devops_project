@@ -446,7 +446,7 @@ export default function ConnectivityAgentsPage() {
             <option value="namespace">Namespace in cluster</option>
           </select>
         </label>
-        <div className="cnet-form-row cnet-form-row--identity">
+        <div className="cnet-form-row cnet-form-row--source">
           <label>
             <FieldCaption>Account / project <RequiredMark /></FieldCaption>
             <input
@@ -629,7 +629,7 @@ export default function ConnectivityAgentsPage() {
 
         {registerForm}
 
-        {!hasAgents && !loading && (
+        {!hasAgents && !loading && !(canManage && showRegister) && (
           <section className="cnet-section">
             <h2>Registered agents</h2>
             <div className="cnet-empty">
@@ -706,19 +706,21 @@ export default function ConnectivityAgentsPage() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={allowBusy || !allowReady}
+                disabled={allowBusy || !projectId || !isConcreteConnectivityEnvironment(environment)}
                 onClick={allowlistHost}
               >
                 {allowBusy ? 'Saving…' : 'Allowlist'}
               </button>
             </div>
-            {(!projectId || !isConcreteConnectivityEnvironment(environment)) && (
+            {(!projectId || !isConcreteConnectivityEnvironment(environment)) ? (
               <p className="cnet-helper">
                 {!projectId
                   ? 'Select a project in the workspace scope before allowlisting.'
                   : 'Select a concrete environment before allowlisting.'}
               </p>
-            )}
+            ) : !allowReady ? (
+              <p className="cnet-helper">Enter a valid hostname (and port when required) to allowlist a destination.</p>
+            ) : null}
 
             <h3>Current policy</h3>
             {endpoints.length === 0 ? (

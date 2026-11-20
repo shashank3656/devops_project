@@ -350,7 +350,7 @@ export default function NewConnectivityDiagnosticPage() {
         )}
 
         {step === 0 && (
-          <section className="cnet-form">
+          <section className="cnet-form cnet-form--wide">
             <h2>Scope</h2>
             {!projectId ? (
               <div className="cnet-notice cnet-notice--warning" role="status">
@@ -371,7 +371,7 @@ export default function NewConnectivityDiagnosticPage() {
               </dl>
             )}
             <label>
-              Environment
+              <span className="cnet-label-text">Environment</span>
               <select
                 value={environment}
                 onChange={(e) => {
@@ -386,15 +386,15 @@ export default function NewConnectivityDiagnosticPage() {
                   <option value={environment}>{environment}</option>
                 )}
               </select>
+              <span className="cnet-helper">
+                Source and destination are confirmed after scope. Changing environment later requires re-confirming the plan.
+              </span>
             </label>
-            <p className="cnet-helper">
-              Source and destination are confirmed after scope. Changing environment later requires re-confirming the plan.
-            </p>
           </section>
         )}
 
         {step === 1 && (
-          <section className="cnet-form">
+          <section className="cnet-form cnet-form--wide">
             <h2>Method</h2>
             <fieldset className="cnet-fieldset">
               <legend>Evidence mode</legend>
@@ -447,14 +447,17 @@ export default function NewConnectivityDiagnosticPage() {
         )}
 
         {step === 2 && (
-          <section className="cnet-form">
+          <section className="cnet-form cnet-form--wide">
             <h2>Source and destination</h2>
 
             {mode === 'live' ? (
               <>
                 <label>
-                  Probe agent
-                  <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+                  <span className="cnet-label-text">Probe agent</span>
+                  <select
+                    value={agentId}
+                    onChange={(e) => { setAgentId(e.target.value); setPreview(null); }}
+                  >
                     <option value="">Select reachable agent</option>
                 {[...agents]
                   .filter((a) => !a.is_fixture && a.source_kind !== 'fixture')
@@ -496,12 +499,13 @@ export default function NewConnectivityDiagnosticPage() {
               </>
             ) : (
               <label>
-                Static source resource
+                <span className="cnet-label-text">Static source resource</span>
                 <input
                   value={staticSourceRef}
-                  onChange={(e) => setStaticSourceRef(e.target.value)}
+                  onChange={(e) => { setStaticSourceRef(e.target.value); setPreview(null); }}
                   placeholder={projectCloud.toLowerCase().includes('gcp') ? 'projects/…/networks/…' : 'vpc-… / subnet-…'}
                 />
+                <span className="cnet-helper">Cloud resource used as the static analysis source.</span>
               </label>
             )}
 
@@ -537,7 +541,7 @@ export default function NewConnectivityDiagnosticPage() {
                 </div>
               ) : (
                 <label>
-                  Approved destination
+                  <span className="cnet-label-text">Approved destination</span>
                   <select
                     value={endpoints.find((ep) => ep.hostname === host)?.id || ''}
                     onChange={(e) => {
@@ -546,6 +550,7 @@ export default function NewConnectivityDiagnosticPage() {
                       setHost(item.hostname);
                       if (item.protocol) setProtocol(item.protocol);
                       if (item.protocol !== 'dns') setPort(String(item.port || 443));
+                      setPreview(null);
                     }}
                   >
                     <option value="">Select approved destination…</option>
@@ -559,41 +564,61 @@ export default function NewConnectivityDiagnosticPage() {
                   </select>
                 </label>
               )
-            ) : (
-              <>
-                <label>
-                  Destination hostname
-                  <input value={host} onChange={(e) => setHost(e.target.value)} placeholder="api.internal.example" />
-                </label>
-                <p className="cnet-helper">
-                  External destinations are blocked until allowlisted for this project and environment.
-                </p>
-              </>
-            )}
+            ) : null}
 
-            <label>
-              Protocol
-              <select value={protocol} onChange={(e) => setProtocol(e.target.value)}>
-                <option value="dns">DNS</option>
-                <option value="tcp">TCP</option>
-                <option value="tls">TLS</option>
-              </select>
-            </label>
-            {protocol === 'dns' ? (
-              <p className="cnet-helper">
-                DNS lookup does not use a destination service port. Resolver port stays at the system default unless you intentionally override it in advanced tooling.
-              </p>
-            ) : (
+            <div
+              className={
+                destMode === 'hostname'
+                  ? `cnet-form-row cnet-form-row--dest${protocol === 'dns' ? ' cnet-form-row--dest-dns' : ''}`
+                  : 'cnet-form-row cnet-form-row--source'
+              }
+            >
+              {destMode === 'hostname' && (
+                <label>
+                  <span className="cnet-label-text">Destination hostname</span>
+                  <input
+                    value={host}
+                    onChange={(e) => { setHost(e.target.value); setPreview(null); }}
+                    placeholder="api.internal.example"
+                  />
+                  <span className="cnet-helper">
+                    External destinations are blocked until allowlisted for this project and environment.
+                  </span>
+                </label>
+              )}
               <label>
-                Destination port
-                <input value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" />
+                <span className="cnet-label-text">Protocol</span>
+                <select
+                  value={protocol}
+                  onChange={(e) => { setProtocol(e.target.value); setPreview(null); }}
+                >
+                  <option value="dns">DNS</option>
+                  <option value="tcp">TCP</option>
+                  <option value="tls">TLS</option>
+                </select>
+                {protocol === 'dns' ? (
+                  <span className="cnet-helper">DNS lookup uses the system resolver; no destination service port.</span>
+                ) : (
+                  <span className="cnet-helper cnet-helper--spacer" aria-hidden="true">&nbsp;</span>
+                )}
               </label>
-            )}
+              {protocol !== 'dns' && (
+                <label>
+                  <span className="cnet-label-text">Destination port</span>
+                  <input
+                    value={port}
+                    onChange={(e) => { setPort(e.target.value); setPreview(null); }}
+                    inputMode="numeric"
+                  />
+                  <span className="cnet-helper cnet-helper--spacer" aria-hidden="true">&nbsp;</span>
+                </label>
+              )}
+            </div>
           </section>
         )}
 
         {step === 3 && preview && (
-          <section className="cnet-form">
+          <section className="cnet-form cnet-form--wide">
             <h2>Review</h2>
             <dl className="cnet-review">
               <div><dt>Project</dt><dd>{projectName || projectId} · {preview.environment}</dd></div>
