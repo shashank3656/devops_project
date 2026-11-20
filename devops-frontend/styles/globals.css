@@ -16672,9 +16672,30 @@ html.dark {
   width: fit-content;
   margin-bottom: 16px;
 }
+.cnet-form-row--allowlist {
+  align-items: start;
+  grid-template-columns: minmax(220px, 2fr) minmax(120px, 0.8fr) minmax(100px, 0.6fr) auto;
+}
+.cnet-form-row--allowlist-dns {
+  grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr) auto;
+}
+.cnet-form-row--allowlist > .btn {
+  margin-top: 28px;
+  margin-bottom: 0;
+  align-self: start;
+  width: fit-content;
+  white-space: nowrap;
+}
+.cnet-helper--spacer {
+  visibility: hidden;
+  min-height: 18px;
+}
 @media (max-width: 640px) {
   .cnet-form-row { grid-template-columns: 1fr; }
   .cnet-form-row > .btn { margin-bottom: 0; }
+  .cnet-form-row--allowlist,
+  .cnet-form-row--allowlist-dns { grid-template-columns: 1fr; }
+  .cnet-form-row--allowlist > .btn { margin-top: 0; }
 }
 .cnet-fieldset {
   border: 1px solid var(--cnet-divider);

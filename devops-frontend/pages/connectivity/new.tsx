@@ -206,8 +206,12 @@ export default function NewConnectivityDiagnosticPage() {
       if (mode === 'static' && !staticSourceRef.trim()) {
         issues.push('Enter the cloud resource used as the static analysis source (for example ENI, instance, or VPC path).');
       }
-      const hostIssue = validateConnectivityHostname(host);
-      if (hostIssue) issues.push(hostIssue);
+      if (!String(host || '').trim()) {
+        issues.push('Enter a hostname or IP.');
+      } else {
+        const hostIssue = validateConnectivityHostname(host);
+        if (hostIssue) issues.push(hostIssue);
+      }
       const portIssue = validateConnectivityPort(port, protocol);
       if (portIssue) issues.push(portIssue);
       if (!protocol) issues.push('Select a protocol.');

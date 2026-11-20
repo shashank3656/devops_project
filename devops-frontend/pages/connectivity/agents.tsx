@@ -277,9 +277,9 @@ export default function ConnectivityAgentsPage() {
   const allowlistHost = async () => {
     if (!apiUrl || !projectId || !isConcreteConnectivityEnvironment(environment)) return;
     const next: Record<string, string> = {};
-    if (hostIssue) next.hostname = hostIssue;
+    if (!allowHost.trim()) next.hostname = 'Enter a hostname or IP.';
+    else if (hostIssue) next.hostname = hostIssue;
     if (portIssue) next.port = portIssue;
-    if (!allowHost.trim()) next.hostname = 'Hostname is required.';
     setAllowErrors(next);
     if (Object.keys(next).length) {
       setError(Object.values(next)[0] || 'Fix the highlighted destination fields.');
@@ -634,24 +634,24 @@ export default function ConnectivityAgentsPage() {
               {isConcreteConnectivityEnvironment(environment) ? ` · environment ${environment}` : ' · select an environment'}
               {' '}· all agents in this scope. External and private destinations stay blocked until allowlisted here.
             </p>
-            <div className="cnet-form-row">
+            <div className={`cnet-form-row cnet-form-row--allowlist${allowProtocol === 'dns' ? ' cnet-form-row--allowlist-dns' : ''}`}>
               <label>
                 Hostname <RequiredMark />
                 <input
                   value={allowHost}
                   onChange={(e) => {
-                    setAllowHost(e.target.value);
-                    const issue = validateConnectivityHostname(e.target.value);
+                    const next = e.target.value;
+                    setAllowHost(next);
+                    const issue = next.trim() ? validateConnectivityHostname(next) : null;
                     setAllowErrors((prev) => ({ ...prev, hostname: issue || '' }));
                   }}
-                  onBlur={() => {
-                    if (!allowHost.trim()) setAllowErrors((prev) => ({ ...prev, hostname: 'Hostname is required.' }));
-                  }}
                   placeholder="api.internal.example"
-                  aria-invalid={Boolean(allowErrors.hostname || (allowHost && hostIssue))}
+                  aria-invalid={Boolean(allowErrors.hostname)}
                 />
-                {(allowErrors.hostname || (allowHost && hostIssue)) && (
-                  <span className="cnet-field-error">{allowErrors.hostname || hostIssue}</span>
+                {allowErrors.hostname ? (
+                  <span className="cnet-field-error">{allowErrors.hostname}</span>
+                ) : (
+                  <span className="cnet-helper">Enter a hostname or IP.</span>
                 )}
               </label>
               <label>
@@ -667,6 +667,7 @@ export default function ConnectivityAgentsPage() {
                   <option value="tcp">TCP</option>
                   <option value="tls">TLS</option>
                 </select>
+                <span className="cnet-helper cnet-helper--spacer" aria-hidden="true">&nbsp;</span>
               </label>
               {allowProtocol !== 'dns' && (
                 <label>
@@ -674,36 +675,37 @@ export default function ConnectivityAgentsPage() {
                   <input
                     value={allowPort}
                     onChange={(e) => {
-                      setAllowPort(e.target.value);
-                      const issue = validateConnectivityPort(e.target.value, allowProtocol);
+                      const next = e.target.value;
+                      setAllowPort(next);
+                      const issue = validateConnectivityPort(next, allowProtocol);
                       setAllowErrors((prev) => ({ ...prev, port: issue || '' }));
                     }}
                     inputMode="numeric"
-                    aria-invalid={Boolean(allowErrors.port || portIssue)}
+                    aria-invalid={Boolean(allowErrors.port)}
                   />
-                  {(allowErrors.port || portIssue) && (
-                    <span className="cnet-field-error">{allowErrors.port || portIssue}</span>
+                  {allowErrors.port ? (
+                    <span className="cnet-field-error">{allowErrors.port}</span>
+                  ) : (
+                    <span className="cnet-helper cnet-helper--spacer" aria-hidden="true">&nbsp;</span>
                   )}
                 </label>
               )}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={allowBusy || !allowReady}
+                onClick={allowlistHost}
+              >
+                {allowBusy ? 'Saving…' : 'Allowlist'}
+              </button>
             </div>
-            {!allowReady && (
+            {(!projectId || !isConcreteConnectivityEnvironment(environment)) && (
               <p className="cnet-helper">
                 {!projectId
                   ? 'Select a project in the workspace scope before allowlisting.'
-                  : !isConcreteConnectivityEnvironment(environment)
-                    ? 'Select a concrete environment before allowlisting.'
-                    : hostIssue || portIssue || (!allowHost.trim() ? 'Enter a hostname before allowlisting.' : 'Complete required destination fields before allowlisting.')}
+                  : 'Select a concrete environment before allowlisting.'}
               </p>
             )}
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={allowBusy || !allowReady}
-              onClick={allowlistHost}
-            >
-              {allowBusy ? 'Saving…' : 'Allowlist'}
-            </button>
 
             <h3>Current policy</h3>
             {endpoints.length === 0 ? (

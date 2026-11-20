@@ -161,7 +161,8 @@ export function phaseStateLabel(state: string): string {
 
 export function validateConnectivityHostname(host: string): string | null {
   const value = String(host || '').trim();
-  if (!value) return 'Enter a hostname or IP.';
+  // Empty is a required-field concern for callers; this helper only checks format.
+  if (!value) return null;
   if (value.includes('://') || value.includes('/') || value.includes(' ')) {
     return 'Use a bare hostname or IP — no scheme, path, or URL.';
   }
