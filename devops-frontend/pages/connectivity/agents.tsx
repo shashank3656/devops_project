@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import {
@@ -31,6 +31,10 @@ const TOKEN_KEY = 'devops_token';
 
 function RequiredMark() {
   return <span className="cnet-req" aria-hidden>*</span>;
+}
+
+function FieldCaption({ children }: { children: ReactNode }) {
+  return <span className="cnet-label-text">{children}</span>;
 }
 
 export default function ConnectivityAgentsPage() {
@@ -123,11 +127,6 @@ export default function ConnectivityAgentsPage() {
     [sourceAccount, sourceCluster, sourceNamespace],
   );
 
-  const sourceFieldErrors = useMemo(
-    () => validateConnectivitySourceFields(sourceType, sourceAccount, sourceCluster, sourceNamespace),
-    [sourceAccount, sourceCluster, sourceNamespace, sourceType],
-  );
-
   const registrationHint = useMemo(
     () => connectivityRegistrationHint({
       name,
@@ -208,15 +207,6 @@ export default function ConnectivityAgentsPage() {
     if (sourceErrors.namespace) next.namespace = sourceErrors.namespace;
     return next;
   }, [environment, name, region, sourceAccount, sourceCluster, sourceNamespace, sourceType]);
-
-  // Keep field-level errors in sync while the form is incomplete (button stays disabled).
-  useEffect(() => {
-    if (registerReady) {
-      setFieldErrors({});
-      return;
-    }
-    setFieldErrors(buildRegisterFieldErrors());
-  }, [buildRegisterFieldErrors, registerReady]);
 
   const register = async () => {
     if (!apiUrl || !projectId) return;
@@ -365,19 +355,23 @@ export default function ConnectivityAgentsPage() {
       </ol>
       <p className="cnet-helper">Registration alone does not mean the agent is ready. Live probes need a successful heartbeat.</p>
 
-      <div className="cnet-form-row">
+      <div className="cnet-form-row cnet-form-row--identity">
         <label>
-          Name <RequiredMark />
+          <FieldCaption>Name <RequiredMark /></FieldCaption>
           <input
             value={name}
             onChange={(e) => { setName(e.target.value); setFieldErrors((prev) => ({ ...prev, name: '' })); }}
             placeholder="payments-egress-agent"
             aria-invalid={Boolean(fieldErrors.name)}
           />
-          {fieldErrors.name && <span className="cnet-field-error">{fieldErrors.name}</span>}
+          {fieldErrors.name ? (
+            <span className="cnet-field-error">{fieldErrors.name}</span>
+          ) : (
+            <span className="cnet-helper">Friendly name for this probe agent.</span>
+          )}
         </label>
         <label>
-          Environment <RequiredMark />
+          <FieldCaption>Environment <RequiredMark /></FieldCaption>
           <select
             value={environment}
             onChange={(e) => { setEnvironment(e.target.value); setFieldErrors((prev) => ({ ...prev, environment: '' })); }}
@@ -388,10 +382,14 @@ export default function ConnectivityAgentsPage() {
             {envOptions.map((env) => <option key={env} value={env}>{env}</option>)}
             {environment && !envOptions.includes(environment) && <option value={environment}>{environment}</option>}
           </select>
-          {fieldErrors.environment && <span className="cnet-field-error">{fieldErrors.environment}</span>}
+          {fieldErrors.environment ? (
+            <span className="cnet-field-error">{fieldErrors.environment}</span>
+          ) : (
+            <span className="cnet-helper">Must match the workspace environment scope.</span>
+          )}
         </label>
         <label>
-          Region <RequiredMark />
+          <FieldCaption>Region <RequiredMark /></FieldCaption>
           {regionHints.options.length > 0 ? (
             <select
               value={region}
@@ -410,15 +408,18 @@ export default function ConnectivityAgentsPage() {
               aria-invalid={Boolean(fieldErrors.region)}
             />
           )}
-          {fieldErrors.region && <span className="cnet-field-error">{fieldErrors.region}</span>}
+          {fieldErrors.region ? (
+            <span className="cnet-field-error">{fieldErrors.region}</span>
+          ) : (
+            <span className="cnet-helper">{regionHints.note}</span>
+          )}
         </label>
       </div>
-      <p className="cnet-helper">{regionHints.note}</p>
 
       <fieldset className="cnet-fieldset">
-        <legend>Execution point <RequiredMark /></legend>
+        <legend><FieldCaption>Execution point <RequiredMark /></FieldCaption></legend>
         <label>
-          Source type
+          <FieldCaption>Source type</FieldCaption>
           <select
             value={sourceType}
             onChange={(e) => {
@@ -445,39 +446,51 @@ export default function ConnectivityAgentsPage() {
             <option value="namespace">Namespace in cluster</option>
           </select>
         </label>
-        <div className="cnet-form-row">
+        <div className="cnet-form-row cnet-form-row--identity">
           <label>
-            Account / project <RequiredMark />
+            <FieldCaption>Account / project <RequiredMark /></FieldCaption>
             <input
               value={sourceAccount}
               onChange={(e) => { setSourceAccount(e.target.value); setFieldErrors((prev) => ({ ...prev, account: '' })); }}
               placeholder={sourceExamples.account}
               aria-invalid={Boolean(fieldErrors.account)}
             />
-            {fieldErrors.account && <span className="cnet-field-error">{fieldErrors.account}</span>}
+            {fieldErrors.account ? (
+              <span className="cnet-field-error">{fieldErrors.account}</span>
+            ) : (
+              <span className="cnet-helper">Cloud account or project identifier.</span>
+            )}
           </label>
           {(sourceType === 'combined' || sourceType === 'cluster' || sourceType === 'namespace') && (
             <label>
-              Cluster <RequiredMark />
+              <FieldCaption>Cluster <RequiredMark /></FieldCaption>
               <input
                 value={sourceCluster}
                 onChange={(e) => { setSourceCluster(e.target.value); setFieldErrors((prev) => ({ ...prev, cluster: '' })); }}
                 placeholder={sourceExamples.cluster}
                 aria-invalid={Boolean(fieldErrors.cluster)}
               />
-              {fieldErrors.cluster && <span className="cnet-field-error">{fieldErrors.cluster}</span>}
+              {fieldErrors.cluster ? (
+                <span className="cnet-field-error">{fieldErrors.cluster}</span>
+              ) : (
+                <span className="cnet-helper">Cluster where the agent runs.</span>
+              )}
             </label>
           )}
           {(sourceType === 'combined' || sourceType === 'namespace') && (
             <label>
-              Namespace <RequiredMark />
+              <FieldCaption>Namespace <RequiredMark /></FieldCaption>
               <input
                 value={sourceNamespace}
                 onChange={(e) => { setSourceNamespace(e.target.value); setFieldErrors((prev) => ({ ...prev, namespace: '' })); }}
                 placeholder={sourceExamples.namespace}
                 aria-invalid={Boolean(fieldErrors.namespace)}
               />
-              {fieldErrors.namespace && <span className="cnet-field-error">{fieldErrors.namespace}</span>}
+              {fieldErrors.namespace ? (
+                <span className="cnet-field-error">{fieldErrors.namespace}</span>
+              ) : (
+                <span className="cnet-helper">Namespace for this probe agent.</span>
+              )}
             </label>
           )}
         </div>
@@ -490,13 +503,13 @@ export default function ConnectivityAgentsPage() {
       </fieldset>
 
       {!registerReady && (
-        <p className="cnet-notice cnet-notice--warning" role="status">{registrationHint}</p>
+        <p className="cnet-notice cnet-notice--info" role="status">{registrationHint}</p>
       )}
 
       <button
         type="button"
         className="btn btn-primary"
-        disabled={busy || !projectId || !registerReady}
+        disabled={busy || !projectId}
         onClick={register}
       >
         {busy ? 'Registering…' : 'Register agent'}
@@ -636,7 +649,7 @@ export default function ConnectivityAgentsPage() {
             </p>
             <div className={`cnet-form-row cnet-form-row--allowlist${allowProtocol === 'dns' ? ' cnet-form-row--allowlist-dns' : ''}`}>
               <label>
-                Hostname <RequiredMark />
+                <FieldCaption>Hostname <RequiredMark /></FieldCaption>
                 <input
                   value={allowHost}
                   onChange={(e) => {
@@ -655,7 +668,7 @@ export default function ConnectivityAgentsPage() {
                 )}
               </label>
               <label>
-                Protocol <RequiredMark />
+                <FieldCaption>Protocol <RequiredMark /></FieldCaption>
                 <select
                   value={allowProtocol}
                   onChange={(e) => {
@@ -671,7 +684,7 @@ export default function ConnectivityAgentsPage() {
               </label>
               {allowProtocol !== 'dns' && (
                 <label>
-                  Port <RequiredMark />
+                  <FieldCaption>Port <RequiredMark /></FieldCaption>
                   <input
                     value={allowPort}
                     onChange={(e) => {
