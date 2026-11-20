@@ -587,7 +587,10 @@ func serveConnectivityAgents(w http.ResponseWriter, r *http.Request, userID int)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"agents": agents, "status": "ok"})
 	case http.MethodPost:
-		var body connectivityAgent
+		var body struct {
+			connectivityAgent
+			SourceType string `json:"source_type"`
+		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "Invalid agent payload.", errConnectivityInvalid)
 			return
@@ -609,6 +612,16 @@ func serveConnectivityAgents(w http.ResponseWriter, r *http.Request, userID int)
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "Agent name is required.", errConnectivityInvalid)
 			return
 		}
+		body.Region = strings.TrimSpace(body.Region)
+		if body.Region == "" {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Region is required so the execution location is known.", errConnectivityInvalid)
+			return
+		}
+		body.SourceRef = strings.TrimSpace(body.SourceRef)
+		if err := validateConnectivitySourceRef(body.SourceRef, body.SourceType); err != nil {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, err.Error(), errConnectivityInvalid)
+			return
+		}
 		if body.SourceKind == "" {
 			body.SourceKind = "registered_agent"
 		}
@@ -616,7 +629,7 @@ func serveConnectivityAgents(w http.ResponseWriter, r *http.Request, userID int)
 			writeAPIError(w, r, http.StatusForbidden, "You are not a member of the selected owner team.", errConnectivityDenied)
 			return
 		}
-		agent, token, err := createConnectivityAgent(body, userID)
+		agent, token, err := createConnectivityAgent(body.connectivityAgent, userID)
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "Agent could not be registered.", err)
 			return

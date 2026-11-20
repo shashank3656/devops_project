@@ -238,6 +238,27 @@ func TestValidateConnectivityHostname(t *testing.T) {
 	}
 }
 
+func TestValidateConnectivitySourceRef(t *testing.T) {
+	if validateConnectivitySourceRef("account/p · cluster/c · ns/n", "combined") != nil {
+		t.Fatal("combined complete ref should pass")
+	}
+	if validateConnectivitySourceRef("account/p", "combined") == nil {
+		t.Fatal("combined missing cluster/namespace must fail")
+	}
+	if validateConnectivitySourceRef("account/p · cluster/c", "cluster") != nil {
+		t.Fatal("cluster source type should pass with account+cluster")
+	}
+	if validateConnectivitySourceRef("ns/checkout", "namespace") == nil {
+		t.Fatal("namespace without cluster must fail")
+	}
+	if validateConnectivitySourceRef("account/p", "") == nil {
+		t.Fatal("empty source_type must fail")
+	}
+	if validateConnectivitySourceRef("account/p · cluster/c · ns/n", "bogus") == nil {
+		t.Fatal("unknown source_type must fail")
+	}
+}
+
 func TestAlwaysBlockedConnectivityIP(t *testing.T) {
 	if !alwaysBlockedConnectivityIP(net.ParseIP("127.0.0.1")) {
 		t.Fatal("loopback must always block")

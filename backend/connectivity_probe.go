@@ -108,6 +108,49 @@ func validateConnectivityPort(port int) error {
 	return nil
 }
 
+func validateConnectivitySourceRef(sourceRef, sourceType string) error {
+	ref := strings.TrimSpace(sourceRef)
+	if ref == "" {
+		return fmt.Errorf("execution point is required (account, cluster, and/or namespace)")
+	}
+	lower := strings.ToLower(ref)
+	hasAccount := strings.Contains(lower, "account/")
+	hasCluster := strings.Contains(lower, "cluster/")
+	hasNS := strings.Contains(lower, "ns/")
+	if !hasAccount && !hasCluster && !hasNS {
+		return fmt.Errorf("execution point must include account/, cluster/, and/or ns/ segments")
+	}
+	if hasNS && !hasCluster {
+		return fmt.Errorf("namespace requires a cluster in the execution point")
+	}
+	if hasCluster && !hasAccount {
+		return fmt.Errorf("cluster requires an account / project in the execution point")
+	}
+	switch strings.ToLower(strings.TrimSpace(sourceType)) {
+	case "combined":
+		if !hasAccount || !hasCluster || !hasNS {
+			return fmt.Errorf("combined source type requires account, cluster, and namespace")
+		}
+	case "account":
+		if !hasAccount {
+			return fmt.Errorf("account source type requires account/")
+		}
+	case "cluster":
+		if !hasAccount || !hasCluster {
+			return fmt.Errorf("cluster source type requires account and cluster")
+		}
+	case "namespace":
+		if !hasAccount || !hasCluster || !hasNS {
+			return fmt.Errorf("namespace source type requires account, cluster, and namespace")
+		}
+	case "":
+		return fmt.Errorf("source_type is required (combined|account|cluster|namespace)")
+	default:
+		return fmt.Errorf("source_type must be combined, account, cluster, or namespace")
+	}
+	return nil
+}
+
 func validateConnectivityHostname(host string) error {
 	host = strings.TrimSpace(host)
 	if host == "" {

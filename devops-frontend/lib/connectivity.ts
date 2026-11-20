@@ -253,33 +253,125 @@ export function catalogProjectName(payload: unknown, projectId: string | number)
   return '';
 }
 
-export function regionHintsForCloud(cloud: string): { placeholder: string; options: string[] } {
+export function regionHintsForCloud(cloud: string): {
+  placeholder: string;
+  options: string[];
+  note: string;
+} {
   const value = String(cloud || '').toLowerCase();
   if (value.includes('gcp') || value.includes('google')) {
-    return { placeholder: 'asia-south1', options: ['asia-south1', 'asia-southeast1', 'us-central1', 'europe-west1'] };
+    return {
+      placeholder: 'asia-south1',
+      options: ['asia-south1', 'asia-southeast1', 'us-central1', 'europe-west1'],
+      note: 'Pilot region list for GCP projects. Choose the region where this agent will run.',
+    };
   }
   if (value.includes('azure')) {
-    return { placeholder: 'centralindia', options: ['centralindia', 'southindia', 'eastus', 'westeurope'] };
+    return {
+      placeholder: 'centralindia',
+      options: ['centralindia', 'southindia', 'eastus', 'westeurope'],
+      note: 'Pilot region list for Azure projects. Choose the region where this agent will run.',
+    };
   }
   if (value.includes('aws') || value.includes('amazon')) {
-    return { placeholder: 'ap-south-1', options: ['ap-south-1', 'ap-southeast-1', 'us-east-1', 'eu-west-1'] };
+    return {
+      placeholder: 'ap-south-1',
+      options: ['ap-south-1', 'ap-southeast-1', 'us-east-1', 'eu-west-1'],
+      note: 'Pilot region list for AWS projects. Choose the region where this agent will run.',
+    };
   }
-  return { placeholder: 'region', options: [] };
+  return {
+    placeholder: 'region',
+    options: [],
+    note: 'Enter the cloud region where the agent will execute probes.',
+  };
 }
 
-export function sourceRefExamplesForCloud(cloud: string): {
+export function sourceRefExamplesForCloud(cloud: string, environment?: string): {
   account: string;
   cluster: string;
   namespace: string;
 } {
   const value = String(cloud || '').toLowerCase();
+  const env = String(environment || '').trim().toLowerCase();
+  const envSuffix = env === 'prod' || env === 'production' ? 'prod' : env || 'env';
   if (value.includes('gcp') || value.includes('google')) {
-    return { account: 'projects/setuops-dev', cluster: 'payments-gke-dev', namespace: 'checkout' };
+    return {
+      account: `projects/your-gcp-project`,
+      cluster: `workloads-gke-${envSuffix}`,
+      namespace: 'app',
+    };
   }
   if (value.includes('azure')) {
-    return { account: 'subscriptions/…/resourceGroups/…', cluster: 'payments-aks-dev', namespace: 'checkout' };
+    return {
+      account: 'subscriptions/…/resourceGroups/…',
+      cluster: `workloads-aks-${envSuffix}`,
+      namespace: 'app',
+    };
   }
-  return { account: '123456789012', cluster: 'payments-eks-dev', namespace: 'checkout' };
+  return {
+    account: '123456789012',
+    cluster: `workloads-eks-${envSuffix}`,
+    namespace: 'app',
+  };
+}
+
+export type ConnectivitySourceType = 'combined' | 'account' | 'cluster' | 'namespace';
+
+export function validateConnectivitySourceFields(
+  sourceType: ConnectivitySourceType,
+  account: string,
+  cluster: string,
+  namespace: string,
+): { account?: string; cluster?: string; namespace?: string; summary?: string } {
+  const errors: { account?: string; cluster?: string; namespace?: string; summary?: string } = {};
+  const a = account.trim();
+  const c = cluster.trim();
+  const n = namespace.trim();
+  if (sourceType === 'combined') {
+    if (!a) errors.account = 'Account / project is required for combined source type.';
+    if (!c) errors.cluster = 'Cluster is required for combined source type.';
+    if (!n) errors.namespace = 'Namespace is required for combined source type.';
+  } else if (sourceType === 'account') {
+    if (!a) errors.account = 'Account / project is required.';
+  } else if (sourceType === 'cluster') {
+    if (!a) errors.account = 'Account / project is required with cluster.';
+    if (!c) errors.cluster = 'Cluster is required.';
+  } else if (sourceType === 'namespace') {
+    if (!a) errors.account = 'Account / project is required with namespace.';
+    if (!c) errors.cluster = 'Cluster is required with namespace.';
+    if (!n) errors.namespace = 'Namespace is required.';
+  }
+  if (Object.keys(errors).length) {
+    errors.summary = Object.values(errors).filter(Boolean).join(' ');
+  }
+  return errors;
+}
+
+export function connectivityRegistrationHint(input: {
+  name: string;
+  environment: string;
+  region: string;
+  sourceType: ConnectivitySourceType;
+  account: string;
+  cluster: string;
+  namespace: string;
+}): string {
+  const missing: string[] = [];
+  if (!input.name.trim()) missing.push('name');
+  if (!isConcreteConnectivityEnvironment(input.environment)) missing.push('environment');
+  if (!input.region.trim()) missing.push('region');
+  const sourceErrors = validateConnectivitySourceFields(
+    input.sourceType,
+    input.account,
+    input.cluster,
+    input.namespace,
+  );
+  if (sourceErrors.account) missing.push('account/project');
+  if (sourceErrors.cluster) missing.push('cluster');
+  if (sourceErrors.namespace) missing.push('namespace');
+  if (!missing.length) return '';
+  return `Enter ${missing.join(', ')}.`;
 }
 
 export function composeConnectivitySourceRef(parts: {

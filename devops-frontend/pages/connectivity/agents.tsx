@@ -12,9 +12,11 @@ import {
 import {
   ConnectivityAgent,
   ConnectivityEndpoint,
+  ConnectivitySourceType,
   canManageConnectivity,
   catalogProjectName,
   composeConnectivitySourceRef,
+  connectivityRegistrationHint,
   isConcreteConnectivityEnvironment,
   parseCatalogEnvironments,
   regionHintsForCloud,
@@ -22,9 +24,14 @@ import {
   sourceRefExamplesForCloud,
   validateConnectivityHostname,
   validateConnectivityPort,
+  validateConnectivitySourceFields,
 } from '../../lib/connectivity';
 
 const TOKEN_KEY = 'devops_token';
+
+function RequiredMark() {
+  return <span className="cnet-req" aria-hidden>*</span>;
+}
 
 export default function ConnectivityAgentsPage() {
   const apiUrl = useApiUrl();
@@ -38,10 +45,12 @@ export default function ConnectivityAgentsPage() {
   const [name, setName] = useState('');
   const [environment, setEnvironment] = useState('');
   const [region, setRegion] = useState('');
-  const [sourceType, setSourceType] = useState<'combined' | 'account' | 'cluster' | 'namespace'>('combined');
+  const [sourceType, setSourceType] = useState<ConnectivitySourceType>('combined');
   const [sourceAccount, setSourceAccount] = useState('');
   const [sourceCluster, setSourceCluster] = useState('');
   const [sourceNamespace, setSourceNamespace] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [allowErrors, setAllowErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [issuedToken, setIssuedToken] = useState('');
   const [installDoc, setInstallDoc] = useState('');
@@ -54,6 +63,7 @@ export default function ConnectivityAgentsPage() {
   const [projects, setProjects] = useState<ScopeProject[]>([]);
   const [projectName, setProjectName] = useState('');
   const [projectCloud, setProjectCloud] = useState('');
+  const [showRegister, setShowRegister] = useState(false);
 
   const queryProjectId = typeof router.query.project_id === 'string' ? router.query.project_id : '';
   const queryEnvironment = typeof router.query.environment === 'string' ? router.query.environment : '';
@@ -100,7 +110,10 @@ export default function ConnectivityAgentsPage() {
   }, [projectId, projects]);
 
   const regionHints = useMemo(() => regionHintsForCloud(projectCloud), [projectCloud]);
-  const sourceExamples = useMemo(() => sourceRefExamplesForCloud(projectCloud), [projectCloud]);
+  const sourceExamples = useMemo(
+    () => sourceRefExamplesForCloud(projectCloud, environment || scopeEnvironment),
+    [environment, projectCloud, scopeEnvironment],
+  );
   const composedSourceRef = useMemo(
     () => composeConnectivitySourceRef({
       account: sourceAccount,
@@ -109,6 +122,43 @@ export default function ConnectivityAgentsPage() {
     }),
     [sourceAccount, sourceCluster, sourceNamespace],
   );
+
+  const sourceFieldErrors = useMemo(
+    () => validateConnectivitySourceFields(sourceType, sourceAccount, sourceCluster, sourceNamespace),
+    [sourceAccount, sourceCluster, sourceNamespace, sourceType],
+  );
+
+  const registrationHint = useMemo(
+    () => connectivityRegistrationHint({
+      name,
+      environment,
+      region,
+      sourceType,
+      account: sourceAccount,
+      cluster: sourceCluster,
+      namespace: sourceNamespace,
+    }),
+    [environment, name, region, sourceAccount, sourceCluster, sourceNamespace, sourceType],
+  );
+
+  const registerReady = !registrationHint;
+  const hostIssue = validateConnectivityHostname(allowHost);
+  const portIssue = validateConnectivityPort(allowPort, allowProtocol);
+  const allowReady = Boolean(
+    projectId
+    && isConcreteConnectivityEnvironment(environment)
+    && allowHost.trim()
+    && !hostIssue
+    && !portIssue,
+  );
+
+  const setupStep = issuedToken ? (installDoc ? 2 : 1) : 0;
+  const hasAgents = agents.length > 0;
+  const firstTimeSetup = !loading && !hasAgents;
+
+  useEffect(() => {
+    if (firstTimeSetup) setShowRegister(true);
+  }, [firstTimeSetup]);
 
   const load = useCallback(async () => {
     if (!apiUrl || !projectId) {
@@ -147,22 +197,33 @@ export default function ConnectivityAgentsPage() {
     load();
   }, [load]);
 
+  const buildRegisterFieldErrors = useCallback((): Record<string, string> => {
+    const next: Record<string, string> = {};
+    if (!name.trim()) next.name = 'Name is required.';
+    if (!isConcreteConnectivityEnvironment(environment)) next.environment = 'Select a concrete environment.';
+    if (!region.trim()) next.region = 'Region is required.';
+    const sourceErrors = validateConnectivitySourceFields(sourceType, sourceAccount, sourceCluster, sourceNamespace);
+    if (sourceErrors.account) next.account = sourceErrors.account;
+    if (sourceErrors.cluster) next.cluster = sourceErrors.cluster;
+    if (sourceErrors.namespace) next.namespace = sourceErrors.namespace;
+    return next;
+  }, [environment, name, region, sourceAccount, sourceCluster, sourceNamespace, sourceType]);
+
+  // Keep field-level errors in sync while the form is incomplete (button stays disabled).
+  useEffect(() => {
+    if (registerReady) {
+      setFieldErrors({});
+      return;
+    }
+    setFieldErrors(buildRegisterFieldErrors());
+  }, [buildRegisterFieldErrors, registerReady]);
+
   const register = async () => {
-    if (!apiUrl || !projectId || !name.trim() || !isConcreteConnectivityEnvironment(environment)) return;
-    if (!composedSourceRef.trim()) {
-      setError('Add the execution point (account, cluster, and/or namespace) before registering.');
-      return;
-    }
-    if (sourceType === 'account' && !sourceAccount.trim()) {
-      setError('Account / project is required for this source type.');
-      return;
-    }
-    if (sourceType === 'cluster' && !sourceCluster.trim()) {
-      setError('Cluster is required for this source type.');
-      return;
-    }
-    if (sourceType === 'namespace' && (!sourceCluster.trim() || !sourceNamespace.trim())) {
-      setError('Cluster and namespace are required for this source type.');
+    if (!apiUrl || !projectId) return;
+    const next = buildRegisterFieldErrors();
+    setFieldErrors(next);
+    if (Object.keys(next).length) {
+      setError(registrationHint || 'Fix the highlighted fields before registering.');
       return;
     }
     setBusy(true);
@@ -180,8 +241,9 @@ export default function ConnectivityAgentsPage() {
           project_id: Number(projectId),
           environment,
           name: name.trim(),
-          region,
+          region: region.trim(),
           source_kind: 'registered_agent',
+          source_type: sourceType,
           source_ref: composedSourceRef,
         }),
       });
@@ -190,9 +252,11 @@ export default function ConnectivityAgentsPage() {
       setIssuedToken(data.agent_token || '');
       setRegisteredName(name.trim());
       setName('');
+      setRegion('');
       setSourceAccount('');
       setSourceCluster('');
       setSourceNamespace('');
+      setFieldErrors({});
       updateScope({ projectId: String(projectId), environment });
       await load();
       if (data.agent?.id) {
@@ -211,15 +275,14 @@ export default function ConnectivityAgentsPage() {
   };
 
   const allowlistHost = async () => {
-    if (!apiUrl || !projectId || !allowHost.trim() || !isConcreteConnectivityEnvironment(environment)) return;
-    const hostIssue = validateConnectivityHostname(allowHost);
-    if (hostIssue) {
-      setError(hostIssue);
-      return;
-    }
-    const portIssue = validateConnectivityPort(allowPort, allowProtocol);
-    if (portIssue) {
-      setError(portIssue);
+    if (!apiUrl || !projectId || !isConcreteConnectivityEnvironment(environment)) return;
+    const next: Record<string, string> = {};
+    if (hostIssue) next.hostname = hostIssue;
+    if (portIssue) next.port = portIssue;
+    if (!allowHost.trim()) next.hostname = 'Hostname is required.';
+    setAllowErrors(next);
+    if (Object.keys(next).length) {
+      setError(Object.values(next)[0] || 'Fix the highlighted destination fields.');
       return;
     }
     setAllowBusy(true);
@@ -235,7 +298,7 @@ export default function ConnectivityAgentsPage() {
           project_id: Number(projectId),
           environment,
           hostname: allowHost.trim(),
-          port: allowProtocol === 'dns' ? 53 : Number(allowPort) || 443,
+          port: allowProtocol === 'dns' ? 53 : Number(allowPort),
           protocol: allowProtocol,
           allowlisted: true,
           label: allowHost.trim(),
@@ -244,6 +307,7 @@ export default function ConnectivityAgentsPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Allowlist failed.');
       setAllowHost('');
+      setAllowErrors({});
       updateScope({ projectId: String(projectId), environment });
       await load();
     } catch (err) {
@@ -272,6 +336,190 @@ export default function ConnectivityAgentsPage() {
     }
   };
 
+  const registerForm = canManage && (showRegister || firstTimeSetup) ? (
+    <section className="cnet-form cnet-form--wide" id="register-agent">
+      <div className="cnet-section-head">
+        <h2>Register agent</h2>
+        {hasAgents && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRegister(false)}>
+            Hide form
+          </button>
+        )}
+      </div>
+
+      <ol className="cnet-setup-steps cnet-setup-steps--compact" aria-label="Setup stages">
+        {[
+          { label: 'Register', detail: 'Create the agent identity' },
+          { label: 'Install', detail: 'Deploy with the one-time token' },
+          { label: 'Heartbeat', detail: 'Wait until status is healthy' },
+          { label: 'Ready', detail: 'Live diagnostics can run' },
+        ].map((item, index) => (
+          <li
+            key={item.label}
+            className={index < setupStep ? 'is-done' : index === setupStep ? 'is-active' : ''}
+          >
+            <strong>{index + 1}. {item.label}</strong>
+            {index === setupStep && <span>{item.detail}</span>}
+          </li>
+        ))}
+      </ol>
+      <p className="cnet-helper">Registration alone does not mean the agent is ready. Live probes need a successful heartbeat.</p>
+
+      <div className="cnet-form-row">
+        <label>
+          Name <RequiredMark />
+          <input
+            value={name}
+            onChange={(e) => { setName(e.target.value); setFieldErrors((prev) => ({ ...prev, name: '' })); }}
+            placeholder="payments-egress-agent"
+            aria-invalid={Boolean(fieldErrors.name)}
+          />
+          {fieldErrors.name && <span className="cnet-field-error">{fieldErrors.name}</span>}
+        </label>
+        <label>
+          Environment <RequiredMark />
+          <select
+            value={environment}
+            onChange={(e) => { setEnvironment(e.target.value); setFieldErrors((prev) => ({ ...prev, environment: '' })); }}
+            disabled={!projectId}
+            aria-invalid={Boolean(fieldErrors.environment)}
+          >
+            <option value="">Select environment</option>
+            {envOptions.map((env) => <option key={env} value={env}>{env}</option>)}
+            {environment && !envOptions.includes(environment) && <option value={environment}>{environment}</option>}
+          </select>
+          {fieldErrors.environment && <span className="cnet-field-error">{fieldErrors.environment}</span>}
+        </label>
+        <label>
+          Region <RequiredMark />
+          {regionHints.options.length > 0 ? (
+            <select
+              value={region}
+              onChange={(e) => { setRegion(e.target.value); setFieldErrors((prev) => ({ ...prev, region: '' })); }}
+              aria-invalid={Boolean(fieldErrors.region)}
+            >
+              <option value="">Select region</option>
+              {regionHints.options.map((item) => <option key={item} value={item}>{item}</option>)}
+              {region && !regionHints.options.includes(region) && <option value={region}>{region}</option>}
+            </select>
+          ) : (
+            <input
+              value={region}
+              onChange={(e) => { setRegion(e.target.value); setFieldErrors((prev) => ({ ...prev, region: '' })); }}
+              placeholder={regionHints.placeholder}
+              aria-invalid={Boolean(fieldErrors.region)}
+            />
+          )}
+          {fieldErrors.region && <span className="cnet-field-error">{fieldErrors.region}</span>}
+        </label>
+      </div>
+      <p className="cnet-helper">{regionHints.note}</p>
+
+      <fieldset className="cnet-fieldset">
+        <legend>Execution point <RequiredMark /></legend>
+        <label>
+          Source type
+          <select
+            value={sourceType}
+            onChange={(e) => {
+              const value = e.target.value as ConnectivitySourceType;
+              setSourceType(value);
+              setFieldErrors((prev) => {
+                const next = { ...prev };
+                delete next.account;
+                delete next.cluster;
+                delete next.namespace;
+                return next;
+              });
+              if (value === 'account') {
+                setSourceCluster('');
+                setSourceNamespace('');
+              } else if (value === 'cluster') {
+                setSourceNamespace('');
+              }
+            }}
+          >
+            <option value="combined">Combined (account + cluster + namespace)</option>
+            <option value="account">Cloud account / project only</option>
+            <option value="cluster">Cluster</option>
+            <option value="namespace">Namespace in cluster</option>
+          </select>
+        </label>
+        <div className="cnet-form-row">
+          <label>
+            Account / project <RequiredMark />
+            <input
+              value={sourceAccount}
+              onChange={(e) => { setSourceAccount(e.target.value); setFieldErrors((prev) => ({ ...prev, account: '' })); }}
+              placeholder={sourceExamples.account}
+              aria-invalid={Boolean(fieldErrors.account)}
+            />
+            {fieldErrors.account && <span className="cnet-field-error">{fieldErrors.account}</span>}
+          </label>
+          {(sourceType === 'combined' || sourceType === 'cluster' || sourceType === 'namespace') && (
+            <label>
+              Cluster <RequiredMark />
+              <input
+                value={sourceCluster}
+                onChange={(e) => { setSourceCluster(e.target.value); setFieldErrors((prev) => ({ ...prev, cluster: '' })); }}
+                placeholder={sourceExamples.cluster}
+                aria-invalid={Boolean(fieldErrors.cluster)}
+              />
+              {fieldErrors.cluster && <span className="cnet-field-error">{fieldErrors.cluster}</span>}
+            </label>
+          )}
+          {(sourceType === 'combined' || sourceType === 'namespace') && (
+            <label>
+              Namespace <RequiredMark />
+              <input
+                value={sourceNamespace}
+                onChange={(e) => { setSourceNamespace(e.target.value); setFieldErrors((prev) => ({ ...prev, namespace: '' })); }}
+                placeholder={sourceExamples.namespace}
+                aria-invalid={Boolean(fieldErrors.namespace)}
+              />
+              {fieldErrors.namespace && <span className="cnet-field-error">{fieldErrors.namespace}</span>}
+            </label>
+          )}
+        </div>
+        <p className="cnet-helper">
+          <strong>Unverified execution point:</strong>{' '}
+          <span className="cnet-mono">{composedSourceRef || 'complete the required fields above'}</span>
+          <br />
+          Manual entry is accepted until registration and the first heartbeat confirm the agent location.
+        </p>
+      </fieldset>
+
+      {!registerReady && (
+        <p className="cnet-notice cnet-notice--warning" role="status">{registrationHint}</p>
+      )}
+
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={busy || !projectId || !registerReady}
+        onClick={register}
+      >
+        {busy ? 'Registering…' : 'Register agent'}
+      </button>
+
+      {issuedToken && (
+        <div className="cnet-notice cnet-notice--warning">
+          <p><strong>{registeredName || 'Agent'} registered — not ready yet.</strong></p>
+          <p>Next: install the agent with this one-time token, then wait until status shows healthy.</p>
+          <p><strong>Agent token (shown once):</strong></p>
+          <p className="cnet-mono cnet-wrap">{issuedToken}</p>
+          <p className="cnet-muted">Store as CONNECTIVITY_AGENT_TOKEN. It is not shown again.</p>
+        </div>
+      )}
+      {installDoc && (
+        <>
+          <h3>Install instructions</h3>
+          <pre className="cnet-install">{installDoc}</pre>
+        </>
+      )}
+    </section>
+  ) : null;
+
   return (
     <DevOpsLayout>
       <Head>
@@ -284,7 +532,14 @@ export default function ConnectivityAgentsPage() {
             <h1>Probe agents</h1>
             <p className="cnet-subtitle">Register an outbound agent, install it, wait for a heartbeat, then run diagnostics.</p>
           </div>
-          <Link className="btn btn-secondary" href={scopeHref('/connectivity', projectId, environment || scopeEnvironment)}>Back</Link>
+          <div className="cnet-header-actions">
+            {canManage && hasAgents && !showRegister && (
+              <button type="button" className="btn btn-primary" onClick={() => setShowRegister(true)}>
+                Register agent
+              </button>
+            )}
+            <Link className="btn btn-secondary" href={scopeHref('/connectivity', projectId, environment || scopeEnvironment)}>Back</Link>
+          </div>
         </header>
 
         {!projectId && (
@@ -311,148 +566,103 @@ export default function ConnectivityAgentsPage() {
           </div>
         )}
 
-        {canManage && (
-          <section className="cnet-form">
-            <h2>Register agent</h2>
-            <ol className="cnet-setup-steps">
-              <li className={issuedToken ? 'is-done' : 'is-active'}><strong>Register</strong> — create the agent identity</li>
-              <li className={installDoc ? 'is-done' : issuedToken ? 'is-active' : ''}><strong>Install</strong> — deploy with the one-time token</li>
-              <li><strong>Await heartbeat</strong> — agent status becomes healthy</li>
-              <li><strong>Ready</strong> — only then can live diagnostics run</li>
-            </ol>
-            <p className="cnet-helper">Registration alone does not mean the agent is ready. Live probes need a successful heartbeat.</p>
-
-            <div className="cnet-form-row">
-              <label>
-                Name
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="payments-egress-agent" />
-              </label>
-              <label>
-                Environment
-                <select value={environment} onChange={(e) => setEnvironment(e.target.value)} disabled={!projectId}>
-                  <option value="">Select environment</option>
-                  {envOptions.map((env) => <option key={env} value={env}>{env}</option>)}
-                  {environment && !envOptions.includes(environment) && <option value={environment}>{environment}</option>}
-                </select>
-              </label>
-              <label>
-                Region
-                {regionHints.options.length > 0 ? (
-                  <select value={region} onChange={(e) => setRegion(e.target.value)}>
-                    <option value="">Select region</option>
-                    {regionHints.options.map((item) => <option key={item} value={item}>{item}</option>)}
-                    {region && !regionHints.options.includes(region) && <option value={region}>{region}</option>}
-                  </select>
-                ) : (
-                  <input value={region} onChange={(e) => setRegion(e.target.value)} placeholder={regionHints.placeholder} />
-                )}
-              </label>
+        {/* Populated accounts: agents first. First-time: guided form first. */}
+        {hasAgents && (
+          <section className="cnet-section">
+            <div className="cnet-section-head">
+              <h2>Registered agents</h2>
             </div>
-
-            <fieldset className="cnet-fieldset">
-              <legend>Execution point</legend>
-              <label>
-                Source type
-                <select
-                  value={sourceType}
-                  onChange={(e) => {
-                    const value = e.target.value as typeof sourceType;
-                    setSourceType(value);
-                    if (value === 'account') {
-                      setSourceCluster('');
-                      setSourceNamespace('');
-                    } else if (value === 'cluster') {
-                      setSourceNamespace('');
-                    }
-                  }}
-                >
-                  <option value="combined">Combined (account + cluster + namespace)</option>
-                  <option value="account">Cloud account / project only</option>
-                  <option value="cluster">Cluster</option>
-                  <option value="namespace">Namespace in cluster</option>
-                </select>
-              </label>
-              <div className="cnet-form-row">
-                {(sourceType === 'combined' || sourceType === 'account' || sourceType === 'cluster' || sourceType === 'namespace') && (
-                  <label>
-                    Account / project
-                    <input
-                      value={sourceAccount}
-                      onChange={(e) => setSourceAccount(e.target.value)}
-                      placeholder={sourceExamples.account}
-                    />
-                  </label>
-                )}
-                {(sourceType === 'combined' || sourceType === 'cluster' || sourceType === 'namespace') && (
-                  <label>
-                    Cluster
-                    <input
-                      value={sourceCluster}
-                      onChange={(e) => setSourceCluster(e.target.value)}
-                      placeholder={sourceExamples.cluster}
-                    />
-                  </label>
-                )}
-                {(sourceType === 'combined' || sourceType === 'namespace') && (
-                  <label>
-                    Namespace
-                    <input
-                      value={sourceNamespace}
-                      onChange={(e) => setSourceNamespace(e.target.value)}
-                      placeholder={sourceExamples.namespace}
-                    />
-                  </label>
-                )}
+            {loading ? (
+              <p className="cnet-muted">Loading</p>
+            ) : (
+              <div className="cnet-table-wrap">
+                <table className="cnet-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Environment</th>
+                      <th>Execution point</th>
+                      <th>Status</th>
+                      <th>Last seen</th>
+                      <th>Token</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {agents.map((agent) => (
+                      <tr key={agent.id}>
+                        <td>
+                          {agent.name}
+                          {(agent.is_fixture || agent.source_kind === 'fixture') && (
+                            <span className="cnet-badge cnet-badge--warning" style={{ marginLeft: 8 }}>Fixture</span>
+                          )}
+                        </td>
+                        <td>{agent.environment}</td>
+                        <td className="cnet-mono">{agent.source_ref || '—'}</td>
+                        <td>
+                          <span className={`cnet-badge cnet-badge--${agent.status === 'healthy' ? 'success' : agent.status === 'stale' ? 'warning' : 'neutral'}`}>
+                            {agent.status}
+                          </span>
+                        </td>
+                        <td className="cnet-muted">{agent.last_seen_at ? new Date(agent.last_seen_at).toLocaleString() : 'never'}</td>
+                        <td className="cnet-mono">{agent.token_hint || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <p className="cnet-helper">
-                Execution-point summary:{' '}
-                <span className="cnet-mono">{composedSourceRef || 'add account, cluster, and/or namespace'}</span>
-              </p>
-            </fieldset>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !projectId || !name.trim() || !isConcreteConnectivityEnvironment(environment) || !composedSourceRef.trim()}
-              onClick={register}
-            >
-              {busy ? 'Registering…' : 'Register agent'}
-            </button>
-
-            {issuedToken && (
-              <div className="cnet-notice cnet-notice--warning">
-                <p><strong>{registeredName || 'Agent'} registered — not ready yet.</strong></p>
-                <p>Next: install the agent with this one-time token, then wait until status shows healthy.</p>
-                <p><strong>Agent token (shown once):</strong></p>
-                <p className="cnet-mono cnet-wrap">{issuedToken}</p>
-                <p className="cnet-muted">Store as CONNECTIVITY_AGENT_TOKEN. It is not shown again.</p>
-              </div>
-            )}
-            {installDoc && (
-              <>
-                <h3>Install instructions</h3>
-                <pre className="cnet-install">{installDoc}</pre>
-              </>
             )}
           </section>
         )}
 
+        {registerForm}
+
+        {!hasAgents && !loading && (
+          <section className="cnet-section">
+            <h2>Registered agents</h2>
+            <div className="cnet-empty">
+              <h3>No agents connected</h3>
+              <p>Connect an agent to run checks from your network. Static analysis can still be used when a provider adapter is enabled.</p>
+            </div>
+          </section>
+        )}
+
         {canManage && (
-          <section className="cnet-form">
+          <section className="cnet-form cnet-form--wide">
             <h2>Destination allowlist</h2>
             <p className="cnet-muted">
               Policy applies to <strong>{projectName || (projectId ? `project ${projectId}` : 'the selected project')}</strong>
               {isConcreteConnectivityEnvironment(environment) ? ` · environment ${environment}` : ' · select an environment'}
-              . External and private destinations stay blocked until allowlisted here.
+              {' '}· all agents in this scope. External and private destinations stay blocked until allowlisted here.
             </p>
             <div className="cnet-form-row">
               <label>
-                Hostname
-                <input value={allowHost} onChange={(e) => setAllowHost(e.target.value)} placeholder="api.internal.example" />
+                Hostname <RequiredMark />
+                <input
+                  value={allowHost}
+                  onChange={(e) => {
+                    setAllowHost(e.target.value);
+                    const issue = validateConnectivityHostname(e.target.value);
+                    setAllowErrors((prev) => ({ ...prev, hostname: issue || '' }));
+                  }}
+                  onBlur={() => {
+                    if (!allowHost.trim()) setAllowErrors((prev) => ({ ...prev, hostname: 'Hostname is required.' }));
+                  }}
+                  placeholder="api.internal.example"
+                  aria-invalid={Boolean(allowErrors.hostname || (allowHost && hostIssue))}
+                />
+                {(allowErrors.hostname || (allowHost && hostIssue)) && (
+                  <span className="cnet-field-error">{allowErrors.hostname || hostIssue}</span>
+                )}
               </label>
               <label>
-                Protocol
-                <select value={allowProtocol} onChange={(e) => setAllowProtocol(e.target.value)}>
+                Protocol <RequiredMark />
+                <select
+                  value={allowProtocol}
+                  onChange={(e) => {
+                    setAllowProtocol(e.target.value);
+                    setAllowErrors((prev) => ({ ...prev, port: '' }));
+                  }}
+                >
                   <option value="dns">DNS</option>
                   <option value="tcp">TCP</option>
                   <option value="tls">TLS</option>
@@ -460,15 +670,36 @@ export default function ConnectivityAgentsPage() {
               </label>
               {allowProtocol !== 'dns' && (
                 <label>
-                  Port
-                  <input value={allowPort} onChange={(e) => setAllowPort(e.target.value)} inputMode="numeric" />
+                  Port <RequiredMark />
+                  <input
+                    value={allowPort}
+                    onChange={(e) => {
+                      setAllowPort(e.target.value);
+                      const issue = validateConnectivityPort(e.target.value, allowProtocol);
+                      setAllowErrors((prev) => ({ ...prev, port: issue || '' }));
+                    }}
+                    inputMode="numeric"
+                    aria-invalid={Boolean(allowErrors.port || portIssue)}
+                  />
+                  {(allowErrors.port || portIssue) && (
+                    <span className="cnet-field-error">{allowErrors.port || portIssue}</span>
+                  )}
                 </label>
               )}
             </div>
+            {!allowReady && (
+              <p className="cnet-helper">
+                {!projectId
+                  ? 'Select a project in the workspace scope before allowlisting.'
+                  : !isConcreteConnectivityEnvironment(environment)
+                    ? 'Select a concrete environment before allowlisting.'
+                    : hostIssue || portIssue || (!allowHost.trim() ? 'Enter a hostname before allowlisting.' : 'Complete required destination fields before allowlisting.')}
+              </p>
+            )}
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={allowBusy || !projectId || !allowHost.trim() || !isConcreteConnectivityEnvironment(environment)}
+              disabled={allowBusy || !allowReady}
               onClick={allowlistHost}
             >
               {allowBusy ? 'Saving…' : 'Allowlist'}
@@ -516,54 +747,6 @@ export default function ConnectivityAgentsPage() {
             )}
           </section>
         )}
-
-        <section className="cnet-section">
-          <h2>Registered agents</h2>
-          {loading ? (
-            <p className="cnet-muted">Loading</p>
-          ) : agents.length === 0 ? (
-            <div className="cnet-empty">
-              <h3>No agents connected</h3>
-              <p>Connect an agent to run checks from your network. Static analysis can still be used when a provider adapter is enabled.</p>
-            </div>
-          ) : (
-            <div className="cnet-table-wrap">
-              <table className="cnet-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Environment</th>
-                    <th>Execution point</th>
-                    <th>Status</th>
-                    <th>Last seen</th>
-                    <th>Token</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {agents.map((agent) => (
-                    <tr key={agent.id}>
-                      <td>
-                        {agent.name}
-                        {(agent.is_fixture || agent.source_kind === 'fixture') && (
-                          <span className="cnet-badge cnet-badge--warning" style={{ marginLeft: 8 }}>Fixture</span>
-                        )}
-                      </td>
-                      <td>{agent.environment}</td>
-                      <td className="cnet-mono">{agent.source_ref || '—'}</td>
-                      <td>
-                        <span className={`cnet-badge cnet-badge--${agent.status === 'healthy' ? 'success' : agent.status === 'stale' ? 'warning' : 'neutral'}`}>
-                          {agent.status}
-                        </span>
-                      </td>
-                      <td className="cnet-muted">{agent.last_seen_at ? new Date(agent.last_seen_at).toLocaleString() : 'never'}</td>
-                      <td className="cnet-mono">{agent.token_hint || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
       </div>
     </DevOpsLayout>
   );
