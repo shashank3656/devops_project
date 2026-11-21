@@ -1,0 +1,15 @@
+apiUrl: https://REPLACE_WITH_API_HOST
+agentToken: ""
+namespace: opstrellis-connectivity
+image:
+  repository: ghcr.io/opstrellis/connectivity-agent
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+pollIntervalSeconds: 5
+resources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

@@ -11,7 +11,8 @@ Outbound-only collector for OpsTrellis SRE-FR-01.
 
 ```bash
 # Build/push image (optional if using published tag)
-docker build -f workers/Dockerfile.kfr-collector -t ghcr.io/opstrellis/kfr-collector:1.0.0 workers
+cd workers
+docker build -f kfr-collector/Dockerfile -t ghcr.io/opstrellis/kfr-collector:1.0.0 .
 docker push ghcr.io/opstrellis/kfr-collector:1.0.0
 
 helm upgrade --install kfr ./helm/kfr-collector \
@@ -25,14 +26,18 @@ helm upgrade --install kfr ./helm/kfr-collector \
 Or run the Python agent from a jump host with kubeconfig:
 
 ```bash
-pip install -r workers/requirements-kfr.txt
+pip install -r workers/kfr-collector/requirements.txt
 export OPSTRELLIS_API_URL=https://your-opstrellis
 export OPSTRELLIS_COLLECTOR_TOKEN=ost_kfr_...
 export OPSTRELLIS_COLLECTOR_ID=1
 export OPSTRELLIS_NAMESPACES=payments,checkout
 export OPSTRELLIS_CAPTURE_LOGS=true
-python3 workers/kfr_collector.py --once
+python3 workers/kfr-collector/kfr_collector.py --once
 ```
+
+## CI/CD
+
+Manual image publish (and optional Helm): **Actions → Publish Workers** (`publish-workers.yaml`). See `docs/CICD.md`.
 
 ## Permissions
 

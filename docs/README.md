@@ -36,6 +36,16 @@ Repo docs for NF-02 and secure cluster onboarding:
 | [RBAC_ENDPOINTS.md](./RBAC_ENDPOINTS.md) | Manager vs user on K8s onboard routes |
 | [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) | Connection test failures |
 
+CLOUD-NET-01 Cloud Connectivity Investigator:
+
+| Document | Topic |
+| --- | --- |
+| [CLOUD_CONNECTIVITY_INVESTIGATOR.md](./CLOUD_CONNECTIVITY_INVESTIGATOR.md) | Phases, safety, agent install, provider flags |
+| [FEATURES.md](./FEATURES.md) | Portal pages and operator flow |
+| [API.md](./API.md) | `/api/connectivity*` routes |
+| [CONFIGURATION.md](./CONFIGURATION.md) | `CONNECTIVITY_*` env vars |
+| `helm/connectivity-agent/` | Outbound probe agent chart |
+
 ## Operators
 
 - [Architecture](./ARCHITECTURE.md) - whole-app flow, workflow lifecycle, deployment topology, and system view

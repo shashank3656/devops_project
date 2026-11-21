@@ -303,6 +303,28 @@ Unsigned bodies are rejected.
 
 ---
 
+## Connectivity (CLOUD-NET-01)
+
+Infrastructure → **Connectivity** (`/connectivity`).
+
+### How a diagnostic is run
+
+1. Register an outbound probe agent under **Probe agents** (token shown once). Install it, wait for a heartbeat, then allowlist destinations that should be probeable.
+2. **New diagnostic** walks Scope → Method (live or static) → Source and destination → Review. Agents are required only for live probes.
+3. Preview returns the execution point, resolved target, timeouts, capability gaps, and any provider charge warning. Paid analysis needs explicit approval.
+4. Start run (`POST /api/connectivity/runs`). The worker dispatches a signed expiring job to the agent. Offline agents finalise Inconclusive (never destination-unreachable). Optional non-prod local probe runs only alongside a healthy agent.
+5. Open the result (`/connectivity/[id]`). Layers are DNS, routing/security, TCP, and TLS — each Checked / Failed / Not checked / Unsupported. Static provider evidence is labelled separately from live probes.
+
+### Compare and incidents
+
+Compare only appears when a prior run matches the same source, destination, protocol, and mode. Link an existing incident or create one with the diagnostic attached. There is no one-click firewall fix.
+
+### What it does not do
+
+Port scanning, packet capture, HTTP login, inventing network hops, or changing cloud networks. Agent disconnect and timeout are **Inconclusive**, not Blocked.
+
+---
+
 ## Who is told
 
 | Event | Who | In the app | Email |

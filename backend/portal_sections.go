@@ -88,7 +88,12 @@ func (g sectionGrants) allowsPage(page string) bool {
 	if page == "" || g.Pages == nil {
 		return true
 	}
-	return g.Pages[page]
+	allowed, exists := g.Pages[page]
+	if !exists {
+		// New page keys inherit the section grant until explicitly toggled off.
+		return true
+	}
+	return allowed
 }
 
 func pageForPath(path string) string {
@@ -98,6 +103,8 @@ func pageForPath(path string) string {
 		return "iam"
 	case strings.HasPrefix(path, "/api/devops/k8s-failures"):
 		return "k8s-failures"
+	case strings.HasPrefix(path, "/api/connectivity"), strings.HasPrefix(path, "/api/devops/connectivity"):
+		return "connectivity"
 	case strings.HasPrefix(path, "/api/devops/external-status"):
 		return "external-status"
 	case strings.HasPrefix(path, "/api/devops/k8s"):
@@ -231,7 +238,9 @@ func sectionForPath(path string) string {
 		return "projects"
 	case path == "/api/devops/environment-catalog":
 		return "catalog"
-	case strings.HasPrefix(path, "/api/devops/iam"),
+	case strings.HasPrefix(path, "/api/connectivity"),
+		strings.HasPrefix(path, "/api/devops/connectivity"),
+		strings.HasPrefix(path, "/api/devops/iam"),
 		strings.HasPrefix(path, "/api/devops/cloud/"),
 		strings.HasPrefix(path, "/api/devops/k8s"),
 		strings.HasPrefix(path, "/api/devops/project-"),
@@ -415,6 +424,11 @@ func migrateSectionGrantsSchema() {
 func withSectionGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// Outbound connectivity agents authenticate with agent tokens, not portal section grants.
+		if strings.HasPrefix(r.URL.Path, "/api/connectivity/agent/") || strings.HasPrefix(r.URL.Path, "/api/devops/connectivity/agent/") {
 			next.ServeHTTP(w, r)
 			return
 		}
