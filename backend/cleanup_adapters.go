@@ -19,7 +19,7 @@ func cleanupInactivityDays() int {
 }
 
 func cleanupExecutionDisabled() bool {
-	// MVP: execution endpoint stays disabled unless explicitly enabled after Phase 3 drills.
+	// Dual kill-switch: off until CLEANUP_EXECUTION_ENABLED after recovery drills.
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("CLEANUP_EXECUTION_ENABLED")))
 	return v != "1" && v != "true" && v != "yes"
 }
@@ -54,29 +54,51 @@ type cleanupInventoryRow struct {
 }
 
 func discoverCleanupCandidates(projectID int, environment string) (created int, note string, err error) {
+	// Legacy unscoped scan — prefer manual account-scoped runs.
+	created, _, note, err = discoverCleanupCandidatesScoped(projectID, environment, 0, nil, "", nil, cleanupInactivityDays())
+	return created, note, err
+}
+
+func discoverCleanupCandidatesScoped(
+	projectID int,
+	environment string,
+	runID int,
+	acct *cloudAccountRecord,
+	region string,
+	rules []string,
+	windowDays int,
+) (created int, scanned int, note string, err error) {
 	if DB == nil || projectID <= 0 || !cleanupDiscoveryEnabled() {
-		return 0, "Discovery disabled or unavailable.", errCleanupInvalid
+		return 0, 0, "Discovery disabled or unavailable.", errCleanupInvalid
+	}
+	if windowDays <= 0 {
+		windowDays = cleanupInactivityDays()
 	}
 	provider := cleanupPilotProvider()
-	rows, err := loadCleanupInventoryRows(projectID, environment, provider)
+	accountRef := ""
+	var cloudAccountID *int
+	if acct != nil {
+		provider = acct.Provider
+		accountRef = acct.AccountID
+		id := acct.ID
+		cloudAccountID = &id
+	}
+	rows, err := loadCleanupInventoryRowsScoped(environment, provider, accountRef, region)
 	if err != nil {
-		return 0, "Inventory could not be read.", err
+		return 0, 0, "Inventory could not be read for the selected account/region.", err
 	}
-	complete := len(rows) > 0
-	note = "Scan used cloud inventory rows for candidate heuristics."
+	scanned = len(rows)
+	complete := scanned > 0
+	note = "Scan used cloud inventory rows for the selected account and region."
 	if !complete {
-		note = "Inventory empty or incomplete for this scope — candidates were not inferred as absent."
+		note = "Inventory empty or incomplete for this account/region — candidates were not inferred as absent."
 	}
-	_ = insertCleanupInventorySnapshot(cleanupInventorySnapshot{
-		ProjectID:     projectID,
-		Provider:      provider,
-		Complete:      complete,
-		ResourceCount: len(rows),
-		Version:       time.Now().UTC().Format("20060102T150405Z"),
-		Note:          note,
-	})
+	ruleSet := map[string]bool{}
+	for _, r := range rules {
+		ruleSet[strings.TrimSpace(r)] = true
+	}
+	allowAllRules := len(ruleSet) == 0
 
-	window := cleanupInactivityDays()
 	for _, row := range rows {
 		if !cleanupRowEligible(row) {
 			continue
@@ -85,30 +107,41 @@ func discoverCleanupCandidates(projectID int, environment string) (created int, 
 		if ruleID == "" {
 			continue
 		}
+		if !allowAllRules && !ruleSet[ruleID] {
+			continue
+		}
 		cost := cleanupEstimateMarginalCost(resourceType)
 		snap, _ := json.Marshal(map[string]interface{}{
-			"inventory_id": row.ID,
-			"status":       row.Status,
-			"purpose":      row.Purpose,
-			"lifecycle":    row.Lifecycle,
-			"scanned_at":   time.Now().UTC().Format(time.RFC3339),
+			"inventory_id":     row.ID,
+			"status":           row.Status,
+			"purpose":          row.Purpose,
+			"lifecycle":        row.Lifecycle,
+			"cloud_account_id": cloudAccountID,
+			"cleanup_run_id":   runID,
+			"scanned_at":       time.Now().UTC().Format(time.RFC3339),
 		})
 		invID := row.ID
+		var runPtr *int
+		if runID > 0 {
+			runPtr = &runID
+		}
 		item := cleanupCandidate{
 			ProjectID:            projectID,
 			Environment:          cleanupFirstNonEmpty(environment, row.Environment),
 			Provider:             cleanupFirstNonEmpty(row.Cloud, provider),
-			AccountID:            row.AccountID,
-			Region:               row.Region,
+			AccountID:            cleanupFirstNonEmpty(row.AccountID, accountRef),
+			CloudAccountID:       cloudAccountID,
+			CleanupRunID:         runPtr,
+			Region:               cleanupFirstNonEmpty(row.Region, region),
 			ResourceType:         resourceType,
 			ResourceID:           row.ResourceID,
 			DisplayName:          cleanupFirstNonEmpty(row.DisplayName, row.ResourceID),
 			RuleID:               ruleID,
 			RuleVersion:          "1",
 			Reason:               reason,
-			EvidenceWindowDays:   window,
+			EvidenceWindowDays:   windowDays,
 			EvidenceComplete:     complete && strings.TrimSpace(row.Status) != "",
-			EvidenceSummary:      cleanupEvidenceSummary(row, window, complete),
+			EvidenceSummary:      cleanupEvidenceSummary(row, windowDays, complete),
 			OwnerName:            row.OwnerName,
 			EstimatedCostMonthly: cost,
 			CostCurrency:         "USD",
@@ -125,12 +158,10 @@ func discoverCleanupCandidates(projectID int, environment string) (created int, 
 		_ = replaceCleanupDependencyChecks(saved.ID, checks)
 		created++
 	}
-	return created, note, nil
+	return created, scanned, note, nil
 }
 
-func loadCleanupInventoryRows(projectID int, environment, provider string) ([]cleanupInventoryRow, error) {
-	// Inventory is team/account scoped historically; project_id is not always present.
-	// Prefer rows whose environment matches when provided; otherwise return pilot-provider rows.
+func loadCleanupInventoryRowsScoped(environment, provider, accountRef, region string) ([]cleanupInventoryRow, error) {
 	q := `
 		SELECT id, cloud, account_id, account_name, environment, region, service_type, resource_id, display_name,
 			status, COALESCE(owner_name,''), COALESCE(purpose,''), COALESCE(lifecycle_state,'')
@@ -138,6 +169,14 @@ func loadCleanupInventoryRows(projectID int, environment, provider string) ([]cl
 		WHERE LOWER(cloud) = LOWER($1)
 	`
 	args := []interface{}{provider}
+	if strings.TrimSpace(accountRef) != "" {
+		args = append(args, accountRef)
+		q += fmt.Sprintf(` AND account_id = $%d`, len(args))
+	}
+	if strings.TrimSpace(region) != "" {
+		args = append(args, region)
+		q += fmt.Sprintf(` AND LOWER(region) = LOWER($%d)`, len(args))
+	}
 	if isConcreteCleanupEnvironment(environment) {
 		args = append(args, environment)
 		q += fmt.Sprintf(` AND LOWER(environment) = LOWER($%d)`, len(args))
@@ -145,7 +184,6 @@ func loadCleanupInventoryRows(projectID int, environment, provider string) ([]cl
 	q += ` ORDER BY updated_at DESC LIMIT 500`
 	rows, err := DB.Query(q, args...)
 	if err != nil {
-		// Fallback when lifecycle columns missing in older DBs.
 		rows, err = DB.Query(`
 			SELECT id, cloud, account_id, account_name, environment, region, service_type, resource_id, display_name,
 				status, '', '', ''
@@ -166,7 +204,6 @@ func loadCleanupInventoryRows(projectID int, environment, provider string) ([]cl
 		}
 		out = append(out, row)
 	}
-	_ = projectID // reserved for project↔account mapping when catalog links land
 	return out, rows.Err()
 }
 
@@ -271,6 +308,13 @@ func buildCleanupDependencyChecks(cand cleanupCandidate, row cleanupInventoryRow
 			Detail:   "Activity signals are incomplete without continuous cloud API telemetry for the full evidence window.",
 			Source:   "activity_feed",
 		},
+		{
+			CheckKey: "ops_hold",
+			Label:    "Active incident / maintenance / freeze",
+			Status:   cleanupDepPassed,
+			Detail:   "No active incident, maintenance window, or deployment freeze found for this project/environment.",
+			Source:   "ops_catalogue",
+		},
 	}
 	if strings.TrimSpace(row.OwnerName) != "" || cand.OwnerName != "" {
 		checks[1].Status = cleanupDepPassed
@@ -286,7 +330,64 @@ func buildCleanupDependencyChecks(cand cleanupCandidate, row cleanupInventoryRow
 		checks[0].Status = cleanupDepUnknown
 		checks[0].Detail = "Attachment check inconclusive because inventory evidence is incomplete."
 	}
+	if blocked, detail := cleanupOpsHoldBlocked(cand.ProjectID, cand.Environment); blocked {
+		checks[5].Status = cleanupDepBlocked
+		checks[5].Detail = detail
+	}
 	return checks
+}
+
+func cleanupOpsHoldBlocked(projectID int, environment string) (bool, string) {
+	if DB == nil || projectID <= 0 {
+		return false, ""
+	}
+	var freezeCount int
+	_ = DB.QueryRow(`
+		SELECT COUNT(*) FROM deployment_freezes
+		WHERE ends_at > NOW()
+		  AND (project_id IS NULL OR project_id = $1)
+		  AND (
+			$2 = '' OR environment IS NULL OR environment = '' OR LOWER(environment) = LOWER($2)
+		  )`, projectID, strings.TrimSpace(environment)).Scan(&freezeCount)
+	if freezeCount > 0 {
+		return true, "Active deployment freeze — retirement execution is blocked until the freeze ends."
+	}
+	var maintCount int
+	_ = DB.QueryRow(`
+		SELECT COUNT(*) FROM maintenance_windows
+		WHERE status IN ('approved','active','in_progress')
+		  AND (project_id IS NULL OR project_id = $1)
+		  AND starts_at <= NOW() AND (ends_at IS NULL OR ends_at >= NOW())`, projectID).Scan(&maintCount)
+	if maintCount > 0 {
+		return true, "Active maintenance window linked to this project — wait until maintenance completes."
+	}
+	var incidentCount int
+	_ = DB.QueryRow(`
+		SELECT COUNT(*) FROM sre_incidents
+		WHERE project_id = $1
+		  AND LOWER(COALESCE(status,'')) IN ('open','investigating','mitigating','active','triggered','firing')
+	`, projectID).Scan(&incidentCount)
+	if incidentCount > 0 {
+		return true, fmt.Sprintf("%d open incident(s) on this project — exclude until incidents close.", incidentCount)
+	}
+	return false, ""
+}
+
+func notifyCleanupOwnerReview(cand *cleanupCandidate, ownerName string, actorUserID int) {
+	if cand == nil {
+		return
+	}
+	msg := fmt.Sprintf("Cleanup candidate %s needs owner review (%s).", cleanupFirstNonEmpty(cand.DisplayName, cand.ResourceID), cleanupFirstNonEmpty(ownerName, "unassigned"))
+	// Prefer explicit owner user id; otherwise notify the actor so the request is not silent.
+	target := actorUserID
+	if cand.OwnerUserID != nil && *cand.OwnerUserID > 0 {
+		target = *cand.OwnerUserID
+	}
+	if target <= 0 {
+		return
+	}
+	pid := cand.ProjectID
+	_ = InsertUserNotification(target, nil, &pid, "resource_lifecycle", msg)
 }
 
 func buildCleanupPlanHash(projectID int, candidateIDs []int, targetsJSON, rationale string) string {
@@ -343,13 +444,22 @@ func runCleanupPreflight(plan *cleanupRetirementPlan) (map[string]interface{}, s
 		blockers = append(blockers, "Approval/plan expired — regenerate and re-approve.")
 	}
 	if !plan.IrreversibilityAck {
-		warnings = append(warnings, "Irreversibility acknowledgement is required before any future execution phase.")
+		if cleanupExecutionDisabled() {
+			warnings = append(warnings, "Irreversibility acknowledgement is required before execution.")
+		} else {
+			blockers = append(blockers, "Irreversibility acknowledgement is required before approval or execution.")
+		}
 	}
 	if cleanupExecutionDisabled() {
-		warnings = append(warnings, "Execution endpoint disabled in MVP (CLEANUP_EXECUTION_ENABLED not set).")
+		warnings = append(warnings, "Execution stays disabled until CLEANUP_EXECUTION_ENABLED=true after recovery drills.")
+	} else {
+		warnings = append(warnings, fmt.Sprintf("Execution mode=%s. Live cloud deletes also require CLEANUP_LIVE_DELETE=true.", cleanupExecutionMode()))
 	}
 
 	status := cleanupPlanAwaitingApproval
+	if plan.Status == cleanupPlanApproved {
+		status = cleanupPlanApproved
+	}
 	if len(blockers) > 0 {
 		status = cleanupPlanInvalidated
 	}
@@ -360,6 +470,9 @@ func runCleanupPreflight(plan *cleanupRetirementPlan) (map[string]interface{}, s
 		"warnings":            warnings,
 		"targets":             targets,
 		"execution_disabled":  cleanupExecutionDisabled(),
+		"execution_mode":      cleanupExecutionMode(),
+		"live_delete":         cleanupLiveDeleteEnabled(),
+		"quarantine_supported": false,
 		"ready_for_approval":  len(blockers) == 0,
 		"summary":             "Preflight rechecks attachments, ownership, holds, and evidence freshness. Missing safety dependencies block execution.",
 	}

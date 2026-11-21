@@ -6,7 +6,9 @@ import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { useWorkspaceScope } from '@infragate/ui';
 import {
+  CleanupExecutionAttempt,
   CleanupRetirementPlan,
+  canManageCleanup,
   formatCleanupCost,
   isConcreteCleanupEnvironment,
   planStatusTone,
@@ -26,8 +28,16 @@ export default function CleanupPlanDetailPage() {
   const id = typeof router.query.id === 'string' ? Number(router.query.id) : 0;
   const [plan, setPlan] = useState<CleanupRetirementPlan | null>(null);
   const [preflight, setPreflight] = useState<Record<string, unknown> | null>(null);
+  const [attempts, setAttempts] = useState<CleanupExecutionAttempt[]>([]);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmPhrase, setConfirmPhrase] = useState('');
+  const [verifiedMonthly, setVerifiedMonthly] = useState('');
+  const [savingsEvidence, setSavingsEvidence] = useState('');
+  const [executionDisabled, setExecutionDisabled] = useState(true);
+  const [executionMode, setExecutionMode] = useState('simulate');
+  const [canManage, setCanManage] = useState(false);
 
   const projectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
   const environment = isConcreteCleanupEnvironment(scope.environment)
@@ -44,6 +54,9 @@ export default function CleanupPlanDetailPage() {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Plan could not be loaded.');
     setPlan(data.plan || null);
+    setExecutionDisabled(Boolean(data.execution_disabled ?? data.plan?.execution_disabled ?? true));
+    setExecutionMode(String(data.plan?.execution_mode || data.execution_mode || 'simulate'));
+    setAttempts(Array.isArray(data.plan?.execution_attempts) ? data.plan.execution_attempts : []);
     if (data.plan?.preflight_json) {
       try {
         setPreflight(JSON.parse(data.plan.preflight_json));
@@ -52,6 +65,10 @@ export default function CleanupPlanDetailPage() {
       }
     }
   }, [apiUrl, id]);
+
+  useEffect(() => {
+    setCanManage(canManageCleanup());
+  }, []);
 
   useEffect(() => {
     load().catch((err) => setError(err instanceof Error ? err.message : 'Plan could not be loaded.'));
@@ -70,12 +87,123 @@ export default function CleanupPlanDetailPage() {
       if (!response.ok) throw new Error(data.error || 'Preflight failed.');
       setPlan(data.plan || null);
       setPreflight(data.preflight || null);
+      setExecutionDisabled(Boolean(data.execution_disabled));
+      setExecutionMode(String(data.preflight?.execution_mode || executionMode));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Preflight failed.');
     } finally {
       setBusy(false);
     }
   };
+
+  const cancelPlan = async () => {
+    if (!apiUrl || !id) return;
+    setBusy(true);
+    setError('');
+    setNote('');
+    try {
+      const response = await fetch(`${apiUrl}/api/cleanup/plans/${id}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Cancel failed.');
+      setPlan(data.plan || null);
+      setNote('Plan cancelled. History is preserved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Cancel failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approve = async () => {
+    if (!apiUrl || !id) return;
+    setBusy(true);
+    setError('');
+    setNote('');
+    try {
+      const response = await fetch(`${apiUrl}/api/cleanup/plans/${id}/approve`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Approval failed.');
+      setPlan(data.plan || null);
+      setNote('Plan approved. A separate approver is required when that policy is enabled.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Approval failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const execute = async () => {
+    if (!apiUrl || !id) return;
+    setBusy(true);
+    setError('');
+    setNote('');
+    try {
+      const response = await fetch(`${apiUrl}/api/cleanup/plans/${id}/execute`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ confirm_phrase: confirmPhrase }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Execution failed.');
+      setPlan(data.plan || null);
+      setAttempts(Array.isArray(data.attempts) ? data.attempts : data.plan?.execution_attempts || []);
+      setNote(`Execution finished (${data.execution_mode || executionMode}). Verified savings stay separate.`);
+      setConfirmPhrase('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Execution failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verifySavings = async () => {
+    if (!apiUrl || !id) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`${apiUrl}/api/cleanup/plans/${id}/verify-savings`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          verified_monthly: Number(verifiedMonthly),
+          evidence: savingsEvidence,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Savings verification failed.');
+      setPlan(data.plan || null);
+      setNote('Bill-verified savings recorded. Deletion and savings remain separate labels.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Savings verification failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const blockers = Array.isArray(preflight?.blockers) ? (preflight?.blockers as string[]) : [];
+  const canApprove = canManage && plan?.status === 'awaiting_approval' && blockers.length === 0;
+  const canCancel =
+    canManage &&
+    plan &&
+    !['completed', 'cancelled', 'executing'].includes(String(plan.status));
+  const canExecute =
+    canManage &&
+    !executionDisabled &&
+    (plan?.status === 'approved' || plan?.status === 'scheduled' || plan?.status === 'partial');
+  const canVerify =
+    canManage && (plan?.status === 'completed' || plan?.status === 'partial') && plan?.savings_state !== 'verified';
 
   return (
     <DevOpsLayout>
@@ -87,7 +215,9 @@ export default function CleanupPlanDetailPage() {
           <div>
             <p className="crcl-eyebrow"><Link href={scopeHref('/cleanup', projectId, environment)}>Cleanup</Link></p>
             <h1>{plan?.title || 'Retirement plan'}</h1>
-            <p className="crcl-subtitle">Immutable target list bound by plan hash. Target changes or stale evidence invalidate the plan.</p>
+            <p className="crcl-subtitle">
+              Immutable target list bound by plan hash. Recheck before execution. Partial batch failure stops remaining actions.
+            </p>
           </div>
           <div className="crcl-header-actions">
             {plan && <Badge tone={planStatusTone(plan.status)}>{plan.status}</Badge>}
@@ -99,6 +229,7 @@ export default function CleanupPlanDetailPage() {
         </header>
 
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
+        {note && <div className="crcl-notice crcl-notice--info" role="status">{note}</div>}
 
         {plan && (
           <>
@@ -107,13 +238,31 @@ export default function CleanupPlanDetailPage() {
                 <div><dt>Plan hash</dt><dd className="crcl-mono">{plan.plan_hash}</dd></div>
                 <div><dt>Environment</dt><dd>{plan.environment || '—'}</dd></div>
                 <div><dt>Estimated monthly</dt><dd>{formatCleanupCost(plan.estimated_monthly, plan.cost_currency)}</dd></div>
-                <div><dt>Savings state</dt><dd>{plan.savings_state} (verified savings are separate from deletion)</dd></div>
+                <div>
+                  <dt>Savings state</dt>
+                  <dd>
+                    {plan.savings_state}
+                    {plan.verified_monthly != null ? ` · verified ${formatCleanupCost(plan.verified_monthly, plan.cost_currency)}` : ''}
+                    {' '}(verified savings are separate from deletion)
+                  </dd>
+                </div>
                 <div><dt>Expires</dt><dd>{plan.expires_at ? new Date(plan.expires_at).toLocaleString() : '—'}</dd></div>
-                <div><dt>Execution</dt><dd>{plan.execution_disabled ? 'Disabled in MVP' : 'Enabled'}</dd></div>
+                <div>
+                  <dt>Execution</dt>
+                  <dd>
+                    {executionDisabled ? 'Disabled (set CLEANUP_EXECUTION_ENABLED after drills)' : `Enabled · mode ${executionMode}`}
+                  </dd>
+                </div>
               </dl>
               <p>{plan.rationale}</p>
               {plan.backup_refs && <p className="crcl-muted">Backup refs: {plan.backup_refs}</p>}
               <p className="crcl-muted">Dependency evidence: {plan.dependency_evidence || '—'}</p>
+              {plan.recovery_limits && (
+                <div className="crcl-notice crcl-notice--warning">
+                  <p><strong>Recovery limits</strong></p>
+                  <p>{plan.recovery_limits}</p>
+                </div>
+              )}
             </section>
 
             <section className="crcl-section">
@@ -151,10 +300,10 @@ export default function CleanupPlanDetailPage() {
                 <h2>Preflight</h2>
                 <div className="crcl-notice crcl-notice--info">
                   <p>{String(preflight.summary || '')}</p>
-                  {Array.isArray(preflight.blockers) && (preflight.blockers as string[]).length > 0 && (
+                  {blockers.length > 0 && (
                     <>
                       <p><strong>Blockers</strong></p>
-                      <ul>{(preflight.blockers as string[]).map((b) => <li key={b}>{b}</li>)}</ul>
+                      <ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
                     </>
                   )}
                   {Array.isArray(preflight.warnings) && (preflight.warnings as string[]).length > 0 && (
@@ -164,8 +313,94 @@ export default function CleanupPlanDetailPage() {
                     </>
                   )}
                 </div>
-                <button type="button" className="btn btn-danger" disabled title="Execution disabled in MVP">
+              </section>
+            )}
+
+            <section className="crcl-section crcl-form">
+              <h2>Approval & execution</h2>
+              <p className="crcl-helper">
+                Quarantine is not offered for pilot volume/address adapters (no reversible restore path).
+                Never treat this screen as “Safe to delete”.
+              </p>
+              {canApprove && (
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={approve}>
+                  Approve plan
+                </button>
+              )}
+              {canCancel && (
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={cancelPlan}>
+                  Cancel plan
+                </button>
+              )}
+              {canExecute && (
+                <div className="crcl-form">
+                  <label>
+                    <span className="crcl-label-text">Type DELETE to confirm irreversible execution</span>
+                    <input value={confirmPhrase} onChange={(e) => setConfirmPhrase(e.target.value)} placeholder="DELETE" />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={busy || confirmPhrase !== 'DELETE'}
+                    onClick={execute}
+                  >
+                    {busy ? 'Executing…' : `Execute (${executionMode})`}
+                  </button>
+                </div>
+              )}
+              {executionDisabled && (
+                <button type="button" className="btn btn-danger" disabled title="Set CLEANUP_EXECUTION_ENABLED after recovery drills">
                   Execute (disabled)
+                </button>
+              )}
+            </section>
+
+            {attempts.length > 0 && (
+              <section className="crcl-section">
+                <h2>Execution attempts</h2>
+                <div className="crcl-table-wrap">
+                  <table className="crcl-table">
+                    <thead>
+                      <tr>
+                        <th>Resource</th>
+                        <th>Status</th>
+                        <th>Mode</th>
+                        <th>Provider op</th>
+                        <th>Verified absent</th>
+                        <th>Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {attempts.map((att) => (
+                        <tr key={att.id}>
+                          <td className="crcl-mono">{att.resource_id}</td>
+                          <td>{att.status}</td>
+                          <td>{att.mode}</td>
+                          <td className="crcl-mono">{att.provider_op_id || '—'}</td>
+                          <td>{att.verified_absent ? 'Yes' : 'No'}</td>
+                          <td>{att.error || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {canVerify && (
+              <section className="crcl-section crcl-form">
+                <h2>Verify savings</h2>
+                <p className="crcl-helper">Provider-verified deletion and bill-verified savings are different states.</p>
+                <label>
+                  <span className="crcl-label-text">Verified monthly ({plan.cost_currency})</span>
+                  <input value={verifiedMonthly} onChange={(e) => setVerifiedMonthly(e.target.value)} inputMode="decimal" />
+                </label>
+                <label>
+                  <span className="crcl-label-text">Evidence note</span>
+                  <textarea value={savingsEvidence} onChange={(e) => setSavingsEvidence(e.target.value)} rows={3} />
+                </label>
+                <button type="button" className="btn btn-secondary" disabled={busy || !verifiedMonthly} onClick={verifySavings}>
+                  Record verified savings
                 </button>
               </section>
             )}

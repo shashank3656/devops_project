@@ -63,8 +63,10 @@ func runCleanupWorkerPass() {
 			continue
 		}
 		st := strings.ToLower(status)
-		if strings.Contains(st, "in-use") || strings.Contains(st, "attached") || strings.Contains(st, "associated") {
+		if strings.Contains(st, "in-use") || strings.Contains(st, "attached") || (strings.Contains(st, "associated") && !strings.Contains(st, "unassociated")) {
 			_ = markCleanupCandidateIneligible(id, "Resource reattached or associated after candidate detection; eligibility removed. History preserved.")
 		}
 	}
+
+	runDueCleanupSchedules()
 }

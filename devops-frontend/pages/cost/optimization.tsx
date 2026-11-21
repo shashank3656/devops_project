@@ -106,6 +106,10 @@ export default function CostOptimizationPage() {
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         {notice ? <div className="alert alert-info" role="status">{notice}</div> : null}
         {recommendations.length ? <p className="cost-review-note">Recommendations require review before changes.</p> : null}
+        <p className="cost-review-note">
+          Looking for unused volumes or static addresses? Use Infrastructure →{' '}
+          <Link href="/cleanup">Cleanup</Link> for account-scoped discovery and owner review (suggest only — does not delete).
+        </p>
         {loading ? <div className="empty-state">Loading recommendations…</div> : null}
         {!loading && !recommendations.length ? (
           <CostSetupFlow

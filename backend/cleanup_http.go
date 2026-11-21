@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -24,12 +25,21 @@ func cleanupHandler(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case rest == "" || rest == "summary":
 		serveCleanupHome(w, r, userID)
+	case rest == "accounts":
+		serveCleanupAccounts(w, r, userID)
+	case rest == "runs":
+		serveCleanupRuns(w, r, userID)
+	case strings.HasPrefix(rest, "runs/"):
+		id, _ := strconv.Atoi(strings.TrimPrefix(rest, "runs/"))
+		serveCleanupRunDetail(w, r, userID, id)
 	case rest == "scan":
 		serveCleanupScan(w, r, userID)
 	case rest == "seed-fixtures":
 		serveCleanupSeedFixtures(w, r, userID)
 	case rest == "candidates":
 		serveCleanupCandidates(w, r, userID)
+	case rest == "candidates/bulk-decision":
+		serveCleanupCandidatesBulkDecision(w, r, userID)
 	case strings.HasPrefix(rest, "candidates/") && strings.HasSuffix(rest, "/decision"):
 		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "candidates/"), "/decision"))
 		serveCleanupCandidateDecision(w, r, userID, id)
@@ -41,8 +51,20 @@ func cleanupHandler(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(rest, "plans/") && strings.HasSuffix(rest, "/preflight"):
 		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "plans/"), "/preflight"))
 		serveCleanupPlanPreflight(w, r, userID, id)
+	case strings.HasPrefix(rest, "plans/") && strings.HasSuffix(rest, "/approve"):
+		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "plans/"), "/approve"))
+		serveCleanupPlanApprove(w, r, userID, id)
 	case strings.HasPrefix(rest, "plans/") && strings.HasSuffix(rest, "/execute"):
-		writeAPIError(w, r, http.StatusConflict, "Execution is disabled in MVP. Enable only after Phase 3 recovery drills (CLEANUP_EXECUTION_ENABLED).", errCleanupBlocked)
+		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "plans/"), "/execute"))
+		serveCleanupPlanExecute(w, r, userID, id)
+	case strings.HasPrefix(rest, "plans/") && strings.HasSuffix(rest, "/verify-savings"):
+		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "plans/"), "/verify-savings"))
+		serveCleanupPlanVerifySavings(w, r, userID, id)
+	case strings.HasPrefix(rest, "plans/") && strings.HasSuffix(rest, "/cancel"):
+		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "plans/"), "/cancel"))
+		serveCleanupPlanCancel(w, r, userID, id)
+	case rest == "schedules":
+		serveCleanupSchedules(w, r, userID)
 	case strings.HasPrefix(rest, "plans/"):
 		id, _ := strconv.Atoi(strings.TrimPrefix(rest, "plans/"))
 		serveCleanupPlanDetail(w, r, userID, id)
@@ -82,15 +104,120 @@ func serveCleanupHome(w http.ResponseWriter, r *http.Request, userID int) {
 		writeAPIError(w, r, http.StatusInternalServerError, "Cleanup summary could not be loaded.", err)
 		return
 	}
+	accounts, _ := listCleanupAccountOptions(projectID, userID)
+	summary.AccountsAvailable = len(accounts)
+	healthy := 0
+	for _, a := range accounts {
+		st := strings.ToLower(a.Status)
+		if st != "disabled" && st != "error" {
+			healthy++
+		}
+	}
+	summary.AccountsHealthy = healthy
+	if summary.AccountsAvailable == 0 {
+		summary.InventoryCoverage = "no_accounts"
+		summary.InventoryNote = "No onboarded cloud accounts are available for this project. Connect an account before running a cleanup scan."
+	}
 	candidates, _ := listCleanupCandidates(projectID, environment, "", 25)
 	plans, _ := listCleanupRetirementPlans(projectID, environment, 10)
+	runs, _ := listCleanupRuns(projectID, environment, 10)
+	charts := buildCleanupCharts(projectID, environment)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"summary":               summary,
-		"candidates":            candidates,
-		"plans":                 plans,
-		"execution_disabled":    cleanupExecutionDisabled(),
-		"note":                  "Potentially unused is evidence for review, not permission to delete. MVP is discovery and owner review only.",
+		"summary":            summary,
+		"candidates":         candidates,
+		"plans":              plans,
+		"runs":               runs,
+		"accounts":           accounts,
+		"charts":             charts,
+		"execution_disabled": cleanupExecutionDisabled(),
+		"note":               "Potentially unused is evidence for review, not permission to delete. Select onboarded cloud accounts and run a manual scan.",
 	})
+}
+
+func serveCleanupAccounts(w http.ResponseWriter, r *http.Request, userID int) {
+	if r.Method != http.MethodGet {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	projectID, _ := strconv.Atoi(r.URL.Query().Get("project_id"))
+	if projectID <= 0 || !userCanAccessCleanupProject(userID, projectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	accounts, err := listCleanupAccountOptions(projectID, userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "Cloud accounts could not be loaded.", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"accounts": accounts})
+}
+
+func serveCleanupRuns(w http.ResponseWriter, r *http.Request, userID int) {
+	switch r.Method {
+	case http.MethodGet:
+		projectID, _ := strconv.Atoi(r.URL.Query().Get("project_id"))
+		if projectID <= 0 || !userCanAccessCleanupProject(userID, projectID) {
+			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+			return
+		}
+		runs, err := listCleanupRuns(projectID, r.URL.Query().Get("environment"), 50)
+		if err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "Runs could not be loaded.", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"runs": runs})
+	case http.MethodPost:
+		var body struct {
+			ProjectID          int      `json:"project_id"`
+			Environment        string   `json:"environment"`
+			CloudAccountIDs    []int    `json:"cloud_account_ids"`
+			Regions            []string `json:"regions"`
+			Rules              []string `json:"rules"`
+			EvidenceWindowDays int      `json:"evidence_window_days"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Invalid JSON body.", errCleanupInvalid)
+			return
+		}
+		if body.ProjectID <= 0 || !userCanAccessCleanupProject(userID, body.ProjectID) {
+			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+			return
+		}
+		if len(body.CloudAccountIDs) == 0 {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Select at least one onboarded cloud account.", errCleanupInvalid)
+			return
+		}
+		if len(body.Regions) == 0 {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Select at least one region.", errCleanupInvalid)
+			return
+		}
+		run, err := createAndExecuteCleanupRun(body.ProjectID, body.Environment, body.CloudAccountIDs, body.Regions, body.Rules, body.EvidenceWindowDays, userID)
+		if err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "Cleanup run could not be started.", err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]interface{}{"run": run, "execution_disabled": cleanupExecutionDisabled()})
+	default:
+		writeMethodNotAllowed(w, r)
+	}
+}
+
+func serveCleanupRunDetail(w http.ResponseWriter, r *http.Request, userID, id int) {
+	if r.Method != http.MethodGet {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	run, err := getCleanupRun(id)
+	if err != nil {
+		writeAPIError(w, r, http.StatusNotFound, "Run not found.", err)
+		return
+	}
+	if !userCanAccessCleanupProject(userID, run.ProjectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	candidates, _ := listCleanupCandidatesFiltered(run.ProjectID, run.Environment, "", run.ID, 100)
+	writeJSON(w, http.StatusOK, map[string]interface{}{"run": run, "candidates": candidates})
 }
 
 func serveCleanupScan(w http.ResponseWriter, r *http.Request, userID int) {
@@ -161,7 +288,8 @@ func serveCleanupCandidates(w http.ResponseWriter, r *http.Request, userID int) 
 	}
 	environment := strings.TrimSpace(r.URL.Query().Get("environment"))
 	state := strings.TrimSpace(r.URL.Query().Get("state"))
-	items, err := listCleanupCandidates(projectID, environment, state, 100)
+	runID, _ := strconv.Atoi(r.URL.Query().Get("cleanup_run_id"))
+	items, err := listCleanupCandidatesFiltered(projectID, environment, state, runID, 100)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Candidates could not be loaded.", err)
 		return
@@ -183,7 +311,51 @@ func serveCleanupCandidateDetail(w http.ResponseWriter, r *http.Request, userID,
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"candidate": item})
+	activity, _ := listCleanupActivity(item.ProjectID, item.ID, 0, 40)
+	linkedPlans := make([]cleanupRetirementPlan, 0)
+	if plans, err := listCleanupRetirementPlans(item.ProjectID, item.Environment, 50); err == nil {
+		for _, p := range plans {
+			for _, cid := range p.CandidateIDs {
+				if cid == item.ID {
+					linkedPlans = append(linkedPlans, p)
+					break
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"candidate":    item,
+		"activity":     activity,
+		"linked_plans": linkedPlans,
+	})
+}
+
+func serveCleanupCandidatesBulkDecision(w http.ResponseWriter, r *http.Request, userID int) {
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	var body struct {
+		ProjectID    int    `json:"project_id"`
+		CandidateIDs []int  `json:"candidate_ids"`
+		Decision     string `json:"decision"`
+		OwnerName    string `json:"owner_name"`
+		Reason       string `json:"reason"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "Invalid JSON body.", errCleanupInvalid)
+		return
+	}
+	if body.ProjectID <= 0 || !userCanAccessCleanupProject(userID, body.ProjectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	n, err := bulkCleanupCandidateDecision(body.ProjectID, body.CandidateIDs, body.Decision, body.OwnerName, body.Reason, userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusUnprocessableEntity, err.Error(), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"updated": n})
 }
 
 func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -201,11 +373,12 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 		return
 	}
 	var body struct {
-		Decision    string `json:"decision"`
-		Reason      string `json:"reason"`
-		OwnerName   string `json:"owner_name"`
-		ReviewDays  int    `json:"review_days"`
-		ReviewUntil string `json:"review_until"`
+		Decision             string   `json:"decision"`
+		Reason               string   `json:"reason"`
+		OwnerName            string   `json:"owner_name"`
+		ReviewDays           int      `json:"review_days"`
+		ReviewUntil          string   `json:"review_until"`
+		SafetyConfirmations  []string `json:"safety_confirmations"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "Invalid JSON body.", errCleanupInvalid)
@@ -238,6 +411,12 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 			return
 		}
 	case cleanupDecisionRetire:
+		if len(body.SafetyConfirmations) > 0 {
+			_ = confirmCleanupSafetyChecks(id, body.SafetyConfirmations, userID)
+			if refreshed, rerr := getCleanupCandidate(id); rerr == nil && refreshed != nil {
+				item = refreshed
+			}
+		}
 		if item.DependencyCoverage == cleanupDepBlocked {
 			writeAPIError(w, r, http.StatusConflict, "Blocked dependency checks prevent proposing retirement.", errCleanupBlocked)
 			return
@@ -255,6 +434,10 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 	}
 	_ = recordCleanupDecision(id, decision, body.Reason, keepUntil, userID)
 	recordCleanupActivity(item.ProjectID, id, 0, userID, "decision_"+decision, body.Reason)
+	if decision == cleanupDecisionAssign || decision == cleanupDecisionInvestigate || decision == cleanupDecisionRetire {
+		updatedNotify, _ := getCleanupCandidate(id)
+		notifyCleanupOwnerReview(updatedNotify, cleanupFirstNonEmpty(body.OwnerName, item.OwnerName), userID)
+	}
 
 	updated, _ := getCleanupCandidate(id)
 	writeJSON(w, http.StatusOK, map[string]interface{}{"candidate": updated})
@@ -285,6 +468,8 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 			IrreversibilityAck   bool     `json:"irreversibility_ack"`
 			ExecutionWindowStart string   `json:"execution_window_start"`
 			ExecutionWindowEnd   string   `json:"execution_window_end"`
+			SafetyConfirmations  []string `json:"safety_confirmations"`
+			DependencyEvidence   string   `json:"dependency_evidence"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "Invalid JSON body.", errCleanupInvalid)
@@ -303,9 +488,17 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 			return
 		}
 
+		if len(body.SafetyConfirmations) > 0 {
+			for _, cid := range body.CandidateIDs {
+				_ = confirmCleanupSafetyChecks(cid, body.SafetyConfirmations, userID)
+			}
+		}
 		targets := make([]map[string]interface{}, 0, len(body.CandidateIDs))
 		var estimated float64
 		depEvidence := make([]string, 0)
+		if strings.TrimSpace(body.DependencyEvidence) != "" {
+			depEvidence = append(depEvidence, strings.TrimSpace(body.DependencyEvidence))
+		}
 		for _, cid := range body.CandidateIDs {
 			cand, err := getCleanupCandidate(cid)
 			if err != nil || cand == nil || cand.ProjectID != body.ProjectID {
@@ -431,6 +624,176 @@ func serveCleanupPlanPreflight(w http.ResponseWriter, r *http.Request, userID, i
 		"plan":               updated,
 		"execution_disabled": cleanupExecutionDisabled(),
 	})
+}
+
+func serveCleanupPlanCancel(w http.ResponseWriter, r *http.Request, userID, id int) {
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	plan, err := getCleanupRetirementPlan(id)
+	if err != nil {
+		writeAPIError(w, r, http.StatusNotFound, "Plan not found.", err)
+		return
+	}
+	if !userCanAccessCleanupProject(userID, plan.ProjectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	updated, err := cancelCleanupPlan(id, userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusConflict, err.Error(), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"plan": updated})
+}
+
+func serveCleanupPlanApprove(w http.ResponseWriter, r *http.Request, userID, id int) {
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	plan, err := getCleanupRetirementPlan(id)
+	if err != nil {
+		writeAPIError(w, r, http.StatusNotFound, "Plan not found.", err)
+		return
+	}
+	if !userCanAccessCleanupProject(userID, plan.ProjectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	updated, err := approveCleanupPlan(id, userID)
+	if err != nil {
+		status := http.StatusConflict
+		if err == errCleanupNotFound {
+			status = http.StatusNotFound
+		}
+		writeAPIError(w, r, status, err.Error(), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"plan":               updated,
+		"execution_disabled": cleanupExecutionDisabled(),
+		"execution_mode":     cleanupExecutionMode(),
+	})
+}
+
+func serveCleanupPlanExecute(w http.ResponseWriter, r *http.Request, userID, id int) {
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	if cleanupExecutionDisabled() {
+		writeAPIError(w, r, http.StatusConflict, "Execution is disabled until CLEANUP_EXECUTION_ENABLED=true after Phase 3 recovery drills.", errCleanupBlocked)
+		return
+	}
+	plan, err := getCleanupRetirementPlan(id)
+	if err != nil {
+		writeAPIError(w, r, http.StatusNotFound, "Plan not found.", err)
+		return
+	}
+	if !userCanAccessCleanupProject(userID, plan.ProjectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	var body struct {
+		ConfirmPhrase string `json:"confirm_phrase"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body)
+	if !strings.EqualFold(strings.TrimSpace(body.ConfirmPhrase), "DELETE") {
+		writeAPIError(w, r, http.StatusUnprocessableEntity, "confirm_phrase must be DELETE to execute.", errCleanupInvalid)
+		return
+	}
+	updated, attempts, err := executeCleanupPlan(id, userID)
+	if err != nil {
+		status := http.StatusConflict
+		if err == errCleanupNotFound {
+			status = http.StatusNotFound
+		}
+		writeAPIError(w, r, status, err.Error(), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"plan":               updated,
+		"attempts":           attempts,
+		"execution_disabled": false,
+		"execution_mode":     cleanupExecutionMode(),
+	})
+}
+
+func serveCleanupPlanVerifySavings(w http.ResponseWriter, r *http.Request, userID, id int) {
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w, r)
+		return
+	}
+	plan, err := getCleanupRetirementPlan(id)
+	if err != nil {
+		writeAPIError(w, r, http.StatusNotFound, "Plan not found.", err)
+		return
+	}
+	if !userCanAccessCleanupProject(userID, plan.ProjectID) {
+		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	var body struct {
+		VerifiedMonthly float64 `json:"verified_monthly"`
+		Evidence        string  `json:"evidence"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "Invalid JSON body.", errCleanupInvalid)
+		return
+	}
+	updated, err := verifyCleanupPlanSavings(id, userID, body.VerifiedMonthly, body.Evidence)
+	if err != nil {
+		status := http.StatusConflict
+		if err == errCleanupInvalid {
+			status = http.StatusUnprocessableEntity
+		}
+		writeAPIError(w, r, status, err.Error(), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"plan": updated})
+}
+
+func serveCleanupSchedules(w http.ResponseWriter, r *http.Request, userID int) {
+	switch r.Method {
+	case http.MethodGet:
+		projectID, _ := strconv.Atoi(r.URL.Query().Get("project_id"))
+		if projectID <= 0 || !userCanAccessCleanupProject(userID, projectID) {
+			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+			return
+		}
+		item, _ := getCleanupSchedule(projectID, r.URL.Query().Get("environment"))
+		writeJSON(w, http.StatusOK, map[string]interface{}{"schedule": item})
+	case http.MethodPost:
+		var body struct {
+			ProjectID          int      `json:"project_id"`
+			Environment        string   `json:"environment"`
+			Enabled            bool     `json:"enabled"`
+			CloudAccountIDs    []int    `json:"cloud_account_ids"`
+			Regions            []string `json:"regions"`
+			Rules              []string `json:"rules"`
+			EvidenceWindowDays int      `json:"evidence_window_days"`
+			CronNote           string   `json:"cron_note"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "Invalid JSON body.", errCleanupInvalid)
+			return
+		}
+		if body.ProjectID <= 0 || !userCanAccessCleanupProject(userID, body.ProjectID) {
+			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+			return
+		}
+		item, err := upsertCleanupSchedule(body.ProjectID, body.Environment, body.Enabled, body.CloudAccountIDs, body.Regions, body.Rules, body.EvidenceWindowDays, body.CronNote, userID)
+		if err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "Schedule could not be saved.", err)
+			return
+		}
+		recordCleanupActivity(body.ProjectID, 0, 0, userID, "schedule_upsert", fmt.Sprintf("enabled=%v", body.Enabled))
+		writeJSON(w, http.StatusOK, map[string]interface{}{"schedule": item})
+	default:
+		writeMethodNotAllowed(w, r)
+	}
 }
 
 func userCanAccessCleanupProject(userID, projectID int) bool {

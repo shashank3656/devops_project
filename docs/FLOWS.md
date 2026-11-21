@@ -331,16 +331,19 @@ Infrastructure → **Cleanup** (`/cleanup`).
 
 ### How a candidate is reviewed
 
-1. Run discovery scan (or seed non-prod fixtures). Inventory coverage is shown — incomplete scans never prove continuous inactivity.
-2. Open a candidate. Summary says “Potentially unused …”, never “Safe to delete”.
-3. Dependency tab shows Passed / Blocked / Unknown with source timestamps. Unknowns are recorded, not treated as absent.
-4. Owner review: Keep (optional review date), Investigate, Assign owner, or Propose retirement. Owner silence is never consent.
-5. Create an immutable retirement plan with exact resource IDs, rationale, backup refs, and irreversibility acknowledgement.
-6. Run preflight. Execution stays disabled in MVP (`CLEANUP_EXECUTION_ENABLED` unset). Deletion and verified savings are separate states.
+1. Ensure NF-01 cloud accounts are onboarded. Cleanup home shows scorecards, charts, and a coverage banner; no accounts → CTA to Cloud Accounts.
+2. **Run cleanup scan**: select onboarded account(s) → regions → rules → evidence window → start. Coverage records scanned vs skipped accounts/regions.
+3. Open a candidate. Summary says “Potentially unused …”, never “Safe to delete”.
+4. Dependency tab shows Passed / Blocked / Unknown with source timestamps. Unknowns are recorded, not treated as absent.
+5. Owner review: Keep (optional review date), Investigate, Assign owner, or Propose retirement. Owner silence is never consent.
+6. Create an immutable retirement plan with exact resource IDs, rationale, backup refs, safety confirmations (IaC/activity), and irreversibility acknowledgement.
+7. Run preflight. A **separate approver** approves the plan.
+8. When `CLEANUP_EXECUTION_ENABLED=true`, execute with `confirm_phrase=DELETE` (default **simulate** mode). Live cloud deletes also need `CLEANUP_LIVE_DELETE` + `CLEANUP_EXECUTION_MODE=live`. One resource at a time; partial failure stops the rest.
+9. Record bill-verified savings later via verify-savings — deletion and savings stay separate states.
 
 ### What it does not do
 
-Automatic deletion, bulk destructive execution, inventing quarantine actions, or treating tags alone as quarantine.
+Automatic deletion without flags, bulk destructive execution, inventing quarantine actions, or treating tags alone as quarantine.
 
 ---
 

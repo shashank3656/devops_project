@@ -655,20 +655,28 @@ Agent packaging: `workers/connectivity-agent/`, `helm/connectivity-agent/`.
 
 ## DevOps — Resource Cleanup Lifecycle (CLOUD-RCL-01)
 
-Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. MVP is discovery and owner review; execution stays disabled.
+Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. Discovery + review always on; execution needs dual kill-switch.
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/cleanup` | devops | Summary cards, candidates, plans for `project_id`. |
-| POST | `/api/cleanup/scan` | devops | Discovery scan against cloud inventory (versioned snapshot + completeness). |
+| GET | `/api/cleanup` | devops | Scorecards, charts, coverage, onboarded accounts, runs, candidates, plans. |
+| GET | `/api/cleanup/accounts` | devops | Onboarded cloud accounts available for manual scan. |
+| GET/POST | `/api/cleanup/runs` | devops | List runs or start **manual** account/region/rule scan. |
+| GET | `/api/cleanup/runs/:id` | devops | Run detail + per-account/region coverage + candidates from that run. |
+| POST | `/api/cleanup/scan` | devops | Legacy unscoped scan (prefer `/runs`). |
 | POST | `/api/cleanup/seed-fixtures` | devops | Non-prod fixtures only. |
-| GET | `/api/cleanup/candidates` | devops | List candidates (`state` optional). |
+| GET | `/api/cleanup/candidates` | devops | List candidates (`state`, `cleanup_run_id` optional). |
 | GET | `/api/cleanup/candidates/:id` | devops | Detail with dependency checks and ownership decisions. |
-| POST | `/api/cleanup/candidates/:id/decision` | devops | `keep` / `investigate` / `assign` / `retire`. |
+| POST | `/api/cleanup/candidates/:id/decision` | devops | `keep` / `investigate` / `assign` / `retire` (+ optional `safety_confirmations`). |
+| POST | `/api/cleanup/candidates/bulk-decision` | devops | Bulk `assign` or `investigate` (no destructive bulk). |
 | GET/POST | `/api/cleanup/plans` | devops | List or create immutable retirement plan (requires irreversibility ack). |
-| GET | `/api/cleanup/plans/:id` | devops | Plan detail + embedded candidates. |
+| GET | `/api/cleanup/plans/:id` | devops | Plan detail + candidates + execution attempts. |
 | POST | `/api/cleanup/plans/:id/preflight` | devops | Recheck attachments, ownership, holds, evidence freshness. |
-| POST | `/api/cleanup/plans/:id/execute` | devops | **Conflict in MVP** unless `CLEANUP_EXECUTION_ENABLED=true` after Phase 3 drills. |
+| POST | `/api/cleanup/plans/:id/approve` | devops | Separate approver (default policy) marks plan approved. |
+| POST | `/api/cleanup/plans/:id/cancel` | devops | Cancel plan before/during review (not while executing). |
+| POST | `/api/cleanup/plans/:id/execute` | devops | Requires `CLEANUP_EXECUTION_ENABLED` + `confirm_phrase=DELETE`. Mode `simulate` default; live needs `CLEANUP_LIVE_DELETE`. |
+| POST | `/api/cleanup/plans/:id/verify-savings` | devops | Bill-verified savings after provider-verified completion. |
+| GET/POST | `/api/cleanup/schedules` | devops | Optional discovery schedule (`CLEANUP_AUTO_SCHEDULE_ENABLED`). |
 
 ---
 

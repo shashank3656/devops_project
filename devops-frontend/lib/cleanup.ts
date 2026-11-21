@@ -4,6 +4,7 @@ export type CleanupReviewState =
   | 'owner_review'
   | 'kept'
   | 'retirement_proposed'
+  | 'retired'
   | 'ineligible';
 
 export type CleanupDepStatus = 'passed' | 'blocked' | 'unknown';
@@ -35,6 +36,8 @@ export interface CleanupCandidate {
   environment: string;
   provider: string;
   account_id: string;
+  cloud_account_id?: number;
+  cleanup_run_id?: number;
   region: string;
   resource_type: string;
   resource_id: string;
@@ -88,10 +91,33 @@ export interface CleanupRetirementPlan {
   cost_currency: string;
   preflight_json?: string;
   execution_disabled: boolean;
+  execution_mode?: string;
+  recovery_limits?: string;
   created_by?: number;
   created_at: string;
   updated_at: string;
   candidates?: CleanupCandidate[];
+  execution_attempts?: CleanupExecutionAttempt[];
+}
+
+export interface CleanupExecutionAttempt {
+  id: number;
+  plan_id: number;
+  candidate_id: number;
+  resource_id: string;
+  resource_type: string;
+  status: string;
+  mode: string;
+  provider_op_id: string;
+  intent_json?: string;
+  result_json?: string;
+  error: string;
+  recovery_note: string;
+  verified_absent: boolean;
+  actor_user_id?: number;
+  started_at?: string;
+  finished_at?: string;
+  created_at: string;
 }
 
 export interface CleanupSummary {
@@ -103,7 +129,89 @@ export interface CleanupSummary {
   currency: string;
   inventory_coverage: string;
   inventory_note: string;
+  accounts_available: number;
+  accounts_healthy: number;
+  runs_completed: number;
   period_hours: number;
+}
+
+export interface CleanupAccountOption {
+  id: number;
+  provider: string;
+  account_id: string;
+  display_name: string;
+  status: string;
+  project_id?: number;
+  environments: string[];
+  regions: string[];
+}
+
+export interface CleanupRunAccountResult {
+  id: number;
+  run_id: number;
+  cloud_account_id: number;
+  account_label: string;
+  provider: string;
+  account_ref: string;
+  region: string;
+  complete: boolean;
+  resource_count: number;
+  candidates: number;
+  error: string;
+  scanned_at: string;
+}
+
+export interface CleanupRun {
+  id: number;
+  project_id: number;
+  environment: string;
+  status: string;
+  evidence_window_days: number;
+  cloud_account_ids: number[];
+  regions: string[];
+  rules: string[];
+  coverage_json?: string;
+  candidates_created: number;
+  accounts_scanned: number;
+  accounts_skipped: number;
+  note: string;
+  created_by?: number;
+  started_at?: string;
+  finished_at?: string;
+  created_at: string;
+  account_results?: CleanupRunAccountResult[];
+}
+
+export interface CleanupCharts {
+  by_type: { name: string; count: number; value?: number }[];
+  trend: { day: string; detected: number; kept: number; proposed: number }[];
+  funnel: { name: string; count: number; value?: number }[];
+}
+
+export interface CleanupActivityItem {
+  id: number;
+  project_id: number;
+  candidate_id?: number;
+  plan_id?: number;
+  actor_user_id?: number;
+  action: string;
+  summary: string;
+  created_at: string;
+}
+
+export interface CleanupSchedule {
+  id: number;
+  project_id: number;
+  environment: string;
+  enabled: boolean;
+  cloud_account_ids: number[];
+  regions: string[];
+  rules: string[];
+  evidence_window_days: number;
+  cron_note: string;
+  last_run_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export function canManageCleanup(): boolean {
@@ -139,6 +247,7 @@ export function reviewStateLabel(state: string): string {
     case 'owner_review': return 'Owner review';
     case 'kept': return 'Kept';
     case 'retirement_proposed': return 'Retirement proposed';
+    case 'retired': return 'Retired';
     case 'ineligible': return 'Ineligible';
     default: return state || 'Unknown';
   }
@@ -151,6 +260,7 @@ export function reviewStateTone(state: string): string {
     case 'owner_review': return 'info';
     case 'kept': return 'neutral';
     case 'retirement_proposed': return 'approved';
+    case 'retired': return 'success';
     case 'ineligible': return 'critical';
     default: return 'neutral';
   }
@@ -174,11 +284,15 @@ export function depLabel(status: string): string {
 
 export function planStatusTone(status: string): string {
   switch ((status || '').toLowerCase()) {
-    case 'approved': return 'approved';
-    case 'awaiting_approval': return 'info';
+    case 'approved':
+    case 'scheduled': return 'approved';
+    case 'awaiting_approval':
+    case 'rechecking':
+    case 'executing': return 'info';
     case 'invalidated':
     case 'failed':
-    case 'cancelled': return 'critical';
+    case 'cancelled':
+    case 'partial': return 'critical';
     case 'completed': return 'success';
     default: return 'neutral';
   }

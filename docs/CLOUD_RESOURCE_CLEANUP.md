@@ -1,56 +1,92 @@
 # CLOUD-RCL-01 — Resource Cleanup Lifecycle
 
-Identify potentially unused resources, verify dependencies and ownership, and track reviewed retirement safely. **MVP is discovery and owner review only — no automatic deletion.**
+Identify potentially unused resources, verify dependencies and ownership, and track reviewed retirement safely.
 
 ## Phases
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Read-only discovery + owner Keep / Investigate / Assign / Retire | Implemented |
-| 2 | Retirement plan generation, irreversibility ack, preflight | Implemented (execution still disabled) |
-| 3 | Narrow execution adapters after recovery drills | Gated — `CLEANUP_EXECUTION_ENABLED` |
+| 2 | Retirement plan generation, irreversibility ack, preflight | Implemented |
+| 3 | Narrow execution adapters, approval separation, savings verification | Implemented (dual kill-switch) |
+| C | Run history filters + Cost soft-link | Implemented |
+| D | Optional discovery schedule | Implemented (opt-in) |
 
 ## Navigation
 
 Infrastructure → **Cleanup** (`/cleanup`)
 
-- `/cleanup` — summary cards, candidates, plans
-- `/cleanup/[id]` — candidate detail + review drawer
-- `/cleanup/new` — propose retirement plan
-- `/cleanup/plan/[id]` — plan detail + preflight (Execute disabled)
+- `/cleanup` — scorecards, charts, coverage banner, recent scans (status filter), candidates, onboarded accounts
+- `/cleanup/runs/new` — **manual run wizard**: select onboarded cloud accounts → regions → rules → start
+- `/cleanup/runs/[id]` — run status, per-account/region coverage, and candidates from that run
+- `/cleanup/[id]` — candidate detail tabs (Overview, Dependencies, Activity evidence, Retirement plan, Audit)
+- `/cleanup/new` — propose retirement plan (safety confirmations, execution window, irreversibility)
+- `/cleanup/plan/[id]` — approve / cancel / execute (when enabled) / verify savings
+
+Prerequisite: NF-01 **Cloud Accounts** onboarded. No connected account → empty state CTA to `/cloud-accounts`.
 
 ## Pilot rules
 
 - Unattached block volumes (evidence window default 14 days, configurable)
 - Unassociated static addresses
 
-“Unattached”, “idle”, or “old” is evidence for review, **not** permission to delete. Scan gaps mark evidence incomplete. Owner silence never becomes consent.
+“Unattached”, “idle”, or “old” is evidence for review, **not** permission to delete. Scan gaps mark evidence incomplete. Owner silence never becomes consent. Quarantine is **not** offered for pilot adapters (no reversible restore path).
+
+## Phase 3 execution
+
+Dual kill-switch:
+
+1. `CLEANUP_EXECUTION_ENABLED=true` — unlocks `/plans/{id}/execute`
+2. Default mode is **`simulate`** (records intent + marks inventory retired for drills). Live cloud deletes require `CLEANUP_EXECUTION_MODE=live` **and** `CLEANUP_LIVE_DELETE=true`.
+
+Flow:
+
+1. Owner proposes retirement with safety confirmations (`iac_unmanaged`, `activity_reviewed`).
+2. Create immutable plan with irreversibility acknowledgement.
+3. Run preflight — unknown/blocked safety deps block approval and execution.
+4. **Separate approver** approves (default; disable with `CLEANUP_REQUIRE_SEPARATE_APPROVER=false`).
+5. Execute one resource at a time with `confirm_phrase=DELETE`. Partial failure stops the rest.
+6. Provider verification (simulate: drill success; live: EC2 Describe after DeleteVolume / ReleaseAddress).
+7. Later **verify-savings** records bill impact separately from deletion.
+
+Recovery limits are shown before execute. Deleted volumes depend on prior backups; released addresses may be unrecoverable.
 
 ## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/cleanup` | Summary + candidates + plans |
-| POST | `/api/cleanup/scan` | Run discovery against cloud inventory |
-| GET | `/api/cleanup/candidates` | List candidates |
+| GET | `/api/cleanup` | Scorecards + charts + coverage + accounts + runs + candidates + plans |
+| GET | `/api/cleanup/accounts` | Onboarded cloud accounts available for this project |
+| POST | `/api/cleanup/runs` | **Manual** scan: `cloud_account_ids`, `regions`, `rules`, evidence window |
+| GET | `/api/cleanup/runs` | List runs |
+| GET | `/api/cleanup/runs/{id}` | Run detail + account/region coverage + candidates |
+| POST | `/api/cleanup/scan` | Legacy unscoped scan (prefer `/runs`) |
+| POST | `/api/cleanup/seed-fixtures` | Non-prod demo candidates (blocked in production) |
+| GET | `/api/cleanup/candidates` | List candidates (`state`, `cleanup_run_id` optional) |
 | GET | `/api/cleanup/candidates/{id}` | Detail + dependency checks + decisions |
-| POST | `/api/cleanup/candidates/{id}/decision` | keep / investigate / assign / retire |
+| POST | `/api/cleanup/candidates/{id}/decision` | keep / investigate / assign / retire (+ optional `safety_confirmations`) |
+| POST | `/api/cleanup/candidates/bulk-decision` | Bulk assign / investigate only |
 | POST | `/api/cleanup/plans` | Create immutable retirement plan |
-| GET | `/api/cleanup/plans/{id}` | Plan detail |
+| GET | `/api/cleanup/plans/{id}` | Plan detail + execution attempts |
 | POST | `/api/cleanup/plans/{id}/preflight` | Recheck blockers/warnings |
-| POST | `/api/cleanup/plans/{id}/execute` | **Disabled in MVP** |
+| POST | `/api/cleanup/plans/{id}/approve` | Separate approver marks plan approved |
+| POST | `/api/cleanup/plans/{id}/cancel` | Cancel plan (not while executing) |
+| POST | `/api/cleanup/plans/{id}/execute` | Narrow adapters (requires flags + `confirm_phrase=DELETE`) |
+| POST | `/api/cleanup/plans/{id}/verify-savings` | Bill-verified savings (separate from deletion) |
+| GET/POST | `/api/cleanup/schedules` | Optional discovery schedule (needs `CLEANUP_AUTO_SCHEDULE_ENABLED`) |
 
 Aliased under `/api/devops/cleanup/*`.
 
 ## Safety
 
-- Read-only discovery; execution endpoint returns conflict unless Phase 3 flag is set
-- Dependency coverage records Passed / Blocked / Unknown (unknown ≠ absent)
+- Discovery identity separate from executor; live delete uses cloud-account assume-role / static ref
+- Dependency coverage records Passed / Blocked / Unknown (unknown ≠ absent; unknowns block execution)
 - Protected/DR/retention signals block eligibility
-- IaC ownership unknown remains an execution blocker
+- IaC ownership unknown remains an execution blocker until operator confirms unmanaged / source-of-truth change
 - Reattached resources lose eligibility; history preserved
 - Expired Keep exceptions return to owner review
 - Never show a green “Safe to delete” badge
+- Partial batch failure stops remaining actions
 
 ## Configuration
 

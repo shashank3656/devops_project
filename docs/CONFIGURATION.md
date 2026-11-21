@@ -150,7 +150,11 @@ Recommended pattern:
 | `CLEANUP_INACTIVITY_DAYS` | Evidence window for unattached/unassociated rules (default `14`). |
 | `CLEANUP_WORKER_INTERVAL_SEC` | Background pass interval (default `21600` = 6h). |
 | `CLEANUP_DISABLE_DISCOVERY` | When `true`, skips discovery scans/worker. |
-| `CLEANUP_EXECUTION_ENABLED` | Phase 3 only. When unset/false, `/plans/{id}/execute` stays disabled. |
+| `CLEANUP_EXECUTION_ENABLED` | Phase 3. When unset/false, `/plans/{id}/execute` stays disabled. |
+| `CLEANUP_EXECUTION_MODE` | `simulate` (default) or `live`. Simulate records drill intent without cloud deletes. |
+| `CLEANUP_LIVE_DELETE` | Second kill-switch. Required with mode=`live` for EC2 DeleteVolume / ReleaseAddress. |
+| `CLEANUP_REQUIRE_SEPARATE_APPROVER` | Default `true`. Owner cannot approve their own retirement plan. |
+| `CLEANUP_AUTO_SCHEDULE_ENABLED` | When `true`, worker runs enabled `/api/cleanup/schedules` ~daily. |
 | `ALLOW_CLEANUP_FIXTURES` | Non-prod seed fixtures; blocked in production unless explicitly allowed. |
 
 ## Recommended Production Practice

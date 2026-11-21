@@ -24,6 +24,9 @@ export default function CleanupNewPlanPage() {
   const [rationale, setRationale] = useState('');
   const [backupRefs, setBackupRefs] = useState('');
   const [ack, setAck] = useState(false);
+  const [safetyConfirm, setSafetyConfirm] = useState(false);
+  const [windowStart, setWindowStart] = useState('');
+  const [windowEnd, setWindowEnd] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -77,7 +80,7 @@ export default function CleanupNewPlanPage() {
           Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
+          body: JSON.stringify({
           project_id: Number(projectId),
           environment,
           title,
@@ -85,6 +88,14 @@ export default function CleanupNewPlanPage() {
           candidate_ids: selected,
           backup_refs: backupRefs,
           irreversibility_ack: ack,
+          safety_confirmations: safetyConfirm
+            ? ['iac_unmanaged', 'activity_reviewed']
+            : [],
+          dependency_evidence: safetyConfirm
+            ? 'Operator confirmed unmanaged IaC and reviewed activity evidence.'
+            : '',
+          execution_window_start: windowStart ? new Date(windowStart).toISOString() : '',
+          execution_window_end: windowEnd ? new Date(windowEnd).toISOString() : '',
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -114,7 +125,7 @@ export default function CleanupNewPlanPage() {
             <h1>Propose retirement</h1>
             <p className="crcl-subtitle">
               Bind exact resource IDs, dependency evidence, backup references, and irreversibility acknowledgement.
-              Backup existence does not prove restore success. Execution stays disabled in MVP.
+              Backup existence does not prove restore success. Execution requires Phase 3 flags and approval.
             </p>
           </div>
         </header>
@@ -178,9 +189,21 @@ export default function CleanupNewPlanPage() {
             />
             <span className="crcl-helper">Document recovery limits. Deleted disk data may depend on verified backups; released addresses may be unrecoverable.</span>
           </label>
+          <label>
+            <span className="crcl-label-text">Execution window start (optional)</span>
+            <input type="datetime-local" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} />
+          </label>
+          <label>
+            <span className="crcl-label-text">Execution window end (optional)</span>
+            <input type="datetime-local" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} />
+          </label>
+          <label className="crcl-check">
+            <input type="checkbox" checked={safetyConfirm} onChange={(e) => setSafetyConfirm(e.target.checked)} />
+            I confirm these resources are not IaC-managed (or change is applied in source of truth) and activity evidence was reviewed for the full window.
+          </label>
           <label className="crcl-check">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-            I acknowledge irreversible effects for the exact listed resources and that execution is not enabled in this MVP.
+            I acknowledge irreversible effects for the exact listed resources. Recovery may be impossible after release/delete.
           </label>
           <p className="crcl-helper">Estimated marginal cost for selected targets: {formatCleanupCost(estimated)}</p>
           <div className="crcl-header-actions">
@@ -188,7 +211,7 @@ export default function CleanupNewPlanPage() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || !ack || selected.length === 0 || !projectId}
+              disabled={busy || !ack || !safetyConfirm || selected.length === 0 || !projectId}
               onClick={createPlan}
             >
               {busy ? 'Creating…' : 'Create retirement plan'}

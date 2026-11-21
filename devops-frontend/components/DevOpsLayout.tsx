@@ -104,6 +104,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/connectivity/[id]': 'Diagnostic',
   '/cleanup': 'Cleanup',
   '/cleanup/new': 'Propose retirement',
+  '/cleanup/runs/new': 'Run cleanup scan',
+  '/cleanup/runs/[id]': 'Cleanup run',
   '/cleanup/[id]': 'Cleanup candidate',
   '/cleanup/plan/[id]': 'Retirement plan',
   '/cost': 'Cost overview',
@@ -987,7 +989,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       { href: '/connectivity/agents', label: 'Probe agents' },
     ] },
     { href: '/cleanup', label: 'Cleanup', Icon: IconFileText, children: [
-      { href: '/cleanup', label: 'Candidates' },
+      { href: '/cleanup', label: 'Overview' },
+      { href: '/cleanup/runs/new', label: 'Run cleanup scan' },
       { href: '/cleanup/new', label: 'Propose retirement' },
     ] },
     { href: '/promotions', label: 'Releases', Icon: IconFileText },

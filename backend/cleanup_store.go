@@ -17,7 +17,7 @@ var (
 )
 
 func summarizeCleanup(projectID int, environment string) (cleanupSummary, error) {
-	out := cleanupSummary{Currency: "USD", PeriodHours: 24, InventoryCoverage: "missing", InventoryNote: "No inventory scan recorded for this project yet."}
+	out := cleanupSummary{Currency: "USD", PeriodHours: 24, InventoryCoverage: "missing", InventoryNote: "No manual cleanup scan recorded for this project yet. Select onboarded cloud accounts and run a scan."}
 	if DB == nil || projectID <= 0 {
 		return out, errCleanupInvalid
 	}
@@ -33,6 +33,7 @@ func summarizeCleanup(projectID int, environment string) (cleanupSummary, error)
 	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id = $1`+envClause+` AND status = 'approved'`, args...).Scan(&out.ApprovedPlans)
 	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id = $1`+envClause+` AND savings_state = 'verified'`, args...).Scan(&out.VerifiedSavings)
 	_ = DB.QueryRow(`SELECT COALESCE(SUM(estimated_cost_monthly),0) FROM cleanup_candidates WHERE project_id = $1`+envClause+` AND review_state IN ('detected','investigating','owner_review','retirement_proposed')`, args...).Scan(&out.PotentialMonthly)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_runs WHERE project_id = $1`+envClause+` AND status IN ('completed','partial')`, args...).Scan(&out.RunsCompleted)
 
 	var snapComplete bool
 	var snapNote string
@@ -48,13 +49,17 @@ func summarizeCleanup(projectID int, environment string) (cleanupSummary, error)
 		}
 		out.InventoryNote = snapNote
 		if out.InventoryNote == "" && snapAt.Valid {
-			out.InventoryNote = fmt.Sprintf("Last inventory scan %s.", snapAt.Time.UTC().Format(time.RFC3339))
+			out.InventoryNote = fmt.Sprintf("Last cleanup scan %s.", snapAt.Time.UTC().Format(time.RFC3339))
 		}
 	}
 	return out, nil
 }
 
 func listCleanupCandidates(projectID int, environment, state string, limit int) ([]cleanupCandidate, error) {
+	return listCleanupCandidatesFiltered(projectID, environment, state, 0, limit)
+}
+
+func listCleanupCandidatesFiltered(projectID int, environment, state string, runID, limit int) ([]cleanupCandidate, error) {
 	if DB == nil || projectID <= 0 {
 		return nil, errCleanupInvalid
 	}
@@ -62,7 +67,7 @@ func listCleanupCandidates(projectID int, environment, state string, limit int) 
 		limit = 50
 	}
 	args := []interface{}{projectID}
-	q := `SELECT id, project_id, environment, provider, account_id, region, resource_type, resource_id, display_name,
+	q := `SELECT id, project_id, environment, provider, account_id, cloud_account_id, cleanup_run_id, region, resource_type, resource_id, display_name,
 		rule_id, rule_version, reason, evidence_window_days, evidence_complete, evidence_summary, dependency_coverage,
 		owner_name, owner_user_id, estimated_cost_monthly, cost_currency, cost_confidence, review_state, keep_until,
 		inventory_resource_id, snapshot_json, created_at, updated_at
@@ -74,6 +79,10 @@ func listCleanupCandidates(projectID int, environment, state string, limit int) 
 	if strings.TrimSpace(state) != "" {
 		args = append(args, strings.TrimSpace(state))
 		q += fmt.Sprintf(` AND review_state = $%d`, len(args))
+	}
+	if runID > 0 {
+		args = append(args, runID)
+		q += fmt.Sprintf(` AND cleanup_run_id = $%d`, len(args))
 	}
 	args = append(args, limit)
 	q += fmt.Sprintf(` ORDER BY updated_at DESC LIMIT $%d`, len(args))
@@ -98,7 +107,7 @@ func getCleanupCandidate(id int) (*cleanupCandidate, error) {
 	if DB == nil || id <= 0 {
 		return nil, errCleanupNotFound
 	}
-	row := DB.QueryRow(`SELECT id, project_id, environment, provider, account_id, region, resource_type, resource_id, display_name,
+	row := DB.QueryRow(`SELECT id, project_id, environment, provider, account_id, cloud_account_id, cleanup_run_id, region, resource_type, resource_id, display_name,
 		rule_id, rule_version, reason, evidence_window_days, evidence_complete, evidence_summary, dependency_coverage,
 		owner_name, owner_user_id, estimated_cost_monthly, cost_currency, cost_confidence, review_state, keep_until,
 		inventory_resource_id, snapshot_json, created_at, updated_at
@@ -126,9 +135,11 @@ func scanCleanupCandidate(row scannable) (cleanupCandidate, error) {
 	var ownerID sql.NullInt64
 	var keepUntil sql.NullTime
 	var invID sql.NullInt64
+	var cloudAcct sql.NullInt64
+	var runID sql.NullInt64
 	var cost sql.NullFloat64
 	err := row.Scan(
-		&item.ID, &item.ProjectID, &item.Environment, &item.Provider, &item.AccountID, &item.Region,
+		&item.ID, &item.ProjectID, &item.Environment, &item.Provider, &item.AccountID, &cloudAcct, &runID, &item.Region,
 		&item.ResourceType, &item.ResourceID, &item.DisplayName, &item.RuleID, &item.RuleVersion, &item.Reason,
 		&item.EvidenceWindowDays, &item.EvidenceComplete, &item.EvidenceSummary, &item.DependencyCoverage,
 		&item.OwnerName, &ownerID, &cost, &item.CostCurrency, &item.CostConfidence, &item.ReviewState, &keepUntil,
@@ -148,6 +159,14 @@ func scanCleanupCandidate(row scannable) (cleanupCandidate, error) {
 	if invID.Valid {
 		v := int(invID.Int64)
 		item.InventoryResourceID = &v
+	}
+	if cloudAcct.Valid {
+		v := int(cloudAcct.Int64)
+		item.CloudAccountID = &v
+	}
+	if runID.Valid {
+		v := int(runID.Int64)
+		item.CleanupRunID = &v
 	}
 	if cost.Valid {
 		v := cost.Float64
@@ -197,11 +216,13 @@ func upsertCleanupCandidate(item cleanupCandidate) (cleanupCandidate, error) {
 				project_id=$2, environment=$3, display_name=$4, reason=$5, evidence_window_days=$6,
 				evidence_complete=$7, evidence_summary=$8, dependency_coverage=$9, owner_name=$10,
 				estimated_cost_monthly=$11, cost_currency=$12, cost_confidence=$13, inventory_resource_id=$14,
-				snapshot_json=$15, updated_at=CURRENT_TIMESTAMP
+				snapshot_json=$15, cloud_account_id=COALESCE($16, cloud_account_id),
+				cleanup_run_id=COALESCE($17, cleanup_run_id), updated_at=CURRENT_TIMESTAMP
 			WHERE id=$1`,
 			existingID, item.ProjectID, item.Environment, item.DisplayName, item.Reason, item.EvidenceWindowDays,
 			item.EvidenceComplete, item.EvidenceSummary, item.DependencyCoverage, item.OwnerName,
 			item.EstimatedCostMonthly, item.CostCurrency, item.CostConfidence, item.InventoryResourceID, item.SnapshotJSON,
+			item.CloudAccountID, item.CleanupRunID,
 		)
 		if err != nil {
 			return item, err
@@ -214,14 +235,15 @@ func upsertCleanupCandidate(item cleanupCandidate) (cleanupCandidate, error) {
 			project_id, environment, provider, account_id, region, resource_type, resource_id, display_name,
 			rule_id, rule_version, reason, evidence_window_days, evidence_complete, evidence_summary,
 			dependency_coverage, owner_name, owner_user_id, estimated_cost_monthly, cost_currency, cost_confidence,
-			review_state, inventory_resource_id, snapshot_json
+			review_state, inventory_resource_id, snapshot_json, cloud_account_id, cleanup_run_id
 		) VALUES (
-			$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23
+			$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25
 		) RETURNING id`,
 		item.ProjectID, item.Environment, item.Provider, item.AccountID, item.Region, item.ResourceType, item.ResourceID,
 		item.DisplayName, item.RuleID, item.RuleVersion, item.Reason, item.EvidenceWindowDays, item.EvidenceComplete,
 		item.EvidenceSummary, item.DependencyCoverage, item.OwnerName, item.OwnerUserID, item.EstimatedCostMonthly,
 		item.CostCurrency, item.CostConfidence, item.ReviewState, item.InventoryResourceID, item.SnapshotJSON,
+		item.CloudAccountID, item.CleanupRunID,
 	).Scan(&item.ID)
 	if err != nil {
 		return item, err
@@ -449,10 +471,19 @@ func getCleanupRetirementPlan(id int) (*cleanupRetirementPlan, error) {
 		plan.VerifiedMonthly = &v
 	}
 	plan.ExecutionDisabled = cleanupExecutionDisabled()
+	plan.ExecutionMode = cleanupExecutionMode()
 	for _, cid := range plan.CandidateIDs {
 		if c, err := getCleanupCandidate(cid); err == nil && c != nil {
 			plan.Candidates = append(plan.Candidates, *c)
+			if plan.RecoveryLimits == "" {
+				plan.RecoveryLimits = cleanupRecoveryLimitsForType(c.ResourceType)
+			} else if !strings.Contains(plan.RecoveryLimits, cleanupRecoveryLimitsForType(c.ResourceType)) {
+				plan.RecoveryLimits += " " + cleanupRecoveryLimitsForType(c.ResourceType)
+			}
 		}
+	}
+	if atts, err := listCleanupExecutionAttempts(plan.ID); err == nil {
+		plan.ExecutionAttempts = atts
 	}
 	return &plan, nil
 }
@@ -504,6 +535,189 @@ func updateCleanupPlanPreflight(id int, preflightJSON, status string) error {
 	return err
 }
 
+func updateCleanupPlanStatus(id int, status string) error {
+	if DB == nil || id <= 0 || status == "" {
+		return errCleanupInvalid
+	}
+	_, err := DB.Exec(`UPDATE cleanup_retirement_plans SET status=$2, updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id, status)
+	return err
+}
+
+func markCleanupPlanApproved(id, approverUserID int, approvedAt time.Time) error {
+	if DB == nil || id <= 0 || approverUserID <= 0 {
+		return errCleanupInvalid
+	}
+	_, err := DB.Exec(`
+		UPDATE cleanup_retirement_plans
+		SET status=$2, approver_user_id=$3, approved_at=$4, updated_at=CURRENT_TIMESTAMP
+		WHERE id=$1`, id, cleanupPlanApproved, approverUserID, approvedAt)
+	return err
+}
+
+func updateCleanupPlanSavingsState(id int, state string, verifiedMonthly *float64) error {
+	if DB == nil || id <= 0 || state == "" {
+		return errCleanupInvalid
+	}
+	_, err := DB.Exec(`
+		UPDATE cleanup_retirement_plans
+		SET savings_state=$2, verified_monthly=$3, updated_at=CURRENT_TIMESTAMP
+		WHERE id=$1`, id, state, verifiedMonthly)
+	return err
+}
+
+func insertCleanupExecutionAttempt(att cleanupExecutionAttempt) cleanupExecutionAttempt {
+	if DB == nil {
+		return att
+	}
+	if att.Status == "" {
+		att.Status = cleanupAttemptQueued
+	}
+	if att.Mode == "" {
+		att.Mode = cleanupExecutionMode()
+	}
+	if att.IntentJSON == "" {
+		att.IntentJSON = "{}"
+	}
+	if att.ResultJSON == "" {
+		att.ResultJSON = "{}"
+	}
+	now := time.Now().UTC()
+	att.StartedAt = &now
+	_ = DB.QueryRow(`
+		INSERT INTO cleanup_execution_attempts (
+			plan_id, candidate_id, resource_id, resource_type, status, mode, provider_op_id,
+			intent_json, result_json, error, recovery_note, verified_absent, actor_user_id, started_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		RETURNING id, created_at`,
+		att.PlanID, att.CandidateID, att.ResourceID, att.ResourceType, att.Status, att.Mode, att.ProviderOpID,
+		att.IntentJSON, att.ResultJSON, att.Error, att.RecoveryNote, att.VerifiedAbsent, att.ActorUserID, att.StartedAt,
+	).Scan(&att.ID, &att.CreatedAt)
+	return att
+}
+
+func touchCleanupExecutionAttempt(id int, status, opID, resultJSON string, verified bool, started, finished *time.Time) error {
+	if DB == nil || id <= 0 {
+		return errCleanupInvalid
+	}
+	_, err := DB.Exec(`
+		UPDATE cleanup_execution_attempts SET
+			status=$2, provider_op_id=COALESCE(NULLIF($3,''), provider_op_id),
+			result_json=COALESCE(NULLIF($4,''), result_json), verified_absent=$5,
+			started_at=COALESCE($6, started_at), finished_at=COALESCE($7, finished_at)
+		WHERE id=$1`, id, status, opID, resultJSON, verified, started, finished)
+	return err
+}
+
+func finishCleanupExecutionAttempt(id int, status, opID, resultJSON, errMsg string, verified bool, finished time.Time) error {
+	if DB == nil || id <= 0 {
+		return errCleanupInvalid
+	}
+	_, err := DB.Exec(`
+		UPDATE cleanup_execution_attempts SET
+			status=$2, provider_op_id=$3, result_json=$4, error=$5, verified_absent=$6, finished_at=$7
+		WHERE id=$1`, id, status, opID, resultJSON, errMsg, verified, finished)
+	return err
+}
+
+func getCleanupExecutionAttempt(id int) (*cleanupExecutionAttempt, error) {
+	if DB == nil || id <= 0 {
+		return nil, errCleanupNotFound
+	}
+	var att cleanupExecutionAttempt
+	var actor sql.NullInt64
+	var started, finished sql.NullTime
+	err := DB.QueryRow(`
+		SELECT id, plan_id, candidate_id, resource_id, resource_type, status, mode, provider_op_id,
+			intent_json, result_json, error, recovery_note, verified_absent, actor_user_id, started_at, finished_at, created_at
+		FROM cleanup_execution_attempts WHERE id=$1`, id,
+	).Scan(
+		&att.ID, &att.PlanID, &att.CandidateID, &att.ResourceID, &att.ResourceType, &att.Status, &att.Mode, &att.ProviderOpID,
+		&att.IntentJSON, &att.ResultJSON, &att.Error, &att.RecoveryNote, &att.VerifiedAbsent, &actor, &started, &finished, &att.CreatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return nil, errCleanupNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if actor.Valid {
+		v := int(actor.Int64)
+		att.ActorUserID = &v
+	}
+	if started.Valid {
+		t := started.Time
+		att.StartedAt = &t
+	}
+	if finished.Valid {
+		t := finished.Time
+		att.FinishedAt = &t
+	}
+	return &att, nil
+}
+
+func listCleanupExecutionAttempts(planID int) ([]cleanupExecutionAttempt, error) {
+	if DB == nil || planID <= 0 {
+		return nil, errCleanupInvalid
+	}
+	rows, err := DB.Query(`
+		SELECT id FROM cleanup_execution_attempts WHERE plan_id=$1 ORDER BY id`, planID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]cleanupExecutionAttempt, 0)
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		att, err := getCleanupExecutionAttempt(id)
+		if err != nil {
+			continue
+		}
+		out = append(out, *att)
+	}
+	return out, rows.Err()
+}
+
+func confirmCleanupSafetyChecks(candidateID int, confirmations []string, actorUserID int) error {
+	if DB == nil || candidateID <= 0 {
+		return errCleanupInvalid
+	}
+	deps, err := listCleanupDependencyChecks(candidateID)
+	if err != nil {
+		return err
+	}
+	set := map[string]bool{}
+	for _, c := range confirmations {
+		set[strings.ToLower(strings.TrimSpace(c))] = true
+	}
+	changed := false
+	for i := range deps {
+		key := strings.ToLower(deps[i].CheckKey)
+		if key == "iac" && (set["iac_unmanaged"] || set["iac_confirmed"]) {
+			deps[i].Status = cleanupDepPassed
+			deps[i].Detail = "Operator confirmed resource is not IaC-managed (or change applied in source of truth)."
+			changed = true
+		}
+		if key == "activity" && (set["activity_reviewed"] || set["activity_confirmed"]) {
+			deps[i].Status = cleanupDepPassed
+			deps[i].Detail = "Operator reviewed activity evidence for the full window."
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if err := replaceCleanupDependencyChecks(candidateID, deps); err != nil {
+		return err
+	}
+	if cand, err := getCleanupCandidate(candidateID); err == nil && cand != nil {
+		recordCleanupActivity(cand.ProjectID, candidateID, 0, actorUserID, "safety_confirmed", strings.Join(confirmations, ","))
+	}
+	return nil
+}
+
 func recordCleanupActivity(projectID, candidateID, planID, actorUserID int, action, summary string) {
 	if DB == nil || projectID <= 0 || action == "" {
 		return
@@ -513,6 +727,111 @@ func recordCleanupActivity(projectID, candidateID, planID, actorUserID int, acti
 		VALUES ($1,$2,$3,$4,$5,$6)`,
 		projectID, cleanupNullInt(candidateID), cleanupNullInt(planID), cleanupNullInt(actorUserID), action, summary,
 	)
+}
+
+func listCleanupActivity(projectID, candidateID, planID, limit int) ([]cleanupActivityItem, error) {
+	if DB == nil {
+		return nil, errCleanupInvalid
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	args := []interface{}{}
+	q := `SELECT id, project_id, candidate_id, plan_id, actor_user_id, action, summary, created_at FROM cleanup_activity WHERE 1=1`
+	if projectID > 0 {
+		args = append(args, projectID)
+		q += fmt.Sprintf(` AND project_id=$%d`, len(args))
+	}
+	if candidateID > 0 {
+		args = append(args, candidateID)
+		q += fmt.Sprintf(` AND candidate_id=$%d`, len(args))
+	}
+	if planID > 0 {
+		args = append(args, planID)
+		q += fmt.Sprintf(` AND plan_id=$%d`, len(args))
+	}
+	args = append(args, limit)
+	q += fmt.Sprintf(` ORDER BY created_at DESC LIMIT $%d`, len(args))
+	rows, err := DB.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]cleanupActivityItem, 0)
+	for rows.Next() {
+		var item cleanupActivityItem
+		var cand, plan, actor sql.NullInt64
+		if err := rows.Scan(&item.ID, &item.ProjectID, &cand, &plan, &actor, &item.Action, &item.Summary, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		if cand.Valid {
+			v := int(cand.Int64)
+			item.CandidateID = &v
+		}
+		if plan.Valid {
+			v := int(plan.Int64)
+			item.PlanID = &v
+		}
+		if actor.Valid {
+			v := int(actor.Int64)
+			item.ActorUserID = &v
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func cancelCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, error) {
+	plan, err := getCleanupRetirementPlan(planID)
+	if err != nil || plan == nil {
+		return nil, errCleanupNotFound
+	}
+	switch plan.Status {
+	case cleanupPlanCompleted, cleanupPlanCancelled:
+		return nil, fmt.Errorf("%w: plan already %s", errCleanupBlocked, plan.Status)
+	case cleanupPlanExecuting:
+		return nil, fmt.Errorf("%w: cannot cancel while executing", errCleanupBlocked)
+	}
+	if err := updateCleanupPlanStatus(plan.ID, cleanupPlanCancelled); err != nil {
+		return nil, err
+	}
+	recordCleanupActivity(plan.ProjectID, 0, plan.ID, actorUserID, "plan_cancelled", "Retirement plan cancelled.")
+	return getCleanupRetirementPlan(plan.ID)
+}
+
+func bulkCleanupCandidateDecision(projectID int, candidateIDs []int, decision, ownerName, reason string, actorUserID int) (int, error) {
+	if DB == nil || projectID <= 0 || len(candidateIDs) == 0 {
+		return 0, errCleanupInvalid
+	}
+	decision = strings.ToLower(strings.TrimSpace(decision))
+	updated := 0
+	for _, id := range candidateIDs {
+		cand, err := getCleanupCandidate(id)
+		if err != nil || cand == nil || cand.ProjectID != projectID {
+			continue
+		}
+		next := cand.ReviewState
+		switch decision {
+		case cleanupDecisionAssign:
+			if strings.TrimSpace(ownerName) == "" {
+				continue
+			}
+			next = cleanupCandOwnerReview
+		case cleanupDecisionInvestigate:
+			next = cleanupCandInvestigating
+		default:
+			continue
+		}
+		ownerID := &actorUserID
+		if err := updateCleanupCandidateState(id, next, ownerName, ownerID, nil); err != nil {
+			continue
+		}
+		_ = recordCleanupDecision(id, decision, reason, nil, actorUserID)
+		recordCleanupActivity(projectID, id, 0, actorUserID, "decision_"+decision, reason)
+		notifyCleanupOwnerReview(cand, ownerName, actorUserID)
+		updated++
+	}
+	return updated, nil
 }
 
 func insertCleanupInventorySnapshot(snap cleanupInventorySnapshot) error {

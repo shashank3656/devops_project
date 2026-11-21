@@ -8,7 +8,16 @@ const (
 	cleanupCandOwnerReview    = "owner_review"
 	cleanupCandKept           = "kept"
 	cleanupCandRetireProposed = "retirement_proposed"
+	cleanupCandRetired        = "retired"
 	cleanupCandIneligible     = "ineligible"
+
+	cleanupAttemptQueued     = "queued"
+	cleanupAttemptRechecking = "rechecking"
+	cleanupAttemptExecuting  = "executing"
+	cleanupAttemptSucceeded  = "succeeded"
+	cleanupAttemptFailed     = "failed"
+	cleanupAttemptSkipped    = "skipped"
+	cleanupAttemptUnknown    = "unknown" // timeout / inconclusive until rechecked
 
 	cleanupDepPassed  = "passed"
 	cleanupDepBlocked = "blocked"
@@ -44,6 +53,8 @@ type cleanupCandidate struct {
 	Environment          string     `json:"environment"`
 	Provider             string     `json:"provider"`
 	AccountID            string     `json:"account_id"`
+	CloudAccountID       *int       `json:"cloud_account_id,omitempty"`
+	CleanupRunID         *int       `json:"cleanup_run_id,omitempty"`
 	Region               string     `json:"region"`
 	ResourceType         string     `json:"resource_type"`
 	ResourceID           string     `json:"resource_id"`
@@ -68,6 +79,72 @@ type cleanupCandidate struct {
 	UpdatedAt            time.Time  `json:"updated_at"`
 	Dependencies         []cleanupDependencyCheck `json:"dependencies,omitempty"`
 	Decisions            []cleanupOwnershipDecision `json:"decisions,omitempty"`
+}
+
+type cleanupRun struct {
+	ID                 int        `json:"id"`
+	ProjectID          int        `json:"project_id"`
+	Environment        string     `json:"environment"`
+	Status             string     `json:"status"` // queued | running | completed | partial | failed
+	EvidenceWindowDays int        `json:"evidence_window_days"`
+	CloudAccountIDs    []int      `json:"cloud_account_ids"`
+	Regions            []string   `json:"regions"`
+	Rules              []string   `json:"rules"`
+	CoverageJSON       string     `json:"coverage_json,omitempty"`
+	CandidatesCreated  int        `json:"candidates_created"`
+	AccountsScanned    int        `json:"accounts_scanned"`
+	AccountsSkipped    int        `json:"accounts_skipped"`
+	Note               string     `json:"note"`
+	CreatedBy          *int       `json:"created_by,omitempty"`
+	StartedAt          *time.Time `json:"started_at,omitempty"`
+	FinishedAt         *time.Time `json:"finished_at,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
+	AccountResults     []cleanupRunAccountResult `json:"account_results,omitempty"`
+}
+
+type cleanupRunAccountResult struct {
+	ID             int       `json:"id"`
+	RunID          int       `json:"run_id"`
+	CloudAccountID int       `json:"cloud_account_id"`
+	AccountLabel   string    `json:"account_label"`
+	Provider       string    `json:"provider"`
+	AccountRef     string    `json:"account_ref"`
+	Region         string    `json:"region"`
+	Complete       bool      `json:"complete"`
+	ResourceCount  int       `json:"resource_count"`
+	Candidates     int       `json:"candidates"`
+	Error          string    `json:"error"`
+	ScannedAt      time.Time `json:"scanned_at"`
+}
+
+type cleanupChartSeries struct {
+	ByType []cleanupNamedCount `json:"by_type"`
+	Trend  []cleanupTrendPoint `json:"trend"`
+	Funnel []cleanupNamedCount `json:"funnel"`
+}
+
+type cleanupNamedCount struct {
+	Name  string  `json:"name"`
+	Count int     `json:"count"`
+	Value float64 `json:"value,omitempty"`
+}
+
+type cleanupTrendPoint struct {
+	Day       string `json:"day"`
+	Detected  int    `json:"detected"`
+	Kept      int    `json:"kept"`
+	Proposed  int    `json:"proposed"`
+}
+
+type cleanupAccountOption struct {
+	ID          int      `json:"id"`
+	Provider    string   `json:"provider"`
+	AccountID   string   `json:"account_id"`
+	DisplayName string   `json:"display_name"`
+	Status      string   `json:"status"`
+	ProjectID   int      `json:"project_id,omitempty"`
+	Environments []string `json:"environments"`
+	Regions     []string `json:"regions"`
 }
 
 type cleanupDependencyCheck struct {
@@ -122,18 +199,55 @@ type cleanupRetirementPlan struct {
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
 	Candidates            []cleanupCandidate `json:"candidates,omitempty"`
+	ExecutionAttempts     []cleanupExecutionAttempt `json:"execution_attempts,omitempty"`
+	RecoveryLimits        string     `json:"recovery_limits,omitempty"`
+	ExecutionMode         string     `json:"execution_mode,omitempty"`
+}
+
+type cleanupExecutionAttempt struct {
+	ID              int        `json:"id"`
+	PlanID          int        `json:"plan_id"`
+	CandidateID     int        `json:"candidate_id"`
+	ResourceID      string     `json:"resource_id"`
+	ResourceType    string     `json:"resource_type"`
+	Status          string     `json:"status"`
+	Mode            string     `json:"mode"` // simulate | live
+	ProviderOpID    string     `json:"provider_op_id"`
+	IntentJSON      string     `json:"intent_json,omitempty"`
+	ResultJSON      string     `json:"result_json,omitempty"`
+	Error           string     `json:"error"`
+	RecoveryNote    string     `json:"recovery_note"`
+	VerifiedAbsent  bool       `json:"verified_absent"`
+	ActorUserID     *int       `json:"actor_user_id,omitempty"`
+	StartedAt       *time.Time `json:"started_at,omitempty"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
 }
 
 type cleanupSummary struct {
-	AwaitingReview   int     `json:"awaiting_review"`
-	BlockedEvidence  int     `json:"blocked_evidence"`
-	ApprovedPlans    int     `json:"approved_plans"`
-	VerifiedSavings  int     `json:"verified_savings"`
-	PotentialMonthly float64 `json:"potential_monthly"`
-	Currency         string  `json:"currency"`
-	InventoryCoverage string `json:"inventory_coverage"` // complete | partial | missing
-	InventoryNote    string  `json:"inventory_note"`
-	PeriodHours      int     `json:"period_hours"`
+	AwaitingReview    int     `json:"awaiting_review"`
+	BlockedEvidence   int     `json:"blocked_evidence"`
+	ApprovedPlans     int     `json:"approved_plans"`
+	VerifiedSavings   int     `json:"verified_savings"`
+	PotentialMonthly  float64 `json:"potential_monthly"`
+	Currency          string  `json:"currency"`
+	InventoryCoverage string  `json:"inventory_coverage"` // complete | partial | missing | no_accounts
+	InventoryNote     string  `json:"inventory_note"`
+	AccountsAvailable int     `json:"accounts_available"`
+	AccountsHealthy   int     `json:"accounts_healthy"`
+	RunsCompleted     int     `json:"runs_completed"`
+	PeriodHours       int     `json:"period_hours"`
+}
+
+type cleanupActivityItem struct {
+	ID          int       `json:"id"`
+	ProjectID   int       `json:"project_id"`
+	CandidateID *int      `json:"candidate_id,omitempty"`
+	PlanID      *int      `json:"plan_id,omitempty"`
+	ActorUserID *int      `json:"actor_user_id,omitempty"`
+	Action      string    `json:"action"`
+	Summary     string    `json:"summary"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type cleanupInventorySnapshot struct {
@@ -201,10 +315,53 @@ func migrateCleanupSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
+	_, _ = DB.Exec(`ALTER TABLE cleanup_candidates ADD COLUMN IF NOT EXISTS cloud_account_id INTEGER`)
+	_, _ = DB.Exec(`ALTER TABLE cleanup_candidates ADD COLUMN IF NOT EXISTS cleanup_run_id INTEGER`)
 	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_candidates_dedupe
 		ON cleanup_candidates(provider, account_id, region, resource_id, rule_id)
 		WHERE review_state NOT IN ('kept', 'ineligible')`)
 	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_candidates_project ON cleanup_candidates(project_id, review_state, updated_at DESC)`)
+
+	_, _ = DB.Exec(`
+		CREATE TABLE IF NOT EXISTS cleanup_runs (
+			id SERIAL PRIMARY KEY,
+			project_id INTEGER NOT NULL,
+			environment VARCHAR(64) NOT NULL DEFAULT '',
+			status VARCHAR(64) NOT NULL DEFAULT 'queued',
+			evidence_window_days INTEGER NOT NULL DEFAULT 14,
+			cloud_account_ids_json TEXT NOT NULL DEFAULT '[]',
+			regions_json TEXT NOT NULL DEFAULT '[]',
+			rules_json TEXT NOT NULL DEFAULT '[]',
+			coverage_json TEXT NOT NULL DEFAULT '{}',
+			candidates_created INTEGER NOT NULL DEFAULT 0,
+			accounts_scanned INTEGER NOT NULL DEFAULT 0,
+			accounts_skipped INTEGER NOT NULL DEFAULT 0,
+			note TEXT NOT NULL DEFAULT '',
+			created_by INTEGER,
+			started_at TIMESTAMP,
+			finished_at TIMESTAMP,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)
+	`)
+	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_runs_project ON cleanup_runs(project_id, created_at DESC)`)
+
+	_, _ = DB.Exec(`
+		CREATE TABLE IF NOT EXISTS cleanup_run_account_results (
+			id SERIAL PRIMARY KEY,
+			run_id INTEGER NOT NULL REFERENCES cleanup_runs(id) ON DELETE CASCADE,
+			cloud_account_id INTEGER NOT NULL,
+			account_label VARCHAR(256) NOT NULL DEFAULT '',
+			provider VARCHAR(32) NOT NULL DEFAULT '',
+			account_ref VARCHAR(128) NOT NULL DEFAULT '',
+			region VARCHAR(64) NOT NULL DEFAULT '',
+			complete BOOLEAN NOT NULL DEFAULT FALSE,
+			resource_count INTEGER NOT NULL DEFAULT 0,
+			candidates INTEGER NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			scanned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)
+	`)
+	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_run_results_run ON cleanup_run_account_results(run_id)`)
 
 	_, _ = DB.Exec(`
 		CREATE TABLE IF NOT EXISTS cleanup_dependency_checks (
@@ -266,6 +423,48 @@ func migrateCleanupSchema() {
 		)
 	`)
 	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_plans_project ON cleanup_retirement_plans(project_id, status, updated_at DESC)`)
+
+	_, _ = DB.Exec(`
+		CREATE TABLE IF NOT EXISTS cleanup_execution_attempts (
+			id SERIAL PRIMARY KEY,
+			plan_id INTEGER NOT NULL REFERENCES cleanup_retirement_plans(id) ON DELETE CASCADE,
+			candidate_id INTEGER NOT NULL,
+			resource_id VARCHAR(256) NOT NULL DEFAULT '',
+			resource_type VARCHAR(64) NOT NULL DEFAULT '',
+			status VARCHAR(64) NOT NULL DEFAULT 'queued',
+			mode VARCHAR(32) NOT NULL DEFAULT 'simulate',
+			provider_op_id VARCHAR(256) NOT NULL DEFAULT '',
+			intent_json TEXT NOT NULL DEFAULT '{}',
+			result_json TEXT NOT NULL DEFAULT '{}',
+			error TEXT NOT NULL DEFAULT '',
+			recovery_note TEXT NOT NULL DEFAULT '',
+			verified_absent BOOLEAN NOT NULL DEFAULT FALSE,
+			actor_user_id INTEGER,
+			started_at TIMESTAMP,
+			finished_at TIMESTAMP,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)
+	`)
+	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_attempts_plan ON cleanup_execution_attempts(plan_id, created_at DESC)`)
+
+	_, _ = DB.Exec(`
+		CREATE TABLE IF NOT EXISTS cleanup_schedules (
+			id SERIAL PRIMARY KEY,
+			project_id INTEGER NOT NULL,
+			environment VARCHAR(64) NOT NULL DEFAULT '',
+			enabled BOOLEAN NOT NULL DEFAULT FALSE,
+			cloud_account_ids_json TEXT NOT NULL DEFAULT '[]',
+			regions_json TEXT NOT NULL DEFAULT '[]',
+			rules_json TEXT NOT NULL DEFAULT '[]',
+			evidence_window_days INTEGER NOT NULL DEFAULT 14,
+			cron_note VARCHAR(128) NOT NULL DEFAULT 'daily',
+			last_run_at TIMESTAMP,
+			created_by INTEGER,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)
+	`)
+	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_schedules_project_env ON cleanup_schedules(project_id, environment)`)
 
 	_, _ = DB.Exec(`
 		CREATE TABLE IF NOT EXISTS cleanup_activity (

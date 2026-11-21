@@ -50,7 +50,13 @@ Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsA
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET/POST | `/api/cleanup/*` and `/api/devops/cleanup/*` | `requireDevopsUser` + project access |
-| POST | `/api/cleanup/plans/:id/execute` | Conflict unless Phase 3 flag enabled |
+| GET/POST | `/api/cleanup/runs`, `/api/cleanup/accounts` | Manual account-scoped discovery |
+| POST | `/api/cleanup/candidates/bulk-decision` | Bulk assign / investigate only |
+| POST | `/api/cleanup/plans/:id/approve` | Separate approver (default) |
+| POST | `/api/cleanup/plans/:id/cancel` | Cancel before execute |
+| POST | `/api/cleanup/plans/:id/execute` | Requires `CLEANUP_EXECUTION_ENABLED` (+ live flags for cloud delete) |
+| POST | `/api/cleanup/plans/:id/verify-savings` | After provider-verified completion |
+| GET/POST | `/api/cleanup/schedules` | Optional scheduled discovery |
 
 | Method | Path | Guard |
 | --- | --- | --- |
