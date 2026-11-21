@@ -2,15 +2,26 @@
 
 Identify potentially unused resources, verify dependencies and ownership, and track reviewed retirement safely.
 
+> **Current acceptance (supersedes older MVP notes):** Phases 1–3 + C/D are implemented in product. **Live cloud deletion remains gated** (`CLEANUP_EXECUTION_ENABLED` off by default; live mode requires additional flags). Older BRD lines that say Phase 3 is “not delivered,” “execution disabled in MVP forever,” or that the dashboard shows only “approved plans” / “14-day trend” are superseded by this document.
+
 ## Phases
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Read-only discovery + owner Keep / Investigate / Assign / Retire | Implemented |
 | 2 | Retirement plan generation, irreversibility ack, preflight | Implemented |
-| 3 | Narrow execution adapters, approval separation, savings verification | Implemented (dual kill-switch) |
+| 3 | Narrow execution adapters, approval separation, savings verification | Implemented (dual kill-switch; live delete off by default) |
 | C | Run history filters + Cost soft-link | Implemented |
-| D | Optional discovery schedule | Implemented (opt-in) |
+| D | Optional discovery schedule | Implemented (UI always visible; worker runs only when `CLEANUP_AUTO_SCHEDULE_ENABLED`) |
+
+## Acceptance highlights (post-review)
+
+- **Operational totals always exclude demo fixtures.** Scorecards, charts, and potential savings never include `[FIXTURE]` / demo candidates. **Demo mode** only shows a separate preview list. Fixtures cannot enter retirement plans or execution.
+- **Evidence completeness** reflects continuous observation coverage. Incomplete windows display **Incomplete evidence**; inventory snapshots alone do not mark attachment/retention as Passed.
+- **Dashboard scorecards:** awaiting review, blocked/incomplete evidence, **plans awaiting approval**, **plans with verified savings** (count). Potential money is shown separately as estimated USD/month.
+- **Charts:** candidates by type, **30-day review trend** (gaps for unobserved days), **Retirement pipeline** (resource/plan counts).
+- **Retirement draft** binds targets and acknowledgements; it is not approval or execution eligibility.
+- **Discovery schedule** control is always shown for managers; enabling it still depends on onboarded accounts and the auto-schedule worker flag.
 
 ## Navigation
 

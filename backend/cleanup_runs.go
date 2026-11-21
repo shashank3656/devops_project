@@ -338,9 +338,10 @@ func buildCleanupCharts(projectID int, environment string) cleanupChartSeries {
 		envClause = " AND environment = $2"
 		args = append(args, environment)
 	}
+	fixtureExclude := cleanupFixtureSQLExclude("")
 	rows, err := DB.Query(`
 		SELECT resource_type, COUNT(*) FROM cleanup_candidates
-		WHERE project_id = $1`+envClause+` AND review_state NOT IN ('kept','ineligible')
+		WHERE project_id = $1`+envClause+fixtureExclude+` AND review_state NOT IN ('kept','ineligible','retired')
 		GROUP BY resource_type ORDER BY COUNT(*) DESC`, args...)
 	if err == nil {
 		defer rows.Close()
@@ -353,7 +354,7 @@ func buildCleanupCharts(projectID int, environment string) cleanupChartSeries {
 		}
 	}
 
-	// 14-day trend by created_at date
+	// 30-day trend by created_at date (unobserved days stay as gaps — no zero fill).
 	trendArgs := []interface{}{projectID}
 	trendEnv := ""
 	if isConcreteCleanupEnvironment(environment) {
@@ -366,7 +367,7 @@ func buildCleanupCharts(projectID int, environment string) cleanupChartSeries {
 			SUM(CASE WHEN review_state = 'kept' THEN 1 ELSE 0 END) AS kept,
 			SUM(CASE WHEN review_state = 'retirement_proposed' THEN 1 ELSE 0 END) AS proposed
 		FROM cleanup_candidates
-		WHERE project_id = $1`+trendEnv+` AND created_at >= CURRENT_DATE - INTERVAL '13 days'
+		WHERE project_id = $1`+trendEnv+fixtureExclude+` AND created_at >= CURRENT_DATE - INTERVAL '29 days'
 		GROUP BY 1 ORDER BY 1`, trendArgs...)
 	if err == nil {
 		defer trows.Close()
@@ -378,14 +379,16 @@ func buildCleanupCharts(projectID int, environment string) cleanupChartSeries {
 		}
 	}
 
-	var awaiting, proposed, verified int
-	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id=$1`+envClause+` AND review_state IN ('detected','investigating','owner_review')`, args...).Scan(&awaiting)
-	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id=$1`+envClause+` AND review_state='retirement_proposed'`, args...).Scan(&proposed)
-	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id=$1`+envClause+` AND savings_state='verified'`, args...).Scan(&verified)
+	var awaiting, proposed, verifiedPlans, awaitingPlans int
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id=$1`+envClause+fixtureExclude+` AND review_state IN ('detected','investigating','owner_review')`, args...).Scan(&awaiting)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id=$1`+envClause+fixtureExclude+` AND review_state='retirement_proposed'`, args...).Scan(&proposed)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id=$1`+envClause+` AND status='awaiting_approval'`, args...).Scan(&awaitingPlans)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id=$1`+envClause+` AND savings_state='verified'`, args...).Scan(&verifiedPlans)
 	out.Funnel = []cleanupNamedCount{
-		{Name: "Estimated candidates", Count: awaiting},
+		{Name: "Open for review", Count: awaiting},
 		{Name: "Retirement proposed", Count: proposed},
-		{Name: "Verified savings", Count: verified},
+		{Name: "Plans awaiting approval", Count: awaitingPlans},
+		{Name: "Plans with verified savings", Count: verifiedPlans},
 	}
 	return out
 }

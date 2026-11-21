@@ -229,7 +229,7 @@ export default function CleanupNewRunPage() {
                 <dl className="crcl-review">
                   <div><dt>Accounts</dt><dd>{selectedAccounts.length}</dd></div>
                   <div><dt>Regions</dt><dd>{selectedRegions.join(', ') || '—'}</dd></div>
-                  <div><dt>Rules</dt><dd>{selectedRules.join(', ') || '—'}</dd></div>
+                  <div><dt>Rules</dt><dd>{selectedRules.map((id) => RULES.find((r) => r.id === id)?.label || id).join(', ') || '—'}</dd></div>
                   <div><dt>Evidence window</dt><dd>{windowDays} days</dd></div>
                 </dl>
                 <div className="crcl-notice crcl-notice--info">
@@ -239,9 +239,9 @@ export default function CleanupNewRunPage() {
             )}
 
             <div className="crcl-header-actions">
-              <Link className="btn btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Cancel</Link>
+              <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Cancel</Link>
               {step > 0 && (
-                <button type="button" className="btn btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
+                <button type="button" className="btn btn-secondary crcl-btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
               )}
               {step < 3 ? (
                 <button

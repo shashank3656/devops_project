@@ -659,7 +659,7 @@ Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. D
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/cleanup` | devops | Scorecards, charts, coverage, onboarded accounts, runs, candidates, plans. |
+| GET | `/api/cleanup` | devops | Scorecards, charts, coverage, onboarded accounts, runs, candidates, plans. Query `demo=1` returns `demo_candidates` separately; fixtures stay out of scorecards/charts. |
 | GET | `/api/cleanup/accounts` | devops | Onboarded cloud accounts available for manual scan. |
 | GET/POST | `/api/cleanup/runs` | devops | List runs or start **manual** account/region/rule scan. |
 | GET | `/api/cleanup/runs/:id` | devops | Run detail + per-account/region coverage + candidates from that run. |
@@ -676,7 +676,7 @@ Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. D
 | POST | `/api/cleanup/plans/:id/cancel` | devops | Cancel plan before/during review (not while executing). |
 | POST | `/api/cleanup/plans/:id/execute` | devops | Requires `CLEANUP_EXECUTION_ENABLED` + `confirm_phrase=DELETE`. Mode `simulate` default; live needs `CLEANUP_LIVE_DELETE`. |
 | POST | `/api/cleanup/plans/:id/verify-savings` | devops | Bill-verified savings after provider-verified completion. |
-| GET/POST | `/api/cleanup/schedules` | devops | Optional discovery schedule (`CLEANUP_AUTO_SCHEDULE_ENABLED`). |
+| GET/POST | `/api/cleanup/schedules` | devops | Discovery schedule UI always available; worker runs only when auto-scheduling is enabled in configuration. |
 
 ---
 

@@ -162,7 +162,8 @@ export function homeFor(grants: PortalGrants): string {
 }
 
 function matches(pathname: string, prefix: string): boolean {
-  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+  const pathOnly = String(pathname || '').split('?')[0].split('#')[0];
+  return pathOnly === prefix || pathOnly.startsWith(`${prefix}/`);
 }
 
 function pageOn(grants: PortalGrants, key: string, fallback: boolean): boolean {
@@ -172,7 +173,9 @@ function pageOn(grants: PortalGrants, key: string, fallback: boolean): boolean {
 }
 
 export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
-  if (pathname === '/profile' || pathname.startsWith('/profile/')) return true;
+  const pathOnly = String(pathname || '').split('?')[0].split('#')[0] || pathname;
+  if (pathOnly === '/profile' || pathOnly.startsWith('/profile/')) return true;
+  pathname = pathOnly;
   const prefixes: string[] = [];
   if (grants.requests) {
     if (pageOn(grants, 'my-requests', true)) prefixes.push('/my-requests', '/requests');

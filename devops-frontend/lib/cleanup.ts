@@ -58,6 +58,8 @@ export interface CleanupCandidate {
   keep_until?: string;
   inventory_resource_id?: number;
   snapshot_json?: string;
+  is_fixture?: boolean;
+  provenance?: string;
   created_at: string;
   updated_at: string;
   dependencies?: CleanupDependencyCheck[];
@@ -124,6 +126,7 @@ export interface CleanupSummary {
   awaiting_review: number;
   blocked_evidence: number;
   approved_plans: number;
+  plans_awaiting_approval?: number;
   verified_savings: number;
   potential_monthly: number;
   currency: string;
@@ -132,6 +135,8 @@ export interface CleanupSummary {
   accounts_available: number;
   accounts_healthy: number;
   runs_completed: number;
+  demo_excluded?: number;
+  demo_mode?: boolean;
   period_hours: number;
 }
 
@@ -232,12 +237,82 @@ export function isConcreteCleanupEnvironment(env: string): boolean {
   return Boolean(e) && e !== 'all' && e !== '*' && e !== 'all environments';
 }
 
-export function scopeHref(path: string, projectId?: string | number, environment?: string): string {
-  const params = new URLSearchParams();
+export function scopeHref(
+  path: string,
+  projectId?: string | number,
+  environment?: string,
+  extra?: Record<string, string | number | undefined | null>,
+): string {
+  const [basePath, existingQuery = ''] = String(path || '').split('?');
+  const params = new URLSearchParams(existingQuery);
   if (projectId) params.set('project_id', String(projectId));
   if (isConcreteCleanupEnvironment(environment || '')) params.set('environment', String(environment));
+  if (extra) {
+    Object.entries(extra).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === '') return;
+      params.set(key, String(value));
+    });
+  }
   const q = params.toString();
-  return q ? `${path}?${q}` : path;
+  return q ? `${basePath}?${q}` : basePath;
+}
+
+export function resourceTypeLabel(type: string): string {
+  switch ((type || '').toLowerCase()) {
+    case 'block_volume': return 'Block volume';
+    case 'static_address': return 'Static IP address';
+    default: return type || 'Resource';
+  }
+}
+
+export function cleanupRuleLabel(rule: string): string {
+  switch ((rule || '').toLowerCase()) {
+    case 'unattached_volume': return 'Unattached block volume';
+    case 'unassociated_static_address': return 'Unassociated static IP address';
+    default: return rule || 'Rule';
+  }
+}
+
+export function provenanceLabel(provenance?: string, isFixture?: boolean): string {
+  if (isFixture || provenance === 'demo') return 'Demo';
+  if (provenance === 'linked') return 'Linked';
+  if (provenance === 'legacy_unlinked') return 'Unlinked / legacy';
+  return '';
+}
+
+export function provenanceTone(provenance?: string, isFixture?: boolean): string {
+  if (isFixture || provenance === 'demo') return 'warning';
+  if (provenance === 'linked') return 'success';
+  return 'neutral';
+}
+
+export function sourceLabel(source: string): string {
+  switch ((source || '').toLowerCase()) {
+    case 'cloud_inventory': return 'Cloud inventory';
+    case 'activity_feed': return 'Activity feed';
+    case 'iac_metadata': return 'IaC metadata';
+    case 'ops_catalogue': return 'Ops catalogue';
+    case 'catalogue': return 'Catalogue';
+    case 'fixture': return 'Demo fixture';
+    default: return source || 'Unknown source';
+  }
+}
+
+export function executionStatusLabel(disabled: boolean, mode?: string): string {
+  if (disabled) return 'Execution disabled';
+  if ((mode || '').toLowerCase() === 'live') return 'Live execution enabled';
+  return 'Simulation only';
+}
+
+export function isCleanupFixture(c: Pick<CleanupCandidate, 'display_name' | 'snapshot_json' | 'resource_id'>): boolean {
+  if ((c.display_name || '').includes('[FIXTURE]')) return true;
+  if ((c.resource_id || '').includes('demo')) return true;
+  try {
+    const snap = JSON.parse(c.snapshot_json || '{}');
+    return Boolean(snap?.fixture);
+  } catch {
+    return false;
+  }
 }
 
 export function reviewStateLabel(state: string): string {
@@ -295,6 +370,105 @@ export function planStatusTone(status: string): string {
     case 'partial': return 'critical';
     case 'completed': return 'success';
     default: return 'neutral';
+  }
+}
+
+export function planStatusLabel(status: string): string {
+  switch ((status || '').toLowerCase()) {
+    case 'awaiting_approval': return 'Awaiting approval';
+    case 'approved': return 'Approved';
+    case 'scheduled': return 'Scheduled';
+    case 'rechecking': return 'Rechecking';
+    case 'executing': return 'Executing';
+    case 'completed': return 'Completed';
+    case 'partial': return 'Partial';
+    case 'failed': return 'Failed';
+    case 'cancelled': return 'Cancelled';
+    case 'invalidated': return 'Invalidated';
+    default: return status || 'Unknown';
+  }
+}
+
+export function runStatusLabel(status: string): string {
+  switch ((status || '').toLowerCase()) {
+    case 'queued': return 'Queued';
+    case 'running': return 'Running';
+    case 'completed': return 'Completed';
+    case 'partial': return 'Partial';
+    case 'failed': return 'Failed';
+    case 'cancelled': return 'Cancelled';
+    default: return status || 'Unknown';
+  }
+}
+
+export function savingsStateLabel(state: string): string {
+  switch ((state || '').toLowerCase()) {
+    case 'estimated': return 'Estimated';
+    case 'pending_evidence': return 'Pending evidence';
+    case 'verified': return 'Verified';
+    default: return state || 'Unknown';
+  }
+}
+
+export function decisionLabel(decision: string): string {
+  switch ((decision || '').toLowerCase()) {
+    case 'keep': return 'Keep';
+    case 'investigate': return 'Investigate';
+    case 'assign': return 'Assign owner';
+    case 'retire': return 'Propose retirement';
+    default: return decision || 'Decision';
+  }
+}
+
+export function activityActionLabel(action: string): string {
+  switch ((action || '').toLowerCase()) {
+    case 'fixture_import': return 'Demo fixture imported';
+    case 'candidate_created': return 'Candidate created';
+    case 'rule_evaluated': return 'Rule evaluated';
+    case 'dependency_evaluated': return 'Dependencies evaluated';
+    case 'safety_confirmed': return 'Safety acknowledgements recorded';
+    case 'state_transition': return 'State changed';
+    case 'decision_keep': return 'Keep decision';
+    case 'decision_investigate': return 'Investigate decision';
+    case 'decision_assign': return 'Owner assigned';
+    case 'decision_retire': return 'Retirement proposed';
+    case 'plan_created': return 'Retirement draft created';
+    case 'plan_approved': return 'Plan approved';
+    case 'plan_cancelled': return 'Plan cancelled';
+    case 'preflight': return 'Preflight run';
+    case 'execution_recheck': return 'Execution recheck';
+    case 'execution_succeeded': return 'Execution succeeded';
+    case 'execution_failed': return 'Execution failed';
+    case 'execution_blocked_fixture': return 'Fixture blocked from execution';
+    case 'execution_finished': return 'Execution finished';
+    case 'execution_stopped': return 'Execution stopped';
+    case 'execution_unverified': return 'Execution unverified';
+    case 'savings_verified': return 'Savings verified';
+    case 'seed_fixtures': return 'Demo fixtures seeded';
+    case 'manual_run': return 'Manual scan started';
+    case 'scan': return 'Scan completed';
+    case 'schedule_upsert': return 'Schedule updated';
+    default: return action || 'Activity';
+  }
+}
+
+export function attemptStatusLabel(status: string): string {
+  switch ((status || '').toLowerCase()) {
+    case 'queued': return 'Queued';
+    case 'running': return 'Running';
+    case 'succeeded': return 'Succeeded';
+    case 'failed': return 'Failed';
+    case 'skipped': return 'Skipped';
+    case 'unverified': return 'Unverified';
+    default: return status || 'Unknown';
+  }
+}
+
+export function executionModeLabel(mode: string): string {
+  switch ((mode || '').toLowerCase()) {
+    case 'live': return 'Live';
+    case 'simulate': return 'Simulation';
+    default: return mode || 'Unknown';
   }
 }
 

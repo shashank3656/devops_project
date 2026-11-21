@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -161,5 +162,130 @@ func TestCleanupOpsHoldBlockedNoDB(t *testing.T) {
 	blocked, _ := cleanupOpsHoldBlocked(0, "prod")
 	if blocked {
 		t.Fatal("expected no hold without DB/project")
+	}
+}
+
+func TestCleanupCandidateIsFixture(t *testing.T) {
+	if !cleanupCandidateIsFixture(cleanupCandidate{DisplayName: "[FIXTURE] orphan", ResourceID: "vol-1"}) {
+		t.Fatal("expected fixture by display name")
+	}
+	if !cleanupCandidateIsFixture(cleanupCandidate{DisplayName: "real", ResourceID: "vol-0demo0001"}) {
+		t.Fatal("expected fixture by demo resource id")
+	}
+	if !cleanupCandidateIsFixture(cleanupCandidate{DisplayName: "real", ResourceID: "vol-1", SnapshotJSON: `{"fixture":true}`}) {
+		t.Fatal("expected fixture by snapshot")
+	}
+	if cleanupCandidateIsFixture(cleanupCandidate{DisplayName: "payments-vol", ResourceID: "vol-abc", SnapshotJSON: `{"fixture":false}`}) {
+		t.Fatal("did not expect fixture")
+	}
+}
+
+func TestDecorateCleanupFixtureForcesIncompleteEvidence(t *testing.T) {
+	item := cleanupCandidate{
+		DisplayName: "[FIXTURE] orphan", ResourceID: "vol-0demo0001",
+		EvidenceComplete: true, EvidenceSummary: "14 days · complete",
+	}
+	decorateCleanupCandidate(&item)
+	if !item.IsFixture || item.Provenance != "demo" {
+		t.Fatalf("expected demo provenance, got fixture=%v provenance=%q", item.IsFixture, item.Provenance)
+	}
+	if item.EvidenceComplete {
+		t.Fatal("fixtures must not report complete evidence")
+	}
+	if !strings.Contains(strings.ToLower(item.EvidenceSummary), "incomplete") {
+		t.Fatalf("expected incomplete evidence summary, got %q", item.EvidenceSummary)
+	}
+	keep := cleanupCandidate{
+		DisplayName: "[FIXTURE] keep", ResourceID: "vol-0demo0009",
+		EvidenceComplete: true,
+		EvidenceSummary:  "Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available.",
+	}
+	decorateCleanupCandidate(&keep)
+	if keep.EvidenceSummary != "Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available." {
+		t.Fatalf("should preserve incomplete summary, got %q", keep.EvidenceSummary)
+	}
+}
+
+func TestCleanupDependencyRetentionNotPassedWithoutVerification(t *testing.T) {
+	checks := buildCleanupDependencyChecks(cleanupCandidate{OwnerName: ""}, cleanupInventoryRow{Status: "available"})
+	found := false
+	for _, c := range checks {
+		if c.CheckKey != "retention" {
+			continue
+		}
+		found = true
+		if c.Status != cleanupDepUnknown {
+			t.Fatalf("retention must stay unknown without verification, got %s", c.Status)
+		}
+		if strings.Contains(strings.ToLower(c.Detail), "verified") && !strings.Contains(strings.ToLower(c.Detail), "not independently verified") {
+			t.Fatalf("retention detail overstates verification: %s", c.Detail)
+		}
+	}
+	if !found {
+		t.Fatal("retention check missing")
+	}
+	for _, c := range checks {
+		if c.CheckKey == "attachment" && c.Status == cleanupDepPassed {
+			t.Fatal("attachment must not pass on inventory-only absence")
+		}
+	}
+}
+
+func TestCleanupFixtureSQLExclude(t *testing.T) {
+	clause := cleanupFixtureSQLExclude("")
+	if !strings.Contains(clause, "[FIXTURE]") || !strings.Contains(clause, "demo") {
+		t.Fatalf("unexpected exclude clause: %s", clause)
+	}
+	include := cleanupFixtureSQLInclude("")
+	if !strings.Contains(include, "[FIXTURE]") || !strings.Contains(include, " OR ") {
+		t.Fatalf("unexpected include clause: %s", include)
+	}
+}
+
+func TestCleanupHasSafetyAck(t *testing.T) {
+	if !cleanupHasSafetyAck([]string{"iac_unmanaged", "activity_reviewed"}, "iac_unmanaged", "activity_reviewed") {
+		t.Fatal("expected both acks present")
+	}
+	if cleanupHasSafetyAck([]string{"iac_unmanaged"}, "activity_reviewed") {
+		t.Fatal("expected missing activity ack")
+	}
+}
+
+func TestCleanupPlanStatusLabel(t *testing.T) {
+	if got := cleanupPlanStatusLabel(cleanupPlanAwaitingApproval); got != "awaiting approval" {
+		t.Fatalf("got %q", got)
+	}
+	if got := cleanupReviewStateLabel(cleanupCandRetireProposed); got != "retirement proposed" {
+		t.Fatalf("got %q", got)
+	}
+	if got := cleanupRuleLabel(cleanupRuleUnattachedVolume); got != "Unattached block volume" {
+		t.Fatalf("got %q", got)
+	}
+	if got := cleanupDepStatusLabel(cleanupDepUnknown); got != "Unknown" {
+		t.Fatalf("got %q", got)
+	}
+	if got := cleanupSafetyAckLabel("iac_unmanaged"); !strings.Contains(got, "IaC") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCleanupUserFacingError(t *testing.T) {
+	err := fmt.Errorf("%w: plan must be approved before execution (currently awaiting approval)", errCleanupBlocked)
+	got := cleanupUserFacingError(err)
+	if !strings.Contains(got, "Plan must be approved") || strings.Contains(got, "cleanup action blocked") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCleanupActivityAckKeepsIncompleteUnknown(t *testing.T) {
+	// Unit-level: buildCleanupDependencyChecks must not pass attachment/activity on inventory-only rows.
+	checks := buildCleanupDependencyChecks(cleanupCandidate{}, cleanupInventoryRow{Status: "available"})
+	for _, c := range checks {
+		if c.CheckKey == "activity" && c.Status == cleanupDepPassed {
+			t.Fatal("activity must not pass without continuous telemetry")
+		}
+		if c.CheckKey == "attachment" && c.Status == cleanupDepPassed {
+			t.Fatal("attachment must not pass on inventory-only absence")
+		}
 	}
 }

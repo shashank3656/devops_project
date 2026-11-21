@@ -52,13 +52,116 @@ func cleanupAdapterSupportsQuarantine(resourceType string) bool {
 	return false
 }
 
+func cleanupPlanStatusLabel(status string) string {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case cleanupPlanAwaitingApproval:
+		return "awaiting approval"
+	case cleanupPlanApproved:
+		return "approved"
+	case cleanupPlanScheduled:
+		return "scheduled"
+	case cleanupPlanRechecking:
+		return "rechecking"
+	case cleanupPlanExecuting:
+		return "executing"
+	case cleanupPlanCompleted:
+		return "completed"
+	case cleanupPlanPartial:
+		return "partial"
+	case cleanupPlanFailed:
+		return "failed"
+	case cleanupPlanCancelled:
+		return "cancelled"
+	case cleanupPlanInvalidated:
+		return "invalidated"
+	default:
+		return status
+	}
+}
+
+func cleanupReviewStateLabel(state string) string {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case cleanupCandDetected:
+		return "detected"
+	case cleanupCandInvestigating:
+		return "investigating"
+	case cleanupCandOwnerReview:
+		return "in owner review"
+	case cleanupCandKept:
+		return "kept"
+	case cleanupCandRetireProposed:
+		return "retirement proposed"
+	case cleanupCandRetired:
+		return "retired"
+	case cleanupCandIneligible:
+		return "ineligible"
+	default:
+		return state
+	}
+}
+
+func cleanupRuleLabel(ruleID string) string {
+	switch strings.ToLower(strings.TrimSpace(ruleID)) {
+	case cleanupRuleUnattachedVolume:
+		return "Unattached block volume"
+	case cleanupRuleUnassociatedIP:
+		return "Unassociated static IP address"
+	default:
+		return ruleID
+	}
+}
+
+func cleanupDepStatusLabel(status string) string {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case cleanupDepPassed:
+		return "Passed"
+	case cleanupDepBlocked:
+		return "Blocked"
+	default:
+		return "Unknown"
+	}
+}
+
+func cleanupSafetyAckLabel(key string) string {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "iac_unmanaged", "iac_confirmed":
+		return "IaC unmanaged / source-of-truth change"
+	case "activity_reviewed", "activity_confirmed":
+		return "Activity evidence reviewed"
+	case "irreversible_effect", "irreversibility_ack":
+		return "Irreversible effect acknowledged"
+	default:
+		return key
+	}
+}
+
+func cleanupUserFacingError(err error) string {
+	if err == nil {
+		return "Request could not be completed."
+	}
+	msg := err.Error()
+	msg = strings.TrimPrefix(msg, errCleanupBlocked.Error()+": ")
+	msg = strings.TrimPrefix(msg, errCleanupInvalid.Error()+": ")
+	msg = strings.TrimPrefix(msg, errCleanupDenied.Error()+": ")
+	msg = strings.TrimPrefix(msg, errCleanupNotFound.Error()+": ")
+	if msg == "" {
+		return "Request could not be completed."
+	}
+	// Capitalize first letter for operator display.
+	runes := []rune(msg)
+	if len(runes) > 0 && runes[0] >= 'a' && runes[0] <= 'z' {
+		runes[0] = runes[0] - 32
+	}
+	return string(runes)
+}
+
 func approveCleanupPlan(planID, approverUserID int) (*cleanupRetirementPlan, error) {
 	plan, err := getCleanupRetirementPlan(planID)
 	if err != nil || plan == nil {
 		return nil, errCleanupNotFound
 	}
 	if plan.Status != cleanupPlanAwaitingApproval && plan.Status != cleanupPlanRechecking {
-		return nil, fmt.Errorf("%w: plan status %s cannot be approved", errCleanupBlocked, plan.Status)
+		return nil, fmt.Errorf("%w: this plan cannot be approved while it is %s", errCleanupBlocked, cleanupPlanStatusLabel(plan.Status))
 	}
 	if !plan.IrreversibilityAck {
 		return nil, fmt.Errorf("%w: irreversibility acknowledgement is required before approval", errCleanupBlocked)
@@ -88,14 +191,14 @@ func approveCleanupPlan(planID, approverUserID int) (*cleanupRetirementPlan, err
 
 func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []cleanupExecutionAttempt, error) {
 	if cleanupExecutionDisabled() {
-		return nil, nil, fmt.Errorf("%w: CLEANUP_EXECUTION_ENABLED is not set", errCleanupBlocked)
+		return nil, nil, fmt.Errorf("%w: execution is turned off until operators enable it in configuration after recovery drills", errCleanupBlocked)
 	}
 	plan, err := getCleanupRetirementPlan(planID)
 	if err != nil || plan == nil {
 		return nil, nil, errCleanupNotFound
 	}
 	if plan.Status != cleanupPlanApproved && plan.Status != cleanupPlanScheduled && plan.Status != cleanupPlanPartial {
-		return nil, nil, fmt.Errorf("%w: plan must be approved before execution (status=%s)", errCleanupBlocked, plan.Status)
+		return nil, nil, fmt.Errorf("%w: plan must be approved before execution (currently %s)", errCleanupBlocked, cleanupPlanStatusLabel(plan.Status))
 	}
 	if !plan.IrreversibilityAck {
 		return nil, nil, fmt.Errorf("%w: irreversibility acknowledgement is required", errCleanupBlocked)
@@ -113,7 +216,7 @@ func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []clea
 
 	mode := cleanupExecutionMode()
 	if mode == "live" && !cleanupLiveDeleteEnabled() {
-		return nil, nil, fmt.Errorf("%w: live delete requires CLEANUP_LIVE_DELETE=true after recovery drills", errCleanupBlocked)
+		return nil, nil, fmt.Errorf("%w: live cloud deletion is not enabled in configuration", errCleanupBlocked)
 	}
 
 	_ = updateCleanupPlanStatus(plan.ID, cleanupPlanRechecking)
@@ -147,6 +250,19 @@ func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []clea
 			// Partial batch failure stops remaining actions.
 			_ = updateCleanupPlanStatus(plan.ID, cleanupPlanPartial)
 			recordCleanupActivity(plan.ProjectID, cid, plan.ID, actorUserID, "execution_stopped", "Stopped remaining actions after missing candidate.")
+			break
+		}
+		if cand.IsFixture || cleanupCandidateIsFixture(*cand) {
+			failed++
+			att := insertCleanupExecutionAttempt(cleanupExecutionAttempt{
+				PlanID: plan.ID, CandidateID: cand.ID, ResourceID: cand.ResourceID, ResourceType: cand.ResourceType,
+				Status: cleanupAttemptSkipped, Mode: mode, ActorUserID: &actorUserID,
+				Error: "Demo fixtures cannot be executed against cloud resources.",
+				RecoveryNote: "Fixtures are demonstration-only and never delete or release provider resources.",
+			})
+			attempts = append(attempts, att)
+			_ = updateCleanupPlanStatus(plan.ID, cleanupPlanPartial)
+			recordCleanupActivity(plan.ProjectID, cand.ID, plan.ID, actorUserID, "execution_blocked_fixture", cand.ResourceID)
 			break
 		}
 
@@ -242,7 +358,7 @@ func cleanupExecutionGate(plan *cleanupRetirementPlan) ([]string, error) {
 			continue
 		}
 		if cand.ReviewState == cleanupCandKept || cand.ReviewState == cleanupCandIneligible || cand.ReviewState == cleanupCandRetired {
-			blockers = append(blockers, fmt.Sprintf("%s is %s and no longer eligible.", cand.ResourceID, cand.ReviewState))
+			blockers = append(blockers, fmt.Sprintf("%s is %s and no longer eligible.", cand.ResourceID, cleanupReviewStateLabel(cand.ReviewState)))
 			continue
 		}
 		if strings.TrimSpace(cand.OwnerName) == "" && cand.OwnerUserID == nil {
@@ -254,7 +370,11 @@ func cleanupExecutionGate(plan *cleanupRetirementPlan) ([]string, error) {
 		deps, _ := listCleanupDependencyChecks(cid)
 		for _, d := range deps {
 			if d.Status == cleanupDepBlocked || d.Status == cleanupDepUnknown {
-				blockers = append(blockers, fmt.Sprintf("%s: %s is %s — %s", cand.ResourceID, d.Label, d.Status, d.Detail))
+				statusLabel := "unknown"
+				if d.Status == cleanupDepBlocked {
+					statusLabel = "blocked"
+				}
+				blockers = append(blockers, fmt.Sprintf("%s: %s is %s — %s", cand.ResourceID, d.Label, statusLabel, d.Detail))
 			}
 		}
 		// Re-read inventory: reattached / reassociated loses eligibility.

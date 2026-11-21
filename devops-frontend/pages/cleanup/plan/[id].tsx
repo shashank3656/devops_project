@@ -9,9 +9,16 @@ import {
   CleanupExecutionAttempt,
   CleanupRetirementPlan,
   canManageCleanup,
+  depLabel,
+  executionStatusLabel,
   formatCleanupCost,
   isConcreteCleanupEnvironment,
+  attemptStatusLabel,
+  executionModeLabel,
+  planStatusLabel,
   planStatusTone,
+  resourceTypeLabel,
+  savingsStateLabel,
   scopeHref,
 } from '../../../lib/cleanup';
 
@@ -57,12 +64,15 @@ export default function CleanupPlanDetailPage() {
     setExecutionDisabled(Boolean(data.execution_disabled ?? data.plan?.execution_disabled ?? true));
     setExecutionMode(String(data.plan?.execution_mode || data.execution_mode || 'simulate'));
     setAttempts(Array.isArray(data.plan?.execution_attempts) ? data.plan.execution_attempts : []);
-    if (data.plan?.preflight_json) {
+    if (data.plan?.preflight_json && data.plan.preflight_json !== '{}') {
       try {
-        setPreflight(JSON.parse(data.plan.preflight_json));
+        const parsed = JSON.parse(data.plan.preflight_json);
+        setPreflight(parsed && typeof parsed === 'object' && 'ready_for_approval' in parsed ? parsed : null);
       } catch {
         setPreflight(null);
       }
+    } else {
+      setPreflight(null);
     }
   }, [apiUrl, id]);
 
@@ -193,7 +203,8 @@ export default function CleanupPlanDetailPage() {
   };
 
   const blockers = Array.isArray(preflight?.blockers) ? (preflight?.blockers as string[]) : [];
-  const canApprove = canManage && plan?.status === 'awaiting_approval' && blockers.length === 0;
+  const preflightReady = preflight?.ready_for_approval === true && Array.isArray(preflight?.blockers);
+  const canApprove = canManage && plan?.status === 'awaiting_approval' && preflightReady && blockers.length === 0;
   const canCancel =
     canManage &&
     plan &&
@@ -220,11 +231,11 @@ export default function CleanupPlanDetailPage() {
             </p>
           </div>
           <div className="crcl-header-actions">
-            {plan && <Badge tone={planStatusTone(plan.status)}>{plan.status}</Badge>}
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={runPreflight}>
+            {plan && <Badge tone={planStatusTone(plan.status)}>{planStatusLabel(plan.status)}</Badge>}
+            <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy} onClick={runPreflight}>
               {busy ? 'Checking…' : 'Run preflight'}
             </button>
-            <Link className="btn btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Back</Link>
+            <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Back</Link>
           </div>
         </header>
 
@@ -241,7 +252,7 @@ export default function CleanupPlanDetailPage() {
                 <div>
                   <dt>Savings state</dt>
                   <dd>
-                    {plan.savings_state}
+                    {savingsStateLabel(plan.savings_state)}
                     {plan.verified_monthly != null ? ` · verified ${formatCleanupCost(plan.verified_monthly, plan.cost_currency)}` : ''}
                     {' '}(verified savings are separate from deletion)
                   </dd>
@@ -249,9 +260,7 @@ export default function CleanupPlanDetailPage() {
                 <div><dt>Expires</dt><dd>{plan.expires_at ? new Date(plan.expires_at).toLocaleString() : '—'}</dd></div>
                 <div>
                   <dt>Execution</dt>
-                  <dd>
-                    {executionDisabled ? 'Disabled (set CLEANUP_EXECUTION_ENABLED after drills)' : `Enabled · mode ${executionMode}`}
-                  </dd>
+                  <dd>{executionStatusLabel(executionDisabled, executionMode)}</dd>
                 </div>
               </dl>
               <p>{plan.rationale}</p>
@@ -285,9 +294,14 @@ export default function CleanupPlanDetailPage() {
                             <span className="crcl-mono">{c.display_name || c.resource_id}</span>
                           </Link>
                         </td>
-                        <td>{c.resource_type}</td>
-                        <td>{c.account_id} · {c.region}</td>
-                        <td>{c.dependency_coverage}</td>
+                        <td>{resourceTypeLabel(c.resource_type)}</td>
+                        <td>
+                          <div className="crcl-stack-cell">
+                            <span className="crcl-mono">{c.account_id || '—'}</span>
+                            <span className="crcl-region">{c.region || '—'}</span>
+                          </div>
+                        </td>
+                        <td>{depLabel(c.dependency_coverage)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -327,8 +341,14 @@ export default function CleanupPlanDetailPage() {
                   Approve plan
                 </button>
               )}
+              {canManage && plan?.status === 'awaiting_approval' && !preflightReady && (
+                <p className="crcl-helper">Run preflight before approval. Approval stays locked until a clear preflight result is recorded.</p>
+              )}
+              {canManage && plan?.status === 'awaiting_approval' && preflightReady && blockers.length > 0 && (
+                <p className="crcl-helper">Resolve preflight blockers before approval.</p>
+              )}
               {canCancel && (
-                <button type="button" className="btn btn-secondary" disabled={busy} onClick={cancelPlan}>
+                <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy} onClick={cancelPlan}>
                   Cancel plan
                 </button>
               )}
@@ -344,12 +364,17 @@ export default function CleanupPlanDetailPage() {
                     disabled={busy || confirmPhrase !== 'DELETE'}
                     onClick={execute}
                   >
-                    {busy ? 'Executing…' : `Execute (${executionMode})`}
+                    {busy ? 'Executing…' : `Execute (${executionMode === 'live' ? 'live' : 'simulation'})`}
                   </button>
                 </div>
               )}
               {executionDisabled && (
-                <button type="button" className="btn btn-danger" disabled title="Set CLEANUP_EXECUTION_ENABLED after recovery drills">
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled
+                  title="Execution is turned off until operators enable it in configuration after recovery drills"
+                >
                   Execute (disabled)
                 </button>
               )}
@@ -374,8 +399,8 @@ export default function CleanupPlanDetailPage() {
                       {attempts.map((att) => (
                         <tr key={att.id}>
                           <td className="crcl-mono">{att.resource_id}</td>
-                          <td>{att.status}</td>
-                          <td>{att.mode}</td>
+                          <td>{attemptStatusLabel(att.status)}</td>
+                          <td>{executionModeLabel(att.mode)}</td>
                           <td className="crcl-mono">{att.provider_op_id || '—'}</td>
                           <td>{att.verified_absent ? 'Yes' : 'No'}</td>
                           <td>{att.error || '—'}</td>
@@ -399,7 +424,7 @@ export default function CleanupPlanDetailPage() {
                   <span className="crcl-label-text">Evidence note</span>
                   <textarea value={savingsEvidence} onChange={(e) => setSavingsEvidence(e.target.value)} rows={3} />
                 </label>
-                <button type="button" className="btn btn-secondary" disabled={busy || !verifiedMonthly} onClick={verifySavings}>
+                <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy || !verifiedMonthly} onClick={verifySavings}>
                   Record verified savings
                 </button>
               </section>

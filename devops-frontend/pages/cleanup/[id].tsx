@@ -15,10 +15,18 @@ import {
   depTone,
   formatCleanupCost,
   isConcreteCleanupEnvironment,
+  activityActionLabel,
+  cleanupRuleLabel,
+  decisionLabel,
+  planStatusLabel,
   planStatusTone,
   reviewStateLabel,
   reviewStateTone,
+  isCleanupFixture,
+  resourceTypeLabel,
+  savingsStateLabel,
   scopeHref,
+  sourceLabel,
 } from '../../lib/cleanup';
 
 const TOKEN_KEY = 'devops_token';
@@ -43,7 +51,10 @@ export default function CleanupCandidateDetailPage() {
   const [reason, setReason] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [reviewDays, setReviewDays] = useState('30');
-  const [safetyConfirm, setSafetyConfirm] = useState(false);
+  const [iacConfirm, setIacConfirm] = useState(false);
+  const [activityConfirm, setActivityConfirm] = useState(false);
+  const [irreversibleConfirm, setIrreversibleConfirm] = useState(false);
+  const [ownerSuggestions, setOwnerSuggestions] = useState<string[]>([]);
 
   const projectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
   const environment = isConcreteCleanupEnvironment(scope.environment)
@@ -60,23 +71,40 @@ export default function CleanupCandidateDetailPage() {
     if (!apiUrl || !id) return;
     setError('');
     try {
-      const response = await fetch(`${apiUrl}/api/cleanup/candidates/${id}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` },
-      });
+      const headers = { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` };
+      const response = await fetch(`${apiUrl}/api/cleanup/candidates/${id}`, { headers });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Candidate could not be loaded.');
       setCandidate(data.candidate || null);
       setActivity(Array.isArray(data.activity) ? data.activity : []);
       setLinkedPlans(Array.isArray(data.linked_plans) ? data.linked_plans : []);
       if (data.candidate?.owner_name) setOwnerName(data.candidate.owner_name);
+      if (projectId) {
+        const params = new URLSearchParams({ project_id: String(projectId) });
+        if (environment) params.set('environment', environment);
+        const listRes = await fetch(`${apiUrl}/api/cleanup/candidates?${params}`, { headers });
+        const listData = await listRes.json().catch(() => ({}));
+        if (listRes.ok && Array.isArray(listData.candidates)) {
+          setOwnerSuggestions(Array.from(new Set(
+            (listData.candidates as CleanupCandidate[]).map((c) => c.owner_name).filter(Boolean),
+          )));
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Candidate could not be loaded.');
     }
-  }, [apiUrl, id]);
+  }, [apiUrl, environment, id, projectId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!candidate) return;
+    if ((isCleanupFixture(candidate) || candidate.is_fixture) && decision === 'retire') {
+      setDecision('investigate');
+    }
+  }, [candidate, decision]);
 
   const submitDecision = async () => {
     if (!apiUrl || !id) return;
@@ -95,8 +123,12 @@ export default function CleanupCandidateDetailPage() {
           owner_name: ownerName,
           review_days: decision === 'keep' ? Number(reviewDays) || 0 : 0,
           safety_confirmations:
-            decision === 'retire' && safetyConfirm
-              ? ['iac_unmanaged', 'activity_reviewed']
+            decision === 'retire'
+              ? [
+                  ...(iacConfirm ? ['iac_unmanaged'] : []),
+                  ...(activityConfirm ? ['activity_reviewed'] : []),
+                  ...(irreversibleConfirm ? ['irreversible_effect'] : []),
+                ]
               : [],
         }),
       });
@@ -136,7 +168,15 @@ export default function CleanupCandidateDetailPage() {
             {candidate && (
               <Badge tone={reviewStateTone(candidate.review_state)}>{reviewStateLabel(candidate.review_state)}</Badge>
             )}
-            <Link className="btn btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Back</Link>
+            {candidate && (isCleanupFixture(candidate) || candidate.is_fixture) && (
+              <Badge tone="warning">Demo fixture</Badge>
+            )}
+            {candidate && !(isCleanupFixture(candidate) || candidate.is_fixture) && (
+              <Badge tone={candidate.provenance === 'linked' ? 'success' : 'neutral'}>
+                {candidate.provenance === 'linked' ? 'Linked scan' : 'Unlinked / legacy'}
+              </Badge>
+            )}
+            <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Back</Link>
           </div>
         </header>
 
@@ -163,14 +203,25 @@ export default function CleanupCandidateDetailPage() {
               <section className="crcl-section">
                 <dl className="crcl-review">
                   <div><dt>Resource</dt><dd className="crcl-mono">{candidate.resource_id}</dd></div>
-                  <div><dt>Type</dt><dd>{candidate.resource_type}</dd></div>
-                  <div><dt>Account / region</dt><dd>{candidate.account_id} · {candidate.region}</dd></div>
+                  <div><dt>Type</dt><dd>{resourceTypeLabel(candidate.resource_type)}</dd></div>
+                  <div>
+                    <dt>Account</dt>
+                    <dd className="crcl-mono">{candidate.account_id || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Region</dt>
+                    <dd className="crcl-mono crcl-nowrap">{candidate.region || '—'}</dd>
+                  </div>
                   <div>
                     <dt>Cloud account</dt>
-                    <dd>{candidate.cloud_account_id ? `#${candidate.cloud_account_id}` : '—'}
+                    <dd>
                       {candidate.cloud_account_id ? (
-                        <> · <Link href={`/cloud-accounts/${candidate.cloud_account_id}`}>Open account</Link></>
-                      ) : null}
+                        <>#{candidate.cloud_account_id} · <Link href={`/cloud-accounts/${candidate.cloud_account_id}`}>Open account</Link></>
+                      ) : (isCleanupFixture(candidate) || candidate.is_fixture) ? (
+                        <Badge tone="warning">Demo — not linked to an onboarded account</Badge>
+                      ) : (
+                        <Badge tone="neutral">Unlinked / legacy</Badge>
+                      )}
                     </dd>
                   </div>
                   <div>
@@ -180,12 +231,25 @@ export default function CleanupCandidateDetailPage() {
                         <Link href={scopeHref(`/cleanup/runs/${candidate.cleanup_run_id}`, projectId, environment)}>
                           Run #{candidate.cleanup_run_id}
                         </Link>
-                      ) : '—'}
+                      ) : (isCleanupFixture(candidate) || candidate.is_fixture) ? (
+                        <Badge tone="warning">Demo import — no scan run</Badge>
+                      ) : (
+                        <Badge tone="neutral">Unlinked / legacy</Badge>
+                      )}
                     </dd>
                   </div>
                   <div><dt>Owner</dt><dd>{candidate.owner_name || 'Unresolved'}</dd></div>
-                  <div><dt>Rule</dt><dd>{candidate.rule_id} v{candidate.rule_version}</dd></div>
-                  <div><dt>Evidence window</dt><dd>{candidate.evidence_window_days} days · {candidate.evidence_complete ? 'complete' : 'incomplete'}</dd></div>
+                  <div><dt>Rule</dt><dd>{cleanupRuleLabel(candidate.rule_id)} · v{candidate.rule_version}</dd></div>
+                  <div>
+                    <dt>Evidence coverage</dt>
+                    <dd>
+                      {candidate.evidence_window_days} days ·{' '}
+                      <Badge tone={candidate.evidence_complete ? 'success' : 'warning'}>
+                        {candidate.evidence_complete ? 'Complete' : 'Incomplete evidence'}
+                      </Badge>
+                    </dd>
+                  </div>
+                  <div><dt>Last checked</dt><dd>{new Date(candidate.updated_at).toLocaleString()}</dd></div>
                   <div><dt>Estimated cost</dt><dd>{formatCleanupCost(candidate.estimated_cost_monthly, candidate.cost_currency, candidate.cost_confidence)}</dd></div>
                   <div><dt>Reason</dt><dd>{candidate.reason}</dd></div>
                 </dl>
@@ -200,13 +264,25 @@ export default function CleanupCandidateDetailPage() {
                         <option value="investigate">Investigate</option>
                         <option value="assign">Assign owner</option>
                         <option value="keep">Keep</option>
-                        <option value="retire">Propose retirement</option>
+                        {!(isCleanupFixture(candidate) || candidate.is_fixture) && (
+                          <option value="retire">Propose retirement</option>
+                        )}
                       </select>
                     </label>
                     {(decision === 'assign' || decision === 'retire') && (
                       <label>
-                        <span className="crcl-label-text">Owner name</span>
-                        <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="team or person" />
+                        <span className="crcl-label-text">Owner name <abbr title="required">*</abbr></span>
+                        <input
+                          value={ownerName}
+                          onChange={(e) => setOwnerName(e.target.value)}
+                          list="cleanup-detail-owner-suggestions"
+                          placeholder="Search or type a known owner"
+                        />
+                        <datalist id="cleanup-detail-owner-suggestions">
+                          {ownerSuggestions.map((name) => (
+                            <option key={name} value={name} />
+                          ))}
+                        </datalist>
                       </label>
                     )}
                     {decision === 'keep' && (
@@ -220,24 +296,42 @@ export default function CleanupCandidateDetailPage() {
                       <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
                     </label>
                     {decision === 'retire' && (
-                      <label className="crcl-check">
-                        <input type="checkbox" checked={safetyConfirm} onChange={(e) => setSafetyConfirm(e.target.checked)} />
-                        Confirm unmanaged IaC (or source-of-truth change) and reviewed activity evidence — required before execution.
-                      </label>
+                      <fieldset className="crcl-ack-fieldset">
+                        <legend>Safety acknowledgements <abbr title="required">*</abbr></legend>
+                        <label className="crcl-check">
+                          <input type="checkbox" checked={iacConfirm} onChange={(e) => setIacConfirm(e.target.checked)} />
+                          IaC: not infrastructure-as-code managed, or change already applied in source of truth.
+                        </label>
+                        <label className="crcl-check">
+                          <input type="checkbox" checked={activityConfirm} onChange={(e) => setActivityConfirm(e.target.checked)} />
+                          Activity: evidence reviewed for the observation window (incomplete evidence is not a pass).
+                        </label>
+                        <label className="crcl-check">
+                          <input type="checkbox" checked={irreversibleConfirm} onChange={(e) => setIrreversibleConfirm(e.target.checked)} />
+                          Irreversible effect: proposing retirement may lead to unrecoverable delete/release after approval.
+                        </label>
+                      </fieldset>
                     )}
                     <button
                       type="button"
                       className="btn btn-primary"
-                      disabled={busy || (decision === 'retire' && !safetyConfirm)}
+                      disabled={
+                        busy
+                        || (decision === 'retire' && (isCleanupFixture(candidate) || Boolean(candidate.is_fixture) || !iacConfirm || !activityConfirm || !irreversibleConfirm || !ownerName.trim()))
+                        || (decision === 'assign' && !ownerName.trim())
+                      }
                       onClick={submitDecision}
                     >
                       {busy ? 'Saving…' : 'Submit decision'}
                     </button>
-                    {decision === 'retire' && (
+                    {decision === 'retire' && !(isCleanupFixture(candidate) || candidate.is_fixture) && (
                       <p className="crcl-helper">
                         After proposing retirement, create an immutable plan from{' '}
-                        <Link href={scopeHref(`/cleanup/new?candidate_id=${candidate.id}`, projectId, environment)}>Propose retirement</Link>.
+                        <Link href={scopeHref('/cleanup/new', projectId, environment, { candidate_id: candidate.id })}>Propose retirement</Link>.
                       </p>
+                    )}
+                    {(isCleanupFixture(candidate) || candidate.is_fixture) && (
+                      <p className="crcl-helper">Demo fixtures stay review-only and cannot enter retirement or execution.</p>
                     )}
                   </div>
                 )}
@@ -264,7 +358,7 @@ export default function CleanupCandidateDetailPage() {
                           <td>{dep.label}</td>
                           <td><Badge tone={depTone(dep.status)}>{depLabel(dep.status)}</Badge></td>
                           <td>{dep.detail}</td>
-                          <td>{dep.source}</td>
+                          <td>{sourceLabel(dep.source)}</td>
                           <td>{new Date(dep.checked_at).toLocaleString()}</td>
                         </tr>
                       ))}
@@ -287,8 +381,8 @@ export default function CleanupCandidateDetailPage() {
                   <div className="crcl-empty">
                     <h3>No retirement plan yet</h3>
                     <p>Propose an immutable plan with exact resource IDs after owner review.</p>
-                    {canManage && (
-                      <Link className="btn btn-primary" href={scopeHref(`/cleanup/new?candidate_id=${candidate.id}`, projectId, environment)}>
+                    {canManage && !(isCleanupFixture(candidate) || candidate.is_fixture) && (
+                      <Link className="btn btn-primary" href={scopeHref('/cleanup/new', projectId, environment, { candidate_id: candidate.id })}>
                         Propose retirement
                       </Link>
                     )}
@@ -310,8 +404,8 @@ export default function CleanupCandidateDetailPage() {
                             <td>
                               <Link href={scopeHref(`/cleanup/plan/${plan.id}`, projectId, environment)}>{plan.title}</Link>
                             </td>
-                            <td><Badge tone={planStatusTone(plan.status)}>{plan.status}</Badge></td>
-                            <td>{plan.savings_state}</td>
+                            <td><Badge tone={planStatusTone(plan.status)}>{planStatusLabel(plan.status)}</Badge></td>
+                            <td>{savingsStateLabel(plan.savings_state)}</td>
                             <td>{new Date(plan.updated_at).toLocaleString()}</td>
                           </tr>
                         ))}
@@ -331,7 +425,7 @@ export default function CleanupCandidateDetailPage() {
                   <ul className="crcl-audit">
                     {candidate.decisions!.map((item) => (
                       <li key={item.id}>
-                        <strong>{item.decision}</strong> — {item.reason || 'No reason'}
+                        <strong>{decisionLabel(item.decision)}</strong> — {item.reason || 'No reason'}
                         <div className="crcl-muted">{new Date(item.created_at).toLocaleString()}</div>
                       </li>
                     ))}
@@ -344,7 +438,7 @@ export default function CleanupCandidateDetailPage() {
                   <ul className="crcl-audit">
                     {activity.map((item) => (
                       <li key={item.id}>
-                        <strong>{item.action}</strong> — {item.summary || '—'}
+                        <strong>{activityActionLabel(item.action)}</strong> — {item.summary || '—'}
                         <div className="crcl-muted">{new Date(item.created_at).toLocaleString()}</div>
                       </li>
                     ))}

@@ -75,6 +75,8 @@ type cleanupCandidate struct {
 	KeepUntil            *time.Time `json:"keep_until,omitempty"`
 	InventoryResourceID  *int       `json:"inventory_resource_id,omitempty"`
 	SnapshotJSON         string     `json:"snapshot_json,omitempty"`
+	IsFixture            bool       `json:"is_fixture"`
+	Provenance           string     `json:"provenance"` // linked | demo | legacy_unlinked
 	CreatedAt            time.Time  `json:"created_at"`
 	UpdatedAt            time.Time  `json:"updated_at"`
 	Dependencies         []cleanupDependencyCheck `json:"dependencies,omitempty"`
@@ -236,6 +238,9 @@ type cleanupSummary struct {
 	AccountsAvailable int     `json:"accounts_available"`
 	AccountsHealthy   int     `json:"accounts_healthy"`
 	RunsCompleted     int     `json:"runs_completed"`
+	PlansAwaiting     int     `json:"plans_awaiting_approval"`
+	DemoExcluded      int     `json:"demo_excluded"`
+	DemoMode          bool    `json:"demo_mode"`
 	PeriodHours       int     `json:"period_hours"`
 }
 
@@ -479,4 +484,39 @@ func migrateCleanupSchema() {
 		)
 	`)
 	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_activity_project ON cleanup_activity(project_id, created_at DESC)`)
+
+	// Existing demo fixtures must not claim complete evidence or inflate trust signals.
+	_, _ = DB.Exec(`
+		UPDATE cleanup_candidates
+		SET evidence_complete = FALSE,
+		    evidence_summary = CASE
+		      WHEN evidence_summary ILIKE '%incomplete%' THEN evidence_summary
+		      ELSE 'Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available.'
+		    END,
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE display_name LIKE '%[FIXTURE]%'
+		   OR LOWER(resource_id) LIKE '%demo%'
+		   OR COALESCE(snapshot_json,'') ILIKE '%"fixture":true%'
+		   OR COALESCE(snapshot_json,'') ILIKE '%"fixture": true%'
+	`)
+	_, _ = DB.Exec(`
+		UPDATE cleanup_dependency_checks
+		SET status = 'unknown',
+		    detail = CASE
+		      WHEN check_key = 'retention' THEN 'No hold tag found in inventory purpose/lifecycle fields. Retention constraints are not independently verified.'
+		      WHEN check_key = 'attachment' THEN 'Inventory status shows no attachment record, but continuous attachment telemetry was not verified for the full evidence window.'
+		      WHEN check_key = 'activity' THEN 'Incomplete evidence: continuous activity telemetry for the full evidence window is unavailable.'
+		      ELSE detail
+		    END,
+		    checked_at = CURRENT_TIMESTAMP
+		WHERE candidate_id IN (
+		  SELECT id FROM cleanup_candidates
+		  WHERE display_name LIKE '%[FIXTURE]%'
+		     OR LOWER(resource_id) LIKE '%demo%'
+		     OR COALESCE(snapshot_json,'') ILIKE '%"fixture":true%'
+		     OR COALESCE(snapshot_json,'') ILIKE '%"fixture": true%'
+		)
+		AND check_key IN ('retention','attachment','activity')
+		AND status = 'passed'
+	`)
 }

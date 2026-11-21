@@ -99,11 +99,13 @@ func serveCleanupHome(w http.ResponseWriter, r *http.Request, userID int) {
 		return
 	}
 	environment := strings.TrimSpace(r.URL.Query().Get("environment"))
+	demoMode := strings.EqualFold(r.URL.Query().Get("demo"), "1") || strings.EqualFold(r.URL.Query().Get("demo"), "true")
 	summary, err := summarizeCleanup(projectID, environment)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Cleanup summary could not be loaded.", err)
 		return
 	}
+	summary.DemoMode = demoMode
 	accounts, _ := listCleanupAccountOptions(projectID, userID)
 	summary.AccountsAvailable = len(accounts)
 	healthy := 0
@@ -118,19 +120,38 @@ func serveCleanupHome(w http.ResponseWriter, r *http.Request, userID int) {
 		summary.InventoryCoverage = "no_accounts"
 		summary.InventoryNote = "No onboarded cloud accounts are available for this project. Connect an account before running a cleanup scan."
 	}
-	candidates, _ := listCleanupCandidates(projectID, environment, "", 25)
+	candidates, _ := listCleanupCandidatesFiltered(projectID, environment, "", 0, 25)
+	demoOnly, _ := listCleanupDemoCandidates(projectID, environment, 25)
+	// Demo fixtures stay in demo_candidates only — never mixed into operational candidate lists or scorecards.
 	plans, _ := listCleanupRetirementPlans(projectID, environment, 10)
 	runs, _ := listCleanupRuns(projectID, environment, 10)
 	charts := buildCleanupCharts(projectID, environment)
+	execLabel := "Execution disabled"
+	if !cleanupExecutionDisabled() {
+		if cleanupExecutionMode() == "live" && cleanupLiveDeleteEnabled() {
+			execLabel = "Live execution enabled"
+		} else {
+			execLabel = "Simulation only"
+		}
+	}
+	note := "Potentially unused is evidence for review, not permission to delete. Demo fixtures are shown separately when Demo mode is on and stay out of operational scorecards."
+	if !demoMode && len(demoOnly) > 0 {
+		note = "Potentially unused is evidence for review, not permission to delete. Enable Demo mode to preview fixture candidates (still excluded from scorecards)."
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"summary":            summary,
-		"candidates":         candidates,
-		"plans":              plans,
-		"runs":               runs,
-		"accounts":           accounts,
-		"charts":             charts,
-		"execution_disabled": cleanupExecutionDisabled(),
-		"note":               "Potentially unused is evidence for review, not permission to delete. Select onboarded cloud accounts and run a manual scan.",
+		"summary":             summary,
+		"candidates":          candidates,
+		"demo_candidates":     demoOnly,
+		"plans":               plans,
+		"runs":                runs,
+		"accounts":            accounts,
+		"charts":              charts,
+		"execution_disabled":  cleanupExecutionDisabled(),
+		"execution_mode":      cleanupExecutionMode(),
+		"execution_status":    execLabel,
+		"demo_mode":           demoMode,
+		"schedule_available":  true,
+		"note":                note,
 	})
 }
 
@@ -289,12 +310,19 @@ func serveCleanupCandidates(w http.ResponseWriter, r *http.Request, userID int) 
 	environment := strings.TrimSpace(r.URL.Query().Get("environment"))
 	state := strings.TrimSpace(r.URL.Query().Get("state"))
 	runID, _ := strconv.Atoi(r.URL.Query().Get("cleanup_run_id"))
-	items, err := listCleanupCandidatesFiltered(projectID, environment, state, runID, 100)
+	includeDemo := strings.EqualFold(r.URL.Query().Get("demo"), "1") || strings.EqualFold(r.URL.Query().Get("demo"), "true")
+	var items []cleanupCandidate
+	var err error
+	if includeDemo {
+		items, err = listCleanupDemoCandidates(projectID, environment, 100)
+	} else {
+		items, err = listCleanupCandidatesFiltered(projectID, environment, state, runID, 100)
+	}
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Candidates could not be loaded.", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"candidates": items})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"candidates": items, "demo_mode": includeDemo})
 }
 
 func serveCleanupCandidateDetail(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -407,15 +435,33 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 	case cleanupDecisionAssign:
 		nextState = cleanupCandOwnerReview
 		if strings.TrimSpace(body.OwnerName) == "" {
-			writeAPIError(w, r, http.StatusUnprocessableEntity, "owner_name is required when assigning.", errCleanupInvalid)
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Owner name is required when assigning.", errCleanupInvalid)
 			return
 		}
 	case cleanupDecisionRetire:
-		if len(body.SafetyConfirmations) > 0 {
-			_ = confirmCleanupSafetyChecks(id, body.SafetyConfirmations, userID)
-			if refreshed, rerr := getCleanupCandidate(id); rerr == nil && refreshed != nil {
-				item = refreshed
-			}
+		if item.IsFixture || cleanupCandidateIsFixture(*item) {
+			writeAPIError(w, r, http.StatusConflict, "Demo fixtures cannot enter retirement or execution. Use Demo mode for review only.", errCleanupBlocked)
+			return
+		}
+		if strings.TrimSpace(body.OwnerName) == "" && strings.TrimSpace(item.OwnerName) == "" {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Owner is required before proposing retirement.", errCleanupInvalid)
+			return
+		}
+		if !cleanupHasSafetyAck(body.SafetyConfirmations, "iac_unmanaged") && !cleanupHasSafetyAck(body.SafetyConfirmations, "iac_confirmed") {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "IaC acknowledgement is required before proposing retirement.", errCleanupInvalid)
+			return
+		}
+		if !cleanupHasSafetyAck(body.SafetyConfirmations, "activity_reviewed") && !cleanupHasSafetyAck(body.SafetyConfirmations, "activity_confirmed") {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Activity acknowledgement is required before proposing retirement.", errCleanupInvalid)
+			return
+		}
+		if !cleanupHasSafetyAck(body.SafetyConfirmations, "irreversible_effect") && !cleanupHasSafetyAck(body.SafetyConfirmations, "irreversibility_ack") {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Irreversible-effect acknowledgement is required before proposing retirement.", errCleanupInvalid)
+			return
+		}
+		_ = confirmCleanupSafetyChecks(id, body.SafetyConfirmations, userID)
+		if refreshed, rerr := getCleanupCandidate(id); rerr == nil && refreshed != nil {
+			item = refreshed
 		}
 		if item.DependencyCoverage == cleanupDepBlocked {
 			writeAPIError(w, r, http.StatusConflict, "Blocked dependency checks prevent proposing retirement.", errCleanupBlocked)
@@ -480,18 +526,23 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 			return
 		}
 		if len(body.CandidateIDs) == 0 {
-			writeAPIError(w, r, http.StatusUnprocessableEntity, "candidate_ids are required.", errCleanupInvalid)
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Select at least one candidate.", errCleanupInvalid)
 			return
 		}
 		if !body.IrreversibilityAck {
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "Irreversibility acknowledgement is required.", errCleanupInvalid)
 			return
 		}
-
-		if len(body.SafetyConfirmations) > 0 {
-			for _, cid := range body.CandidateIDs {
-				_ = confirmCleanupSafetyChecks(cid, body.SafetyConfirmations, userID)
-			}
+		if !cleanupHasSafetyAck(body.SafetyConfirmations, "iac_unmanaged") && !cleanupHasSafetyAck(body.SafetyConfirmations, "iac_confirmed") {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "IaC acknowledgement is required to create a retirement draft.", errCleanupInvalid)
+			return
+		}
+		if !cleanupHasSafetyAck(body.SafetyConfirmations, "activity_reviewed") && !cleanupHasSafetyAck(body.SafetyConfirmations, "activity_confirmed") {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "Activity acknowledgement is required to create a retirement draft.", errCleanupInvalid)
+			return
+		}
+		for _, cid := range body.CandidateIDs {
+			_ = confirmCleanupSafetyChecks(cid, body.SafetyConfirmations, userID)
 		}
 		targets := make([]map[string]interface{}, 0, len(body.CandidateIDs))
 		var estimated float64
@@ -505,6 +556,10 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 				writeAPIError(w, r, http.StatusUnprocessableEntity, "Every candidate must belong to this project.", errCleanupInvalid)
 				return
 			}
+			if cand.IsFixture || cleanupCandidateIsFixture(*cand) {
+				writeAPIError(w, r, http.StatusConflict, "Demo fixtures cannot be included in retirement plans or execution.", errCleanupBlocked)
+				return
+			}
 			if cand.ReviewState != cleanupCandRetireProposed && cand.ReviewState != cleanupCandOwnerReview && cand.ReviewState != cleanupCandInvestigating {
 				writeAPIError(w, r, http.StatusConflict, "Candidate "+cand.ResourceID+" is not ready for a retirement plan.", errCleanupBlocked)
 				return
@@ -514,18 +569,21 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 				return
 			}
 			targets = append(targets, map[string]interface{}{
-				"candidate_id":  cand.ID,
-				"resource_id":   cand.ResourceID,
-				"resource_type": cand.ResourceType,
-				"account_id":    cand.AccountID,
-				"region":        cand.Region,
-				"display_name":  cand.DisplayName,
-				"snapshot":      cand.SnapshotJSON,
+				"candidate_id":        cand.ID,
+				"resource_id":         cand.ResourceID,
+				"resource_type":       cand.ResourceType,
+				"account_id":          cand.AccountID,
+				"region":              cand.Region,
+				"display_name":        cand.DisplayName,
+				"owner_name":          cand.OwnerName,
+				"evidence_complete":   cand.EvidenceComplete,
+				"dependency_coverage": cand.DependencyCoverage,
+				"snapshot":            cand.SnapshotJSON,
 			})
 			if cand.EstimatedCostMonthly != nil {
 				estimated += *cand.EstimatedCostMonthly
 			}
-			depEvidence = append(depEvidence, cand.ResourceID+":"+cand.DependencyCoverage)
+			depEvidence = append(depEvidence, cand.ResourceID+": "+cleanupDepStatusLabel(cand.DependencyCoverage))
 		}
 		targetsJSON, _ := json.Marshal(targets)
 		planHash := buildCleanupPlanHash(body.ProjectID, body.CandidateIDs, string(targetsJSON), body.Rationale)
@@ -617,7 +675,7 @@ func serveCleanupPlanPreflight(w http.ResponseWriter, r *http.Request, userID, i
 		writeAPIError(w, r, http.StatusInternalServerError, "Preflight failed.", err)
 		return
 	}
-	recordCleanupActivity(plan.ProjectID, 0, id, userID, "preflight", status)
+	recordCleanupActivity(plan.ProjectID, 0, id, userID, "preflight", "Result: "+cleanupPlanStatusLabel(status))
 	updated, _ := getCleanupRetirementPlan(id)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"preflight":          result,
@@ -642,7 +700,7 @@ func serveCleanupPlanCancel(w http.ResponseWriter, r *http.Request, userID, id i
 	}
 	updated, err := cancelCleanupPlan(id, userID)
 	if err != nil {
-		writeAPIError(w, r, http.StatusConflict, err.Error(), err)
+		writeAPIError(w, r, http.StatusConflict, cleanupUserFacingError(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"plan": updated})
@@ -668,7 +726,7 @@ func serveCleanupPlanApprove(w http.ResponseWriter, r *http.Request, userID, id 
 		if err == errCleanupNotFound {
 			status = http.StatusNotFound
 		}
-		writeAPIError(w, r, status, err.Error(), err)
+		writeAPIError(w, r, status, cleanupUserFacingError(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -684,7 +742,7 @@ func serveCleanupPlanExecute(w http.ResponseWriter, r *http.Request, userID, id 
 		return
 	}
 	if cleanupExecutionDisabled() {
-		writeAPIError(w, r, http.StatusConflict, "Execution is disabled until CLEANUP_EXECUTION_ENABLED=true after Phase 3 recovery drills.", errCleanupBlocked)
+		writeAPIError(w, r, http.StatusConflict, "Execution is turned off until operators enable it in configuration after recovery drills.", errCleanupBlocked)
 		return
 	}
 	plan, err := getCleanupRetirementPlan(id)
@@ -701,7 +759,7 @@ func serveCleanupPlanExecute(w http.ResponseWriter, r *http.Request, userID, id 
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body)
 	if !strings.EqualFold(strings.TrimSpace(body.ConfirmPhrase), "DELETE") {
-		writeAPIError(w, r, http.StatusUnprocessableEntity, "confirm_phrase must be DELETE to execute.", errCleanupInvalid)
+		writeAPIError(w, r, http.StatusUnprocessableEntity, "Type DELETE to confirm execution.", errCleanupInvalid)
 		return
 	}
 	updated, attempts, err := executeCleanupPlan(id, userID)
@@ -710,7 +768,7 @@ func serveCleanupPlanExecute(w http.ResponseWriter, r *http.Request, userID, id 
 		if err == errCleanupNotFound {
 			status = http.StatusNotFound
 		}
-		writeAPIError(w, r, status, err.Error(), err)
+		writeAPIError(w, r, status, cleanupUserFacingError(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -749,7 +807,7 @@ func serveCleanupPlanVerifySavings(w http.ResponseWriter, r *http.Request, userI
 		if err == errCleanupInvalid {
 			status = http.StatusUnprocessableEntity
 		}
-		writeAPIError(w, r, status, err.Error(), err)
+		writeAPIError(w, r, status, cleanupUserFacingError(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"plan": updated})

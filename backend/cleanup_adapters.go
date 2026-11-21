@@ -140,8 +140,9 @@ func discoverCleanupCandidatesScoped(
 			RuleVersion:          "1",
 			Reason:               reason,
 			EvidenceWindowDays:   windowDays,
-			EvidenceComplete:     complete && strings.TrimSpace(row.Status) != "",
-			EvidenceSummary:      cleanupEvidenceSummary(row, windowDays, complete),
+		// Inventory heuristics cannot prove continuous inactivity across the full window.
+		EvidenceComplete: false,
+		EvidenceSummary:  cleanupEvidenceSummary(row, windowDays, complete),
 			OwnerName:            row.OwnerName,
 			EstimatedCostMonthly: cost,
 			CostCurrency:         "USD",
@@ -150,13 +151,20 @@ func discoverCleanupCandidatesScoped(
 			InventoryResourceID:  &invID,
 			SnapshotJSON:         string(snap),
 		}
-		saved, upsertErr := upsertCleanupCandidate(item)
+		saved, wasCreated, upsertErr := upsertCleanupCandidate(item)
 		if upsertErr != nil {
 			continue
 		}
 		checks := buildCleanupDependencyChecks(saved, row)
 		_ = replaceCleanupDependencyChecks(saved.ID, checks)
-		created++
+		if wasCreated {
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "candidate_created", "Candidate imported from inventory scan.")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "rule_evaluated", cleanupRuleLabel(ruleID)+" v1")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "dependency_evaluated", "Dependency checks recorded with Unknown where evidence is incomplete.")
+			created++
+		} else {
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "dependency_evaluated", "Dependency checks refreshed from latest inventory snapshot.")
+		}
 	}
 	return created, scanned, note, nil
 }
@@ -243,11 +251,11 @@ func cleanupRuleForInventoryRow(row cleanupInventoryRow) (ruleID, reason, resour
 	return "", "", ""
 }
 
-func cleanupEvidenceSummary(row cleanupInventoryRow, window int, complete bool) string {
-	if !complete {
-		return fmt.Sprintf("Evidence incomplete: inventory scan gaps cannot establish continuous inactivity over %d days.", window)
+func cleanupEvidenceSummary(row cleanupInventoryRow, window int, inventoryPresent bool) string {
+	if !inventoryPresent {
+		return fmt.Sprintf("Incomplete evidence: inventory scan gaps cannot establish continuous inactivity over %d days.", window)
 	}
-	return fmt.Sprintf("Inventory status %q observed; eligibility requires continuous inactivity for %d days and dependency review.", cleanupFirstNonEmpty(row.Status, "unknown"), window)
+	return fmt.Sprintf("Incomplete evidence: inventory status %q was observed once, but continuous telemetry for the full %d-day window is not available.", cleanupFirstNonEmpty(row.Status, "unknown"), window)
 }
 
 func cleanupEstimateMarginalCost(resourceType string) *float64 {
@@ -276,8 +284,8 @@ func buildCleanupDependencyChecks(cand cleanupCandidate, row cleanupInventoryRow
 		{
 			CheckKey: "attachment",
 			Label:    "Known attachments / associations",
-			Status:   cleanupDepPassed,
-			Detail:   "No attachment recorded in inventory status for this resource.",
+			Status:   cleanupDepUnknown,
+			Detail:   "Inventory status shows no attachment record, but continuous attachment telemetry was not verified for the full evidence window.",
 			Source:   nowSource,
 		},
 		{
@@ -297,22 +305,22 @@ func buildCleanupDependencyChecks(cand cleanupCandidate, row cleanupInventoryRow
 		{
 			CheckKey: "retention",
 			Label:    "Retention / legal hold",
-			Status:   cleanupDepPassed,
-			Detail:   "No legal hold or retention tag detected in inventory purpose/lifecycle fields.",
+			Status:   cleanupDepUnknown,
+			Detail:   "No hold tag found in inventory purpose/lifecycle fields. Retention constraints are not independently verified.",
 			Source:   nowSource,
 		},
 		{
 			CheckKey: "activity",
 			Label:    "Recent activity",
 			Status:   cleanupDepUnknown,
-			Detail:   "Activity signals are incomplete without continuous cloud API telemetry for the full evidence window.",
+			Detail:   "Incomplete evidence: continuous activity telemetry for the full evidence window is unavailable.",
 			Source:   "activity_feed",
 		},
 		{
 			CheckKey: "ops_hold",
 			Label:    "Active incident / maintenance / freeze",
 			Status:   cleanupDepPassed,
-			Detail:   "No active incident, maintenance window, or deployment freeze found for this project/environment.",
+			Detail:   "No active incident, maintenance window, or deployment freeze found for this project/environment in the ops catalogue.",
 			Source:   "ops_catalogue",
 		},
 	}
@@ -325,10 +333,10 @@ func buildCleanupDependencyChecks(cand cleanupCandidate, row cleanupInventoryRow
 		checks[3].Status = cleanupDepBlocked
 		checks[3].Detail = "Protected/DR/retention signal present — excluded from retirement execution."
 	}
-	if !cand.EvidenceComplete {
-		checks[4].Status = cleanupDepUnknown
-		checks[0].Status = cleanupDepUnknown
-		checks[0].Detail = "Attachment check inconclusive because inventory evidence is incomplete."
+	status := strings.ToLower(row.Status)
+	if strings.Contains(status, "in-use") || strings.Contains(status, "attached") || (strings.Contains(status, "associated") && !strings.Contains(status, "unassociated")) {
+		checks[0].Status = cleanupDepBlocked
+		checks[0].Detail = "Inventory reports the resource as attached or associated."
 	}
 	if blocked, detail := cleanupOpsHoldBlocked(cand.ProjectID, cand.Environment); blocked {
 		checks[5].Status = cleanupDepBlocked
@@ -411,7 +419,7 @@ func runCleanupPreflight(plan *cleanupRetirementPlan) (map[string]interface{}, s
 			continue
 		}
 		if cand.ReviewState == cleanupCandKept || cand.ReviewState == cleanupCandIneligible {
-			blockers = append(blockers, fmt.Sprintf("%s is %s and no longer eligible.", cand.ResourceID, cand.ReviewState))
+			blockers = append(blockers, fmt.Sprintf("%s is %s and no longer eligible.", cand.ResourceID, cleanupReviewStateLabel(cand.ReviewState)))
 			continue
 		}
 		deps, _ := listCleanupDependencyChecks(cid)
@@ -420,13 +428,14 @@ func runCleanupPreflight(plan *cleanupRetirementPlan) (map[string]interface{}, s
 			if d.Status == cleanupDepBlocked {
 				depStatus = cleanupDepBlocked
 				blockers = append(blockers, fmt.Sprintf("%s blocked by %s: %s", cand.ResourceID, d.Label, d.Detail))
-			} else if d.Status == cleanupDepUnknown && depStatus != cleanupDepBlocked {
+			} else if d.Status == cleanupDepUnknown {
 				depStatus = cleanupDepUnknown
-				warnings = append(warnings, fmt.Sprintf("%s has unknown dependency coverage (%s).", cand.ResourceID, d.Label))
+				// Unknown safety coverage blocks approval the same way execute does — Unknown ≠ Passed.
+				blockers = append(blockers, fmt.Sprintf("%s has unknown dependency coverage (%s) — not treated as clear.", cand.ResourceID, d.Label))
 			}
 		}
 		if !cand.EvidenceComplete {
-			warnings = append(warnings, fmt.Sprintf("%s evidence window is incomplete.", cand.ResourceID))
+			blockers = append(blockers, fmt.Sprintf("%s evidence window is incomplete.", cand.ResourceID))
 		}
 		if strings.TrimSpace(cand.OwnerName) == "" && cand.OwnerUserID == nil {
 			blockers = append(blockers, fmt.Sprintf("%s has unresolved ownership.", cand.ResourceID))
@@ -451,9 +460,11 @@ func runCleanupPreflight(plan *cleanupRetirementPlan) (map[string]interface{}, s
 		}
 	}
 	if cleanupExecutionDisabled() {
-		warnings = append(warnings, "Execution stays disabled until CLEANUP_EXECUTION_ENABLED=true after recovery drills.")
+		warnings = append(warnings, "Execution is turned off until operators enable it in configuration after recovery drills.")
+	} else if cleanupExecutionMode() == "live" && cleanupLiveDeleteEnabled() {
+		warnings = append(warnings, "Live execution is enabled for this environment. Provider deletes/releases will run.")
 	} else {
-		warnings = append(warnings, fmt.Sprintf("Execution mode=%s. Live cloud deletes also require CLEANUP_LIVE_DELETE=true.", cleanupExecutionMode()))
+		warnings = append(warnings, "Simulation only — no cloud resources will be deleted or released.")
 	}
 
 	status := cleanupPlanAwaitingApproval
@@ -501,18 +512,18 @@ func seedCleanupDemoCandidates(projectID int, environment string) (int, error) {
 			ProjectID: projectID, Environment: env, Provider: "aws", AccountID: "123456789012", Region: "ap-south-1",
 			ResourceType: "block_volume", ResourceID: "vol-0demo0001", DisplayName: "[FIXTURE] orphan-payments-vol",
 			RuleID: cleanupRuleUnattachedVolume, RuleVersion: "1",
-			Reason: fmt.Sprintf("Potentially unused volume — continuously unattached for %d days (fixture).", window),
-			EvidenceWindowDays: window, EvidenceComplete: true,
-			EvidenceSummary: "Fixture: volume available/unattached with no attachment record in demo inventory.",
+			Reason: fmt.Sprintf("Demo only: potentially unused volume — fixture does not prove a %d-day evidence window.", window),
+			EvidenceWindowDays: window, EvidenceComplete: false,
+			EvidenceSummary: "Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available.",
 			OwnerName: "", CostCurrency: "USD", CostConfidence: "low", ReviewState: cleanupCandOwnerReview,
 		},
 		{
 			ProjectID: projectID, Environment: env, Provider: "aws", AccountID: "123456789012", Region: "ap-south-1",
 			ResourceType: "static_address", ResourceID: "eipalloc-0demo0002", DisplayName: "[FIXTURE] unused-nat-eip",
 			RuleID: cleanupRuleUnassociatedIP, RuleVersion: "1",
-			Reason: fmt.Sprintf("Potentially unused static address — unassociated for %d days (fixture).", window),
-			EvidenceWindowDays: window, EvidenceComplete: true,
-			EvidenceSummary: "Fixture: elastic IP unassociated; release may be unrecoverable.",
+			Reason: fmt.Sprintf("Demo only: potentially unused static address — fixture does not prove a %d-day evidence window.", window),
+			EvidenceWindowDays: window, EvidenceComplete: false,
+			EvidenceSummary: "Incomplete evidence (demo fixture): continuous association telemetry is not available. Release may be unrecoverable.",
 			OwnerName: "platform-team", CostCurrency: "USD", CostConfidence: "low", ReviewState: cleanupCandDetected,
 		},
 	}
@@ -523,20 +534,29 @@ func seedCleanupDemoCandidates(projectID int, environment string) (int, error) {
 
 	created := 0
 	for _, demo := range demos {
-		snap, _ := json.Marshal(map[string]string{"fixture": "true"})
+		snap, _ := json.Marshal(map[string]interface{}{"fixture": true, "demo": true})
 		demo.SnapshotJSON = string(snap)
-		saved, err := upsertCleanupCandidate(demo)
+		saved, wasCreated, err := upsertCleanupCandidate(demo)
 		if err != nil {
 			continue
 		}
 		_ = replaceCleanupDependencyChecks(saved.ID, buildCleanupDependencyChecks(saved, cleanupInventoryRow{
 			Status: "available", OwnerName: demo.OwnerName,
 		}))
-		created++
+		if wasCreated {
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "fixture_import", "Imported demo fixture candidate (excluded from operational totals).")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "rule_evaluated", cleanupRuleLabel(demo.RuleID)+" v1")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "dependency_evaluated", "Dependency checks recorded with Unknown where evidence is incomplete.")
+			created++
+		} else {
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "fixture_import", "Re-seeded demo fixture candidate (excluded from operational totals).")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "dependency_evaluated", "Dependency checks refreshed for demo fixture.")
+			created++
+		}
 	}
 	_ = insertCleanupInventorySnapshot(cleanupInventorySnapshot{
 		ProjectID: projectID, Provider: "aws", AccountID: "123456789012", Region: "ap-south-1",
-		Complete: true, ResourceCount: created, Version: "fixture", Note: "Seeded non-production cleanup fixtures.",
+		Complete: false, ResourceCount: created, Version: "fixture", Note: "Demo fixtures only — excluded from operational scorecards unless Demo mode is on.",
 	})
 	return created, nil
 }

@@ -8,9 +8,12 @@ import { useWorkspaceScope } from '@infragate/ui';
 import {
   CleanupCandidate,
   CleanupRun,
+  cleanupRuleLabel,
   formatCleanupCost,
   isConcreteCleanupEnvironment,
+  resourceTypeLabel,
   reviewStateLabel,
+  runStatusLabel,
   scopeHref,
 } from '../../../lib/cleanup';
 
@@ -58,7 +61,7 @@ export default function CleanupRunDetailPage() {
             <p className="crcl-subtitle">Manual discovery only — suggestions for review, not deletions.</p>
           </div>
           <div className="crcl-header-actions">
-            <Link className="btn btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Back</Link>
+            <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Back</Link>
           </div>
         </header>
 
@@ -68,12 +71,12 @@ export default function CleanupRunDetailPage() {
           <>
             <section className="crcl-section">
               <dl className="crcl-review">
-                <div><dt>Status</dt><dd>{run.status}</dd></div>
+                <div><dt>Status</dt><dd>{runStatusLabel(run.status)}</dd></div>
                 <div><dt>Evidence window</dt><dd>{run.evidence_window_days} days</dd></div>
                 <div><dt>Accounts</dt><dd>{run.accounts_scanned} scanned · {run.accounts_skipped} skipped</dd></div>
                 <div><dt>Candidates</dt><dd>{run.candidates_created}</dd></div>
                 <div><dt>Regions</dt><dd>{(run.regions || []).join(', ') || '—'}</dd></div>
-                <div><dt>Rules</dt><dd>{(run.rules || []).join(', ') || '—'}</dd></div>
+                <div><dt>Rules</dt><dd>{(run.rules || []).map(cleanupRuleLabel).join(', ') || '—'}</dd></div>
                 <div><dt>Started</dt><dd>{run.started_at ? new Date(run.started_at).toLocaleString() : '—'}</dd></div>
                 <div><dt>Finished</dt><dd>{run.finished_at ? new Date(run.finished_at).toLocaleString() : '—'}</dd></div>
               </dl>
@@ -101,7 +104,7 @@ export default function CleanupRunDetailPage() {
                           <div>{row.account_label}</div>
                           <div className="crcl-mono crcl-muted">{row.provider} · {row.account_ref}</div>
                         </td>
-                        <td>{row.region || '—'}</td>
+                        <td className="crcl-region">{row.region || '—'}</td>
                         <td>{row.resource_count}</td>
                         <td>{row.complete ? 'Yes' : 'No'}</td>
                         <td>{row.candidates}</td>
@@ -137,8 +140,8 @@ export default function CleanupRunDetailPage() {
                               <span className="crcl-mono">{item.display_name || item.resource_id}</span>
                             </Link>
                           </td>
-                          <td>{item.resource_type}</td>
-                          <td>{item.region || '—'}</td>
+                          <td>{resourceTypeLabel(item.resource_type)}</td>
+                          <td className="crcl-region">{item.region || '—'}</td>
                           <td>{formatCleanupCost(item.estimated_cost_monthly, item.cost_currency, item.cost_confidence)}</td>
                           <td>{reviewStateLabel(item.review_state)}</td>
                         </tr>

@@ -45,7 +45,7 @@ Infrastructure section page `connectivity`. Project access uses `catalogEnvironm
 
 ### Cleanup (CLOUD-RCL-01)
 
-Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsAllowed`. Execution remains disabled in MVP.
+Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsAllowed`. Live execution is gated by configuration (off by default; simulation/live require operator enablement after recovery drills).
 
 | Method | Path | Notes |
 | --- | --- | --- |

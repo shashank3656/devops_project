@@ -27,13 +27,16 @@ func summarizeCleanup(projectID int, environment string) (cleanupSummary, error)
 		envClause = " AND environment = $2"
 		args = append(args, environment)
 	}
+	fixtureExclude := cleanupFixtureSQLExclude("")
 
-	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id = $1`+envClause+` AND review_state IN ('detected','investigating','owner_review')`, args...).Scan(&out.AwaitingReview)
-	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id = $1`+envClause+` AND (evidence_complete = FALSE OR dependency_coverage IN ('blocked','unknown')) AND review_state NOT IN ('kept','ineligible')`, args...).Scan(&out.BlockedEvidence)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id = $1`+envClause+fixtureExclude+` AND review_state IN ('detected','investigating','owner_review')`, args...).Scan(&out.AwaitingReview)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id = $1`+envClause+fixtureExclude+` AND (evidence_complete = FALSE OR dependency_coverage IN ('blocked','unknown')) AND review_state NOT IN ('kept','ineligible','retired')`, args...).Scan(&out.BlockedEvidence)
 	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id = $1`+envClause+` AND status = 'approved'`, args...).Scan(&out.ApprovedPlans)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id = $1`+envClause+` AND status = 'awaiting_approval'`, args...).Scan(&out.PlansAwaiting)
 	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_retirement_plans WHERE project_id = $1`+envClause+` AND savings_state = 'verified'`, args...).Scan(&out.VerifiedSavings)
-	_ = DB.QueryRow(`SELECT COALESCE(SUM(estimated_cost_monthly),0) FROM cleanup_candidates WHERE project_id = $1`+envClause+` AND review_state IN ('detected','investigating','owner_review','retirement_proposed')`, args...).Scan(&out.PotentialMonthly)
+	_ = DB.QueryRow(`SELECT COALESCE(SUM(estimated_cost_monthly),0) FROM cleanup_candidates WHERE project_id = $1`+envClause+fixtureExclude+` AND review_state IN ('detected','investigating','owner_review','retirement_proposed')`, args...).Scan(&out.PotentialMonthly)
 	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_runs WHERE project_id = $1`+envClause+` AND status IN ('completed','partial')`, args...).Scan(&out.RunsCompleted)
+	_ = DB.QueryRow(`SELECT COUNT(*) FROM cleanup_candidates WHERE project_id = $1`+envClause+` AND (display_name LIKE '%[FIXTURE]%' OR LOWER(resource_id) LIKE '%demo%' OR COALESCE(snapshot_json,'') ILIKE '%"fixture":true%' OR COALESCE(snapshot_json,'') ILIKE '%"fixture": true%')`, args...).Scan(&out.DemoExcluded)
 
 	var snapComplete bool
 	var snapNote string
@@ -71,7 +74,7 @@ func listCleanupCandidatesFiltered(projectID int, environment, state string, run
 		rule_id, rule_version, reason, evidence_window_days, evidence_complete, evidence_summary, dependency_coverage,
 		owner_name, owner_user_id, estimated_cost_monthly, cost_currency, cost_confidence, review_state, keep_until,
 		inventory_resource_id, snapshot_json, created_at, updated_at
-		FROM cleanup_candidates WHERE project_id = $1`
+		FROM cleanup_candidates WHERE project_id = $1` + cleanupFixtureSQLExclude("")
 	if isConcreteCleanupEnvironment(environment) {
 		args = append(args, environment)
 		q += fmt.Sprintf(` AND environment = $%d`, len(args))
@@ -172,12 +175,135 @@ func scanCleanupCandidate(row scannable) (cleanupCandidate, error) {
 		v := cost.Float64
 		item.EstimatedCostMonthly = &v
 	}
+	decorateCleanupCandidate(&item)
 	return item, nil
 }
 
-func upsertCleanupCandidate(item cleanupCandidate) (cleanupCandidate, error) {
+func cleanupCandidateIsFixture(item cleanupCandidate) bool {
+	if strings.Contains(item.DisplayName, "[FIXTURE]") {
+		return true
+	}
+	if strings.Contains(strings.ToLower(item.ResourceID), "demo") {
+		return true
+	}
+	raw := strings.TrimSpace(item.SnapshotJSON)
+	if raw == "" {
+		return false
+	}
+	var snap map[string]interface{}
+	if json.Unmarshal([]byte(raw), &snap) != nil {
+		return false
+	}
+	if v, ok := snap["fixture"]; ok {
+		switch t := v.(type) {
+		case bool:
+			return t
+		case string:
+			return strings.EqualFold(t, "true") || t == "1"
+		}
+	}
+	return false
+}
+
+func decorateCleanupCandidate(item *cleanupCandidate) {
+	if item == nil {
+		return
+	}
+	item.IsFixture = cleanupCandidateIsFixture(*item)
+	if item.IsFixture {
+		item.Provenance = "demo"
+		// Fixtures never claim continuous telemetry coverage.
+		item.EvidenceComplete = false
+		summaryLower := strings.ToLower(item.EvidenceSummary)
+		claimsComplete := strings.Contains(summaryLower, "complete") && !strings.Contains(summaryLower, "incomplete")
+		if strings.TrimSpace(item.EvidenceSummary) == "" || claimsComplete {
+			item.EvidenceSummary = "Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available."
+		}
+		return
+	}
+	if item.CloudAccountID != nil && *item.CloudAccountID > 0 && item.CleanupRunID != nil && *item.CleanupRunID > 0 {
+		item.Provenance = "linked"
+		return
+	}
+	item.Provenance = "legacy_unlinked"
+}
+
+func cleanupFixtureSQLExclude(alias string) string {
+	colDisplay := "display_name"
+	colResource := "resource_id"
+	colSnap := "snapshot_json"
+	if alias != "" {
+		colDisplay = alias + ".display_name"
+		colResource = alias + ".resource_id"
+		colSnap = alias + ".snapshot_json"
+	}
+	return fmt.Sprintf(` AND %s NOT LIKE '%%[FIXTURE]%%' AND LOWER(%s) NOT LIKE '%%demo%%' AND COALESCE(%s,'') NOT ILIKE '%%"fixture":true%%' AND COALESCE(%s,'') NOT ILIKE '%%"fixture": true%%'`, colDisplay, colResource, colSnap, colSnap)
+}
+
+func cleanupFixtureSQLInclude(alias string) string {
+	colDisplay := "display_name"
+	colResource := "resource_id"
+	colSnap := "snapshot_json"
+	if alias != "" {
+		colDisplay = alias + ".display_name"
+		colResource = alias + ".resource_id"
+		colSnap = alias + ".snapshot_json"
+	}
+	return fmt.Sprintf(` AND (%s LIKE '%%[FIXTURE]%%' OR LOWER(%s) LIKE '%%demo%%' OR COALESCE(%s,'') ILIKE '%%"fixture":true%%' OR COALESCE(%s,'') ILIKE '%%"fixture": true%%')`, colDisplay, colResource, colSnap, colSnap)
+}
+
+// listCleanupDemoCandidates returns only fixture/demo candidates for Demo mode preview.
+func listCleanupDemoCandidates(projectID int, environment string, limit int) ([]cleanupCandidate, error) {
+	if DB == nil || projectID <= 0 {
+		return nil, errCleanupInvalid
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	args := []interface{}{projectID}
+	q := `SELECT id, project_id, environment, provider, account_id, cloud_account_id, cleanup_run_id, region, resource_type, resource_id, display_name,
+		rule_id, rule_version, reason, evidence_window_days, evidence_complete, evidence_summary, dependency_coverage,
+		owner_name, owner_user_id, estimated_cost_monthly, cost_currency, cost_confidence, review_state, keep_until,
+		inventory_resource_id, snapshot_json, created_at, updated_at
+		FROM cleanup_candidates WHERE project_id = $1` + cleanupFixtureSQLInclude("")
+	if isConcreteCleanupEnvironment(environment) {
+		args = append(args, environment)
+		q += fmt.Sprintf(` AND environment = $%d`, len(args))
+	}
+	args = append(args, limit)
+	q += fmt.Sprintf(` ORDER BY updated_at DESC LIMIT $%d`, len(args))
+	rows, err := DB.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]cleanupCandidate, 0)
+	for rows.Next() {
+		item, scanErr := scanCleanupCandidate(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func cleanupHasSafetyAck(confirmations []string, keys ...string) bool {
+	set := map[string]bool{}
+	for _, c := range confirmations {
+		set[strings.ToLower(strings.TrimSpace(c))] = true
+	}
+	for _, key := range keys {
+		if !set[strings.ToLower(strings.TrimSpace(key))] {
+			return false
+		}
+	}
+	return true
+}
+
+func upsertCleanupCandidate(item cleanupCandidate) (cleanupCandidate, bool, error) {
 	if DB == nil || item.ProjectID <= 0 || strings.TrimSpace(item.ResourceID) == "" || strings.TrimSpace(item.RuleID) == "" {
-		return item, errCleanupInvalid
+		return item, false, errCleanupInvalid
 	}
 	if item.ReviewState == "" {
 		item.ReviewState = cleanupCandDetected
@@ -225,9 +351,10 @@ func upsertCleanupCandidate(item cleanupCandidate) (cleanupCandidate, error) {
 			item.CloudAccountID, item.CleanupRunID,
 		)
 		if err != nil {
-			return item, err
+			return item, false, err
 		}
-		return getCleanupCandidateOrBare(existingID)
+		updated, gerr := getCleanupCandidateOrBare(existingID)
+		return updated, false, gerr
 	}
 
 	err := DB.QueryRow(`
@@ -246,9 +373,10 @@ func upsertCleanupCandidate(item cleanupCandidate) (cleanupCandidate, error) {
 		item.CloudAccountID, item.CleanupRunID,
 	).Scan(&item.ID)
 	if err != nil {
-		return item, err
+		return item, false, err
 	}
-	return getCleanupCandidateOrBare(item.ID)
+	created, gerr := getCleanupCandidateOrBare(item.ID)
+	return created, true, gerr
 }
 
 func getCleanupCandidateOrBare(id int) (cleanupCandidate, error) {
@@ -365,6 +493,11 @@ func markCleanupCandidateIneligible(id int, reason string) error {
 	_, err := DB.Exec(`
 		UPDATE cleanup_candidates SET review_state=$2, evidence_summary=$3, updated_at=CURRENT_TIMESTAMP WHERE id=$1`,
 		id, cleanupCandIneligible, reason)
+	if err == nil {
+		if cand, gerr := getCleanupCandidate(id); gerr == nil && cand != nil {
+			recordCleanupActivity(cand.ProjectID, id, 0, 0, "state_transition", cleanupFirstNonEmpty(reason, "Marked ineligible"))
+		}
+	}
 	return err
 }
 
@@ -701,8 +834,18 @@ func confirmCleanupSafetyChecks(candidateID int, confirmations []string, actorUs
 			changed = true
 		}
 		if key == "activity" && (set["activity_reviewed"] || set["activity_confirmed"]) {
-			deps[i].Status = cleanupDepPassed
-			deps[i].Detail = "Operator reviewed activity evidence for the full window."
+			// Operator acknowledgement is recorded, but incomplete evidence must not become Passed.
+			complete := false
+			if cand, cerr := getCleanupCandidate(candidateID); cerr == nil && cand != nil {
+				complete = cand.EvidenceComplete
+			}
+			if complete {
+				deps[i].Status = cleanupDepPassed
+				deps[i].Detail = "Operator reviewed activity evidence for a complete observation window."
+			} else {
+				deps[i].Status = cleanupDepUnknown
+				deps[i].Detail = "Operator acknowledged activity review, but continuous telemetry for the full evidence window remains incomplete — not a pass."
+			}
 			changed = true
 		}
 	}
@@ -713,7 +856,11 @@ func confirmCleanupSafetyChecks(candidateID int, confirmations []string, actorUs
 		return err
 	}
 	if cand, err := getCleanupCandidate(candidateID); err == nil && cand != nil {
-		recordCleanupActivity(cand.ProjectID, candidateID, 0, actorUserID, "safety_confirmed", strings.Join(confirmations, ","))
+		labels := make([]string, 0, len(confirmations))
+		for _, c := range confirmations {
+			labels = append(labels, cleanupSafetyAckLabel(c))
+		}
+		recordCleanupActivity(cand.ProjectID, candidateID, 0, actorUserID, "safety_confirmed", strings.Join(labels, "; "))
 	}
 	return nil
 }
@@ -788,9 +935,9 @@ func cancelCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, error) 
 	}
 	switch plan.Status {
 	case cleanupPlanCompleted, cleanupPlanCancelled:
-		return nil, fmt.Errorf("%w: plan already %s", errCleanupBlocked, plan.Status)
+		return nil, fmt.Errorf("%w: plan is already %s", errCleanupBlocked, cleanupPlanStatusLabel(plan.Status))
 	case cleanupPlanExecuting:
-		return nil, fmt.Errorf("%w: cannot cancel while executing", errCleanupBlocked)
+		return nil, fmt.Errorf("%w: cannot cancel while execution is in progress", errCleanupBlocked)
 	}
 	if err := updateCleanupPlanStatus(plan.ID, cleanupPlanCancelled); err != nil {
 		return nil, err

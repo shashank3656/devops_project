@@ -16,10 +16,18 @@ import {
   canManageCleanup,
   depLabel,
   depTone,
+  executionStatusLabel,
   formatCleanupCost,
+  isCleanupFixture,
   isConcreteCleanupEnvironment,
+  planStatusLabel,
+  provenanceLabel,
+  provenanceTone,
+  resourceTypeLabel,
   reviewStateLabel,
   reviewStateTone,
+  runStatusLabel,
+  savingsStateLabel,
   scopeHref,
 } from '../../lib/cleanup';
 
@@ -63,6 +71,11 @@ export default function CleanupLandingPage() {
   const [bulkOwner, setBulkOwner] = useState('');
   const [schedule, setSchedule] = useState<CleanupSchedule | null>(null);
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoCandidates, setDemoCandidates] = useState<CleanupCandidate[]>([]);
+  const [executionStatus, setExecutionStatus] = useState('Execution disabled');
+  const [candidateFilter, setCandidateFilter] = useState<'all' | 'review' | 'blocked'>('all');
+  const [planFilter, setPlanFilter] = useState<'all' | 'awaiting' | 'verified'>('all');
 
   const queryProjectId = typeof router.query.project_id === 'string' ? router.query.project_id : '';
   const queryEnvironment = typeof router.query.environment === 'string' ? router.query.environment : '';
@@ -97,18 +110,21 @@ export default function CleanupLandingPage() {
     try {
       const params = new URLSearchParams({ project_id: String(projectId) });
       if (environment) params.set('environment', environment);
+      if (demoMode) params.set('demo', '1');
       const headers = { Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}` };
       const response = await fetch(`${apiUrl}/api/cleanup?${params}`, { headers });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Cleanup workspace could not be loaded.');
       setSummary(data.summary || summary);
       setCandidates(Array.isArray(data.candidates) ? data.candidates : []);
+      setDemoCandidates(Array.isArray(data.demo_candidates) ? data.demo_candidates : []);
       setPlans(Array.isArray(data.plans) ? data.plans : []);
       setRuns(Array.isArray(data.runs) ? data.runs : []);
       setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
       setCharts(data.charts || { by_type: [], trend: [], funnel: [] });
       setNote(data.note || '');
       setExecutionDisabled(data.execution_disabled !== false);
+      setExecutionStatus(data.execution_status || executionStatusLabel(data.execution_disabled !== false, data.execution_mode));
       const schedRes = await fetch(`${apiUrl}/api/cleanup/schedules?${params}`, { headers });
       const schedData = await schedRes.json().catch(() => ({}));
       if (schedRes.ok && schedData.schedule) {
@@ -123,7 +139,7 @@ export default function CleanupLandingPage() {
     } finally {
       setLoading(false);
     }
-  }, [apiUrl, environment, projectId]);
+  }, [apiUrl, demoMode, environment, projectId]);
 
   useEffect(() => {
     load();
@@ -195,7 +211,9 @@ export default function CleanupLandingPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Schedule could not be saved.');
       setSchedule(data.schedule || null);
-      setNote(scheduleEnabled ? 'Daily discovery schedule enabled (requires CLEANUP_AUTO_SCHEDULE_ENABLED on API).' : 'Discovery schedule disabled.');
+      setNote(scheduleEnabled
+        ? 'Daily discovery schedule saved. Runs only when automatic scheduling is enabled in server configuration.'
+        : 'Discovery schedule disabled.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Schedule could not be saved.');
     } finally {
@@ -242,13 +260,12 @@ export default function CleanupLandingPage() {
             <h1>Cleanup</h1>
             <p className="crcl-subtitle">
               Discover potentially unused resources from onboarded cloud accounts, review ownership and dependencies, and track retirement plans.
-              Suggestions only — no automatic deletion.
             </p>
           </div>
           <div className="crcl-header-actions">
             {canManage && (
               <>
-                <Link className="btn btn-secondary" href={scopeHref('/cleanup/new', projectId, environment)}>
+                <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup/new', projectId, environment)}>
                   Propose retirement
                 </Link>
                 <Link className="btn btn-primary" href={scopeHref('/cleanup/runs/new', projectId, environment)}>
@@ -266,10 +283,13 @@ export default function CleanupLandingPage() {
         )}
 
         {projectId && summary.inventory_coverage === 'no_accounts' && (
-          <div className="crcl-empty">
-            <h3>Connect a cloud account</h3>
-            <p>{summary.inventory_note}</p>
+          <div className="crcl-empty crcl-empty--lead">
+            <h3>Connect a cloud account first</h3>
+            <p>{summary.inventory_note || 'Cleanup scans require an onboarded cloud account for this project.'}</p>
             <Link className="btn btn-primary" href="/cloud-accounts">Open cloud accounts</Link>
+            {(summary.demo_excluded || 0) > 0 && (
+              <p className="crcl-helper">Demo fixtures exist but stay out of operational totals until you enable Demo mode below.</p>
+            )}
           </div>
         )}
 
@@ -284,35 +304,41 @@ export default function CleanupLandingPage() {
           </div>
         )}
 
-        {executionDisabled && (
-          <div className="crcl-notice crcl-notice--info" role="status">
-            Cloud execution is gated. Review and plans work now; live delete needs CLEANUP_EXECUTION_ENABLED (+ LIVE flags).
-          </div>
-        )}
+        <div className="crcl-notice crcl-notice--info" role="status">
+          {executionStatus}. Demo fixtures never change cloud resources.
+        </div>
 
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
         {note && <p className="crcl-helper">{note}</p>}
 
+        <label className="crcl-check crcl-demo-toggle">
+          <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
+          Demo mode — show fixture candidates separately from operational totals
+          {(summary.demo_excluded || 0) > 0 ? ` (${summary.demo_excluded} fixture${summary.demo_excluded === 1 ? '' : 's'} excluded from scorecards)` : ''}
+        </label>
+
         <section className="crcl-cards">
-          <article className="crcl-card">
+          <button type="button" className="crcl-card crcl-card--button" onClick={() => setCandidateFilter('review')}>
             <p className="crcl-card-label">Awaiting review</p>
             <p className="crcl-card-value">{summary.awaiting_review}</p>
-          </article>
-          <article className="crcl-card">
+          </button>
+          <button type="button" className="crcl-card crcl-card--button" onClick={() => setCandidateFilter('blocked')}>
             <p className="crcl-card-label">Blocked / incomplete evidence</p>
             <p className="crcl-card-value">{summary.blocked_evidence}</p>
-          </article>
-          <article className="crcl-card">
-            <p className="crcl-card-label">Approved retirement plans</p>
-            <p className="crcl-card-value">{summary.approved_plans}</p>
-          </article>
-          <article className="crcl-card">
-            <p className="crcl-card-label">Verified savings</p>
+          </button>
+          <button type="button" className="crcl-card crcl-card--button" onClick={() => setPlanFilter('awaiting')}>
+            <p className="crcl-card-label">Plans awaiting approval</p>
+            <p className="crcl-card-value">{summary.plans_awaiting_approval ?? 0}</p>
+          </button>
+          <button type="button" className="crcl-card crcl-card--button" onClick={() => setPlanFilter('verified')}>
+            <p className="crcl-card-label">Plans with verified savings</p>
             <p className="crcl-card-value">{summary.verified_savings}</p>
-          </article>
+            <p className="crcl-helper">Count of plans — not a dollar amount</p>
+          </button>
         </section>
         <p className="crcl-helper">
           Potential estimated savings (not bill-verified): {formatCleanupCost(summary.potential_monthly, summary.currency)}
+          {summary.approved_plans ? ` · ${summary.approved_plans} approved plan(s)` : ''}
         </p>
 
         <section className="crcl-charts">
@@ -324,7 +350,7 @@ export default function CleanupLandingPage() {
               <ul className="crcl-bar-list">
                 {charts.by_type.map((item) => (
                   <li key={item.name}>
-                    <div className="crcl-bar-meta"><span>{item.name}</span><strong>{item.count}</strong></div>
+                    <div className="crcl-bar-meta"><span>{resourceTypeLabel(item.name)}</span><strong>{item.count}</strong></div>
                     <div className="crcl-bar-track"><span style={{ width: `${(item.count / maxType) * 100}%` }} /></div>
                   </li>
                 ))}
@@ -332,9 +358,13 @@ export default function CleanupLandingPage() {
             )}
           </article>
           <article className="crcl-chart-card">
-            <h3>14-day review trend</h3>
+            <h3>30-day review trend</h3>
             {(charts.trend || []).length === 0 ? (
-              <p className="crcl-muted">No trend yet.</p>
+              <p className="crcl-muted">No dated observations yet.</p>
+            ) : (charts.trend || []).length === 1 ? (
+              <p className="crcl-muted">
+                Trend available after more scans. One observation on {charts.trend[0].day}: {charts.trend[0].detected} open / {charts.trend[0].kept} kept / {charts.trend[0].proposed} proposed.
+              </p>
             ) : (
               <div className="crcl-trend">
                 {charts.trend.map((point) => (
@@ -349,12 +379,12 @@ export default function CleanupLandingPage() {
                 ))}
               </div>
             )}
-            <p className="crcl-helper">Blue open · slate kept · purple proposed</p>
+            <p className="crcl-helper">Blue open · slate kept · purple proposed. Unobserved days stay as gaps.</p>
           </article>
           <article className="crcl-chart-card">
-            <h3>Savings funnel</h3>
+            <h3>Retirement pipeline</h3>
             {(charts.funnel || []).length === 0 ? (
-              <p className="crcl-muted">No funnel data yet.</p>
+              <p className="crcl-muted">No pipeline data yet.</p>
             ) : (
               <ul className="crcl-bar-list">
                 {charts.funnel.map((item) => (
@@ -365,7 +395,7 @@ export default function CleanupLandingPage() {
                 ))}
               </ul>
             )}
-            <p className="crcl-helper">Verified savings fill after plan verify-savings — separate from deletion.</p>
+            <p className="crcl-helper">Counts of resources/plans. Money stays in the potential savings line above.</p>
           </article>
         </section>
 
@@ -384,7 +414,7 @@ export default function CleanupLandingPage() {
                 </select>
               </label>
               {canManage && (
-                <Link className="btn btn-secondary btn-sm" href={scopeHref('/cleanup/runs/new', projectId, environment)}>
+                <Link className="btn btn-secondary crcl-btn-secondary btn-sm" href={scopeHref('/cleanup/runs/new', projectId, environment)}>
                   New scan
                 </Link>
               )}
@@ -415,7 +445,7 @@ export default function CleanupLandingPage() {
                     .map((run) => (
                     <tr key={run.id}>
                       <td><Link href={scopeHref(`/cleanup/runs/${run.id}`, projectId, environment)}>#{run.id}</Link></td>
-                      <td>{run.status}</td>
+                      <td>{runStatusLabel(run.status)}</td>
                       <td>{run.accounts_scanned} scanned · {run.accounts_skipped} skipped</td>
                       <td>{run.candidates_created}</td>
                       <td>{new Date(run.created_at).toLocaleString()}</td>
@@ -434,31 +464,53 @@ export default function CleanupLandingPage() {
           {canManage && candidates.length > 0 && (
             <div className="crcl-form crcl-bulk-bar">
               <label>
-                <span className="crcl-label-text">Bulk owner</span>
-                <input value={bulkOwner} onChange={(e) => setBulkOwner(e.target.value)} placeholder="team or person" />
+                <span className="crcl-label-text">Assign to owner or team</span>
+                <input
+                  value={bulkOwner}
+                  onChange={(e) => setBulkOwner(e.target.value)}
+                  list="cleanup-owner-suggestions"
+                  placeholder="Search or type a known owner"
+                  required={false}
+                />
+                <datalist id="cleanup-owner-suggestions">
+                  {Array.from(new Set(candidates.map((c) => c.owner_name).filter(Boolean))).map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
               </label>
-              <button type="button" className="btn btn-secondary" disabled={busy || selectedIds.length === 0} onClick={() => void bulkDecision('assign')}>
+              <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy || selectedIds.length === 0 || !bulkOwner.trim()} onClick={() => void bulkDecision('assign')}>
                 Assign selected
               </button>
-              <button type="button" className="btn btn-secondary" disabled={busy || selectedIds.length === 0} onClick={() => void bulkDecision('investigate')}>
+              <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy || selectedIds.length === 0} onClick={() => void bulkDecision('investigate')}>
                 Request investigate
               </button>
               <span className="crcl-muted">{selectedIds.length} selected</span>
+              {candidateFilter !== 'all' && (
+                <button type="button" className="btn btn-secondary crcl-btn-secondary btn-sm" onClick={() => setCandidateFilter('all')}>
+                  Clear filter
+                </button>
+              )}
             </div>
           )}
           {loading ? (
             <p className="crcl-muted">Loading</p>
-          ) : candidates.length === 0 ? (
+          ) : candidates.filter((item) => {
+            if (candidateFilter === 'review') return ['detected', 'investigating', 'owner_review'].includes(item.review_state);
+            if (candidateFilter === 'blocked') return !item.evidence_complete || ['blocked', 'unknown'].includes(String(item.dependency_coverage));
+            return true;
+          }).length === 0 ? (
             <div className="crcl-empty">
-              <h3>No candidates</h3>
+              <h3>No operational candidates</h3>
               <p>
-                {summary.inventory_coverage === 'missing' || summary.runs_completed === 0
-                  ? 'Run a cleanup scan after cloud accounts are connected.'
-                  : 'No potentially unused volumes or static addresses matched current rules for this scope.'}
+                {summary.inventory_coverage === 'no_accounts'
+                  ? 'Connect a cloud account, then run a cleanup scan.'
+                  : summary.inventory_coverage === 'missing' || summary.runs_completed === 0
+                    ? 'Run a cleanup scan after cloud accounts are connected.'
+                    : 'No potentially unused volumes or static addresses matched current rules for this scope.'}
               </p>
               {canManage && (
-                <button type="button" className="btn btn-secondary" disabled={busy || !projectId} onClick={seedFixtures}>
-                  {busy ? 'Seeding…' : 'Seed non-prod fixtures'}
+                <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy || !projectId} onClick={seedFixtures}>
+                  {busy ? 'Seeding…' : 'Seed demo fixtures'}
                 </button>
               )}
             </div>
@@ -470,15 +522,25 @@ export default function CleanupLandingPage() {
                     <th />
                     <th>Resource</th>
                     <th>Type</th>
-                    <th>Account / region</th>
-                    <th>Reason</th>
+                    <th>Account</th>
+                    <th>Region</th>
+                    <th>Owner</th>
+                    <th>Evidence coverage</th>
+                    <th>Last checked</th>
+                    <th>Provenance</th>
                     <th>Dependencies</th>
                     <th>Est. cost</th>
                     <th>State</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {candidates.map((item) => (
+                  {candidates
+                    .filter((item) => {
+                      if (candidateFilter === 'review') return ['detected', 'investigating', 'owner_review'].includes(item.review_state);
+                      if (candidateFilter === 'blocked') return !item.evidence_complete || ['blocked', 'unknown'].includes(String(item.dependency_coverage));
+                      return true;
+                    })
+                    .map((item) => (
                     <tr key={item.id}>
                       <td>
                         <input
@@ -492,11 +554,34 @@ export default function CleanupLandingPage() {
                         <Link href={scopeHref(`/cleanup/${item.id}`, projectId, environment)}>
                           <span className="crcl-mono">{item.display_name || item.resource_id}</span>
                         </Link>
-                        <div className="crcl-muted">{item.resource_id}</div>
+                        <div className="crcl-muted crcl-copy-id">
+                          <span className="crcl-mono">{item.resource_id}</span>
+                          <button
+                            type="button"
+                            className="crcl-copy-btn"
+                            onClick={() => void navigator.clipboard?.writeText(item.resource_id)}
+                          >
+                            Copy
+                          </button>
+                        </div>
                       </td>
-                      <td>{item.resource_type}</td>
-                      <td>{item.account_id || '—'} · {item.region || '—'}</td>
-                      <td>{item.reason}</td>
+                      <td>{resourceTypeLabel(item.resource_type)}</td>
+                      <td className="crcl-mono">{item.account_id || '—'}</td>
+                      <td className="crcl-mono crcl-nowrap">{item.region || '—'}</td>
+                      <td>{item.owner_name || 'Unresolved'}</td>
+                      <td>
+                        <Badge tone={item.evidence_complete ? 'success' : 'warning'}>
+                          {item.evidence_complete ? 'Complete' : 'Incomplete'}
+                        </Badge>
+                        <div className="crcl-muted">{item.evidence_window_days}d window</div>
+                      </td>
+                      <td>{new Date(item.updated_at).toLocaleString()}</td>
+                      <td>
+                        {(() => {
+                          const label = provenanceLabel(item.provenance, isCleanupFixture(item) || item.is_fixture);
+                          return label ? <Badge tone={provenanceTone(item.provenance, isCleanupFixture(item) || item.is_fixture)}>{label}</Badge> : '—';
+                        })()}
+                      </td>
                       <td><Badge tone={depTone(item.dependency_coverage)}>{depLabel(item.dependency_coverage)}</Badge></td>
                       <td>{formatCleanupCost(item.estimated_cost_monthly, item.cost_currency, item.cost_confidence)}</td>
                       <td><Badge tone={reviewStateTone(item.review_state)}>{reviewStateLabel(item.review_state)}</Badge></td>
@@ -508,18 +593,44 @@ export default function CleanupLandingPage() {
           )}
         </section>
 
-        {canManage && projectId && summary.inventory_coverage !== 'no_accounts' && (
+        {demoMode && demoCandidates.length > 0 && (
+          <section className="crcl-section">
+            <h2>Demo fixtures</h2>
+            <p className="crcl-helper">Demonstration only — excluded from operational scorecards and blocked from retirement/execution.</p>
+            <ul className="crcl-audit">
+              {demoCandidates.map((item) => (
+                <li key={item.id}>
+                  <Link href={scopeHref(`/cleanup/${item.id}`, projectId, environment)}>{item.display_name || item.resource_id}</Link>
+                  {' · '}{resourceTypeLabel(item.resource_type)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {canManage && projectId && (
           <section className="crcl-section crcl-form">
             <h2>Discovery schedule</h2>
             <p className="crcl-helper">
-              Optional daily re-scan of onboarded accounts. Worker honor requires CLEANUP_AUTO_SCHEDULE_ENABLED on the API.
-              {schedule?.last_run_at ? ` Last run ${new Date(schedule.last_run_at).toLocaleString()}.` : ''}
+              Optional daily re-scan of onboarded accounts. Scheduled runs execute only when automatic scheduling is enabled in server configuration.
+              {schedule?.last_run_at ? ` Last run ${new Date(schedule.last_run_at).toLocaleString()}.` : ' No prior scheduled run.'}
+              {summary.inventory_coverage === 'no_accounts' ? ' Connect a cloud account before enabling.' : ''}
             </p>
             <label className="crcl-check">
-              <input type="checkbox" checked={scheduleEnabled} onChange={(e) => setScheduleEnabled(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={scheduleEnabled}
+                disabled={summary.inventory_coverage === 'no_accounts'}
+                onChange={(e) => setScheduleEnabled(e.target.checked)}
+              />
               Enable daily discovery for this project scope
             </label>
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void saveSchedule()}>
+            <button
+              type="button"
+              className="btn btn-secondary crcl-btn-secondary"
+              disabled={busy || summary.inventory_coverage === 'no_accounts'}
+              onClick={() => void saveSchedule()}
+            >
               {busy ? 'Saving…' : 'Save schedule'}
             </button>
           </section>
@@ -559,9 +670,20 @@ export default function CleanupLandingPage() {
         </section>
 
         <section className="crcl-section">
-          <h2>Retirement plans</h2>
-          {plans.length === 0 ? (
-            <p className="crcl-muted">No retirement plans yet.</p>
+          <div className="crcl-section-head">
+            <h2>Retirement plans</h2>
+            {planFilter !== 'all' && (
+              <button type="button" className="btn btn-secondary crcl-btn-secondary btn-sm" onClick={() => setPlanFilter('all')}>
+                Clear plan filter
+              </button>
+            )}
+          </div>
+          {plans.filter((plan) => {
+            if (planFilter === 'awaiting') return plan.status === 'awaiting_approval';
+            if (planFilter === 'verified') return plan.savings_state === 'verified';
+            return true;
+          }).length === 0 ? (
+            <p className="crcl-muted">No retirement plans yet{planFilter !== 'all' ? ' for this filter' : ''}.</p>
           ) : (
             <div className="crcl-table-wrap">
               <table className="crcl-table">
@@ -575,15 +697,21 @@ export default function CleanupLandingPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {plans.map((plan) => (
+                  {plans
+                    .filter((plan) => {
+                      if (planFilter === 'awaiting') return plan.status === 'awaiting_approval';
+                      if (planFilter === 'verified') return plan.savings_state === 'verified';
+                      return true;
+                    })
+                    .map((plan) => (
                     <tr key={plan.id}>
                       <td>
                         <Link href={scopeHref(`/cleanup/plan/${plan.id}`, projectId, environment)}>{plan.title}</Link>
                       </td>
-                      <td>{plan.status}</td>
+                      <td>{planStatusLabel(plan.status)}</td>
                       <td>{(plan.candidate_ids || []).length}</td>
                       <td>{formatCleanupCost(plan.estimated_monthly, plan.cost_currency)}</td>
-                      <td>{plan.savings_state}</td>
+                      <td>{savingsStateLabel(plan.savings_state)}</td>
                     </tr>
                   ))}
                 </tbody>

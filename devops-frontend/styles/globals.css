@@ -17148,6 +17148,49 @@ html.dark {
 .crcl-page .btn-primary:hover { background: var(--crcl-primary-hover); }
 .crcl-page .btn-danger { background: var(--crcl-danger); color: #fff; border-color: var(--crcl-danger); }
 .crcl-page .btn:disabled { background: var(--crcl-disabled); color: var(--crcl-disabled-text); border-color: var(--crcl-disabled); }
+.crcl-page .crcl-btn-secondary,
+.crcl-page .btn-secondary.crcl-btn-secondary {
+  background: var(--crcl-surface);
+  color: var(--crcl-surface-text);
+  border: 1px solid var(--crcl-divider);
+}
+.crcl-page .crcl-btn-secondary:hover,
+.crcl-page .btn-secondary.crcl-btn-secondary:hover {
+  background: var(--crcl-hover);
+}
+.crcl-nowrap { white-space: nowrap; }
+.crcl-region { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.crcl-stack-cell { display: flex; flex-direction: column; gap: 2px; }
+.crcl-copy-id { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.crcl-copy-btn {
+  border: 1px solid var(--crcl-divider);
+  background: var(--crcl-raised);
+  color: var(--crcl-raised-text);
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.crcl-card--button {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.crcl-card--button:hover { background: var(--crcl-hover); }
+.crcl-card--button:focus-visible { outline: 2px solid var(--crcl-focus); outline-offset: 2px; }
+.crcl-empty--lead { margin-bottom: 24px; }
+.crcl-demo-toggle { margin-bottom: 16px; }
+.crcl-inline-link { font-size: 13px; }
+.crcl-blocker-list { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--crcl-secondary); }
+.crcl-ack-fieldset {
+  border: 1px solid var(--crcl-divider);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0 0 16px;
+}
+.crcl-ack-fieldset legend { padding: 0 4px; font-size: 14px; font-weight: 600; }
 
 .crcl-charts {
   display: grid;

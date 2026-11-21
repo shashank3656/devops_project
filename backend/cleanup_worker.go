@@ -36,13 +36,31 @@ func runCleanupWorkerPass() {
 		return
 	}
 	// Return expired Keep exceptions to owner review (owner silence is never consent to delete).
-	_, _ = DB.Exec(`
-		UPDATE cleanup_candidates
-		SET review_state = 'owner_review', updated_at = CURRENT_TIMESTAMP
+	expRows, expErr := DB.Query(`
+		SELECT id, project_id FROM cleanup_candidates
 		WHERE review_state = 'kept'
 		  AND keep_until IS NOT NULL
 		  AND keep_until < CURRENT_TIMESTAMP
+		LIMIT 200
 	`)
+	if expErr == nil {
+		type expiredKeep struct{ id, projectID int }
+		var expired []expiredKeep
+		for expRows.Next() {
+			var row expiredKeep
+			if err := expRows.Scan(&row.id, &row.projectID); err == nil {
+				expired = append(expired, row)
+			}
+		}
+		_ = expRows.Close()
+		for _, row := range expired {
+			_, _ = DB.Exec(`
+				UPDATE cleanup_candidates
+				SET review_state = 'owner_review', updated_at = CURRENT_TIMESTAMP
+				WHERE id = $1 AND review_state = 'kept'`, row.id)
+			recordCleanupActivity(row.projectID, row.id, 0, 0, "state_transition", "Keep exception expired — returned to owner review.")
+		}
+	}
 
 	// Reattached / renamed resources: if inventory status no longer looks unattached, mark ineligible.
 	rows, err := DB.Query(`
