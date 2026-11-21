@@ -325,6 +325,25 @@ Port scanning, packet capture, HTTP login, inventing network hops, or changing c
 
 ---
 
+## Cleanup (CLOUD-RCL-01)
+
+Infrastructure → **Cleanup** (`/cleanup`).
+
+### How a candidate is reviewed
+
+1. Run discovery scan (or seed non-prod fixtures). Inventory coverage is shown — incomplete scans never prove continuous inactivity.
+2. Open a candidate. Summary says “Potentially unused …”, never “Safe to delete”.
+3. Dependency tab shows Passed / Blocked / Unknown with source timestamps. Unknowns are recorded, not treated as absent.
+4. Owner review: Keep (optional review date), Investigate, Assign owner, or Propose retirement. Owner silence is never consent.
+5. Create an immutable retirement plan with exact resource IDs, rationale, backup refs, and irreversibility acknowledgement.
+6. Run preflight. Execution stays disabled in MVP (`CLEANUP_EXECUTION_ENABLED` unset). Deletion and verified savings are separate states.
+
+### What it does not do
+
+Automatic deletion, bulk destructive execution, inventing quarantine actions, or treating tags alone as quarantine.
+
+---
+
 ## Who is told
 
 | Event | Who | In the app | Email |

@@ -43,6 +43,15 @@ Group and project levels are saved by an admin at `GET/PUT /api/admin/teams/:id/
 
 Infrastructure section page `connectivity`. Project access uses `catalogEnvironmentsAllowed` (same pattern as Kubernetes failures). Agents authenticate with `X-Connectivity-Agent-Token`, not portal grants.
 
+### Cleanup (CLOUD-RCL-01)
+
+Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsAllowed`. Execution remains disabled in MVP.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET/POST | `/api/cleanup/*` and `/api/devops/cleanup/*` | `requireDevopsUser` + project access |
+| POST | `/api/cleanup/plans/:id/execute` | Conflict unless Phase 3 flag enabled |
+
 | Method | Path | Guard |
 | --- | --- | --- |
 | GET/POST | `/api/connectivity/*` and `/api/devops/connectivity/*` | `requireDevopsUser` + project access |

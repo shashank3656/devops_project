@@ -745,6 +745,7 @@ func main() {
 		startExternalStatusWorker()
 		startK8sFailureRecorderWorker()
 		startConnectivityWorker()
+		startCleanupWorker()
 		startJiraWorkerScheduler()
 	}
 	InitRuntimeResilience()
@@ -850,6 +851,10 @@ func main() {
 	http.HandleFunc("/api/connectivity/", connectivityHandler)
 	http.HandleFunc("/api/devops/connectivity", connectivityHandler)
 	http.HandleFunc("/api/devops/connectivity/", connectivityHandler)
+	http.HandleFunc("/api/cleanup", cleanupHandler)
+	http.HandleFunc("/api/cleanup/", cleanupHandler)
+	http.HandleFunc("/api/devops/cleanup", cleanupHandler)
+	http.HandleFunc("/api/devops/cleanup/", cleanupHandler)
 	http.HandleFunc("/api/devops/integrations/jira", jiraIntegrationsHandler)
 	http.HandleFunc("/api/devops/integrations/jira/", jiraIntegrationsHandler)
 	http.HandleFunc("/api/integrations/jira/oauth/callback", jiraOAuthCallbackHandler)

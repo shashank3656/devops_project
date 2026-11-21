@@ -142,6 +142,17 @@ Recommended pattern:
 | `CONNECTIVITY_DISABLE_NEW_RUNS` | Rollback kill-switch: when `true`, blocks new runs; does not alter networks or delete evidence. |
 | `ALLOW_CONNECTIVITY_FIXTURES` | Seed fixtures; hard-disabled when `APP_ENV` is production. |
 
+### Resource Cleanup Lifecycle (CLOUD-RCL-01)
+
+| Variable | Purpose |
+| --- | --- |
+| `CLEANUP_PILOT_PROVIDER` | Pilot cloud for discovery heuristics (default `aws`). |
+| `CLEANUP_INACTIVITY_DAYS` | Evidence window for unattached/unassociated rules (default `14`). |
+| `CLEANUP_WORKER_INTERVAL_SEC` | Background pass interval (default `21600` = 6h). |
+| `CLEANUP_DISABLE_DISCOVERY` | When `true`, skips discovery scans/worker. |
+| `CLEANUP_EXECUTION_ENABLED` | Phase 3 only. When unset/false, `/plans/{id}/execute` stays disabled. |
+| `ALLOW_CLEANUP_FIXTURES` | Non-prod seed fixtures; blocked in production unless explicitly allowed. |
+
 ## Recommended Production Practice
 
 - prefer `DATABASE_URL` when using Supabase

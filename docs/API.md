@@ -653,6 +653,25 @@ Agent packaging: `workers/connectivity-agent/`, `helm/connectivity-agent/`.
 
 ---
 
+## DevOps — Resource Cleanup Lifecycle (CLOUD-RCL-01)
+
+Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. MVP is discovery and owner review; execution stays disabled.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/cleanup` | devops | Summary cards, candidates, plans for `project_id`. |
+| POST | `/api/cleanup/scan` | devops | Discovery scan against cloud inventory (versioned snapshot + completeness). |
+| POST | `/api/cleanup/seed-fixtures` | devops | Non-prod fixtures only. |
+| GET | `/api/cleanup/candidates` | devops | List candidates (`state` optional). |
+| GET | `/api/cleanup/candidates/:id` | devops | Detail with dependency checks and ownership decisions. |
+| POST | `/api/cleanup/candidates/:id/decision` | devops | `keep` / `investigate` / `assign` / `retire`. |
+| GET/POST | `/api/cleanup/plans` | devops | List or create immutable retirement plan (requires irreversibility ack). |
+| GET | `/api/cleanup/plans/:id` | devops | Plan detail + embedded candidates. |
+| POST | `/api/cleanup/plans/:id/preflight` | devops | Recheck attachments, ownership, holds, evidence freshness. |
+| POST | `/api/cleanup/plans/:id/execute` | devops | **Conflict in MVP** unless `CLEANUP_EXECUTION_ENABLED=true` after Phase 3 drills. |
+
+---
+
 ## Example: record a Change Request from GitHub Actions
 
 See [CICD.md](./CICD.md) for the full **single POST** and **two-phase** (`implementing` → `implemented`) samples, including `summary` from the PR body. Do **not** send a hardcoded `environment: dev` unless you must pin env. The same snippets are on DevOps **Changes** (webhook panel).

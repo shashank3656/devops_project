@@ -105,6 +105,8 @@ func pageForPath(path string) string {
 		return "k8s-failures"
 	case strings.HasPrefix(path, "/api/connectivity"), strings.HasPrefix(path, "/api/devops/connectivity"):
 		return "connectivity"
+	case strings.HasPrefix(path, "/api/cleanup"), strings.HasPrefix(path, "/api/devops/cleanup"):
+		return "cleanup"
 	case strings.HasPrefix(path, "/api/devops/external-status"):
 		return "external-status"
 	case strings.HasPrefix(path, "/api/devops/k8s"):
@@ -240,6 +242,8 @@ func sectionForPath(path string) string {
 		return "catalog"
 	case strings.HasPrefix(path, "/api/connectivity"),
 		strings.HasPrefix(path, "/api/devops/connectivity"),
+		strings.HasPrefix(path, "/api/cleanup"),
+		strings.HasPrefix(path, "/api/devops/cleanup"),
 		strings.HasPrefix(path, "/api/devops/iam"),
 		strings.HasPrefix(path, "/api/devops/cloud/"),
 		strings.HasPrefix(path, "/api/devops/k8s"),

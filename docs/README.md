@@ -46,6 +46,15 @@ CLOUD-NET-01 Cloud Connectivity Investigator:
 | [CONFIGURATION.md](./CONFIGURATION.md) | `CONNECTIVITY_*` env vars |
 | `helm/connectivity-agent/` | Outbound probe agent chart |
 
+CLOUD-RCL-01 Resource Cleanup Lifecycle:
+
+| Document | Topic |
+| --- | --- |
+| [CLOUD_RESOURCE_CLEANUP.md](./CLOUD_RESOURCE_CLEANUP.md) | Discovery, owner review, plans, safety |
+| [FEATURES.md](./FEATURES.md) | Portal pages |
+| [API.md](./API.md) | `/api/cleanup*` routes |
+| [CONFIGURATION.md](./CONFIGURATION.md) | `CLEANUP_*` env vars |
+
 ## Operators
 
 - [Architecture](./ARCHITECTURE.md) - whole-app flow, workflow lifecycle, deployment topology, and system view

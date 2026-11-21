@@ -40,6 +40,7 @@ export const SECTION_PAGES: { section: SectionKey; key: string; label: string }[
   { section: 'infrastructure', key: 'iam', label: 'IAM' },
   { section: 'infrastructure', key: 'kubernetes', label: 'Kubernetes' },
   { section: 'infrastructure', key: 'connectivity', label: 'Connectivity' },
+  { section: 'infrastructure', key: 'cleanup', label: 'Cleanup' },
   { section: 'infrastructure', key: 'releases', label: 'Releases' },
   { section: 'security', key: 'vulnerabilities', label: 'Vulnerabilities' },
   { section: 'security', key: 'cloud-scan', label: 'Cloud scan' },
