@@ -15,6 +15,7 @@ const (
 	cleanupAttemptRechecking = "rechecking"
 	cleanupAttemptExecuting  = "executing"
 	cleanupAttemptSucceeded  = "succeeded"
+	cleanupAttemptSimulated  = "simulation_completed"
 	cleanupAttemptFailed     = "failed"
 	cleanupAttemptSkipped    = "skipped"
 	cleanupAttemptUnknown    = "unknown" // timeout / inconclusive until rechecked

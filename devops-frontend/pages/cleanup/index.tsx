@@ -286,9 +286,24 @@ export default function CleanupLandingPage() {
           <div className="crcl-empty crcl-empty--lead">
             <h3>Connect a cloud account first</h3>
             <p>{summary.inventory_note || 'Cleanup scans require an onboarded cloud account for this project.'}</p>
-            <Link className="btn btn-primary" href="/cloud-accounts">Open cloud accounts</Link>
+            <div className="crcl-header-actions">
+              <Link className="btn btn-primary" href="/cloud-accounts">Open cloud accounts</Link>
+              {(summary.demo_excluded || 0) > 0 && (
+                <button
+                  type="button"
+                  className={`btn ${demoMode ? 'btn-secondary crcl-btn-secondary' : 'btn-primary'}`}
+                  onClick={() => setDemoMode((on) => !on)}
+                >
+                  {demoMode ? 'Hide demo fixtures' : `Preview demo fixtures (${summary.demo_excluded})`}
+                </button>
+              )}
+            </div>
             {(summary.demo_excluded || 0) > 0 && (
-              <p className="crcl-helper">Demo fixtures exist but stay out of operational totals until you enable Demo mode below.</p>
+              <p className="crcl-helper">
+                {demoMode
+                  ? 'Demo preview is on. Fixtures stay out of operational scorecards and cannot retire or delete resources.'
+                  : 'Demo fixtures are available for review only. They never change cloud resources or operational totals.'}
+              </p>
             )}
           </div>
         )}
@@ -311,11 +326,40 @@ export default function CleanupLandingPage() {
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
         {note && <p className="crcl-helper">{note}</p>}
 
-        <label className="crcl-check crcl-demo-toggle">
-          <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
-          Demo mode — show fixture candidates separately from operational totals
-          {(summary.demo_excluded || 0) > 0 ? ` (${summary.demo_excluded} fixture${summary.demo_excluded === 1 ? '' : 's'} excluded from scorecards)` : ''}
-        </label>
+        {summary.inventory_coverage !== 'no_accounts' && (
+          <div className="crcl-demo-panel">
+            <label className="crcl-check crcl-demo-toggle">
+              <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
+              Demo mode — show fixture candidates separately from operational totals
+              {(summary.demo_excluded || 0) > 0 ? ` (${summary.demo_excluded} fixture${summary.demo_excluded === 1 ? '' : 's'} excluded from scorecards)` : ''}
+            </label>
+          </div>
+        )}
+
+        {demoMode && (
+          <section className="crcl-section crcl-demo-section">
+            <div className="crcl-section-head">
+              <h2>Demo fixtures</h2>
+              <button type="button" className="btn btn-secondary crcl-btn-secondary btn-sm" onClick={() => setDemoMode(false)}>
+                Turn off demo mode
+              </button>
+            </div>
+            <p className="crcl-helper">Demonstration only — excluded from operational scorecards and blocked from retirement/execution.</p>
+            {demoCandidates.length === 0 ? (
+              <p className="crcl-muted">No demo fixtures in this project yet. Seed fixtures from the candidates empty state when available.</p>
+            ) : (
+              <ul className="crcl-audit">
+                {demoCandidates.map((item) => (
+                  <li key={item.id}>
+                    <Link href={scopeHref(`/cleanup/${item.id}`, projectId, environment)}>{item.display_name || item.resource_id}</Link>
+                    {' · '}{resourceTypeLabel(item.resource_type)}
+                    {' · '}{reviewStateLabel(item.review_state)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         <section className="crcl-cards">
           <button type="button" className="crcl-card crcl-card--button" onClick={() => setCandidateFilter('review')}>
@@ -519,7 +563,7 @@ export default function CleanupLandingPage() {
               <table className="crcl-table">
                 <thead>
                   <tr>
-                    <th />
+                    {canManage && <th />}
                     <th>Resource</th>
                     <th>Type</th>
                     <th>Account</th>
@@ -542,14 +586,16 @@ export default function CleanupLandingPage() {
                     })
                     .map((item) => (
                     <tr key={item.id}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(item.id)}
-                          onChange={() => toggleSelected(item.id)}
-                          aria-label={`Select ${item.resource_id}`}
-                        />
-                      </td>
+                      {canManage && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(item.id)}
+                            onChange={() => toggleSelected(item.id)}
+                            aria-label={`Select ${item.resource_id}`}
+                          />
+                        </td>
+                      )}
                       <td>
                         <Link href={scopeHref(`/cleanup/${item.id}`, projectId, environment)}>
                           <span className="crcl-mono">{item.display_name || item.resource_id}</span>
@@ -593,46 +639,45 @@ export default function CleanupLandingPage() {
           )}
         </section>
 
-        {demoMode && demoCandidates.length > 0 && (
-          <section className="crcl-section">
-            <h2>Demo fixtures</h2>
-            <p className="crcl-helper">Demonstration only — excluded from operational scorecards and blocked from retirement/execution.</p>
-            <ul className="crcl-audit">
-              {demoCandidates.map((item) => (
-                <li key={item.id}>
-                  <Link href={scopeHref(`/cleanup/${item.id}`, projectId, environment)}>{item.display_name || item.resource_id}</Link>
-                  {' · '}{resourceTypeLabel(item.resource_type)}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
         {canManage && projectId && (
           <section className="crcl-section crcl-form">
             <h2>Discovery schedule</h2>
-            <p className="crcl-helper">
-              Optional daily re-scan of onboarded accounts. Scheduled runs execute only when automatic scheduling is enabled in server configuration.
-              {schedule?.last_run_at ? ` Last run ${new Date(schedule.last_run_at).toLocaleString()}.` : ' No prior scheduled run.'}
-              {summary.inventory_coverage === 'no_accounts' ? ' Connect a cloud account before enabling.' : ''}
-            </p>
-            <label className="crcl-check">
-              <input
-                type="checkbox"
-                checked={scheduleEnabled}
-                disabled={summary.inventory_coverage === 'no_accounts'}
-                onChange={(e) => setScheduleEnabled(e.target.checked)}
-              />
-              Enable daily discovery for this project scope
-            </label>
-            <button
-              type="button"
-              className="btn btn-secondary crcl-btn-secondary"
-              disabled={busy || summary.inventory_coverage === 'no_accounts'}
-              onClick={() => void saveSchedule()}
-            >
-              {busy ? 'Saving…' : 'Save schedule'}
-            </button>
+            {summary.inventory_coverage === 'no_accounts' ? (
+              <>
+                <p className="crcl-helper">
+                  Daily discovery needs an onboarded cloud account for this project. Connect an account first, then you can enable the schedule here.
+                </p>
+                <Link className="btn btn-primary" href="/cloud-accounts">Connect cloud account</Link>
+              </>
+            ) : (
+              <>
+                <p className="crcl-helper">
+                  Optional daily re-scan of onboarded accounts.
+                  {' '}Timezone: {schedule?.timezone || 'UTC'}.
+                  {schedule?.worker_enabled === false
+                    ? ' Automatic scheduling worker is off in server configuration.'
+                    : ' Automatic scheduling worker is enabled in server configuration.'}
+                  {schedule?.last_run_at ? ` Last run ${new Date(schedule.last_run_at).toLocaleString()}.` : ' No prior scheduled run.'}
+                  {schedule?.next_run_at ? ` Next eligible run about ${new Date(schedule.next_run_at).toLocaleString()} (${schedule.timezone || 'UTC'}).` : ''}
+                </p>
+                <label className="crcl-check">
+                  <input
+                    type="checkbox"
+                    checked={scheduleEnabled}
+                    onChange={(e) => setScheduleEnabled(e.target.checked)}
+                  />
+                  Enable daily discovery for this project scope
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary crcl-btn-secondary"
+                  disabled={busy}
+                  onClick={() => void saveSchedule()}
+                >
+                  {busy ? 'Saving…' : 'Save schedule'}
+                </button>
+              </>
+            )}
           </section>
         )}
 

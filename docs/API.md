@@ -667,15 +667,15 @@ Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. D
 | POST | `/api/cleanup/seed-fixtures` | devops | Non-prod fixtures only. |
 | GET | `/api/cleanup/candidates` | devops | List candidates (`state`, `cleanup_run_id` optional). |
 | GET | `/api/cleanup/candidates/:id` | devops | Detail with dependency checks and ownership decisions. |
-| POST | `/api/cleanup/candidates/:id/decision` | devops | `keep` / `investigate` / `assign` / `retire` (+ optional `safety_confirmations`). |
+| POST | `/api/cleanup/candidates/:id/decision` | devops | `keep` / `investigate` / `assign` / `retire` (+ optional `safety_confirmations`, `expected_updated_at` optimistic lock). Retire needs `iac_unmanaged`, `activity_reviewed`, and `irreversible_effect`. |
 | POST | `/api/cleanup/candidates/bulk-decision` | devops | Bulk `assign` or `investigate` (no destructive bulk). |
 | GET/POST | `/api/cleanup/plans` | devops | List or create immutable retirement plan (requires irreversibility ack). |
 | GET | `/api/cleanup/plans/:id` | devops | Plan detail + candidates + execution attempts. |
 | POST | `/api/cleanup/plans/:id/preflight` | devops | Recheck attachments, ownership, holds, evidence freshness. |
 | POST | `/api/cleanup/plans/:id/approve` | devops | Separate approver (default policy) marks plan approved. |
 | POST | `/api/cleanup/plans/:id/cancel` | devops | Cancel plan before/during review (not while executing). |
-| POST | `/api/cleanup/plans/:id/execute` | devops | Requires `CLEANUP_EXECUTION_ENABLED` + `confirm_phrase=DELETE`. Mode `simulate` default; live needs `CLEANUP_LIVE_DELETE`. |
-| POST | `/api/cleanup/plans/:id/verify-savings` | devops | Bill-verified savings after provider-verified completion. |
+| POST | `/api/cleanup/plans/:id/execute` | devops | Requires `CLEANUP_EXECUTION_ENABLED` + `confirm_phrase=DELETE`. Mode `simulate` default (no inventory retire); live needs `CLEANUP_LIVE_DELETE`. Optional `Idempotency-Key`. Partial re-execute skips already succeeded / `simulation_completed` candidates. |
+| POST | `/api/cleanup/plans/:id/verify-savings` | devops | Bill-verified savings after live provider-verified completion (not after simulate-only drills). |
 | GET/POST | `/api/cleanup/schedules` | devops | Discovery schedule UI always available; worker runs only when auto-scheduling is enabled in configuration. |
 
 ---

@@ -496,9 +496,59 @@ func markCleanupCandidateIneligible(id int, reason string) error {
 	if err == nil {
 		if cand, gerr := getCleanupCandidate(id); gerr == nil && cand != nil {
 			recordCleanupActivity(cand.ProjectID, id, 0, 0, "state_transition", cleanupFirstNonEmpty(reason, "Marked ineligible"))
+			invalidateCleanupPlansForCandidate(cand.ProjectID, id, cleanupFirstNonEmpty(reason, "Candidate became ineligible"))
 		}
 	}
 	return err
+}
+
+func invalidateCleanupPlansForCandidate(projectID, candidateID int, reason string) {
+	if DB == nil || projectID <= 0 || candidateID <= 0 {
+		return
+	}
+	plans, err := listCleanupRetirementPlans(projectID, "", 100)
+	if err != nil {
+		return
+	}
+	for _, plan := range plans {
+		switch plan.Status {
+		case cleanupPlanAwaitingApproval, cleanupPlanApproved, cleanupPlanScheduled, cleanupPlanRechecking:
+		default:
+			continue
+		}
+		includes := false
+		for _, cid := range plan.CandidateIDs {
+			if cid == candidateID {
+				includes = true
+				break
+			}
+		}
+		if !includes {
+			continue
+		}
+		_ = updateCleanupPlanStatus(plan.ID, cleanupPlanInvalidated)
+		recordCleanupActivity(projectID, candidateID, plan.ID, 0, "plan_invalidated", reason)
+	}
+}
+
+func updateCleanupCandidateStateOptimistic(id int, expectedUpdatedAt time.Time, state string, ownerName string, ownerUserID *int, keepUntil *time.Time) error {
+	if DB == nil || id <= 0 || state == "" {
+		return errCleanupInvalid
+	}
+	res, err := DB.Exec(`
+		UPDATE cleanup_candidates SET
+			review_state=$2, owner_name=COALESCE(NULLIF($3,''), owner_name),
+			owner_user_id=COALESCE($4, owner_user_id), keep_until=$5, updated_at=CURRENT_TIMESTAMP
+		WHERE id=$1 AND updated_at = $6`,
+		id, state, ownerName, ownerUserID, keepUntil, expectedUpdatedAt)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("%w: this candidate changed since you loaded it — refresh and try again", errCleanupBlocked)
+	}
+	return nil
 }
 
 func createCleanupRetirementPlan(plan cleanupRetirementPlan) (cleanupRetirementPlan, error) {
@@ -674,6 +724,41 @@ func updateCleanupPlanStatus(id int, status string) error {
 	}
 	_, err := DB.Exec(`UPDATE cleanup_retirement_plans SET status=$2, updated_at=CURRENT_TIMESTAMP WHERE id=$1`, id, status)
 	return err
+}
+
+// claimCleanupPlanForExecution CAS-locks a plan into rechecking so concurrent executes cannot both run deletes.
+func claimCleanupPlanForExecution(id int) error {
+	if DB == nil || id <= 0 {
+		return errCleanupInvalid
+	}
+	res, err := DB.Exec(`
+		UPDATE cleanup_retirement_plans
+		SET status=$2, updated_at=CURRENT_TIMESTAMP
+		WHERE id=$1 AND status IN ($3,$4,$5)`,
+		id, cleanupPlanRechecking, cleanupPlanApproved, cleanupPlanScheduled, cleanupPlanPartial,
+	)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("%w: this plan is already executing or is not eligible for execution", errCleanupBlocked)
+	}
+	return nil
+}
+
+func cleanupSuccessfulAttemptByCandidate(planID int) map[int]cleanupExecutionAttempt {
+	out := map[int]cleanupExecutionAttempt{}
+	atts, err := listCleanupExecutionAttempts(planID)
+	if err != nil {
+		return out
+	}
+	for _, att := range atts {
+		if att.Status == cleanupAttemptSucceeded || att.Status == cleanupAttemptSimulated {
+			out[att.CandidateID] = att
+		}
+	}
+	return out
 }
 
 func markCleanupPlanApproved(id, approverUserID int, approvedAt time.Time) error {

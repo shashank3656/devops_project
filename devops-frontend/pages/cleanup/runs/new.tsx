@@ -7,9 +7,11 @@ import { useApiUrl } from '../../../context/ApiUrlContext';
 import { useWorkspaceScope } from '@infragate/ui';
 import {
   CleanupAccountOption,
+  canManageCleanup,
   isConcreteCleanupEnvironment,
   scopeHref,
 } from '../../../lib/cleanup';
+import { useUnsavedChanges } from '../../../lib/useUnsavedChanges';
 
 const TOKEN_KEY = 'devops_token';
 const RULES = [
@@ -29,6 +31,7 @@ export default function CleanupNewRunPage() {
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [canManage, setCanManage] = useState(false);
 
   const projectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
   const environment = isConcreteCleanupEnvironment(scope.environment)
@@ -36,6 +39,14 @@ export default function CleanupNewRunPage() {
     : typeof router.query.environment === 'string'
       ? router.query.environment
       : '';
+
+  useEffect(() => {
+    setCanManage(canManageCleanup());
+  }, []);
+
+  const { allowLeave } = useUnsavedChanges(
+    Boolean(canManage && (selectedAccounts.length || selectedRegions.length || step > 0 || windowDays !== '14')),
+  );
 
   const loadAccounts = useCallback(async () => {
     if (!apiUrl || !projectId) return;
@@ -72,7 +83,7 @@ export default function CleanupNewRunPage() {
   };
 
   const startRun = async () => {
-    if (!apiUrl || !projectId) return;
+    if (!apiUrl || !projectId || !canManage) return;
     setBusy(true);
     setError('');
     try {
@@ -93,6 +104,7 @@ export default function CleanupNewRunPage() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Cleanup run could not be started.');
+      allowLeave();
       const runId = data.run?.id;
       if (runId) {
         await router.push(scopeHref(`/cleanup/runs/${runId}`, projectId, environment));
@@ -121,6 +133,12 @@ export default function CleanupNewRunPage() {
         </header>
 
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
+
+        {!canManage && (
+          <div className="crcl-notice crcl-notice--warning" role="status">
+            Viewers can review Cleanup but cannot start discovery scans. Ask an operator or manager for write access.
+          </div>
+        )}
 
         {!projectId && (
           <div className="crcl-notice crcl-notice--warning">Select a project in the workspace header first.</div>
@@ -260,7 +278,7 @@ export default function CleanupNewRunPage() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy || selectedAccounts.length === 0 || selectedRegions.length === 0 || selectedRules.length === 0}
+                  disabled={!canManage || busy || selectedAccounts.length === 0 || selectedRegions.length === 0 || selectedRules.length === 0}
                   onClick={startRun}
                 >
                   {busy ? 'Starting…' : 'Start scan'}

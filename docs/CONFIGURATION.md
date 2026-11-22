@@ -151,7 +151,7 @@ Recommended pattern:
 | `CLEANUP_WORKER_INTERVAL_SEC` | Background pass interval (default `21600` = 6h). |
 | `CLEANUP_DISABLE_DISCOVERY` | When `true`, skips discovery scans/worker. |
 | `CLEANUP_EXECUTION_ENABLED` | Phase 3. When unset/false, `/plans/{id}/execute` stays disabled. |
-| `CLEANUP_EXECUTION_MODE` | `simulate` (default) or `live`. Simulate records drill intent without cloud deletes. |
+| `CLEANUP_EXECUTION_MODE` | `simulate` (default) or `live`. Simulate records `simulation_completed` only — no inventory retire, no verified savings, no cloud deletes. |
 | `CLEANUP_LIVE_DELETE` | Second kill-switch. Required with mode=`live` for EC2 DeleteVolume / ReleaseAddress. |
 | `CLEANUP_REQUIRE_SEPARATE_APPROVER` | Default `true`. Owner cannot approve their own retirement plan. |
 | `CLEANUP_AUTO_SCHEDULE_ENABLED` | When `true`, worker runs enabled `/api/cleanup/schedules` ~daily. |

@@ -21,8 +21,11 @@ import {
   savingsStateLabel,
   scopeHref,
 } from '../../../lib/cleanup';
+import { forgetAttempt, outcomeForFailedSubmit, rememberAttempt } from '../../../lib/submitAttempt';
+import { useUnsavedChanges } from '../../../lib/useUnsavedChanges';
 
 const TOKEN_KEY = 'devops_token';
+const EXEC_ATTEMPT_KEY = 'opstrellis-cleanup-exec';
 
 function Badge({ tone, children }: { tone: string; children: ReactNode }) {
   return <span className={`crcl-badge crcl-badge--${tone}`}>{children}</span>;
@@ -52,6 +55,8 @@ export default function CleanupPlanDetailPage() {
     : typeof router.query.environment === 'string'
       ? router.query.environment
       : '';
+
+  useUnsavedChanges(Boolean(confirmPhrase.trim() || verifiedMonthly.trim() || savingsEvidence.trim()));
 
   const load = useCallback(async () => {
     if (!apiUrl || !id) return;
@@ -85,7 +90,7 @@ export default function CleanupPlanDetailPage() {
   }, [load]);
 
   const runPreflight = async () => {
-    if (!apiUrl || !id) return;
+    if (!apiUrl || !id || !canManage) return;
     setBusy(true);
     setError('');
     try {
@@ -153,17 +158,25 @@ export default function CleanupPlanDetailPage() {
     setBusy(true);
     setError('');
     setNote('');
+    const payload = JSON.stringify({ confirm_phrase: confirmPhrase, plan_id: id });
+    const attemptKey = rememberAttempt(`${EXEC_ATTEMPT_KEY}-${id}`, payload);
     try {
       const response = await fetch(`${apiUrl}/api/cleanup/plans/${id}/execute`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}`,
           'Content-Type': 'application/json',
+          'Idempotency-Key': attemptKey,
         },
         body: JSON.stringify({ confirm_phrase: confirmPhrase }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Execution failed.');
+      if (!response.ok) {
+        const outcome = outcomeForFailedSubmit(response.status, data.error || 'Execution failed.');
+        if (!outcome.keepAttempt) forgetAttempt(`${EXEC_ATTEMPT_KEY}-${id}`);
+        throw new Error(outcome.message);
+      }
+      forgetAttempt(`${EXEC_ATTEMPT_KEY}-${id}`);
       setPlan(data.plan || null);
       setAttempts(Array.isArray(data.attempts) ? data.attempts : data.plan?.execution_attempts || []);
       setNote(`Execution finished (${data.execution_mode || executionMode}). Verified savings stay separate.`);
@@ -213,8 +226,20 @@ export default function CleanupPlanDetailPage() {
     canManage &&
     !executionDisabled &&
     (plan?.status === 'approved' || plan?.status === 'scheduled' || plan?.status === 'partial');
+  const hasLiveVerifiedSuccess = attempts.some(
+    (att) => att.status === 'succeeded' && Boolean(att.verified_absent),
+  );
   const canVerify =
-    canManage && (plan?.status === 'completed' || plan?.status === 'partial') && plan?.savings_state !== 'verified';
+    canManage
+    && (plan?.status === 'completed' || plan?.status === 'partial')
+    && plan?.savings_state !== 'verified'
+    && hasLiveVerifiedSuccess;
+  const simulateOnlyComplete =
+    canManage
+    && (plan?.status === 'completed' || plan?.status === 'partial')
+    && plan?.savings_state !== 'verified'
+    && attempts.length > 0
+    && !hasLiveVerifiedSuccess;
 
   return (
     <DevOpsLayout>
@@ -232,9 +257,11 @@ export default function CleanupPlanDetailPage() {
           </div>
           <div className="crcl-header-actions">
             {plan && <Badge tone={planStatusTone(plan.status)}>{planStatusLabel(plan.status)}</Badge>}
-            <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy} onClick={runPreflight}>
-              {busy ? 'Checking…' : 'Run preflight'}
-            </button>
+            {canManage && (
+              <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy} onClick={runPreflight}>
+                {busy ? 'Checking…' : 'Run preflight'}
+              </button>
+            )}
             <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Back</Link>
           </div>
         </header>
@@ -408,6 +435,15 @@ export default function CleanupPlanDetailPage() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              </section>
+            )}
+
+            {simulateOnlyComplete && (
+              <section className="crcl-section">
+                <h2>Verify savings</h2>
+                <div className="crcl-notice crcl-notice--info" role="status">
+                  Simulation drills do not create verified savings. Record bill impact only after a live provider-verified deletion.
                 </div>
               </section>
             )}

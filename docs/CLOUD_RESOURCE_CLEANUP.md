@@ -21,6 +21,9 @@ Identify potentially unused resources, verify dependencies and ownership, and tr
 - **Dashboard scorecards:** awaiting review, blocked/incomplete evidence, **plans awaiting approval**, **plans with verified savings** (count). Potential money is shown separately as estimated USD/month.
 - **Charts:** candidates by type, **30-day review trend** (gaps for unobserved days), **Retirement pipeline** (resource/plan counts).
 - **Retirement draft** binds targets and acknowledgements; it is not approval or execution eligibility.
+- **Retirement readiness** on each candidate derives owner / evidence / dependencies / approval / execution from the same checks used to authorize execution. Ready ≠ safe to delete.
+- **Simulation** records `simulation_completed` only — it never retires inventory or creates verified savings.
+- **Viewers** can read Cleanup; mutations require write permission. Separate approver is required by default.
 - **Discovery schedule** control is always shown for managers; enabling it still depends on onboarded accounts and the auto-schedule worker flag.
 
 ## Navigation
@@ -48,17 +51,17 @@ Prerequisite: NF-01 **Cloud Accounts** onboarded. No connected account → empty
 Dual kill-switch:
 
 1. `CLEANUP_EXECUTION_ENABLED=true` — unlocks `/plans/{id}/execute`
-2. Default mode is **`simulate`** (records intent + marks inventory retired for drills). Live cloud deletes require `CLEANUP_EXECUTION_MODE=live` **and** `CLEANUP_LIVE_DELETE=true`.
+2. Default mode is **`simulate`** (records `simulation_completed` drill intent only — does **not** retire inventory or create verified savings). Live cloud deletes require `CLEANUP_EXECUTION_MODE=live` **and** `CLEANUP_LIVE_DELETE=true`.
 
 Flow:
 
-1. Owner proposes retirement with safety confirmations (`iac_unmanaged`, `activity_reviewed`).
+1. Owner proposes retirement with safety confirmations (`iac_unmanaged`, `activity_reviewed`, `irreversible_effect` on retire decisions). Optional `expected_updated_at` rejects stale edits (409).
 2. Create immutable plan with irreversibility acknowledgement.
 3. Run preflight — unknown/blocked safety deps block approval and execution.
 4. **Separate approver** approves (default; disable with `CLEANUP_REQUIRE_SEPARATE_APPROVER=false`).
-5. Execute one resource at a time with `confirm_phrase=DELETE`. Partial failure stops the rest.
-6. Provider verification (simulate: drill success; live: EC2 Describe after DeleteVolume / ReleaseAddress).
-7. Later **verify-savings** records bill impact separately from deletion.
+5. Execute one resource at a time with `confirm_phrase=DELETE` (optional `Idempotency-Key`). CAS claim prevents concurrent runs; partial failure stops the rest; re-execute skips already succeeded / simulated candidates.
+6. Provider verification (simulate: drill success without cloud calls; live: EC2 Describe after DeleteVolume / ReleaseAddress).
+7. Later **verify-savings** records bill impact separately from deletion — blocked until at least one live provider-verified success exists (simulate-only plans cannot inflate verified savings).
 
 Recovery limits are shown before execute. Deleted volumes depend on prior backups; released addresses may be unrecoverable.
 
@@ -83,8 +86,8 @@ Recovery limits are shown before execute. Deleted volumes depend on prior backup
 | POST | `/api/cleanup/plans/{id}/approve` | Separate approver marks plan approved |
 | POST | `/api/cleanup/plans/{id}/cancel` | Cancel plan (not while executing) |
 | POST | `/api/cleanup/plans/{id}/execute` | Narrow adapters (requires flags + `confirm_phrase=DELETE`) |
-| POST | `/api/cleanup/plans/{id}/verify-savings` | Bill-verified savings (separate from deletion) |
-| GET/POST | `/api/cleanup/schedules` | Optional discovery schedule (needs `CLEANUP_AUTO_SCHEDULE_ENABLED`) |
+| POST | `/api/cleanup/plans/{id}/verify-savings` | Bill-verified savings after live provider-verified completion (not after simulate-only) |
+| GET/POST | `/api/cleanup/schedules` | Discovery schedule UI always available; worker runs only when `CLEANUP_AUTO_SCHEDULE_ENABLED` |
 
 Aliased under `/api/devops/cleanup/*`.
 
@@ -97,7 +100,8 @@ Aliased under `/api/devops/cleanup/*`.
 - Reattached resources lose eligibility; history preserved
 - Expired Keep exceptions return to owner review
 - Never show a green “Safe to delete” badge
-- Partial batch failure stops remaining actions
+- Partial batch failure stops remaining actions; a later execute on the same plan skips candidates that already succeeded or completed simulation
+- Execute accepts optional `Idempotency-Key` so double-submits replay the first result instead of starting a second delete pass
 
 ## Configuration
 

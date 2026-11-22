@@ -15,6 +15,7 @@ import {
   depTone,
   formatCleanupCost,
   isConcreteCleanupEnvironment,
+  CleanupRetirementReadiness,
   activityActionLabel,
   cleanupRuleLabel,
   decisionLabel,
@@ -28,6 +29,7 @@ import {
   scopeHref,
   sourceLabel,
 } from '../../lib/cleanup';
+import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
 
 const TOKEN_KEY = 'devops_token';
 
@@ -43,6 +45,7 @@ export default function CleanupCandidateDetailPage() {
   const [candidate, setCandidate] = useState<CleanupCandidate | null>(null);
   const [activity, setActivity] = useState<CleanupActivityItem[]>([]);
   const [linkedPlans, setLinkedPlans] = useState<CleanupRetirementPlan[]>([]);
+  const [readiness, setReadiness] = useState<CleanupRetirementReadiness | null>(null);
   const [tab, setTab] = useState<'Overview' | 'Dependencies' | 'Activity evidence' | 'Retirement plan' | 'Audit'>('Overview');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,6 +66,10 @@ export default function CleanupCandidateDetailPage() {
       ? router.query.environment
       : '';
 
+  useUnsavedChanges(
+    Boolean(reason.trim() || ownerName.trim() || iacConfirm || activityConfirm || irreversibleConfirm || decision !== 'investigate'),
+  );
+
   useEffect(() => {
     setCanManage(canManageCleanup());
   }, []);
@@ -78,6 +85,7 @@ export default function CleanupCandidateDetailPage() {
       setCandidate(data.candidate || null);
       setActivity(Array.isArray(data.activity) ? data.activity : []);
       setLinkedPlans(Array.isArray(data.linked_plans) ? data.linked_plans : []);
+      setReadiness(data.retirement_readiness || null);
       if (data.candidate?.owner_name) setOwnerName(data.candidate.owner_name);
       if (projectId) {
         const params = new URLSearchParams({ project_id: String(projectId) });
@@ -122,6 +130,7 @@ export default function CleanupCandidateDetailPage() {
           reason,
           owner_name: ownerName,
           review_days: decision === 'keep' ? Number(reviewDays) || 0 : 0,
+          expected_updated_at: candidate?.updated_at || undefined,
           safety_confirmations:
             decision === 'retire'
               ? [
@@ -133,8 +142,19 @@ export default function CleanupCandidateDetailPage() {
         }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Decision failed.');
+      if (!response.ok) {
+        if (response.status === 409) {
+          await load();
+        }
+        throw new Error(data.error || 'Decision failed.');
+      }
       setCandidate(data.candidate || null);
+      if (data.retirement_readiness) setReadiness(data.retirement_readiness);
+      setReason('');
+      setIacConfirm(false);
+      setActivityConfirm(false);
+      setIrreversibleConfirm(false);
+      setDecision('investigate');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Decision failed.');
     } finally {
@@ -201,6 +221,41 @@ export default function CleanupCandidateDetailPage() {
 
             {tab === 'Overview' && (
               <section className="crcl-section">
+                {readiness && (
+                  <div className="crcl-readiness">
+                    <div className="crcl-section-head">
+                      <h3>Retirement readiness</h3>
+                      <span className="crcl-muted">{readiness.ready_count}/{readiness.total} ready</span>
+                    </div>
+                    <p className="crcl-helper">{readiness.summary}</p>
+                    <ul className="crcl-readiness-list">
+                      {(readiness.rows || []).map((row) => (
+                        <li key={row.key} className={`crcl-readiness-item is-${row.status}`}>
+                          <div>
+                            <strong>{row.label}</strong>
+                            <div className="crcl-muted">{row.detail}</div>
+                          </div>
+                          {row.action ? (
+                            <button
+                              type="button"
+                              className="btn btn-secondary crcl-btn-secondary btn-sm"
+                              onClick={() => {
+                                if (row.key === 'owner') setDecision('assign');
+                                if (row.tab) setTab(row.tab as typeof tab);
+                              }}
+                            >
+                              {row.action}
+                            </button>
+                          ) : (
+                            <Badge tone={row.status === 'ready' ? 'success' : row.status === 'pending' ? 'info' : 'warning'}>
+                              {row.status === 'ready' ? 'Ready' : row.status === 'pending' ? 'Pending' : 'Blocked'}
+                            </Badge>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <dl className="crcl-review">
                   <div><dt>Resource</dt><dd className="crcl-mono">{candidate.resource_id}</dd></div>
                   <div><dt>Type</dt><dd>{resourceTypeLabel(candidate.resource_type)}</dd></div>

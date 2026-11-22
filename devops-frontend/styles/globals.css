@@ -17181,7 +17181,56 @@ html.dark {
 .crcl-card--button:hover { background: var(--crcl-hover); }
 .crcl-card--button:focus-visible { outline: 2px solid var(--crcl-focus); outline-offset: 2px; }
 .crcl-empty--lead { margin-bottom: 24px; }
-.crcl-demo-toggle { margin-bottom: 16px; }
+.crcl-empty--lead .crcl-header-actions { margin: 12px 0 8px; }
+.crcl-demo-toggle { margin-bottom: 0; }
+.crcl-demo-panel {
+  background: var(--crcl-surface);
+  border: 1px solid var(--crcl-divider);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+.crcl-demo-section { border-color: var(--crcl-warning); }
+.crcl-readiness {
+  border: 1px solid var(--crcl-divider);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  background: var(--crcl-raised);
+}
+.crcl-readiness h3 { margin: 0; font-size: 16px; }
+.crcl-readiness-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.crcl-readiness-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--crcl-divider);
+  background: var(--crcl-surface);
+}
+.crcl-readiness-item.is-ready { border-color: color-mix(in srgb, var(--crcl-success) 45%, var(--crcl-divider)); }
+.crcl-readiness-item.is-blocked { border-color: color-mix(in srgb, var(--crcl-warning) 55%, var(--crcl-divider)); }
+.crcl-readiness-item.is-pending { border-color: color-mix(in srgb, var(--crcl-info) 45%, var(--crcl-divider)); }
+.crcl-page .crcl-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  accent-color: var(--crcl-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.crcl-page .crcl-check input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 .crcl-inline-link { font-size: 13px; }
 .crcl-blocker-list { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--crcl-secondary); }
 .crcl-ack-fieldset {

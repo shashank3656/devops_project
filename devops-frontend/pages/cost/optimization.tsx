@@ -11,13 +11,22 @@ import CostSampleBanner from '../../components/CostSampleBanner';
 import CostTechnicalDetails from '../../components/CostTechnicalDetails';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
+import { useWorkspaceScope } from '@infragate/ui';
 import { COST_LIFECYCLE_STEPS, CostOptimization, CostRecommendation, costConfidenceLabel, costHref, costLifecycleLabel, costLifecycleStepIndex, costQuery, costRiskLabel, fetchCostJson } from '../../lib/cost';
 import { COST_SAMPLE_RECS } from '../../lib/costSample';
 import LinkedJiraWork from '../../components/LinkedJiraWork';
+import { isConcreteCleanupEnvironment, scopeHref } from '../../lib/cleanup';
 
 export default function CostOptimizationPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
+  const { scope } = useWorkspaceScope();
+  const cleanupProjectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
+  const cleanupEnvironment = isConcreteCleanupEnvironment(scope.environment)
+    ? scope.environment
+    : typeof router.query.environment === 'string'
+      ? router.query.environment
+      : '';
   const basis = typeof router.query.basis === 'string' && router.query.basis === 'amortized' ? 'amortized' : 'actual';
   const currency = typeof router.query.currency === 'string' && router.query.currency.trim() ? router.query.currency : 'USD';
   const from = typeof router.query.from === 'string' ? router.query.from : '';
@@ -108,7 +117,7 @@ export default function CostOptimizationPage() {
         {recommendations.length ? <p className="cost-review-note">Recommendations require review before changes.</p> : null}
         <p className="cost-review-note">
           Looking for unused volumes or static addresses? Use Infrastructure →{' '}
-          <Link href="/cleanup">Cleanup</Link> for account-scoped discovery and owner review (suggest only — does not delete).
+          <Link href={scopeHref('/cleanup', cleanupProjectId, cleanupEnvironment)}>Cleanup</Link> for account-scoped discovery and owner review (suggest only — does not delete).
         </p>
         {loading ? <div className="empty-state">Loading recommendations…</div> : null}
         {!loading && !recommendations.length ? (

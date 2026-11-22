@@ -381,6 +381,110 @@ func cleanupOpsHoldBlocked(projectID int, environment string) (bool, string) {
 	return false, ""
 }
 
+func buildCleanupRetirementReadiness(cand *cleanupCandidate, linkedPlans []cleanupRetirementPlan) map[string]interface{} {
+	if cand == nil {
+		return map[string]interface{}{
+			"rows": []map[string]interface{}{}, "ready_count": 0, "total": 0, "execution_ready": false,
+			"summary": "Candidate unavailable.",
+		}
+	}
+	rows := make([]map[string]interface{}, 0, 5)
+	ownerReady := strings.TrimSpace(cand.OwnerName) != "" || (cand.OwnerUserID != nil && *cand.OwnerUserID > 0)
+	rows = append(rows, map[string]interface{}{
+		"key":     "owner",
+		"label":   "Owner",
+		"status":  map[bool]string{true: "ready", false: "blocked"}[ownerReady],
+		"detail":  map[bool]string{true: cleanupFirstNonEmpty(cand.OwnerName, "Assigned"), false: "Unresolved"}[ownerReady],
+		"action":  map[bool]string{true: "", false: "Assign owner"}[ownerReady],
+		"tab":     "Overview",
+	})
+	rows = append(rows, map[string]interface{}{
+		"key":    "evidence",
+		"label":  "Evidence",
+		"status": map[bool]string{true: "ready", false: "blocked"}[cand.EvidenceComplete],
+		"detail": map[bool]string{true: "Complete coverage", false: "Incomplete evidence"}[cand.EvidenceComplete],
+		"action": map[bool]string{true: "", false: "View missing coverage"}[cand.EvidenceComplete],
+		"tab":    "Activity evidence",
+	})
+	depStatus := strings.ToLower(strings.TrimSpace(cand.DependencyCoverage))
+	depReady := depStatus == cleanupDepPassed
+	depDetail := cleanupDepStatusLabel(depStatus)
+	depAction := ""
+	if !depReady {
+		depAction = "Inspect checks"
+	}
+	rows = append(rows, map[string]interface{}{
+		"key":    "dependencies",
+		"label":  "Dependencies",
+		"status": map[bool]string{true: "ready", false: "blocked"}[depReady],
+		"detail": depDetail,
+		"action": depAction,
+		"tab":    "Dependencies",
+	})
+
+	approvalStatus := "blocked"
+	approvalDetail := "Not requested"
+	approvalAction := "Review plan"
+	for _, p := range linkedPlans {
+		st := strings.ToLower(p.Status)
+		if st == cleanupPlanApproved || st == cleanupPlanScheduled {
+			approvalStatus = "ready"
+			approvalDetail = "Approved"
+			approvalAction = ""
+			break
+		}
+		if st == cleanupPlanAwaitingApproval {
+			approvalStatus = "pending"
+			approvalDetail = "Awaiting approval"
+			approvalAction = "Review plan"
+		}
+		if st == cleanupPlanInvalidated || st == cleanupPlanCancelled {
+			approvalDetail = "Plan invalidated — create a new draft"
+			approvalAction = "Review plan"
+		}
+	}
+	rows = append(rows, map[string]interface{}{
+		"key": "approval", "label": "Approval", "status": approvalStatus,
+		"detail": approvalDetail, "action": approvalAction, "tab": "Retirement plan",
+	})
+
+	execStatus := "ready"
+	execDetail := "Simulation drills enabled"
+	if cleanupExecutionDisabled() {
+		execStatus = "blocked"
+		execDetail = "Execution disabled"
+	} else if cleanupExecutionMode() == "live" {
+		if cleanupLiveDeleteEnabled() {
+			execDetail = "Live execution enabled"
+		} else {
+			execStatus = "blocked"
+			execDetail = "Live delete kill-switch off"
+		}
+	}
+	if cand.IsFixture || cleanupCandidateIsFixture(*cand) {
+		execStatus = "blocked"
+		execDetail = "Demo fixture — never executable"
+	}
+	rows = append(rows, map[string]interface{}{
+		"key": "execution", "label": "Execution", "status": execStatus,
+		"detail": execDetail, "action": "", "tab": "Retirement plan",
+	})
+
+	readyCount := 0
+	for _, row := range rows {
+		if row["status"] == "ready" {
+			readyCount++
+		}
+	}
+	return map[string]interface{}{
+		"rows":            rows,
+		"ready_count":     readyCount,
+		"total":           len(rows),
+		"execution_ready": readyCount == len(rows) && !cleanupExecutionDisabled(),
+		"summary":         "Readiness uses the same checks that authorize approval and execution. Ready does not mean safe to delete.",
+	}
+}
+
 func notifyCleanupOwnerReview(cand *cleanupCandidate, ownerName string, actorUserID int) {
 	if cand == nil {
 		return

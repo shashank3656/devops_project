@@ -9,19 +9,22 @@ import (
 )
 
 type cleanupSchedule struct {
-	ID                 int       `json:"id"`
-	ProjectID          int       `json:"project_id"`
-	Environment        string    `json:"environment"`
-	Enabled            bool      `json:"enabled"`
-	CloudAccountIDs    []int     `json:"cloud_account_ids"`
-	Regions            []string  `json:"regions"`
-	Rules              []string  `json:"rules"`
-	EvidenceWindowDays int       `json:"evidence_window_days"`
-	CronNote           string    `json:"cron_note"`
+	ID                 int        `json:"id"`
+	ProjectID          int        `json:"project_id"`
+	Environment        string     `json:"environment"`
+	Enabled            bool       `json:"enabled"`
+	CloudAccountIDs    []int      `json:"cloud_account_ids"`
+	Regions            []string   `json:"regions"`
+	Rules              []string   `json:"rules"`
+	EvidenceWindowDays int        `json:"evidence_window_days"`
+	CronNote           string     `json:"cron_note"`
+	Timezone           string     `json:"timezone"`
+	WorkerEnabled      bool       `json:"worker_enabled"`
+	NextRunAt          *time.Time `json:"next_run_at,omitempty"`
 	LastRunAt          *time.Time `json:"last_run_at,omitempty"`
-	CreatedBy          *int      `json:"created_by,omitempty"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	CreatedBy          *int       `json:"created_by,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 func cleanupScheduleEnabled() bool {
@@ -114,6 +117,18 @@ func getCleanupScheduleByID(id int) (*cleanupSchedule, error) {
 	if createdBy.Valid {
 		n := int(createdBy.Int64)
 		item.CreatedBy = &n
+	}
+	item.Timezone = "UTC"
+	item.WorkerEnabled = cleanupScheduleEnabled()
+	if item.Enabled && item.WorkerEnabled {
+		next := time.Now().UTC().Add(24 * time.Hour)
+		if item.LastRunAt != nil {
+			candidate := item.LastRunAt.UTC().Add(20 * time.Hour)
+			if candidate.After(time.Now().UTC()) {
+				next = candidate
+			}
+		}
+		item.NextRunAt = &next
 	}
 	return &item, nil
 }

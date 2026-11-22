@@ -214,6 +214,9 @@ export interface CleanupSchedule {
   rules: string[];
   evidence_window_days: number;
   cron_note: string;
+  timezone?: string;
+  worker_enabled?: boolean;
+  next_run_at?: string;
   last_run_at?: string;
   created_at: string;
   updated_at: string;
@@ -456,12 +459,33 @@ export function attemptStatusLabel(status: string): string {
   switch ((status || '').toLowerCase()) {
     case 'queued': return 'Queued';
     case 'running': return 'Running';
+    case 'executing': return 'Executing';
+    case 'rechecking': return 'Rechecking';
     case 'succeeded': return 'Succeeded';
+    case 'simulation_completed': return 'Simulation completed';
     case 'failed': return 'Failed';
     case 'skipped': return 'Skipped';
-    case 'unverified': return 'Unverified';
+    case 'unverified':
+    case 'unknown': return 'Unknown';
     default: return status || 'Unknown';
   }
+}
+
+export interface CleanupReadinessRow {
+  key: string;
+  label: string;
+  status: string;
+  detail: string;
+  action?: string;
+  tab?: string;
+}
+
+export interface CleanupRetirementReadiness {
+  rows: CleanupReadinessRow[];
+  ready_count: number;
+  total: number;
+  execution_ready: boolean;
+  summary: string;
 }
 
 export function executionModeLabel(mode: string): string {

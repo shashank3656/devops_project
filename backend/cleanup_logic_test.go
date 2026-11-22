@@ -277,6 +277,73 @@ func TestCleanupUserFacingError(t *testing.T) {
 	}
 }
 
+func TestCleanupRetirementReadinessIncludesOwnerEvidence(t *testing.T) {
+	cand := &cleanupCandidate{
+		DisplayName: "vol-1", ResourceID: "vol-1", OwnerName: "",
+		EvidenceComplete: false, DependencyCoverage: cleanupDepUnknown,
+	}
+	ready := buildCleanupRetirementReadiness(cand, nil)
+	rows, _ := ready["rows"].([]map[string]interface{})
+	if len(rows) < 5 {
+		t.Fatalf("expected readiness rows, got %d", len(rows))
+	}
+	foundOwnerBlocked := false
+	for _, row := range rows {
+		if row["key"] == "owner" && row["status"] == "blocked" {
+			foundOwnerBlocked = true
+		}
+	}
+	if !foundOwnerBlocked {
+		t.Fatal("expected unresolved owner to block readiness")
+	}
+}
+
+func TestCleanupRetirementReadinessExecutionReadyWhenEnabled(t *testing.T) {
+	t.Setenv("CLEANUP_EXECUTION_ENABLED", "true")
+	t.Setenv("CLEANUP_EXECUTION_MODE", "simulate")
+	cand := &cleanupCandidate{
+		DisplayName: "vol-ready", ResourceID: "vol-ready", OwnerName: "owner",
+		EvidenceComplete: true, DependencyCoverage: cleanupDepPassed,
+	}
+	plans := []cleanupRetirementPlan{{Status: cleanupPlanApproved}}
+	ready := buildCleanupRetirementReadiness(cand, plans)
+	if ready["execution_ready"] != true {
+		t.Fatalf("expected execution_ready true when simulate enabled and gates pass, got %#v", ready)
+	}
+	rows, _ := ready["rows"].([]map[string]interface{})
+	for _, row := range rows {
+		if row["key"] == "execution" && row["status"] != "ready" {
+			t.Fatalf("expected execution row ready, got %#v", row)
+		}
+	}
+}
+
+func TestCleanupExecutionGateSkipsAlreadyDone(t *testing.T) {
+	plan := &cleanupRetirementPlan{CandidateIDs: []int{42}}
+	done := map[int]cleanupExecutionAttempt{
+		42: {CandidateID: 42, Status: cleanupAttemptSucceeded},
+	}
+	gate, err := cleanupExecutionGate(plan, done)
+	if err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	if len(gate) != 0 {
+		t.Fatalf("expected already-done candidates to skip re-gate, got %v", gate)
+	}
+}
+
+func TestCleanupPlanHasLiveVerifiedSuccess(t *testing.T) {
+	if cleanupPlanHasLiveVerifiedSuccess(0) {
+		t.Fatal("expected empty/invalid plan id to be false without DB rows")
+	}
+}
+
+func TestCleanupAttemptSimulatedConstant(t *testing.T) {
+	if cleanupAttemptSimulated != "simulation_completed" {
+		t.Fatalf("got %q", cleanupAttemptSimulated)
+	}
+}
+
 func TestCleanupActivityAckKeepsIncompleteUnknown(t *testing.T) {
 	// Unit-level: buildCleanupDependencyChecks must not pass attachment/activity on inventory-only rows.
 	checks := buildCleanupDependencyChecks(cleanupCandidate{}, cleanupInventoryRow{Status: "available"})

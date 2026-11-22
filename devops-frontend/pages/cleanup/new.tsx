@@ -7,6 +7,7 @@ import { useApiUrl } from '../../context/ApiUrlContext';
 import { useWorkspaceScope } from '@infragate/ui';
 import {
   CleanupCandidate,
+  canManageCleanup,
   depLabel,
   formatCleanupCost,
   isCleanupFixture,
@@ -14,6 +15,7 @@ import {
   resourceTypeLabel,
   scopeHref,
 } from '../../lib/cleanup';
+import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
 
 const TOKEN_KEY = 'devops_token';
 
@@ -33,6 +35,28 @@ export default function CleanupNewPlanPage() {
   const [windowEnd, setWindowEnd] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [canManage, setCanManage] = useState(false);
+
+  useEffect(() => {
+    setCanManage(canManageCleanup());
+  }, []);
+
+  const { allowLeave } = useUnsavedChanges(
+    Boolean(
+      canManage
+      && (
+        selected.length
+        || rationale.trim()
+        || backupRefs.trim()
+        || ack
+        || iacConfirm
+        || activityConfirm
+        || windowStart
+        || windowEnd
+        || (title.trim() && title.trim() !== 'Retirement plan')
+      ),
+    ),
+  );
 
   const projectId = scope.projectId || (typeof router.query.project_id === 'string' ? router.query.project_id : '');
   const environment = isConcreteCleanupEnvironment(scope.environment)
@@ -84,7 +108,7 @@ export default function CleanupNewPlanPage() {
   };
 
   const createPlan = async () => {
-    if (!apiUrl || !projectId) return;
+    if (!apiUrl || !projectId || !canManage) return;
     if (windowStart && windowEnd && new Date(windowEnd) <= new Date(windowStart)) {
       setError('Execution window end must be after the start.');
       return;
@@ -119,6 +143,7 @@ export default function CleanupNewPlanPage() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Plan could not be created.');
+      allowLeave();
       const planId = data.plan?.id;
       if (planId) {
         await router.push(scopeHref(`/cleanup/plan/${planId}`, projectId, environment));
@@ -150,6 +175,12 @@ export default function CleanupNewPlanPage() {
         </header>
 
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
+
+        {!canManage && (
+          <div className="crcl-notice crcl-notice--warning" role="status">
+            Viewers can review Cleanup but cannot propose retirement plans. Ask an operator or manager for write access.
+          </div>
+        )}
 
         <section className="crcl-form crcl-form--wide">
           <h2>Targets</h2>
@@ -276,7 +307,7 @@ export default function CleanupNewPlanPage() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || !ack || !iacConfirm || !activityConfirm || selected.length === 0 || !projectId || !title.trim() || !rationale.trim()}
+              disabled={!canManage || busy || !ack || !iacConfirm || !activityConfirm || selected.length === 0 || !projectId || !title.trim() || !rationale.trim()}
               onClick={createPlan}
             >
               {busy ? 'Creating draft…' : 'Create retirement draft'}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -204,6 +205,9 @@ func serveCleanupRuns(w http.ResponseWriter, r *http.Request, userID int) {
 			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 			return
 		}
+		if !requireCleanupMutation(w, r, userID, body.ProjectID) {
+			return
+		}
 		if len(body.CloudAccountIDs) == 0 {
 			writeAPIError(w, r, http.StatusUnprocessableEntity, "Select at least one onboarded cloud account.", errCleanupInvalid)
 			return
@@ -258,6 +262,9 @@ func serveCleanupScan(w http.ResponseWriter, r *http.Request, userID int) {
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 		return
 	}
+	if !requireCleanupMutation(w, r, userID, body.ProjectID) {
+		return
+	}
 	created, note, err := discoverCleanupCandidates(body.ProjectID, body.Environment)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Discovery scan failed.", err)
@@ -286,6 +293,9 @@ func serveCleanupSeedFixtures(w http.ResponseWriter, r *http.Request, userID int
 	}
 	if body.ProjectID <= 0 || !userCanAccessCleanupProject(userID, body.ProjectID) {
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	if !requireCleanupMutation(w, r, userID, body.ProjectID) {
 		return
 	}
 	n, err := seedCleanupDemoCandidates(body.ProjectID, body.Environment)
@@ -352,9 +362,10 @@ func serveCleanupCandidateDetail(w http.ResponseWriter, r *http.Request, userID,
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"candidate":    item,
-		"activity":     activity,
-		"linked_plans": linkedPlans,
+		"candidate":            item,
+		"activity":             activity,
+		"linked_plans":         linkedPlans,
+		"retirement_readiness": buildCleanupRetirementReadiness(item, linkedPlans),
 	})
 }
 
@@ -376,6 +387,9 @@ func serveCleanupCandidatesBulkDecision(w http.ResponseWriter, r *http.Request, 
 	}
 	if body.ProjectID <= 0 || !userCanAccessCleanupProject(userID, body.ProjectID) {
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	if !requireCleanupMutation(w, r, userID, body.ProjectID) {
 		return
 	}
 	n, err := bulkCleanupCandidateDecision(body.ProjectID, body.CandidateIDs, body.Decision, body.OwnerName, body.Reason, userID)
@@ -400,12 +414,16 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 		return
 	}
+	if !requireCleanupMutation(w, r, userID, item.ProjectID) {
+		return
+	}
 	var body struct {
 		Decision             string   `json:"decision"`
 		Reason               string   `json:"reason"`
 		OwnerName            string   `json:"owner_name"`
 		ReviewDays           int      `json:"review_days"`
 		ReviewUntil          string   `json:"review_until"`
+		ExpectedUpdatedAt    string   `json:"expected_updated_at"`
 		SafetyConfirmations  []string `json:"safety_confirmations"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
@@ -474,8 +492,28 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 	}
 
 	ownerID := &userID
-	if err := updateCleanupCandidateState(id, nextState, body.OwnerName, ownerID, keepUntil); err != nil {
-		writeAPIError(w, r, http.StatusInternalServerError, "Decision could not be saved.", err)
+	var stateErr error
+	if strings.TrimSpace(body.ExpectedUpdatedAt) != "" {
+		expected, parseErr := time.Parse(time.RFC3339Nano, body.ExpectedUpdatedAt)
+		if parseErr != nil {
+			expected, parseErr = time.Parse(time.RFC3339, body.ExpectedUpdatedAt)
+		}
+		if parseErr != nil {
+			writeAPIError(w, r, http.StatusUnprocessableEntity, "expected_updated_at must be a valid timestamp.", errCleanupInvalid)
+			return
+		}
+		stateErr = updateCleanupCandidateStateOptimistic(id, expected, nextState, body.OwnerName, ownerID, keepUntil)
+	} else {
+		stateErr = updateCleanupCandidateState(id, nextState, body.OwnerName, ownerID, keepUntil)
+	}
+	if stateErr != nil {
+		status := http.StatusInternalServerError
+		msg := "Decision could not be saved."
+		if errors.Is(stateErr, errCleanupBlocked) {
+			status = http.StatusConflict
+			msg = cleanupUserFacingError(stateErr)
+		}
+		writeAPIError(w, r, status, msg, stateErr)
 		return
 	}
 	_ = recordCleanupDecision(id, decision, body.Reason, keepUntil, userID)
@@ -486,7 +524,23 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 	}
 
 	updated, _ := getCleanupCandidate(id)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"candidate": updated})
+	linkedPlans := make([]cleanupRetirementPlan, 0)
+	if updated != nil {
+		if plans, err := listCleanupRetirementPlans(updated.ProjectID, updated.Environment, 50); err == nil {
+			for _, p := range plans {
+				for _, cid := range p.CandidateIDs {
+					if cid == updated.ID {
+						linkedPlans = append(linkedPlans, p)
+						break
+					}
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"candidate":            updated,
+		"retirement_readiness": buildCleanupRetirementReadiness(updated, linkedPlans),
+	})
 }
 
 func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
@@ -523,6 +577,9 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 		}
 		if body.ProjectID <= 0 || !userCanAccessCleanupProject(userID, body.ProjectID) {
 			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+			return
+		}
+		if !requireCleanupMutation(w, r, userID, body.ProjectID) {
 			return
 		}
 		if len(body.CandidateIDs) == 0 {
@@ -670,6 +727,9 @@ func serveCleanupPlanPreflight(w http.ResponseWriter, r *http.Request, userID, i
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 		return
 	}
+	if !requireCleanupMutation(w, r, userID, plan.ProjectID) {
+		return
+	}
 	result, status, err := runCleanupPreflight(plan)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Preflight failed.", err)
@@ -698,6 +758,9 @@ func serveCleanupPlanCancel(w http.ResponseWriter, r *http.Request, userID, id i
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 		return
 	}
+	if !requireCleanupMutation(w, r, userID, plan.ProjectID) {
+		return
+	}
 	updated, err := cancelCleanupPlan(id, userID)
 	if err != nil {
 		writeAPIError(w, r, http.StatusConflict, cleanupUserFacingError(err), err)
@@ -718,6 +781,9 @@ func serveCleanupPlanApprove(w http.ResponseWriter, r *http.Request, userID, id 
 	}
 	if !userCanAccessCleanupProject(userID, plan.ProjectID) {
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	if !requireCleanupMutation(w, r, userID, plan.ProjectID) {
 		return
 	}
 	updated, err := approveCleanupPlan(id, userID)
@@ -754,6 +820,15 @@ func serveCleanupPlanExecute(w http.ResponseWriter, r *http.Request, userID, id 
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 		return
 	}
+	if !requireCleanupMutation(w, r, userID, plan.ProjectID) {
+		return
+	}
+	capture, finish, handled := beginIdempotentPost(w, r, userID, "cleanup_execute")
+	if handled {
+		return
+	}
+	defer finish()
+	w = capture
 	var body struct {
 		ConfirmPhrase string `json:"confirm_phrase"`
 	}
@@ -791,6 +866,9 @@ func serveCleanupPlanVerifySavings(w http.ResponseWriter, r *http.Request, userI
 	}
 	if !userCanAccessCleanupProject(userID, plan.ProjectID) {
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
+		return
+	}
+	if !requireCleanupMutation(w, r, userID, plan.ProjectID) {
 		return
 	}
 	var body struct {
@@ -842,6 +920,9 @@ func serveCleanupSchedules(w http.ResponseWriter, r *http.Request, userID int) {
 			writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 			return
 		}
+		if !requireCleanupMutation(w, r, userID, body.ProjectID) {
+			return
+		}
 		item, err := upsertCleanupSchedule(body.ProjectID, body.Environment, body.Enabled, body.CloudAccountIDs, body.Regions, body.Rules, body.EvidenceWindowDays, body.CronNote, userID)
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "Schedule could not be saved.", err)
@@ -855,6 +936,14 @@ func serveCleanupSchedules(w http.ResponseWriter, r *http.Request, userID int) {
 }
 
 func userCanAccessCleanupProject(userID, projectID int) bool {
+	return userCanAccessCleanupProjectAction(userID, projectID, authzRead)
+}
+
+func userCanMutateCleanupProject(userID, projectID int) bool {
+	return userCanAccessCleanupProjectAction(userID, projectID, authzWrite)
+}
+
+func userCanAccessCleanupProjectAction(userID, projectID int, action authzAction) bool {
 	if userID <= 0 || projectID <= 0 {
 		return false
 	}
@@ -865,5 +954,16 @@ func userCanAccessCleanupProject(userID, projectID int) bool {
 	if strings.EqualFold(user.Role, "admin") {
 		return true
 	}
-	return catalogEnvironmentsAllowed(authzSubjectForUser(userID), projectID, nil, authzRead)
+	if strings.EqualFold(user.Role, "viewer") && action != authzRead {
+		return false
+	}
+	return catalogEnvironmentsAllowed(authzSubjectForUser(userID), projectID, nil, action)
+}
+
+func requireCleanupMutation(w http.ResponseWriter, r *http.Request, userID, projectID int) bool {
+	if userCanMutateCleanupProject(userID, projectID) {
+		return true
+	}
+	writeAPIError(w, r, http.StatusForbidden, "You can view Cleanup in this project, but you do not have permission to change records.", errCleanupDenied)
+	return false
 }

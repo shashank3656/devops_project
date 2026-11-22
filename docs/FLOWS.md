@@ -338,8 +338,8 @@ Infrastructure → **Cleanup** (`/cleanup`).
 5. Owner review: Keep (optional review date), Investigate, Assign owner, or Propose retirement. Owner silence is never consent.
 6. Create an immutable retirement plan with exact resource IDs, rationale, backup refs, safety confirmations (IaC/activity), and irreversibility acknowledgement.
 7. Run preflight. A **separate approver** approves the plan.
-8. When `CLEANUP_EXECUTION_ENABLED=true`, execute with `confirm_phrase=DELETE` (default **simulate** mode). Live cloud deletes also need `CLEANUP_LIVE_DELETE` + `CLEANUP_EXECUTION_MODE=live`. One resource at a time; partial failure stops the rest.
-9. Record bill-verified savings later via verify-savings — deletion and savings stay separate states.
+8. When `CLEANUP_EXECUTION_ENABLED=true`, execute with `confirm_phrase=DELETE` (default **simulate** mode records `simulation_completed` only). Live cloud deletes also need `CLEANUP_LIVE_DELETE` + `CLEANUP_EXECUTION_MODE=live`. One resource at a time; partial failure stops the rest; re-execute skips already completed candidates. Optional `Idempotency-Key` on execute.
+9. Record bill-verified savings later via verify-savings only after a live provider-verified deletion (simulate drills cannot create verified savings). Deletion and savings stay separate states.
 
 ### What it does not do
 

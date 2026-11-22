@@ -219,10 +219,13 @@ func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []clea
 		return nil, nil, fmt.Errorf("%w: live cloud deletion is not enabled in configuration", errCleanupBlocked)
 	}
 
-	_ = updateCleanupPlanStatus(plan.ID, cleanupPlanRechecking)
+	if err := claimCleanupPlanForExecution(plan.ID); err != nil {
+		return nil, nil, err
+	}
 	recordCleanupActivity(plan.ProjectID, 0, plan.ID, actorUserID, "execution_recheck", "Rechecking attachments, ownership, and holds before execution.")
 
-	gate, err := cleanupExecutionGate(plan)
+	alreadyDone := cleanupSuccessfulAttemptByCandidate(plan.ID)
+	gate, err := cleanupExecutionGate(plan, alreadyDone)
 	if err != nil {
 		_ = updateCleanupPlanStatus(plan.ID, cleanupPlanFailed)
 		return nil, nil, err
@@ -238,6 +241,11 @@ func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []clea
 	failed := 0
 
 	for _, cid := range plan.CandidateIDs {
+		if prior, ok := alreadyDone[cid]; ok {
+			succeeded++
+			attempts = append(attempts, prior)
+			continue
+		}
 		cand, cerr := getCleanupCandidate(cid)
 		if cerr != nil || cand == nil {
 			failed++
@@ -324,15 +332,29 @@ func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []clea
 		}
 
 		succeeded++
-		_ = finishCleanupExecutionAttempt(att.ID, cleanupAttemptSucceeded, opID, mustCleanupJSON(result), "", true, finished)
-		_ = updateCleanupCandidateState(cand.ID, cleanupCandRetired, "", nil, nil)
-		_ = markCleanupInventoryRetired(cand)
-		if refreshed, rerr := getCleanupExecutionAttempt(att.ID); rerr == nil && refreshed != nil {
-			attempts = append(attempts, *refreshed)
+		if mode == "simulate" {
+			result["label"] = "Simulation completed"
+			result["resource_retired"] = false
+			result["verified_savings"] = false
+			_ = finishCleanupExecutionAttempt(att.ID, cleanupAttemptSimulated, opID, mustCleanupJSON(result), "", false, finished)
+			// Simulation never retires real inventory or creates verified savings.
+			if refreshed, rerr := getCleanupExecutionAttempt(att.ID); rerr == nil && refreshed != nil {
+				attempts = append(attempts, *refreshed)
+			} else {
+				attempts = append(attempts, att)
+			}
+			recordCleanupActivity(plan.ProjectID, cand.ID, plan.ID, actorUserID, "execution_succeeded", cand.ResourceID+": Simulation completed — no cloud resource was retired.")
 		} else {
-			attempts = append(attempts, att)
+			_ = finishCleanupExecutionAttempt(att.ID, cleanupAttemptSucceeded, opID, mustCleanupJSON(result), "", true, finished)
+			_ = updateCleanupCandidateState(cand.ID, cleanupCandRetired, "", nil, nil)
+			_ = markCleanupInventoryRetired(cand)
+			if refreshed, rerr := getCleanupExecutionAttempt(att.ID); rerr == nil && refreshed != nil {
+				attempts = append(attempts, *refreshed)
+			} else {
+				attempts = append(attempts, att)
+			}
+			recordCleanupActivity(plan.ProjectID, cand.ID, plan.ID, actorUserID, "execution_succeeded", cand.ResourceID+" retired (live).")
 		}
-		recordCleanupActivity(plan.ProjectID, cand.ID, plan.ID, actorUserID, "execution_succeeded", cand.ResourceID+" retired ("+mode+").")
 	}
 
 	final := cleanupPlanCompleted
@@ -342,16 +364,28 @@ func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []clea
 		final = cleanupPlanFailed
 	}
 	_ = updateCleanupPlanStatus(plan.ID, final)
+	// Simulation and live both leave savings as pending until explicit bill verification.
 	_ = updateCleanupPlanSavingsState(plan.ID, cleanupSavingsPending, nil)
-	recordCleanupActivity(plan.ProjectID, 0, plan.ID, actorUserID, "execution_finished", fmt.Sprintf("status=%s succeeded=%d failed=%d mode=%s", final, succeeded, failed, mode))
+	modeLabel := "simulation"
+	if mode == "live" {
+		modeLabel = "live"
+	}
+	recordCleanupActivity(plan.ProjectID, 0, plan.ID, actorUserID, "execution_finished", fmt.Sprintf("%s · %s · succeeded=%d failed=%d", cleanupPlanStatusLabel(final), modeLabel, succeeded, failed))
 
 	updated, _ := getCleanupRetirementPlan(plan.ID)
 	return updated, attempts, nil
 }
 
-func cleanupExecutionGate(plan *cleanupRetirementPlan) ([]string, error) {
+func cleanupExecutionGate(plan *cleanupRetirementPlan, alreadyDone map[int]cleanupExecutionAttempt) ([]string, error) {
 	blockers := make([]string, 0)
+	if alreadyDone == nil {
+		alreadyDone = map[int]cleanupExecutionAttempt{}
+	}
 	for _, cid := range plan.CandidateIDs {
+		if _, done := alreadyDone[cid]; done {
+			// Already completed for this plan on a prior (partial) run — do not re-gate or re-delete.
+			continue
+		}
 		cand, err := getCleanupCandidate(cid)
 		if err != nil || cand == nil {
 			blockers = append(blockers, fmt.Sprintf("Candidate %d missing.", cid))
@@ -515,7 +549,7 @@ func cleanupAWSConfigForAccount(cloudAccountID int, region string) (aws.Config, 
 
 func cleanupVerifyAbsence(cand *cleanupCandidate, mode string) (bool, error) {
 	if mode == "simulate" {
-		// Simulate treats successful intent as verified for drill purposes; inventory is marked retired separately.
+		// Simulate skips provider verification and never retires inventory or creates verified savings.
 		return true, nil
 	}
 	if DB == nil {
@@ -594,6 +628,19 @@ func markCleanupInventoryRetired(cand *cleanupCandidate) error {
 	return err
 }
 
+func cleanupPlanHasLiveVerifiedSuccess(planID int) bool {
+	atts, err := listCleanupExecutionAttempts(planID)
+	if err != nil {
+		return false
+	}
+	for _, att := range atts {
+		if att.Status == cleanupAttemptSucceeded && att.VerifiedAbsent {
+			return true
+		}
+	}
+	return false
+}
+
 func verifyCleanupPlanSavings(planID, actorUserID int, verifiedMonthly float64, evidence string) (*cleanupRetirementPlan, error) {
 	plan, err := getCleanupRetirementPlan(planID)
 	if err != nil || plan == nil {
@@ -601,6 +648,9 @@ func verifyCleanupPlanSavings(planID, actorUserID int, verifiedMonthly float64, 
 	}
 	if plan.Status != cleanupPlanCompleted && plan.Status != cleanupPlanPartial {
 		return nil, fmt.Errorf("%w: verify savings only after provider-verified completion", errCleanupBlocked)
+	}
+	if !cleanupPlanHasLiveVerifiedSuccess(plan.ID) {
+		return nil, fmt.Errorf("%w: bill-verified savings require at least one live provider-verified deletion — simulation drills do not create verified savings", errCleanupBlocked)
 	}
 	if verifiedMonthly < 0 {
 		return nil, fmt.Errorf("%w: verified_monthly must be >= 0", errCleanupInvalid)
