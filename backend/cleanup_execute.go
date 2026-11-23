@@ -265,7 +265,7 @@ func executeCleanupPlan(planID, actorUserID int) (*cleanupRetirementPlan, []clea
 			att := insertCleanupExecutionAttempt(cleanupExecutionAttempt{
 				PlanID: plan.ID, CandidateID: cand.ID, ResourceID: cand.ResourceID, ResourceType: cand.ResourceType,
 				Status: cleanupAttemptSkipped, Mode: mode, ActorUserID: &actorUserID,
-				Error: "Demo fixtures cannot be executed against cloud resources.",
+				Error: "Sample resources cannot be executed against cloud resources.",
 				RecoveryNote: "Fixtures are demonstration-only and never delete or release provider resources.",
 			})
 			attempts = append(attempts, att)

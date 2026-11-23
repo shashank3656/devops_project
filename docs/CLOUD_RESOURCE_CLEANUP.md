@@ -16,7 +16,8 @@ Identify potentially unused resources, verify dependencies and ownership, and tr
 
 ## Acceptance highlights (post-review)
 
-- **Operational totals always exclude demo fixtures.** Scorecards, charts, and potential savings never include `[FIXTURE]` / demo candidates. **Demo mode** only shows a separate preview list. Fixtures cannot enter retirement plans or execution.
+- **Operational totals always exclude demo fixtures.** Scorecards, charts, and potential savings never include `[FIXTURE]` / demo candidates. **Show sample resources** only shows a separate preview list. Fixtures cannot enter retirement plans or execution.
+- **Unconnected projects** get a compact Connect → first scan → review layout. Scorecards and charts appear after onboarded accounts and scan data exist. Incomplete evidence never claims continuous inactivity in the reason text.
 - **Evidence completeness** reflects continuous observation coverage. Incomplete windows display **Incomplete evidence**; inventory snapshots alone do not mark attachment/retention as Passed.
 - **Dashboard scorecards:** awaiting review, blocked/incomplete evidence, **plans awaiting approval**, **plans with verified savings** (count). Potential money is shown separately as estimated USD/month.
 - **Charts:** candidates by type, **30-day review trend** (gaps for unobserved days), **Retirement pipeline** (resource/plan counts).
@@ -30,11 +31,11 @@ Identify potentially unused resources, verify dependencies and ownership, and tr
 
 Infrastructure → **Cleanup** (`/cleanup`)
 
-- `/cleanup` — scorecards, charts, coverage banner, recent scans (status filter), candidates, onboarded accounts
+- `/cleanup` — first-use connect CTA when no accounts; otherwise scorecards, charts (when data exists), coverage, recent scans (incl. Queued filter), candidates, onboarded accounts
 - `/cleanup/runs/new` — **manual run wizard**: select onboarded cloud accounts → regions → rules → start
 - `/cleanup/runs/[id]` — run status, per-account/region coverage, and candidates from that run
 - `/cleanup/[id]` — candidate detail tabs (Overview, Dependencies, Activity evidence, Retirement plan, Audit)
-- `/cleanup/new` — propose retirement plan (safety confirmations, execution window, irreversibility)
+- `/cleanup/new` — propose retirement plan when eligible targets exist (safety confirmations, execution window, irreversibility); short-circuits when no accounts or no targets
 - `/cleanup/plan/[id]` — approve / cancel / execute (when enabled) / verify savings
 
 Prerequisite: NF-01 **Cloud Accounts** onboarded. No connected account → empty state CTA to `/cloud-accounts`.

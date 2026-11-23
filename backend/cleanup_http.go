@@ -123,7 +123,7 @@ func serveCleanupHome(w http.ResponseWriter, r *http.Request, userID int) {
 	}
 	candidates, _ := listCleanupCandidatesFiltered(projectID, environment, "", 0, 25)
 	demoOnly, _ := listCleanupDemoCandidates(projectID, environment, 25)
-	// Demo fixtures stay in demo_candidates only — never mixed into operational candidate lists or scorecards.
+	// Sample fixtures stay in demo_candidates only — never mixed into operational candidate lists or scorecards.
 	plans, _ := listCleanupRetirementPlans(projectID, environment, 10)
 	runs, _ := listCleanupRuns(projectID, environment, 10)
 	charts := buildCleanupCharts(projectID, environment)
@@ -135,9 +135,9 @@ func serveCleanupHome(w http.ResponseWriter, r *http.Request, userID int) {
 			execLabel = "Simulation only"
 		}
 	}
-	note := "Potentially unused is evidence for review, not permission to delete. Demo fixtures are shown separately when Demo mode is on and stay out of operational scorecards."
+	note := "Potentially unused is evidence for review, not permission to delete. Sample resources are shown separately when enabled and stay out of operational scorecards."
 	if !demoMode && len(demoOnly) > 0 {
-		note = "Potentially unused is evidence for review, not permission to delete. Enable Demo mode to preview fixture candidates (still excluded from scorecards)."
+		note = "Potentially unused is evidence for review, not permission to delete. Turn on Show sample resources to preview fixtures (still excluded from scorecards)."
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"summary":             summary,
@@ -458,7 +458,7 @@ func serveCleanupCandidateDecision(w http.ResponseWriter, r *http.Request, userI
 		}
 	case cleanupDecisionRetire:
 		if item.IsFixture || cleanupCandidateIsFixture(*item) {
-			writeAPIError(w, r, http.StatusConflict, "Demo fixtures cannot enter retirement or execution. Use Demo mode for review only.", errCleanupBlocked)
+			writeAPIError(w, r, http.StatusConflict, "Sample resources cannot enter retirement or execution. Use Show sample resources for review only.", errCleanupBlocked)
 			return
 		}
 		if strings.TrimSpace(body.OwnerName) == "" && strings.TrimSpace(item.OwnerName) == "" {
@@ -614,7 +614,7 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 				return
 			}
 			if cand.IsFixture || cleanupCandidateIsFixture(*cand) {
-				writeAPIError(w, r, http.StatusConflict, "Demo fixtures cannot be included in retirement plans or execution.", errCleanupBlocked)
+				writeAPIError(w, r, http.StatusConflict, "Sample resources cannot be included in retirement plans or execution.", errCleanupBlocked)
 				return
 			}
 			if cand.ReviewState != cleanupCandRetireProposed && cand.ReviewState != cleanupCandOwnerReview && cand.ReviewState != cleanupCandInvestigating {

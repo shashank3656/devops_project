@@ -219,13 +219,25 @@ func decorateCleanupCandidate(item *cleanupCandidate) {
 		if strings.TrimSpace(item.EvidenceSummary) == "" || claimsComplete {
 			item.EvidenceSummary = "Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available."
 		}
+		item.Reason = cleanupCandidateReason(item.ResourceType, item.EvidenceWindowDays, false)
 		return
+	}
+	if !item.EvidenceComplete && cleanupReasonClaimsContinuous(item.Reason) {
+		item.Reason = cleanupCandidateReason(item.ResourceType, item.EvidenceWindowDays, false)
 	}
 	if item.CloudAccountID != nil && *item.CloudAccountID > 0 && item.CleanupRunID != nil && *item.CleanupRunID > 0 {
 		item.Provenance = "linked"
 		return
 	}
 	item.Provenance = "legacy_unlinked"
+}
+
+func cleanupReasonClaimsContinuous(reason string) bool {
+	lower := strings.ToLower(reason)
+	return strings.Contains(lower, "continuously unattached") ||
+		strings.Contains(lower, "unassociated for evidence window") ||
+		strings.Contains(lower, "continuously ") ||
+		(strings.Contains(lower, "for ") && strings.Contains(lower, " days") && !strings.Contains(lower, "has not been verified"))
 }
 
 func cleanupFixtureSQLExclude(alias string) string {
@@ -252,7 +264,7 @@ func cleanupFixtureSQLInclude(alias string) string {
 	return fmt.Sprintf(` AND (%s LIKE '%%[FIXTURE]%%' OR LOWER(%s) LIKE '%%demo%%' OR COALESCE(%s,'') ILIKE '%%"fixture":true%%' OR COALESCE(%s,'') ILIKE '%%"fixture": true%%')`, colDisplay, colResource, colSnap, colSnap)
 }
 
-// listCleanupDemoCandidates returns only fixture/demo candidates for Demo mode preview.
+// listCleanupDemoCandidates returns only fixture/demo candidates for sample-resources preview.
 func listCleanupDemoCandidates(projectID int, environment string, limit int) ([]cleanupCandidate, error) {
 	if DB == nil || projectID <= 0 {
 		return nil, errCleanupInvalid

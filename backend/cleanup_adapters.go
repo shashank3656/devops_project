@@ -240,15 +240,39 @@ func cleanupRuleForInventoryRow(row cleanupInventoryRow) (ruleID, reason, resour
 	window := cleanupInactivityDays()
 	if strings.Contains(svc, "volume") || strings.Contains(svc, "ebs") || strings.Contains(svc, "disk") {
 		return cleanupRuleUnattachedVolume,
-			fmt.Sprintf("Potentially unused volume — continuously unattached evidence window of %d days (configurable).", window),
+			cleanupCandidateReason("block_volume", window, false),
 			"block_volume"
 	}
 	if strings.Contains(svc, "elasticip") || strings.Contains(svc, "eip") || strings.Contains(svc, "static") || strings.Contains(svc, "address") {
 		return cleanupRuleUnassociatedIP,
-			fmt.Sprintf("Potentially unused static address — unassociated for evidence window of %d days (configurable).", window),
+			cleanupCandidateReason("static_address", window, false),
 			"static_address"
 	}
 	return "", "", ""
+}
+
+// cleanupCandidateReason matches the evidence badge: incomplete coverage never claims continuous inactivity.
+func cleanupCandidateReason(resourceType string, window int, evidenceComplete bool) string {
+	if window <= 0 {
+		window = cleanupInactivityDays()
+	}
+	switch resourceType {
+	case "block_volume":
+		if evidenceComplete {
+			return fmt.Sprintf("Potentially unused volume — continuously unattached for %d days.", window)
+		}
+		return fmt.Sprintf("Unattached when last observed. Continuous inactivity over %d days has not been verified.", window)
+	case "static_address":
+		if evidenceComplete {
+			return fmt.Sprintf("Potentially unused static address — unassociated for %d days.", window)
+		}
+		return fmt.Sprintf("Unassociated when last observed. Continuous inactivity over %d days has not been verified.", window)
+	default:
+		if evidenceComplete {
+			return fmt.Sprintf("Potentially unused resource — inactive for %d days.", window)
+		}
+		return fmt.Sprintf("Idle when last observed. Continuous inactivity over %d days has not been verified.", window)
+	}
 }
 
 func cleanupEvidenceSummary(row cleanupInventoryRow, window int, inventoryPresent bool) string {
@@ -463,7 +487,7 @@ func buildCleanupRetirementReadiness(cand *cleanupCandidate, linkedPlans []clean
 	}
 	if cand.IsFixture || cleanupCandidateIsFixture(*cand) {
 		execStatus = "blocked"
-		execDetail = "Demo fixture — never executable"
+		execDetail = "Sample resource — never executable"
 	}
 	rows = append(rows, map[string]interface{}{
 		"key": "execution", "label": "Execution", "status": execStatus,
@@ -616,7 +640,7 @@ func seedCleanupDemoCandidates(projectID int, environment string) (int, error) {
 			ProjectID: projectID, Environment: env, Provider: "aws", AccountID: "123456789012", Region: "ap-south-1",
 			ResourceType: "block_volume", ResourceID: "vol-0demo0001", DisplayName: "[FIXTURE] orphan-payments-vol",
 			RuleID: cleanupRuleUnattachedVolume, RuleVersion: "1",
-			Reason: fmt.Sprintf("Demo only: potentially unused volume — fixture does not prove a %d-day evidence window.", window),
+			Reason: cleanupCandidateReason("block_volume", window, false),
 			EvidenceWindowDays: window, EvidenceComplete: false,
 			EvidenceSummary: "Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available.",
 			OwnerName: "", CostCurrency: "USD", CostConfidence: "low", ReviewState: cleanupCandOwnerReview,
@@ -625,7 +649,7 @@ func seedCleanupDemoCandidates(projectID int, environment string) (int, error) {
 			ProjectID: projectID, Environment: env, Provider: "aws", AccountID: "123456789012", Region: "ap-south-1",
 			ResourceType: "static_address", ResourceID: "eipalloc-0demo0002", DisplayName: "[FIXTURE] unused-nat-eip",
 			RuleID: cleanupRuleUnassociatedIP, RuleVersion: "1",
-			Reason: fmt.Sprintf("Demo only: potentially unused static address — fixture does not prove a %d-day evidence window.", window),
+			Reason: cleanupCandidateReason("static_address", window, false),
 			EvidenceWindowDays: window, EvidenceComplete: false,
 			EvidenceSummary: "Incomplete evidence (demo fixture): continuous association telemetry is not available. Release may be unrecoverable.",
 			OwnerName: "platform-team", CostCurrency: "USD", CostConfidence: "low", ReviewState: cleanupCandDetected,
@@ -648,20 +672,17 @@ func seedCleanupDemoCandidates(projectID int, environment string) (int, error) {
 			Status: "available", OwnerName: demo.OwnerName,
 		}))
 		if wasCreated {
-			recordCleanupActivity(projectID, saved.ID, 0, 0, "fixture_import", "Imported demo fixture candidate (excluded from operational totals).")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "fixture_import", "Imported sample resource (excluded from operational totals).")
 			recordCleanupActivity(projectID, saved.ID, 0, 0, "rule_evaluated", cleanupRuleLabel(demo.RuleID)+" v1")
 			recordCleanupActivity(projectID, saved.ID, 0, 0, "dependency_evaluated", "Dependency checks recorded with Unknown where evidence is incomplete.")
 			created++
 		} else {
-			recordCleanupActivity(projectID, saved.ID, 0, 0, "fixture_import", "Re-seeded demo fixture candidate (excluded from operational totals).")
-			recordCleanupActivity(projectID, saved.ID, 0, 0, "dependency_evaluated", "Dependency checks refreshed for demo fixture.")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "fixture_import", "Re-seeded sample resource (excluded from operational totals).")
+			recordCleanupActivity(projectID, saved.ID, 0, 0, "dependency_evaluated", "Dependency checks refreshed for sample resource.")
 			created++
 		}
 	}
-	_ = insertCleanupInventorySnapshot(cleanupInventorySnapshot{
-		ProjectID: projectID, Provider: "aws", AccountID: "123456789012", Region: "ap-south-1",
-		Complete: false, ResourceCount: created, Version: "fixture", Note: "Demo fixtures only — excluded from operational scorecards unless Demo mode is on.",
-	})
+	// Do not write cleanup_inventory_snapshots here — samples must not clobber real scan coverage or inventory notes.
 	return created, nil
 }
 

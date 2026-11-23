@@ -37,11 +37,25 @@ func TestCleanupRuleForInventoryRow(t *testing.T) {
 	if rule != cleanupRuleUnattachedVolume || typ != "block_volume" || reason == "" {
 		t.Fatalf("unexpected volume rule: %s %s %s", rule, typ, reason)
 	}
+	if !strings.Contains(reason, "has not been verified") || strings.Contains(reason, "continuously unattached") {
+		t.Fatalf("incomplete inventory reason must not claim continuous inactivity: %q", reason)
+	}
 	rule, _, typ = cleanupRuleForInventoryRow(cleanupInventoryRow{
 		ServiceType: "ec2", ResourceID: "eipalloc-1", DisplayName: "static-eip", Status: "unassociated",
 	})
 	if rule != cleanupRuleUnassociatedIP || typ != "static_address" {
 		t.Fatalf("unexpected address rule: %s %s", rule, typ)
+	}
+}
+
+func TestCleanupCandidateReasonMatchesEvidence(t *testing.T) {
+	incomplete := cleanupCandidateReason("block_volume", 14, false)
+	if incomplete != "Unattached when last observed. Continuous inactivity over 14 days has not been verified." {
+		t.Fatalf("got %q", incomplete)
+	}
+	complete := cleanupCandidateReason("block_volume", 14, true)
+	if !strings.Contains(complete, "continuously unattached for 14 days") {
+		t.Fatalf("complete evidence may claim continuous window: %q", complete)
 	}
 }
 
@@ -183,7 +197,9 @@ func TestCleanupCandidateIsFixture(t *testing.T) {
 func TestDecorateCleanupFixtureForcesIncompleteEvidence(t *testing.T) {
 	item := cleanupCandidate{
 		DisplayName: "[FIXTURE] orphan", ResourceID: "vol-0demo0001",
+		ResourceType: "block_volume", EvidenceWindowDays: 14,
 		EvidenceComplete: true, EvidenceSummary: "14 days · complete",
+		Reason: "continuously unattached for 14 days",
 	}
 	decorateCleanupCandidate(&item)
 	if !item.IsFixture || item.Provenance != "demo" {
@@ -194,6 +210,9 @@ func TestDecorateCleanupFixtureForcesIncompleteEvidence(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(item.EvidenceSummary), "incomplete") {
 		t.Fatalf("expected incomplete evidence summary, got %q", item.EvidenceSummary)
+	}
+	if item.Reason != "Unattached when last observed. Continuous inactivity over 14 days has not been verified." {
+		t.Fatalf("expected honest incomplete reason, got %q", item.Reason)
 	}
 	keep := cleanupCandidate{
 		DisplayName: "[FIXTURE] keep", ResourceID: "vol-0demo0009",

@@ -494,11 +494,40 @@ func migrateCleanupSchema() {
 		      WHEN evidence_summary ILIKE '%incomplete%' THEN evidence_summary
 		      ELSE 'Incomplete evidence (demo fixture): continuous attachment/activity telemetry is not available.'
 		    END,
+		    reason = CASE
+		      WHEN resource_type = 'static_address' THEN
+		        'Unassociated when last observed. Continuous inactivity over ' || COALESCE(evidence_window_days, 14)::text || ' days has not been verified.'
+		      ELSE
+		        'Unattached when last observed. Continuous inactivity over ' || COALESCE(evidence_window_days, 14)::text || ' days has not been verified.'
+		    END,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE display_name LIKE '%[FIXTURE]%'
 		   OR LOWER(resource_id) LIKE '%demo%'
 		   OR COALESCE(snapshot_json,'') ILIKE '%"fixture":true%'
 		   OR COALESCE(snapshot_json,'') ILIKE '%"fixture": true%'
+	`)
+	// Non-fixture rows with incomplete evidence must not claim continuous inactivity in the reason.
+	_, _ = DB.Exec(`
+		UPDATE cleanup_candidates
+		SET reason = CASE
+		      WHEN resource_type = 'static_address' THEN
+		        'Unassociated when last observed. Continuous inactivity over ' || COALESCE(evidence_window_days, 14)::text || ' days has not been verified.'
+		      WHEN resource_type = 'block_volume' THEN
+		        'Unattached when last observed. Continuous inactivity over ' || COALESCE(evidence_window_days, 14)::text || ' days has not been verified.'
+		      ELSE
+		        'Idle when last observed. Continuous inactivity over ' || COALESCE(evidence_window_days, 14)::text || ' days has not been verified.'
+		    END,
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE evidence_complete = FALSE
+		  AND (
+		    reason ILIKE '%continuously unattached%'
+		    OR reason ILIKE '%unassociated for evidence window%'
+		    OR (reason ILIKE '%for % days%' AND reason NOT ILIKE '%has not been verified%')
+		  )
+		  AND display_name NOT LIKE '%[FIXTURE]%'
+		  AND LOWER(resource_id) NOT LIKE '%demo%'
+		  AND COALESCE(snapshot_json,'') NOT ILIKE '%"fixture":true%'
+		  AND COALESCE(snapshot_json,'') NOT ILIKE '%"fixture": true%'
 	`)
 	_, _ = DB.Exec(`
 		UPDATE cleanup_dependency_checks

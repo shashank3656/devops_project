@@ -10,7 +10,8 @@ import {
   CleanupCandidate,
   CleanupRetirementPlan,
   canManageCleanup,
-  candidateHeadline,
+  canProposeCleanupRetirement,
+  candidateSubtitle,
   depLabel,
   depTone,
   formatCleanupCost,
@@ -182,14 +183,14 @@ export default function CleanupCandidateDetailPage() {
               <Link href={scopeHref('/cleanup', projectId, environment)}>Cleanup</Link>
             </p>
             <h1>{candidate?.display_name || 'Candidate'}</h1>
-            <p className="crcl-subtitle">{candidate ? candidateHeadline(candidate) : ''}. Never labelled “Safe to delete”.</p>
+            <p className="crcl-subtitle">{candidate ? candidateSubtitle(candidate) : ''}</p>
           </div>
           <div className="crcl-header-actions">
             {candidate && (
               <Badge tone={reviewStateTone(candidate.review_state)}>{reviewStateLabel(candidate.review_state)}</Badge>
             )}
             {candidate && (isCleanupFixture(candidate) || candidate.is_fixture) && (
-              <Badge tone="warning">Demo fixture</Badge>
+              <Badge tone="warning">Sample resource</Badge>
             )}
             {candidate && !(isCleanupFixture(candidate) || candidate.is_fixture) && (
               <Badge tone={candidate.provenance === 'linked' ? 'success' : 'neutral'}>
@@ -273,7 +274,7 @@ export default function CleanupCandidateDetailPage() {
                       {candidate.cloud_account_id ? (
                         <>#{candidate.cloud_account_id} · <Link href={`/cloud-accounts/${candidate.cloud_account_id}`}>Open account</Link></>
                       ) : (isCleanupFixture(candidate) || candidate.is_fixture) ? (
-                        <Badge tone="warning">Demo — not linked to an onboarded account</Badge>
+                        <Badge tone="warning">Sample — not linked to an onboarded account</Badge>
                       ) : (
                         <Badge tone="neutral">Unlinked / legacy</Badge>
                       )}
@@ -287,7 +288,7 @@ export default function CleanupCandidateDetailPage() {
                           Run #{candidate.cleanup_run_id}
                         </Link>
                       ) : (isCleanupFixture(candidate) || candidate.is_fixture) ? (
-                        <Badge tone="warning">Demo import — no scan run</Badge>
+                        <Badge tone="warning">Sample import — no scan run</Badge>
                       ) : (
                         <Badge tone="neutral">Unlinked / legacy</Badge>
                       )}
@@ -312,7 +313,7 @@ export default function CleanupCandidateDetailPage() {
                 {canManage && (
                   <div className="crcl-form">
                     <h3>Owner review</h3>
-                    <p className="crcl-helper">Owner silence never becomes consent. Keep requires an optional review date; expired exceptions return to review.</p>
+                    <p className="crcl-helper">Owner silence never becomes consent. For Keep, you can set a date to review this resource again; expired exceptions return to review.</p>
                     <label>
                       <span className="crcl-label-text">Decision</span>
                       <select value={decision} onChange={(e) => setDecision(e.target.value)}>
@@ -344,6 +345,7 @@ export default function CleanupCandidateDetailPage() {
                       <label>
                         <span className="crcl-label-text">Review again in (days)</span>
                         <input value={reviewDays} onChange={(e) => setReviewDays(e.target.value)} inputMode="numeric" />
+                        <span className="crcl-helper">You can set a date to review this resource again.</span>
                       </label>
                     )}
                     <label>
@@ -386,7 +388,7 @@ export default function CleanupCandidateDetailPage() {
                       </p>
                     )}
                     {(isCleanupFixture(candidate) || candidate.is_fixture) && (
-                      <p className="crcl-helper">Demo fixtures stay review-only and cannot enter retirement or execution.</p>
+                      <p className="crcl-helper">Sample resources stay review-only and cannot enter retirement or execution.</p>
                     )}
                   </div>
                 )}
@@ -434,12 +436,29 @@ export default function CleanupCandidateDetailPage() {
               <section className="crcl-section">
                 {linkedPlans.length === 0 ? (
                   <div className="crcl-empty">
-                    <h3>No retirement plan yet</h3>
-                    <p>Propose an immutable plan with exact resource IDs after owner review.</p>
-                    {canManage && !(isCleanupFixture(candidate) || candidate.is_fixture) && (
-                      <Link className="btn btn-primary" href={scopeHref('/cleanup/new', projectId, environment, { candidate_id: candidate.id })}>
-                        Propose retirement
-                      </Link>
+                    {(isCleanupFixture(candidate) || candidate.is_fixture) ? (
+                      <>
+                        <h3>Retirement unavailable</h3>
+                        <p>Retirement is unavailable for sample resources. You can inspect the evidence and review history.</p>
+                      </>
+                    ) : canProposeCleanupRetirement(candidate.review_state) ? (
+                      <>
+                        <h3>No retirement plan yet</h3>
+                        <p>After owner review, create an immutable plan that binds the exact resource IDs.</p>
+                        {canManage && (
+                          <Link className="btn btn-primary" href={scopeHref('/cleanup/new', projectId, environment, { candidate_id: candidate.id })}>
+                            Propose retirement
+                          </Link>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <h3>Not ready for a retirement draft</h3>
+                        <p>
+                          Complete owner review first (Investigate, Assign, or Propose retirement on Overview).
+                          Detected-only candidates cannot enter a draft yet.
+                        </p>
+                      </>
                     )}
                   </div>
                 ) : (

@@ -45,18 +45,19 @@ Infrastructure section page `connectivity`. Project access uses `catalogEnvironm
 
 ### Cleanup (CLOUD-RCL-01)
 
-Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsAllowed`. Live execution is gated by configuration (off by default; simulation/live require operator enablement after recovery drills).
+Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsAllowed`. **GET** is read for any DevOps user with project access (including viewers). **POST** mutations require project **write** (`authzWrite`); viewers receive 403. Live execution is gated by configuration (off by default; simulation/live require operator enablement after recovery drills).
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET/POST | `/api/cleanup/*` and `/api/devops/cleanup/*` | `requireDevopsUser` + project access |
-| GET/POST | `/api/cleanup/runs`, `/api/cleanup/accounts` | Manual account-scoped discovery |
+| GET | `/api/cleanup/*` and `/api/devops/cleanup/*` | `requireDevopsUser` + project read access |
+| POST | `/api/cleanup/*` mutations (runs, decisions, plans, schedules, seed) | `requireDevopsUser` + project **write** (viewers blocked) |
+| GET/POST | `/api/cleanup/runs`, `/api/cleanup/accounts` | Manual account-scoped discovery (POST = write) |
 | POST | `/api/cleanup/candidates/bulk-decision` | Bulk assign / investigate only |
-| POST | `/api/cleanup/plans/:id/approve` | Separate approver (default) |
+| POST | `/api/cleanup/plans/:id/approve` | Separate approver (default) + write |
 | POST | `/api/cleanup/plans/:id/cancel` | Cancel before execute |
 | POST | `/api/cleanup/plans/:id/execute` | Requires `CLEANUP_EXECUTION_ENABLED` (+ live flags for cloud delete) |
-| POST | `/api/cleanup/plans/:id/verify-savings` | After provider-verified completion |
-| GET/POST | `/api/cleanup/schedules` | Optional scheduled discovery |
+| POST | `/api/cleanup/plans/:id/verify-savings` | After live provider-verified completion |
+| GET/POST | `/api/cleanup/schedules` | Optional scheduled discovery (POST = write) |
 
 | Method | Path | Guard |
 | --- | --- | --- |

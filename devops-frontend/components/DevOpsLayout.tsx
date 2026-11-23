@@ -991,7 +991,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     { href: '/cleanup', label: 'Cleanup', Icon: IconFileText, children: [
       { href: '/cleanup', label: 'Overview' },
       { href: '/cleanup/runs/new', label: 'Run cleanup scan' },
-      { href: '/cleanup/new', label: 'Propose retirement' },
     ] },
     { href: '/promotions', label: 'Releases', Icon: IconFileText },
     { href: '/deploy-intelligence', label: 'Delivery', Icon: IconFileText },

@@ -18,6 +18,7 @@ import {
   depTone,
   executionStatusLabel,
   formatCleanupCost,
+  formatCleanupPotentialSavings,
   isCleanupFixture,
   isConcreteCleanupEnvironment,
   planStatusLabel,
@@ -247,6 +248,18 @@ export default function CleanupLandingPage() {
   const maxType = Math.max(1, ...(charts.by_type || []).map((x) => x.count));
   const maxTrend = Math.max(1, ...(charts.trend || []).flatMap((x) => [x.detected, x.kept, x.proposed]));
   const maxFunnel = Math.max(1, ...(charts.funnel || []).map((x) => x.count));
+  const noAccounts = summary.inventory_coverage === 'no_accounts';
+  // Only completed/partial scans count — queued/failed runs are not a savings or retirement basis.
+  const hasScans = (summary.runs_completed || 0) > 0;
+  const hasChartData =
+    (charts.by_type || []).length > 0
+    || (charts.trend || []).length > 0
+    || (charts.funnel || []).some((item) => item.count > 0);
+  const hasSampleResources = (summary.demo_excluded || 0) > 0 || demoCandidates.length > 0;
+  const potentialLabel = formatCleanupPotentialSavings(summary.potential_monthly, summary.currency, {
+    hasCandidates: candidates.length > 0 || (summary.awaiting_review || 0) > 0,
+    hasScans,
+  });
 
   return (
     <DevOpsLayout>
@@ -263,15 +276,22 @@ export default function CleanupLandingPage() {
             </p>
           </div>
           <div className="crcl-header-actions">
-            {canManage && (
+            {canManage && !noAccounts && (
               <>
-                <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup/new', projectId, environment)}>
-                  Propose retirement
-                </Link>
+                {hasScans && (
+                  <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup/new', projectId, environment)}>
+                    Propose retirement
+                  </Link>
+                )}
                 <Link className="btn btn-primary" href={scopeHref('/cleanup/runs/new', projectId, environment)}>
-                  Run cleanup scan
+                  {hasScans ? 'Run cleanup scan' : 'Run first scan'}
                 </Link>
               </>
+            )}
+            {canManage && noAccounts && (
+              <Link className="btn btn-primary" href="/cloud-accounts">
+                Connect cloud account
+              </Link>
             )}
           </div>
         </header>
@@ -282,71 +302,54 @@ export default function CleanupLandingPage() {
           </div>
         )}
 
-        {projectId && summary.inventory_coverage === 'no_accounts' && (
-          <div className="crcl-empty crcl-empty--lead">
-            <h3>Connect a cloud account first</h3>
-            <p>{summary.inventory_note || 'Cleanup scans require an onboarded cloud account for this project.'}</p>
-            <div className="crcl-header-actions">
-              <Link className="btn btn-primary" href="/cloud-accounts">Open cloud accounts</Link>
-              {(summary.demo_excluded || 0) > 0 && (
-                <button
-                  type="button"
-                  className={`btn ${demoMode ? 'btn-secondary crcl-btn-secondary' : 'btn-primary'}`}
-                  onClick={() => setDemoMode((on) => !on)}
-                >
-                  {demoMode ? 'Hide demo fixtures' : `Preview demo fixtures (${summary.demo_excluded})`}
-                </button>
-              )}
-            </div>
-            {(summary.demo_excluded || 0) > 0 && (
-              <p className="crcl-helper">
-                {demoMode
-                  ? 'Demo preview is on. Fixtures stay out of operational scorecards and cannot retire or delete resources.'
-                  : 'Demo fixtures are available for review only. They never change cloud resources or operational totals.'}
-              </p>
-            )}
-          </div>
-        )}
-
-        {projectId && summary.inventory_coverage !== 'no_accounts' && (
-          <div className={`crcl-notice ${summary.inventory_coverage === 'complete' ? 'crcl-notice--info' : 'crcl-notice--warning'}`} role="status">
-            Coverage: <strong>{summary.inventory_coverage}</strong>
-            {' · '}
-            {summary.accounts_healthy}/{summary.accounts_available} healthy accounts
-            {' · '}
-            {summary.runs_completed} completed scan(s)
-            {summary.inventory_note ? ` — ${summary.inventory_note}` : ''}
-          </div>
-        )}
-
-        <div className="crcl-notice crcl-notice--info" role="status">
-          {executionStatus}. Demo fixtures never change cloud resources.
-        </div>
-
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
         {note && <p className="crcl-helper">{note}</p>}
 
-        {summary.inventory_coverage !== 'no_accounts' && (
-          <div className="crcl-demo-panel">
-            <label className="crcl-check crcl-demo-toggle">
-              <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
-              Demo mode — show fixture candidates separately from operational totals
-              {(summary.demo_excluded || 0) > 0 ? ` (${summary.demo_excluded} fixture${summary.demo_excluded === 1 ? '' : 's'} excluded from scorecards)` : ''}
-            </label>
+        {projectId && noAccounts && (
+          <div className="crcl-empty crcl-empty--lead">
+            <h3>Get started with Cleanup</h3>
+            <ol className="crcl-first-use-steps">
+              <li><strong>Connect a cloud account</strong> for this project.</li>
+              <li><strong>Run the first scan</strong> to discover potentially unused resources.</li>
+              <li><strong>Review candidates</strong> for ownership and evidence before any retirement draft.</li>
+            </ol>
+            <p>{summary.inventory_note || 'Cleanup scans require an onboarded cloud account for this project.'}</p>
+            <div className="crcl-header-actions">
+              {canManage && (
+                <Link className="btn btn-primary" href="/cloud-accounts">Connect cloud account</Link>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary crcl-btn-secondary"
+                onClick={() => setDemoMode((on) => !on)}
+              >
+                {demoMode ? 'Hide sample resources' : 'Show sample resources'}
+              </button>
+            </div>
+            <p className="crcl-helper">
+              Sample resources stay out of operational scorecards and cannot retire or delete cloud resources.
+            </p>
           </div>
         )}
 
         {demoMode && (
           <section className="crcl-section crcl-demo-section">
             <div className="crcl-section-head">
-              <h2>Demo fixtures</h2>
+              <h2>Sample resources</h2>
               <button type="button" className="btn btn-secondary crcl-btn-secondary btn-sm" onClick={() => setDemoMode(false)}>
-                Turn off demo mode
+                Hide sample resources
               </button>
             </div>
-            <p className="crcl-helper">Demonstration only — excluded from operational scorecards and blocked from retirement/execution.</p>
+            <p className="crcl-helper">For review only — excluded from operational scorecards and blocked from retirement.</p>
             {demoCandidates.length === 0 ? (
-              <p className="crcl-muted">No demo fixtures in this project yet. Seed fixtures from the candidates empty state when available.</p>
+              <div className="crcl-empty">
+                <p className="crcl-muted">No sample resources in this project yet.</p>
+                {canManage && !hasSampleResources && (
+                  <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy || !projectId} onClick={seedFixtures}>
+                    {busy ? 'Loading…' : 'Load sample resources'}
+                  </button>
+                )}
+              </div>
             ) : (
               <ul className="crcl-audit">
                 {demoCandidates.map((item) => (
@@ -360,6 +363,31 @@ export default function CleanupLandingPage() {
             )}
           </section>
         )}
+
+        {projectId && !noAccounts && (
+          <>
+        <div className={`crcl-notice ${summary.inventory_coverage === 'complete' ? 'crcl-notice--info' : 'crcl-notice--warning'}`} role="status">
+          Coverage: <strong>{summary.inventory_coverage}</strong>
+          {' · '}
+          {summary.accounts_healthy}/{summary.accounts_available} healthy accounts
+          {' · '}
+          {summary.runs_completed} finished scan(s) (completed or partial)
+          {summary.inventory_note ? ` — ${summary.inventory_note}` : ''}
+        </div>
+
+        <div className="crcl-notice crcl-notice--info" role="status">
+          {executionStatus}. Sample resources never change cloud resources.
+        </div>
+
+        <div className="crcl-demo-panel">
+          <label className="crcl-check crcl-demo-toggle">
+            <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
+            Show sample resources
+            {(summary.demo_excluded || 0) > 0
+              ? ` (${summary.demo_excluded} excluded from scorecards)`
+              : ''}
+          </label>
+        </div>
 
         <section className="crcl-cards">
           <button type="button" className="crcl-card crcl-card--button" onClick={() => setCandidateFilter('review')}>
@@ -381,10 +409,11 @@ export default function CleanupLandingPage() {
           </button>
         </section>
         <p className="crcl-helper">
-          Potential estimated savings (not bill-verified): {formatCleanupCost(summary.potential_monthly, summary.currency)}
+          Potential estimated savings (not bill-verified): {potentialLabel}
           {summary.approved_plans ? ` · ${summary.approved_plans} approved plan(s)` : ''}
         </p>
 
+        {hasChartData && (
         <section className="crcl-charts">
           <article className="crcl-chart-card">
             <h3>Candidates by type</h3>
@@ -410,24 +439,26 @@ export default function CleanupLandingPage() {
                 Trend available after more scans. One observation on {charts.trend[0].day}: {charts.trend[0].detected} open / {charts.trend[0].kept} kept / {charts.trend[0].proposed} proposed.
               </p>
             ) : (
-              <div className="crcl-trend">
-                {charts.trend.map((point) => (
-                  <div key={point.day} className="crcl-trend-col" title={`${point.day}: ${point.detected} open / ${point.kept} kept / ${point.proposed} proposed`}>
-                    <div className="crcl-trend-stack">
-                      <span className="is-detected" style={{ height: `${(point.detected / maxTrend) * 100}%` }} />
-                      <span className="is-kept" style={{ height: `${(point.kept / maxTrend) * 100}%` }} />
-                      <span className="is-proposed" style={{ height: `${(point.proposed / maxTrend) * 100}%` }} />
+              <>
+                <div className="crcl-trend">
+                  {charts.trend.map((point) => (
+                    <div key={point.day} className="crcl-trend-col" title={`${point.day}: ${point.detected} open / ${point.kept} kept / ${point.proposed} proposed`}>
+                      <div className="crcl-trend-stack">
+                        <span className="is-detected" style={{ height: `${(point.detected / maxTrend) * 100}%` }} />
+                        <span className="is-kept" style={{ height: `${(point.kept / maxTrend) * 100}%` }} />
+                        <span className="is-proposed" style={{ height: `${(point.proposed / maxTrend) * 100}%` }} />
+                      </div>
+                      <small>{point.day.slice(5)}</small>
                     </div>
-                    <small>{point.day.slice(5)}</small>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+                <p className="crcl-helper">Blue open · slate kept · purple proposed. Unobserved days stay as gaps.</p>
+              </>
             )}
-            <p className="crcl-helper">Blue open · slate kept · purple proposed. Unobserved days stay as gaps.</p>
           </article>
           <article className="crcl-chart-card">
             <h3>Retirement pipeline</h3>
-            {(charts.funnel || []).length === 0 ? (
+            {(charts.funnel || []).every((item) => item.count === 0) ? (
               <p className="crcl-muted">No pipeline data yet.</p>
             ) : (
               <ul className="crcl-bar-list">
@@ -442,22 +473,26 @@ export default function CleanupLandingPage() {
             <p className="crcl-helper">Counts of resources/plans. Money stays in the potential savings line above.</p>
           </article>
         </section>
+        )}
 
         <section className="crcl-section">
           <div className="crcl-section-head">
             <h2>Recent scans</h2>
             <div className="crcl-header-actions">
-              <label className="crcl-inline-filter">
-                <span className="crcl-muted">Status</span>
-                <select value={runStatusFilter} onChange={(e) => setRunStatusFilter(e.target.value)}>
-                  <option value="all">All</option>
-                  <option value="completed">Completed</option>
-                  <option value="partial">Partial</option>
-                  <option value="failed">Failed</option>
-                  <option value="running">Running</option>
-                </select>
-              </label>
-              {canManage && (
+              {runs.length > 0 && (
+                <label className="crcl-inline-filter">
+                  <span className="crcl-muted">Status</span>
+                  <select value={runStatusFilter} onChange={(e) => setRunStatusFilter(e.target.value)}>
+                    <option value="all">All</option>
+                    <option value="completed">Completed</option>
+                    <option value="partial">Partial</option>
+                    <option value="failed">Failed</option>
+                    <option value="queued">Queued</option>
+                    <option value="running">Running</option>
+                  </select>
+                </label>
+              )}
+              {canManage && hasScans && (
                 <Link className="btn btn-secondary crcl-btn-secondary btn-sm" href={scopeHref('/cleanup/runs/new', projectId, environment)}>
                   New scan
                 </Link>
@@ -470,6 +505,11 @@ export default function CleanupLandingPage() {
             <div className="crcl-empty">
               <h3>No scans yet</h3>
               <p>Start a manual cleanup scan against onboarded cloud accounts to produce candidates.</p>
+              {canManage && (
+                <Link className="btn btn-primary" href={scopeHref('/cleanup/runs/new', projectId, environment)}>
+                  Run first scan
+                </Link>
+              )}
             </div>
           ) : (
             <div className="crcl-table-wrap">
@@ -546,15 +586,18 @@ export default function CleanupLandingPage() {
             <div className="crcl-empty">
               <h3>No operational candidates</h3>
               <p>
-                {summary.inventory_coverage === 'no_accounts'
-                  ? 'Connect a cloud account, then run a cleanup scan.'
-                  : summary.inventory_coverage === 'missing' || summary.runs_completed === 0
-                    ? 'Run a cleanup scan after cloud accounts are connected.'
-                    : 'No potentially unused volumes or static addresses matched current rules for this scope.'}
+                {summary.inventory_coverage === 'missing' || summary.runs_completed === 0
+                  ? 'Run a cleanup scan to discover potentially unused volumes and static addresses.'
+                  : 'No potentially unused volumes or static addresses matched current rules for this scope.'}
               </p>
-              {canManage && (
-                <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy || !projectId} onClick={seedFixtures}>
-                  {busy ? 'Seeding…' : 'Seed demo fixtures'}
+              {canManage && !hasScans && (
+                <p className="crcl-helper">
+                  Use <Link href={scopeHref('/cleanup/runs/new', projectId, environment)}>Run first scan</Link> above to discover candidates.
+                </p>
+              )}
+              {canManage && !hasSampleResources && (
+                <button type="button" className="btn btn-secondary crcl-btn-secondary" disabled={busy || !projectId} onClick={() => { setDemoMode(true); void seedFixtures(); }}>
+                  {busy ? 'Loading…' : 'Show sample resources'}
                 </button>
               )}
             </div>
@@ -639,45 +682,34 @@ export default function CleanupLandingPage() {
           )}
         </section>
 
-        {canManage && projectId && (
+        {canManage && (
           <section className="crcl-section crcl-form">
             <h2>Discovery schedule</h2>
-            {summary.inventory_coverage === 'no_accounts' ? (
-              <>
-                <p className="crcl-helper">
-                  Daily discovery needs an onboarded cloud account for this project. Connect an account first, then you can enable the schedule here.
-                </p>
-                <Link className="btn btn-primary" href="/cloud-accounts">Connect cloud account</Link>
-              </>
-            ) : (
-              <>
-                <p className="crcl-helper">
-                  Optional daily re-scan of onboarded accounts.
-                  {' '}Timezone: {schedule?.timezone || 'UTC'}.
-                  {schedule?.worker_enabled === false
-                    ? ' Automatic scheduling worker is off in server configuration.'
-                    : ' Automatic scheduling worker is enabled in server configuration.'}
-                  {schedule?.last_run_at ? ` Last run ${new Date(schedule.last_run_at).toLocaleString()}.` : ' No prior scheduled run.'}
-                  {schedule?.next_run_at ? ` Next eligible run about ${new Date(schedule.next_run_at).toLocaleString()} (${schedule.timezone || 'UTC'}).` : ''}
-                </p>
-                <label className="crcl-check">
-                  <input
-                    type="checkbox"
-                    checked={scheduleEnabled}
-                    onChange={(e) => setScheduleEnabled(e.target.checked)}
-                  />
-                  Enable daily discovery for this project scope
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-secondary crcl-btn-secondary"
-                  disabled={busy}
-                  onClick={() => void saveSchedule()}
-                >
-                  {busy ? 'Saving…' : 'Save schedule'}
-                </button>
-              </>
-            )}
+            <p className="crcl-helper">
+              Optional daily re-scan of onboarded accounts.
+              {' '}Timezone: {schedule?.timezone || 'UTC'}.
+              {schedule?.worker_enabled === false
+                ? ' Automatic scheduling worker is off in server configuration.'
+                : ' Automatic scheduling worker is enabled in server configuration.'}
+              {schedule?.last_run_at ? ` Last run ${new Date(schedule.last_run_at).toLocaleString()}.` : ' No prior scheduled run.'}
+              {schedule?.next_run_at ? ` Next eligible run about ${new Date(schedule.next_run_at).toLocaleString()} (${schedule.timezone || 'UTC'}).` : ''}
+            </p>
+            <label className="crcl-check">
+              <input
+                type="checkbox"
+                checked={scheduleEnabled}
+                onChange={(e) => setScheduleEnabled(e.target.checked)}
+              />
+              Enable daily discovery for this project scope
+            </label>
+            <button
+              type="button"
+              className="btn btn-secondary crcl-btn-secondary"
+              disabled={busy}
+              onClick={() => void saveSchedule()}
+            >
+              {busy ? 'Saving…' : 'Save schedule'}
+            </button>
           </section>
         )}
 
@@ -764,6 +796,8 @@ export default function CleanupLandingPage() {
             </div>
           )}
         </section>
+          </>
+        )}
       </div>
     </DevOpsLayout>
   );

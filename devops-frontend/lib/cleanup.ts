@@ -277,7 +277,7 @@ export function cleanupRuleLabel(rule: string): string {
 }
 
 export function provenanceLabel(provenance?: string, isFixture?: boolean): string {
-  if (isFixture || provenance === 'demo') return 'Demo';
+  if (isFixture || provenance === 'demo') return 'Sample';
   if (provenance === 'linked') return 'Linked';
   if (provenance === 'legacy_unlinked') return 'Unlinked / legacy';
   return '';
@@ -296,9 +296,14 @@ export function sourceLabel(source: string): string {
     case 'iac_metadata': return 'IaC metadata';
     case 'ops_catalogue': return 'Ops catalogue';
     case 'catalogue': return 'Catalogue';
-    case 'fixture': return 'Demo fixture';
+    case 'fixture': return 'Sample resource';
     default: return source || 'Unknown source';
   }
+}
+
+/** States that can appear as retirement draft targets on /cleanup/new. */
+export function canProposeCleanupRetirement(reviewState?: string): boolean {
+  return ['owner_review', 'investigating', 'retirement_proposed'].includes(String(reviewState || '').toLowerCase());
 }
 
 export function executionStatusLabel(disabled: boolean, mode?: string): string {
@@ -425,7 +430,7 @@ export function decisionLabel(decision: string): string {
 
 export function activityActionLabel(action: string): string {
   switch ((action || '').toLowerCase()) {
-    case 'fixture_import': return 'Demo fixture imported';
+    case 'fixture_import': return 'Sample resource imported';
     case 'candidate_created': return 'Candidate created';
     case 'rule_evaluated': return 'Rule evaluated';
     case 'dependency_evaluated': return 'Dependencies evaluated';
@@ -447,7 +452,7 @@ export function activityActionLabel(action: string): string {
     case 'execution_stopped': return 'Execution stopped';
     case 'execution_unverified': return 'Execution unverified';
     case 'savings_verified': return 'Savings verified';
-    case 'seed_fixtures': return 'Demo fixtures seeded';
+    case 'seed_fixtures': return 'Sample resources loaded';
     case 'manual_run': return 'Manual scan started';
     case 'scan': return 'Scan completed';
     case 'schedule_upsert': return 'Schedule updated';
@@ -509,8 +514,44 @@ export function formatCleanupCost(
   return `${currency} ${value}/mo${conf}`;
 }
 
+/** Dashboard potential savings: reserve zero for an actual calculation after candidates exist. */
+export function formatCleanupPotentialSavings(
+  amount: number | null | undefined,
+  currency: string,
+  opts?: { hasCandidates?: boolean; hasScans?: boolean },
+): string {
+  const hasBasis = Boolean(opts?.hasCandidates) || Boolean(opts?.hasScans);
+  if (!hasBasis || amount === undefined || amount === null || Number.isNaN(Number(amount))) {
+    return 'Not estimated — no scan yet.';
+  }
+  return formatCleanupCost(amount, currency);
+}
+
+/** Retirement draft form: zero only after an actual calculated sum for selected targets. */
+export function formatCleanupSelectedCost(
+  amount: number | null,
+  currency = 'USD',
+  selectedCount = 0,
+): string {
+  if (selectedCount <= 0) return 'Select a target to calculate cost.';
+  if (amount === null || Number.isNaN(Number(amount))) {
+    return 'Cost not estimated for the selected targets.';
+  }
+  return formatCleanupCost(amount, currency);
+}
+
 export function candidateHeadline(c: CleanupCandidate): string {
   if ((c.resource_type || '').includes('volume')) return 'Potentially unused volume';
   if ((c.resource_type || '').includes('address')) return 'Potentially unused static address';
   return 'Potentially unused resource';
+}
+
+export function candidateSubtitle(c: CleanupCandidate): string {
+  if (isCleanupFixture(c) || c.is_fixture) {
+    return 'Sample resource for review. Ownership and activity evidence are unresolved.';
+  }
+  if (!c.evidence_complete || !c.owner_name) {
+    return 'Ownership and activity evidence are unresolved.';
+  }
+  return candidateHeadline(c);
 }

@@ -17182,6 +17182,14 @@ html.dark {
 .crcl-card--button:focus-visible { outline: 2px solid var(--crcl-focus); outline-offset: 2px; }
 .crcl-empty--lead { margin-bottom: 24px; }
 .crcl-empty--lead .crcl-header-actions { margin: 12px 0 8px; }
+.crcl-first-use-steps {
+  margin: 0 0 12px;
+  padding-left: 1.25rem;
+  color: var(--crcl-muted, #5b6472);
+  line-height: 1.5;
+}
+.crcl-first-use-steps li + li { margin-top: 4px; }
+.crcl-first-use-steps strong { color: inherit; font-weight: 600; }
 .crcl-demo-toggle { margin-bottom: 0; }
 .crcl-demo-panel {
   background: var(--crcl-surface);
