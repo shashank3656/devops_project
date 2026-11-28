@@ -2,8 +2,12 @@ const RETURN_KEY = 'opstrellis-return';
 const DRAFT_KEY = 'opstrellis-change-draft';
 
 export function safeReturnPath(value: string): string {
-  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/login')) return '';
-  return value;
+  const raw = String(value || '').trim();
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '';
+  const pathOnly = raw.split('?')[0].split('#')[0];
+  if (!pathOnly || pathOnly === '/login' || pathOnly.startsWith('/login/')) return '';
+  // Keep validated internal path + query (project/environment scope).
+  return raw;
 }
 
 export function rememberReturn(path: string) {

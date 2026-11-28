@@ -653,6 +653,33 @@ Agent packaging: `workers/connectivity-agent/`, `helm/connectivity-agent/`.
 
 ---
 
+## DevOps — Resource Cleanup Lifecycle (CLOUD-RCL-01)
+
+Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. Discovery + review always on; execution needs dual kill-switch.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/cleanup` | devops (read) | Scorecards, charts, coverage, onboarded accounts, runs, candidates, plans. Query `demo=1` returns sample `demo_candidates` separately (Show sample resources); fixtures stay out of scorecards/charts. |
+| GET | `/api/cleanup/accounts` | devops (read) | Onboarded cloud accounts available for manual scan. |
+| GET/POST | `/api/cleanup/runs` | devops (POST = write) | List runs or start **manual** account/region/rule scan. |
+| GET | `/api/cleanup/runs/:id` | devops (read) | Run detail + per-account/region coverage + candidates from that run. |
+| POST | `/api/cleanup/scan` | devops (write) | Legacy unscoped scan (prefer `/runs`). |
+| POST | `/api/cleanup/seed-fixtures` | devops (write) | Non-prod sample resources only. |
+| GET | `/api/cleanup/candidates` | devops (read) | List candidates (`state`, `cleanup_run_id` optional). |
+| GET | `/api/cleanup/candidates/:id` | devops (read) | Detail with dependency checks and ownership decisions. |
+| POST | `/api/cleanup/candidates/:id/decision` | devops (write) | `keep` / `investigate` / `assign` / `retire` (+ optional `safety_confirmations`, `expected_updated_at` optimistic lock). Retire needs `iac_unmanaged`, `activity_reviewed`, and `irreversible_effect`. |
+| POST | `/api/cleanup/candidates/bulk-decision` | devops (write) | Bulk `assign` or `investigate` (no destructive bulk). |
+| GET/POST | `/api/cleanup/plans` | devops (POST = write) | List or create immutable retirement plan (requires irreversibility ack). |
+| GET | `/api/cleanup/plans/:id` | devops (read) | Plan detail + candidates + execution attempts. |
+| POST | `/api/cleanup/plans/:id/preflight` | devops (write) | Recheck attachments, ownership, holds, evidence freshness. |
+| POST | `/api/cleanup/plans/:id/approve` | devops (write) | Separate approver (default policy) marks plan approved. |
+| POST | `/api/cleanup/plans/:id/cancel` | devops (write) | Cancel plan before/during review (not while executing). |
+| POST | `/api/cleanup/plans/:id/execute` | devops (write) | Requires `CLEANUP_EXECUTION_ENABLED` + `confirm_phrase=DELETE`. Mode `simulate` default (no inventory retire); live needs `CLEANUP_LIVE_DELETE`. Optional `Idempotency-Key`. Partial re-execute skips already succeeded / `simulation_completed` candidates. |
+| POST | `/api/cleanup/plans/:id/verify-savings` | devops (write) | Bill-verified savings after live provider-verified completion (not after simulate-only drills). |
+| GET/POST | `/api/cleanup/schedules` | devops (POST = write) | Discovery schedule UI always available; worker runs only when auto-scheduling is enabled in configuration. |
+
+---
+
 ## Example: record a Change Request from GitHub Actions
 
 See [CICD.md](./CICD.md) for the full **single POST** and **two-phase** (`implementing` → `implemented`) samples, including `summary` from the PR body. Do **not** send a hardcoded `environment: dev` unless you must pin env. The same snippets are on DevOps **Changes** (webhook panel).

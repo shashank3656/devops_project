@@ -33,6 +33,8 @@ Phase 1 uses existing roles only (no new role product).
 | Cloud account | Onboard / test / trust / disable | DevOps **manager** on account `team_slug` | `cloud_accounts.go` |
 | Cloud account | List / detail | DevOps user on **member** devops teams | `cloud_accounts.go` |
 | Cloud inventory | List / detail | DevOps user on **member** devops teams; **read-only** | `cloud_inventory.go` |
+| Cleanup (CLOUD-RCL-01) | Read workspace / candidates / plans | DevOps user with project access (viewers OK) | `cleanup_http.go` |
+| Cleanup (CLOUD-RCL-01) | Scan, decide, draft, approve, execute, schedule | Project **write** access; viewers blocked; separate approver for plan approve; live delete dual kill-switch | `cleanup_http.go`, `cleanup_execute.go` |
 | Cloud account (all teams) | List | Admin JWT | `cloud_accounts.go` admin handler |
 | Maintenance window | Create | Signed-in user with a `manager_id` | `maintenance_window.go` |
 | Maintenance window | Approve / reject step 1 | `users.manager_id` of the creator, and not the creator | `maintenance_window.go` |

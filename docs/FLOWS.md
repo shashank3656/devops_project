@@ -325,6 +325,28 @@ Port scanning, packet capture, HTTP login, inventing network hops, or changing c
 
 ---
 
+## Cleanup (CLOUD-RCL-01)
+
+Infrastructure → **Cleanup** (`/cleanup`).
+
+### How a candidate is reviewed
+
+1. Ensure NF-01 cloud accounts are onboarded. No accounts → compact Connect → first scan → review layout (Connect is the primary action). With accounts, scorecards appear; charts show once scan/candidate data exists.
+2. **Run cleanup scan**: select onboarded account(s) → regions → rules → evidence window → start. Coverage records scanned vs skipped accounts/regions.
+3. Open a candidate. Incomplete evidence reasons match the badge (no continuous-inactivity claim without coverage). Ownership and activity evidence stay unresolved until reviewed.
+4. Dependency tab shows Passed / Blocked / Unknown with source timestamps. Unknowns are recorded, not treated as absent.
+5. Owner review: Keep (optional review date), Investigate, Assign owner, or Propose retirement. Owner silence is never consent.
+6. Create an immutable retirement plan with exact resource IDs, rationale, backup refs, safety confirmations (IaC/activity), and irreversibility acknowledgement.
+7. Run preflight. A **separate approver** approves the plan.
+8. When `CLEANUP_EXECUTION_ENABLED=true`, execute with `confirm_phrase=DELETE` (default **simulate** mode records `simulation_completed` only). Live cloud deletes also need `CLEANUP_LIVE_DELETE` + `CLEANUP_EXECUTION_MODE=live`. One resource at a time; partial failure stops the rest; re-execute skips already completed candidates. Optional `Idempotency-Key` on execute.
+9. Record bill-verified savings later via verify-savings only after a live provider-verified deletion (simulate drills cannot create verified savings). Deletion and savings stay separate states.
+
+### What it does not do
+
+Automatic deletion without flags, bulk destructive execution, inventing quarantine actions, or treating tags alone as quarantine.
+
+---
+
 ## Who is told
 
 | Event | Who | In the app | Email |

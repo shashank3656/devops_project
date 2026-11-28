@@ -93,3 +93,17 @@ Check:
 | 429 on start run | Destination rate limit | Wait for `Retry-After`, or raise `CONNECTIVITY_RATE_MAX` / window for non-prod only. |
 | Paid provider analysis 403 | Missing approval | Re-preview, check charge warning, send `X-Connectivity-Approve: 1`. |
 | Fixtures seed forbidden | Production runtime | Fixtures are hard-disabled when `APP_ENV=production`. |
+
+## Resource Cleanup Lifecycle (CLOUD-RCL-01)
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Empty state “Connect a cloud account” | No NF-01 accounts for the project | Onboard under **Cloud accounts**, then reopen Cleanup. |
+| Manual run rejected: select account/region | Incomplete wizard | Select at least one onboarded account and one region. |
+| Run status `partial` / skipped accounts | Account disabled, wrong project, or empty inventory | Fix account status/onboarding; incomplete inventory is recorded — never treated as “resource absent”. |
+| No candidates after scan | Rules did not match inventory | Confirm inventory has unattached volumes / unassociated addresses in the selected regions, or seed non-prod fixtures. |
+| Execute button disabled / 409 on execute | Flags off or plan not approved | Set `CLEANUP_EXECUTION_ENABLED=true`, approve plan, type `DELETE`. Live cloud delete also needs `CLEANUP_EXECUTION_MODE=live` + `CLEANUP_LIVE_DELETE=true`. |
+| Owner cannot approve own plan | Separate-approver policy | Default on. Set `CLEANUP_REQUIRE_SEPARATE_APPROVER=false` only for drills. |
+| Execution blocked on unknown IaC/activity | Safety gate | Confirm `iac_unmanaged` + `activity_reviewed` on retire/plan create. |
+| Partial plan after first failure | By design | Batch stops remaining resources after the first failed/unknown attempt. |
+| Fixtures seed forbidden | Production runtime | Set `ALLOW_CLEANUP_FIXTURES` only in non-prod; blocked when `APP_ENV=production`. |

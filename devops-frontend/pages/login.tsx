@@ -6,7 +6,7 @@ import { AuthPipeline, pending2FAFromLoginResponse, resendLogin2FACode, type Pen
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord } from '../lib/payload';
 import { homeFor, pathAllowed, portalGrants } from '../lib/portalAccess';
-import { consumeReturn, readChangeDraft } from '../lib/returnPath';
+import { consumeReturn, readChangeDraft, safeReturnPath } from '../lib/returnPath';
 import { clearAuthNotice, peekAuthNotice } from '../lib/sessionExpiry';
 import { isSignedSessionToken } from '../lib/session';
 
@@ -127,7 +127,8 @@ export default function DevOpsLogin() {
       localStorage.setItem(DEVOPS_TOKEN_KEY, meData.token.trim());
     }
     localStorage.setItem(DEVOPS_USER_KEY, JSON.stringify(account || {}));
-    const next = consumeReturn();
+    const fromQuery = typeof router.query.return === 'string' ? safeReturnPath(router.query.return) : '';
+    const next = fromQuery || consumeReturn();
     router.push(pathAllowed(next, grants) ? next : homeFor(grants));
   };
 

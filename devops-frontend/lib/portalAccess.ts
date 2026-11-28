@@ -105,6 +105,7 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/external-status', key: 'external-status' },
   { prefix: '/k8s-failures', key: 'k8s-failures' },
   { prefix: '/connectivity', key: 'connectivity' },
+  { prefix: '/cleanup', key: 'cleanup' },
   { prefix: '/cost', key: 'cost' },
   { prefix: '/operations/webhooks', key: 'webhooks' },
   { prefix: '/integrations/jira', key: 'jira' },
@@ -161,7 +162,8 @@ export function homeFor(grants: PortalGrants): string {
 }
 
 function matches(pathname: string, prefix: string): boolean {
-  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+  const pathOnly = String(pathname || '').split('?')[0].split('#')[0];
+  return pathOnly === prefix || pathOnly.startsWith(`${prefix}/`);
 }
 
 function pageOn(grants: PortalGrants, key: string, fallback: boolean): boolean {
@@ -171,7 +173,9 @@ function pageOn(grants: PortalGrants, key: string, fallback: boolean): boolean {
 }
 
 export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
-  if (pathname === '/profile' || pathname.startsWith('/profile/')) return true;
+  const pathOnly = String(pathname || '').split('?')[0].split('#')[0] || pathname;
+  if (pathOnly === '/profile' || pathOnly.startsWith('/profile/')) return true;
+  pathname = pathOnly;
   const prefixes: string[] = [];
   if (grants.requests) {
     if (pageOn(grants, 'my-requests', true)) prefixes.push('/my-requests', '/requests');
@@ -209,6 +213,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'iam', true)) prefixes.push('/iam');
     if (pageOn(grants, 'kubernetes', true)) prefixes.push('/k8s');
     if (pageOn(grants, 'connectivity', true)) prefixes.push('/connectivity');
+    if (pageOn(grants, 'cleanup', true)) prefixes.push('/cleanup');
     if (pageOn(grants, 'projects', grants.manager)) prefixes.push('/projects');
     if (pageOn(grants, 'environments', grants.manager)) prefixes.push('/environments');
     if (pageOn(grants, 'cloud-accounts', grants.manager)) prefixes.push('/cloud-accounts');
