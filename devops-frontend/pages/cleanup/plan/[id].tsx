@@ -6,8 +6,10 @@ import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { useWorkspaceScope } from '@infragate/ui';
 import {
+  CleanupActivityItem,
   CleanupExecutionAttempt,
   CleanupRetirementPlan,
+  activityActionLabel,
   canManageCleanup,
   depLabel,
   executionStatusLabel,
@@ -39,6 +41,7 @@ export default function CleanupPlanDetailPage() {
   const [plan, setPlan] = useState<CleanupRetirementPlan | null>(null);
   const [preflight, setPreflight] = useState<Record<string, unknown> | null>(null);
   const [attempts, setAttempts] = useState<CleanupExecutionAttempt[]>([]);
+  const [activity, setActivity] = useState<CleanupActivityItem[]>([]);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -69,6 +72,7 @@ export default function CleanupPlanDetailPage() {
     setExecutionDisabled(Boolean(data.execution_disabled ?? data.plan?.execution_disabled ?? true));
     setExecutionMode(String(data.plan?.execution_mode || data.execution_mode || 'simulate'));
     setAttempts(Array.isArray(data.plan?.execution_attempts) ? data.plan.execution_attempts : []);
+    setActivity(Array.isArray(data.activity) ? data.activity : []);
     if (data.plan?.preflight_json && data.plan.preflight_json !== '{}') {
       try {
         const parsed = JSON.parse(data.plan.preflight_json);
@@ -104,6 +108,13 @@ export default function CleanupPlanDetailPage() {
       setPreflight(data.preflight || null);
       setExecutionDisabled(Boolean(data.execution_disabled));
       setExecutionMode(String(data.preflight?.execution_mode || executionMode));
+      const nextBlockers = Array.isArray(data.preflight?.blockers) ? (data.preflight.blockers as string[]) : [];
+      if (nextBlockers.length > 0) {
+        setNote(`Preflight blocked this plan: ${nextBlockers[0]}${nextBlockers.length > 1 ? ` (+${nextBlockers.length - 1} more)` : ''}`);
+      } else {
+        setNote('Preflight clear. Approval stays separate from execution.');
+      }
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Preflight failed.');
     } finally {
@@ -406,6 +417,24 @@ export default function CleanupPlanDetailPage() {
                 </button>
               )}
             </section>
+
+            {activity.length > 0 && (
+              <section className="crcl-section">
+                <h2>Audit</h2>
+                <p className="crcl-helper">Includes plan invalidation and recheck reasons when evidence changes after approval.</p>
+                <ul className="crcl-audit">
+                  {activity.map((item) => (
+                    <li key={item.id}>
+                      <strong>{activityActionLabel(item.action)}</strong>
+                      {' · '}
+                      {item.summary || '—'}
+                      {' · '}
+                      <span className="crcl-muted">{new Date(item.created_at).toLocaleString()}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {attempts.length > 0 && (
               <section className="crcl-section">

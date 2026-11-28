@@ -76,7 +76,7 @@ Recovery limits are shown before execute. Deleted volumes depend on prior backup
 | GET | `/api/cleanup/runs` | List runs |
 | GET | `/api/cleanup/runs/{id}` | Run detail + account/region coverage + candidates |
 | POST | `/api/cleanup/scan` | Legacy unscoped scan (prefer `/runs`) |
-| POST | `/api/cleanup/seed-fixtures` | Non-prod demo candidates (blocked in production) |
+| POST | `/api/cleanup/seed-fixtures` | Non-prod sample resources (blocked in production) |
 | GET | `/api/cleanup/candidates` | List candidates (`state`, `cleanup_run_id` optional) |
 | GET | `/api/cleanup/candidates/{id}` | Detail + dependency checks + decisions |
 | POST | `/api/cleanup/candidates/{id}/decision` | keep / investigate / assign / retire (+ optional `safety_confirmations`) |

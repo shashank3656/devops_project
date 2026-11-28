@@ -306,6 +306,22 @@ export function canProposeCleanupRetirement(reviewState?: string): boolean {
   return ['owner_review', 'investigating', 'retirement_proposed'].includes(String(reviewState || '').toLowerCase());
 }
 
+/** Match scorecard filters to the same predicates used for awaiting_review / blocked_evidence counts. */
+export function matchesCleanupCandidateFilter(
+  item: Pick<CleanupCandidate, 'review_state' | 'evidence_complete' | 'dependency_coverage'>,
+  filter: 'all' | 'review' | 'blocked',
+): boolean {
+  const state = String(item.review_state || '').toLowerCase();
+  if (filter === 'review') {
+    return ['detected', 'investigating', 'owner_review'].includes(state);
+  }
+  if (filter === 'blocked') {
+    if (['kept', 'ineligible', 'retired'].includes(state)) return false;
+    return !item.evidence_complete || ['blocked', 'unknown'].includes(String(item.dependency_coverage || '').toLowerCase());
+  }
+  return true;
+}
+
 export function executionStatusLabel(disabled: boolean, mode?: string): string {
   if (disabled) return 'Execution disabled';
   if ((mode || '').toLowerCase() === 'live') return 'Live execution enabled';
@@ -412,6 +428,7 @@ export function runStatusLabel(status: string): string {
 export function savingsStateLabel(state: string): string {
   switch ((state || '').toLowerCase()) {
     case 'estimated': return 'Estimated';
+    case 'not_estimated': return 'Not estimated';
     case 'pending_evidence': return 'Pending evidence';
     case 'verified': return 'Verified';
     default: return state || 'Unknown';
@@ -443,11 +460,12 @@ export function activityActionLabel(action: string): string {
     case 'plan_created': return 'Retirement draft created';
     case 'plan_approved': return 'Plan approved';
     case 'plan_cancelled': return 'Plan cancelled';
+    case 'plan_invalidated': return 'Plan invalidated';
     case 'preflight': return 'Preflight run';
     case 'execution_recheck': return 'Execution recheck';
     case 'execution_succeeded': return 'Execution succeeded';
     case 'execution_failed': return 'Execution failed';
-    case 'execution_blocked_fixture': return 'Fixture blocked from execution';
+    case 'execution_blocked_fixture': return 'Sample resource blocked from execution';
     case 'execution_finished': return 'Execution finished';
     case 'execution_stopped': return 'Execution stopped';
     case 'execution_unverified': return 'Execution unverified';

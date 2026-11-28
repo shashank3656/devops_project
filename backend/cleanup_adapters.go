@@ -550,6 +550,12 @@ func runCleanupPreflight(plan *cleanupRetirementPlan) (map[string]interface{}, s
 			blockers = append(blockers, fmt.Sprintf("%s is %s and no longer eligible.", cand.ResourceID, cleanupReviewStateLabel(cand.ReviewState)))
 			continue
 		}
+		// Live inventory recheck: reattached / reassociated resources invalidate the plan before approval or execute.
+		if reattached, detail := cleanupResourceReattached(cand); reattached {
+			blockers = append(blockers, detail)
+			_ = markCleanupCandidateIneligible(cand.ID, detail)
+			continue
+		}
 		deps, _ := listCleanupDependencyChecks(cid)
 		depStatus := cand.DependencyCoverage
 		for _, d := range deps {
@@ -613,7 +619,7 @@ func runCleanupPreflight(plan *cleanupRetirementPlan) (map[string]interface{}, s
 		"live_delete":         cleanupLiveDeleteEnabled(),
 		"quarantine_supported": false,
 		"ready_for_approval":  len(blockers) == 0,
-		"summary":             "Preflight rechecks attachments, ownership, holds, and evidence freshness. Missing safety dependencies block execution.",
+		"summary": "Preflight rechecks live inventory attachment/association, ownership, holds, and evidence freshness. Reattached resources invalidate the plan.",
 	}
 	raw, _ := json.Marshal(result)
 	_ = updateCleanupPlanPreflight(plan.ID, string(raw), status)

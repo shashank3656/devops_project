@@ -137,7 +137,7 @@ func serveCleanupHome(w http.ResponseWriter, r *http.Request, userID int) {
 	}
 	note := "Potentially unused is evidence for review, not permission to delete. Sample resources are shown separately when enabled and stay out of operational scorecards."
 	if !demoMode && len(demoOnly) > 0 {
-		note = "Potentially unused is evidence for review, not permission to delete. Turn on Show sample resources to preview fixtures (still excluded from scorecards)."
+		note = "Potentially unused is evidence for review, not permission to delete. Turn on Show sample resources to preview samples (still excluded from scorecards)."
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"summary":             summary,
@@ -300,10 +300,10 @@ func serveCleanupSeedFixtures(w http.ResponseWriter, r *http.Request, userID int
 	}
 	n, err := seedCleanupDemoCandidates(body.ProjectID, body.Environment)
 	if err != nil {
-		writeAPIError(w, r, http.StatusConflict, "Fixtures are not available in this environment.", err)
+		writeAPIError(w, r, http.StatusConflict, "Sample resources are not available in this environment.", err)
 		return
 	}
-	recordCleanupActivity(body.ProjectID, 0, 0, userID, "seed_fixtures", "Seeded cleanup fixtures.")
+	recordCleanupActivity(body.ProjectID, 0, 0, userID, "seed_fixtures", "Loaded sample resources.")
 	writeJSON(w, http.StatusOK, map[string]interface{}{"seeded": n})
 }
 
@@ -603,6 +603,7 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 		}
 		targets := make([]map[string]interface{}, 0, len(body.CandidateIDs))
 		var estimated float64
+		knownCosts := 0
 		depEvidence := make([]string, 0)
 		if strings.TrimSpace(body.DependencyEvidence) != "" {
 			depEvidence = append(depEvidence, strings.TrimSpace(body.DependencyEvidence))
@@ -639,8 +640,16 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 			})
 			if cand.EstimatedCostMonthly != nil {
 				estimated += *cand.EstimatedCostMonthly
+				knownCosts++
 			}
 			depEvidence = append(depEvidence, cand.ResourceID+": "+cleanupDepStatusLabel(cand.DependencyCoverage))
+		}
+		var estimatedPtr *float64
+		savingsState := cleanupSavingsNotEstimated
+		// Only persist a dollar amount when every target has an estimate — never coerce missing costs to 0.
+		if knownCosts == len(body.CandidateIDs) && len(body.CandidateIDs) > 0 {
+			estimatedPtr = &estimated
+			savingsState = cleanupSavingsEstimated
 		}
 		targetsJSON, _ := json.Marshal(targets)
 		planHash := buildCleanupPlanHash(body.ProjectID, body.CandidateIDs, string(targetsJSON), body.Rationale)
@@ -676,8 +685,8 @@ func serveCleanupPlans(w http.ResponseWriter, r *http.Request, userID int) {
 			ExecutionWindowEnd:   winEnd,
 			OwnerUserID:          &userID,
 			ExpiresAt:            &expires,
-			SavingsState:         cleanupSavingsEstimated,
-			EstimatedMonthly:     &estimated,
+			SavingsState:         savingsState,
+			EstimatedMonthly:     estimatedPtr,
 			CostCurrency:         "USD",
 			CreatedBy:            &userID,
 		})
@@ -710,7 +719,13 @@ func serveCleanupPlanDetail(w http.ResponseWriter, r *http.Request, userID, id i
 		writeAPIError(w, r, http.StatusForbidden, "This project is not permitted.", errCleanupDenied)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"plan": plan, "execution_disabled": cleanupExecutionDisabled()})
+	activity, _ := listCleanupActivity(plan.ProjectID, 0, id, 40)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"plan":               plan,
+		"activity":           activity,
+		"execution_disabled": cleanupExecutionDisabled(),
+		"execution_mode":     cleanupExecutionMode(),
+	})
 }
 
 func serveCleanupPlanPreflight(w http.ResponseWriter, r *http.Request, userID, id int) {

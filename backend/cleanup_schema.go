@@ -40,9 +40,10 @@ const (
 	cleanupPlanCancelled        = "cancelled"
 	cleanupPlanInvalidated      = "invalidated"
 
-	cleanupSavingsPending   = "pending_evidence"
-	cleanupSavingsEstimated = "estimated"
-	cleanupSavingsVerified  = "verified"
+	cleanupSavingsPending      = "pending_evidence"
+	cleanupSavingsEstimated    = "estimated"
+	cleanupSavingsNotEstimated = "not_estimated"
+	cleanupSavingsVerified     = "verified"
 
 	cleanupRuleUnattachedVolume = "unattached_volume"
 	cleanupRuleUnassociatedIP   = "unassociated_static_address"

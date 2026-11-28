@@ -21,6 +21,7 @@ import {
   formatCleanupPotentialSavings,
   isCleanupFixture,
   isConcreteCleanupEnvironment,
+  matchesCleanupCandidateFilter,
   planStatusLabel,
   provenanceLabel,
   provenanceTone,
@@ -236,10 +237,10 @@ export default function CleanupLandingPage() {
         body: JSON.stringify({ project_id: Number(projectId), environment }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Fixtures could not be seeded.');
+      if (!response.ok) throw new Error(data.error || 'Sample resources could not be loaded.');
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fixtures could not be seeded.');
+      setError(err instanceof Error ? err.message : 'Sample resources could not be loaded.');
     } finally {
       setBusy(false);
     }
@@ -408,6 +409,10 @@ export default function CleanupLandingPage() {
             <p className="crcl-helper">Count of plans — not a dollar amount</p>
           </button>
         </section>
+        <p className="crcl-helper">
+          Awaiting review and Blocked can overlap: the same candidate may still need owner review while evidence or dependencies are incomplete.
+          Row badges show both state and evidence/dependency status.
+        </p>
         <p className="crcl-helper">
           Potential estimated savings (not bill-verified): {potentialLabel}
           {summary.approved_plans ? ` · ${summary.approved_plans} approved plan(s)` : ''}
@@ -578,11 +583,7 @@ export default function CleanupLandingPage() {
           )}
           {loading ? (
             <p className="crcl-muted">Loading</p>
-          ) : candidates.filter((item) => {
-            if (candidateFilter === 'review') return ['detected', 'investigating', 'owner_review'].includes(item.review_state);
-            if (candidateFilter === 'blocked') return !item.evidence_complete || ['blocked', 'unknown'].includes(String(item.dependency_coverage));
-            return true;
-          }).length === 0 ? (
+          ) : candidates.filter((item) => matchesCleanupCandidateFilter(item, candidateFilter)).length === 0 ? (
             <div className="crcl-empty">
               <h3>No operational candidates</h3>
               <p>
@@ -622,11 +623,7 @@ export default function CleanupLandingPage() {
                 </thead>
                 <tbody>
                   {candidates
-                    .filter((item) => {
-                      if (candidateFilter === 'review') return ['detected', 'investigating', 'owner_review'].includes(item.review_state);
-                      if (candidateFilter === 'blocked') return !item.evidence_complete || ['blocked', 'unknown'].includes(String(item.dependency_coverage));
-                      return true;
-                    })
+                    .filter((item) => matchesCleanupCandidateFilter(item, candidateFilter))
                     .map((item) => (
                     <tr key={item.id}>
                       {canManage && (
