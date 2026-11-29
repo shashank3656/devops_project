@@ -288,8 +288,6 @@ export default function DevOpsK8sClustersPage() {
                 body={clusterCatalog.length === 0
                   ? 'Connect a cloud account, then onboard a cluster.'
                   : 'Clear the current filters or onboard a new cluster to start building this workspace.'}
-                learnMoreHref="/getting-started"
-                learnMoreLabel="Platform setup"
                 blockedHint={catalog && catalog.k8s_access !== 'write' ? 'Your role can view clusters but cannot onboard one. Ask a K8s operator.' : undefined}
                 action={
                   <>
