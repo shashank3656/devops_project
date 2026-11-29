@@ -397,7 +397,7 @@ export default function ServiceInventoryPage() {
           <div>
             <span className="portal-page__eyebrow">Services</span>
             <h1 className="portal-page__title">Service inventory</h1>
-            <p className="portal-page__subtitle">Production services. Observability and findings stay on the service. Change and incident forms use this same list.</p>
+            <p className="portal-page__subtitle">Production services with observability, findings, and configuration.</p>
           </div>
           <Link href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</Link>
         </div>
@@ -423,7 +423,7 @@ export default function ServiceInventoryPage() {
           <div className="portal-surface__header">
             <div>
               <h2 className="portal-surface__title">Production catalogue</h2>
-              <p className="portal-surface__subtitle">Open a row for observability, findings, and configuration. Change and incident forms use this same list.</p>
+              <p className="portal-surface__subtitle">Open a row for observability, findings, and configuration.</p>
             </div>
           </div>
           <form className="svc-filters svc-filters--inventory" onSubmit={search}>
@@ -496,7 +496,7 @@ export default function ServiceInventoryPage() {
                 <EmptyState
                   icon="◇"
                   title={filtering ? 'No services match these filters' : 'No production services yet'}
-                  body={filtering ? 'Clear filters to see the full inventory.' : 'Add a service to this inventory. Change and incident requests pick from this list.'}
+                  body={filtering ? 'Clear filters to see the full inventory.' : 'Add a service to this inventory.'}
                   action={filtering ? (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>Clear filters</button>
                   ) : (

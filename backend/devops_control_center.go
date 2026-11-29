@@ -461,6 +461,108 @@ func listRequestIncidentsFiltered(statusFilter string, ownerUserID *int, include
 	return hydrateIncidentsITSM(out), nil
 }
 
+// listRequestIncidentsForWorkspace loads a bounded set of open incidents for Overview.
+// The full listRequestIncidentsFiltered scan is too expensive for /api/devops/workspace.
+func listRequestIncidentsForWorkspace(projectID, limit int) ([]requestIncident, error) {
+	if DB == nil {
+		return []requestIncident{}, nil
+	}
+	if limit <= 0 {
+		limit = 40
+	}
+	query := `
+		SELECT i.id, COALESCE(i.incident_number,''), i.request_id, i.project_id, COALESCE(p.name,''), COALESCE(p.code,''),
+		       COALESCE(r.team,''), COALESCE(NULLIF(i.environment,''), r.env, ''), COALESCE(NULLIF(i.service,''), r.service, ''), COALESCE(r.cloud,''), COALESCE(r.status,''),
+		       i.team_id, COALESCE(t.name,''),
+		       i.severity, i.status, i.escalation_level, i.owner_user_id, COALESCE(u.username,''), COALESCE(i.summary,''), COALESCE(i.notes,''),
+		       COALESCE(i.source,'ticket'), COALESCE(i.fingerprint,''), COALESCE(i.alert_source,''), COALESCE(i.dashboard_url,''),
+		       i.suspected_change_id, COALESCE(chg.change_number,''), COALESCE(i.service,''), COALESCE(i.environment,''), COALESCE(i.occurrence_count,1), i.last_seen_at,
+		       i.created_by, i.created_at, i.updated_at,
+		       COALESCE(i.major, false), COALESCE(i.status_note,''), COALESCE(i.slack_thread,''), i.problem_id, i.silenced_until,
+		       COALESCE(i.external_provider,''), COALESCE(i.external_id,'')
+		FROM request_incidents i
+		LEFT JOIN pr_requests r ON r.id = i.request_id
+		LEFT JOIN projects p ON p.id = i.project_id
+		LEFT JOIN teams t ON t.id = i.team_id
+		LEFT JOIN users u ON u.id = i.owner_user_id
+		LEFT JOIN change_requests chg ON chg.id = i.suspected_change_id
+		WHERE LOWER(COALESCE(i.status, '')) NOT IN ('closed', 'resolved', 'draft')
+	`
+	args := []any{}
+	if projectID > 0 {
+		args = append(args, projectID)
+		query += fmt.Sprintf(" AND i.project_id = $%d", len(args))
+	}
+	args = append(args, limit)
+	query += fmt.Sprintf(" ORDER BY i.updated_at DESC, i.created_at DESC LIMIT $%d", len(args))
+	rows, cancel, err := queryRowsWithTimeout(query, args...)
+	if err != nil {
+		if strings.Contains(err.Error(), "does not exist") {
+			return []requestIncident{}, nil
+		}
+		return nil, err
+	}
+	defer cancel()
+	defer rows.Close()
+	out := []requestIncident{}
+	for rows.Next() {
+		var item requestIncident
+		var requestID, rowProjectID, incidentTeamID, incidentOwnerUserID, createdBy, suspectedChangeID, problemID sql.NullInt64
+		var lastSeen, silencedUntil sql.NullTime
+		if err := rows.Scan(
+			&item.ID, &item.IncidentNumber, &requestID, &rowProjectID, &item.ProjectName, &item.ProjectCode,
+			&item.RequestTeam, &item.RequestEnv, &item.RequestService, &item.RequestCloud, &item.RequestStatus,
+			&incidentTeamID, &item.TeamName,
+			&item.Severity, &item.Status, &item.EscalationLevel, &incidentOwnerUserID, &item.OwnerUsername, &item.Summary, &item.Notes,
+			&item.Source, &item.Fingerprint, &item.AlertSource, &item.DashboardURL,
+			&suspectedChangeID, &item.SuspectedChangeNumber, &item.Service, &item.Environment, &item.OccurrenceCount, &lastSeen,
+			&createdBy, &item.CreatedAt, &item.UpdatedAt,
+			&item.Major, &item.StatusNote, &item.SlackThread, &problemID, &silencedUntil,
+			&item.ExternalProvider, &item.ExternalID,
+		); err != nil {
+			return nil, err
+		}
+		if requestID.Valid {
+			item.RequestID = int(requestID.Int64)
+		}
+		if suspectedChangeID.Valid {
+			value := int(suspectedChangeID.Int64)
+			item.SuspectedChangeID = &value
+		}
+		if lastSeen.Valid {
+			item.LastSeenAt = &lastSeen.Time
+		}
+		if rowProjectID.Valid {
+			value := int(rowProjectID.Int64)
+			item.ProjectID = &value
+		}
+		if incidentTeamID.Valid {
+			value := int(incidentTeamID.Int64)
+			item.TeamID = &value
+		}
+		if incidentOwnerUserID.Valid {
+			value := int(incidentOwnerUserID.Int64)
+			item.OwnerUserID = &value
+		}
+		if createdBy.Valid {
+			value := int(createdBy.Int64)
+			item.CreatedBy = &value
+		}
+		if problemID.Valid {
+			value := int(problemID.Int64)
+			item.ProblemID = &value
+		}
+		if silencedUntil.Valid {
+			item.SilencedUntil = &silencedUntil.Time
+		}
+		if strings.TrimSpace(item.IncidentNumber) == "" {
+			item.IncidentNumber = formatIncidentNumber(item.ID)
+		}
+		out = append(out, item)
+	}
+	return hydrateIncidentsITSM(out), nil
+}
+
 func getRequestIncidentByRequestID(requestID int) (*requestIncident, error) {
 	if requestID <= 0 {
 		return nil, fmt.Errorf("request id is required")

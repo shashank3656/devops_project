@@ -97,90 +97,6 @@ interface ChangeRow {
   created_at: string;
 }
 
-const CHANGE_WEBHOOK_SAMPLE = `- name: Record OpsTrellis change
-  if: success() && github.ref == 'refs/heads/main'
-  env:
-    OPSTRELLIS_API: \${{ secrets.OPSTRELLIS_API_URL }}
-    OPSTRELLIS_SECRET: \${{ secrets.CHANGE_WEBHOOK_SECRET }}
-    CHANGE_TITLE: \${{ github.event.head_commit.message }}
-    CHANGE_SUMMARY: \${{ github.event.pull_request.body || github.event.head_commit.message }}
-    CHANGE_AUTHOR: \${{ github.actor }}
-    PR_NUMBER: \${{ github.event.pull_request.number || 0 }}
-    PR_URL: \${{ github.event.pull_request.html_url || '' }}
-  run: |
-    set -euo pipefail
-    SERVICE="\${GITHUB_REPOSITORY##*/}"
-    TITLE="$(printf '%s' "$CHANGE_TITLE" | head -n1)"
-    SUMMARY="$(printf '%s' "$CHANGE_SUMMARY" | head -c 8000)"
-    curl -sf -X POST "\${OPSTRELLIS_API%/}/api/webhooks/change" \\
-      -H "Content-Type: application/json" \\
-      -H "X-CI-Secret: $OPSTRELLIS_SECRET" \\
-      --data "$(jq -n \\
-        --arg repo "$GITHUB_REPOSITORY" \\
-        --arg sha "$GITHUB_SHA" \\
-        --arg previous_sha "\${GITHUB_EVENT_BEFORE:-}" \\
-        --arg service "$SERVICE" \\
-        --arg title "$TITLE" \\
-        --arg summary "$SUMMARY" \\
-        --arg author "$CHANGE_AUTHOR" \\
-        --arg pr_url "$PR_URL" \\
-        --arg pipeline_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \\
-        --arg status "implemented" \\
-        --arg sbom_url "\${SBOM_URL:-}" \\
-        --arg attestation_url "\${ATTESTATION_URL:-}" \\
-        --arg image_digest "\${IMAGE_DIGEST:-}" \\
-        --argjson pr_number "\${PR_NUMBER:-0}" \\
-        --argjson infracost_report "\${INFRACOST_REPORT:-null}" \\
-        '{
-          repo: $repo,
-          sha: $sha,
-          previous_sha: $previous_sha,
-          service: $service,
-          title: $title,
-          summary: $summary,
-          author: $author,
-          pr_number: $pr_number,
-          pr_url: $pr_url,
-          pipeline_url: $pipeline_url,
-          status: $status,
-          change_type: "standard",
-          priority: "medium",
-          risk_level: "medium",
-          watch_minutes: 120,
-          sbom_url: $sbom_url,
-          attestation_url: $attestation_url,
-          image_digest: $image_digest,
-          infracost_report: $infracost_report
-        }')"`;
-
-const CHANGE_WEBHOOK_LIFECYCLE_SAMPLE = `# Two-phase: same repo + sha — implementing before deploy, implemented after.
-- name: OpsTrellis — deploy started
-  if: success() && github.ref == 'refs/heads/main'
-  env:
-    OPSTRELLIS_API: \${{ secrets.OPSTRELLIS_API_URL }}
-    OPSTRELLIS_SECRET: \${{ secrets.CHANGE_WEBHOOK_SECRET }}
-    CHANGE_TITLE: \${{ github.event.head_commit.message }}
-    CHANGE_SUMMARY: \${{ github.event.pull_request.body || github.event.head_commit.message }}
-    CHANGE_AUTHOR: \${{ github.actor }}
-  run: |
-    curl -sf -X POST "\${OPSTRELLIS_API%/}/api/webhooks/change" -H "Content-Type: application/json" -H "X-CI-Secret: $OPSTRELLIS_SECRET" \\
-      --data "$(jq -n --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" \\
-        --arg service "\${GITHUB_REPOSITORY##*/}" --arg title "$(printf '%s' "$CHANGE_TITLE" | head -n1)" \\
-        --arg summary "$(printf '%s' "$CHANGE_SUMMARY" | head -c 8000)" --arg author "$CHANGE_AUTHOR" \\
-        --arg status "implementing" \\
-        '{ repo: $repo, sha: $sha, service: $service, title: $title, summary: $summary, author: $author, status: $status, change_type: "standard", watch_minutes: 120 }')"
-# … deploy …
-- name: OpsTrellis — deploy finished
-  if: success() && github.ref == 'refs/heads/main'
-  env:
-    OPSTRELLIS_API: \${{ secrets.OPSTRELLIS_API_URL }}
-    OPSTRELLIS_SECRET: \${{ secrets.CHANGE_WEBHOOK_SECRET }}
-  run: |
-    curl -sf -X POST "\${OPSTRELLIS_API%/}/api/webhooks/change" -H "Content-Type: application/json" -H "X-CI-Secret: $OPSTRELLIS_SECRET" \\
-      --data "$(jq -n --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg service "\${GITHUB_REPOSITORY##*/}" \\
-        --arg status "implemented" \\
-        '{ repo: $repo, sha: $sha, service: $service, status: $status, change_type: "standard", watch_minutes: 120 }')"`;
-
 export default function ChangesCatalogPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
@@ -553,8 +469,8 @@ export default function ChangesCatalogPage() {
                   title="No changes yet"
                   body="Create a change from a pull request, or record merges automatically with the change webhook."
                   action={<Link href="/changes/new" className="btn btn-primary btn-sm">Create from PR</Link>}
-                  learnMoreHref="/operations/webhooks"
-                  learnMoreLabel="Set up the change webhook"
+                  learnMoreHref="/getting-started"
+                  learnMoreLabel="Getting started"
                 />
               )
             }
@@ -566,7 +482,11 @@ export default function ChangesCatalogPage() {
           <div className="portal-surface__header">
             <div>
               <h2 className="portal-surface__title">Webhook setup</h2>
-              <p className="portal-surface__subtitle">Record merges from CI. Samples and auth details live in docs.</p>
+              <p className="portal-surface__subtitle">
+                Record merges from CI. Sample GitHub Actions and auth details are in{' '}
+                <Link href="/operations/webhooks">webhook settings</Link>
+                {' '}and <code>docs/CICD.md</code>.
+              </p>
             </div>
             <div className="portal-page__actions">
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copyWebhook()}>
@@ -575,14 +495,6 @@ export default function ChangesCatalogPage() {
               <Link href="/operations/webhooks" className="btn btn-secondary btn-sm">Open webhook settings</Link>
             </div>
           </div>
-          <details className="onboard-advanced">
-            <summary>Sample GitHub Actions</summary>
-            <p className="portal-surface__subtitle" style={{ marginTop: 12 }}>
-              Endpoint <code className="changes-page__webhook-url">{webhookUrl}</code>. Send <code>X-CI-Secret</code>. Full guide: <code>docs/CICD.md</code>.
-            </p>
-            <pre className="code-block changes-page__sample">{CHANGE_WEBHOOK_SAMPLE}</pre>
-            <pre className="code-block changes-page__sample">{CHANGE_WEBHOOK_LIFECYCLE_SAMPLE}</pre>
-          </details>
         </section>
         <InspectorDrawer
           open={Boolean(preview)}

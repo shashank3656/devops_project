@@ -10416,12 +10416,22 @@ html[data-theme] .devops-layout .ops-home__head > .ops-home__intro {
 }
 
 html[data-theme] .devops-layout .ops-home__head > .ops-home__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
   flex: 0 0 auto;
 }
 
 html[data-theme] .devops-layout .ops-home__primary {
   flex: 0 0 auto;
-  margin-top: 18px;
+  margin-top: 0;
+  height: 42px;
+}
+
+html[data-theme] .devops-layout .ops-home__head-actions .ig-setup-pill {
+  height: 42px;
+  padding: 0 0.9rem;
+  box-sizing: border-box;
 }
 
 html[data-theme] .devops-layout .ops-home .ops-spotlight {

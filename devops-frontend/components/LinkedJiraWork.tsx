@@ -553,7 +553,7 @@ export default function LinkedJiraWork({
       <div className="portal-surface__header">
         <div>
           <h2 className="portal-surface__title">Linked Jira work</h2>
-          <p className="portal-surface__subtitle">{browseAll ? 'Assigned Jira work uses verified Jira account identifiers. This list does not create a second queue.' : 'Jira status is informational. Done in Jira does not close this record.'}</p>
+          <p className="portal-surface__subtitle">{browseAll ? 'Assigned Jira issues for your verified account.' : 'Linked Jira issues for this record.'}</p>
         </div>
         {allowActions && source ? (
           <div className="request-actions" style={{ marginTop: 0 }}>

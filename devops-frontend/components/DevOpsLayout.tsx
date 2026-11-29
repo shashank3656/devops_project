@@ -39,7 +39,9 @@ import {
   ThemeToggle,
   normalizeScopeProjects,
   queryToScope,
+  readScopeFromLocation,
   readWorkspaceScope,
+  resolveActiveScope,
   scopeToQuery,
   useWorkspaceScope,
   type MobileTab,
@@ -480,9 +482,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       return;
     }
     const stored = readStoredUser();
+    // Show the remembered account immediately — never leave the shell on "Confirming session"
+    // while /me is in flight or while a slow Overview API is loading.
     if (stored) {
       setUser(stored);
       setSessionReady(true);
+    } else {
+      setSessionReady(false);
     }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -558,28 +564,53 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [apiUrl, scope.projectId]);
 
   useEffect(() => {
-    if (!router.isReady || scopeHydrated.current) return;
-    scopeHydrated.current = true;
+    if (!router.isReady) return;
     const fromQuery = queryToScope(router.query);
+    const fromLocation = readScopeFromLocation();
+    const urlSetsProject = Object.prototype.hasOwnProperty.call(router.query, 'project_id')
+      || Boolean(fromLocation && Object.prototype.hasOwnProperty.call(fromLocation, 'projectId'));
+    const urlSetsEnvironment = Object.prototype.hasOwnProperty.call(router.query, 'environment')
+      || Boolean(fromLocation && Object.prototype.hasOwnProperty.call(fromLocation, 'environment'));
     const recordDetailPage = isRecordDetailPath(router.pathname);
-    if (fromQuery.projectId || fromQuery.environment) {
-      updateScope(fromQuery);
-      if (recordDetailPage) {
+
+    // Shareable links win over remembered localStorage scope.
+    if (urlSetsProject || urlSetsEnvironment || fromQuery.projectId || fromQuery.environment || fromLocation) {
+      const stored = readWorkspaceScope();
+      const resolved: WorkspaceScope = {
+        projectId: urlSetsProject
+          ? (fromQuery.projectId ?? fromLocation?.projectId ?? '')
+          : stored.projectId,
+        environment: urlSetsEnvironment
+          ? (fromQuery.environment ?? fromLocation?.environment ?? '')
+          : stored.environment,
+      };
+      // Always push into React state — storage may already match while this hook is still empty.
+      updateScope(resolved);
+      if (recordDetailPage && (urlSetsProject || urlSetsEnvironment)) {
         const query = { ...router.query };
         delete query.project_id;
         delete query.environment;
         void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
       }
+      scopeHydrated.current = true;
       return;
     }
-    const stored = readWorkspaceScope();
+
+    // No scope in the URL — apply remembered storage into the address bar once.
+    if (scopeHydrated.current) return;
+    scopeHydrated.current = true;
+    const stored = resolveActiveScope(readWorkspaceScope());
     if (!(stored.projectId || stored.environment)) return;
     updateScope(stored);
-    const folderPage = router.pathname === '/environments' || router.pathname === '/services' || router.pathname === '/on-call' || router.pathname.startsWith('/on-call/');
+    const folderPage = router.pathname === '/environments'
+      || router.pathname === '/services'
+      || router.pathname === '/on-call'
+      || router.pathname.startsWith('/on-call/');
     if (!folderPage && !recordDetailPage) {
       void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) } }, undefined, { shallow: true });
     }
-  }, [router.isReady]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- URL/asPath is the source of truth; omit updateScope identity
+  }, [router.isReady, router.asPath, router.pathname]);
 
   const writeScopeQuery = (next: WorkspaceScope) => {
     if (isRecordDetailPath(router.pathname)) return;
@@ -1695,11 +1726,17 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             <span className="ops-crumb__context">
               {crumbProject
                 ? `${typeof crumbProject.name === 'string' ? crumbProject.name : 'Project'} · ${typeof crumbProject.team === 'string' && crumbProject.team ? crumbProject.team : 'Team unknown'} · ${String(typeof crumbProject.cloud === 'string' && crumbProject.cloud ? crumbProject.cloud : 'cloud unknown').toUpperCase()}`
-                : 'All projects'}
+                : scope.projectId
+                  ? `Project ${scope.projectId}`
+                  : 'All projects'}
               {scope.environment ? ` · ${scope.environment}` : ''}
             </span>
           </div>
-          <ScopeChips projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined} />
+          <ScopeChips
+            projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined}
+            onClearProject={() => writeScopeQuery(updateScope({ projectId: '' }))}
+            onClearEnvironment={() => writeScopeQuery(updateScope({ environment: '' }))}
+          />
         </div>
         <main id="main-content" tabIndex={-1} className="devops-main-new ig-page">
           {sessionError ? (

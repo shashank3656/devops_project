@@ -75,7 +75,7 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
       <div className="portal-surface__header">
         <div>
           <h2 className="portal-surface__title">Waiting for me</h2>
-          <p className="portal-surface__subtitle">On-call handovers that still need you to submit or acknowledge. Acknowledgement can reassign open incidents when that option is on. Status is not changed to Fixed.</p>
+          <p className="portal-surface__subtitle">On-call handovers waiting for you to submit or acknowledge.</p>
         </div>
         <Link href="/on-call/handovers" className="btn btn-secondary btn-sm">All handovers</Link>
       </div>
@@ -418,35 +418,18 @@ export function MyWorkDesk({
         <div>
           <p className="ops-kicker">My work</p>
           <h1>Your personal work list</h1>
-          <p>
-            This page shows work assigned to you across projects. Project and environment in the top bar are optional filters.
-            The service desk is the full ticket list, including work that is not yours.
-          </p>
+          <p>Work assigned to you. Use the top bar to filter by project or environment.</p>
         </div>
         <Link href="/service-desk" className="btn btn-secondary">Open service desk</Link>
       </header>
       <HandoverWaitingPanel apiUrl={apiUrl} />
-      <section className="ops-actions-3" aria-label="What this page is for">
-        <article className="ops-jump ops-jump--mint">
-          <strong>See what is waiting</strong>
-          <small>Releases, incidents, security items, cloud resources, and ownership changes assigned to you.</small>
-        </article>
-        <article className="ops-jump ops-jump--lilac">
-          <strong>Review one item</strong>
-          <small>Open it, then approve or leave it. The list itself does not release anything.</small>
-        </article>
-        <article className="ops-jump ops-jump--blue">
-          <strong>Narrow the list</strong>
-          <small>Optionally pick a project and environment in the top bar, or search one service below when scoped.</small>
-        </article>
-      </section>
       {!scoped ? (
         <section className="ops-caught work-guide">
           <h2>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h2>
           <p>
             {allProjects
-              ? 'Showing your assigned work across every project, same as Overview. Choose a project and environment in the top bar to narrow this desk.'
-              : 'Showing your assigned work for this project. Choose an environment in the top bar to narrow further, or leave it open for the whole project.'}
+              ? 'Choose a project and environment in the top bar to narrow this list.'
+              : 'Choose an environment in the top bar to narrow further, or leave it open for the whole project.'}
           </p>
           {allProjects && projects.length > 0 ? (
             <div className="work-kinds" role="group" aria-label="Optional project filter">

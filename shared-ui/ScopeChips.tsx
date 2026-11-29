@@ -4,9 +4,14 @@ import StatusBadge from './StatusBadge';
 export default function ScopeChips({
   className = '',
   projectName,
+  onClearProject,
+  onClearEnvironment,
 }: {
   className?: string;
   projectName?: string;
+  /** Prefer these so clearing chips also updates the shareable URL. */
+  onClearProject?: () => void;
+  onClearEnvironment?: () => void;
 }) {
   const { scope } = useWorkspaceScope();
   const projectId = scope.projectId.trim();
@@ -21,7 +26,7 @@ export default function ScopeChips({
         <button
           type="button"
           className="ig-scope-chips__chip"
-          onClick={() => writeWorkspaceScope({ ...scope, projectId: '' })}
+          onClick={() => (onClearProject ? onClearProject() : writeWorkspaceScope({ ...scope, projectId: '' }))}
           title="Clear project scope"
         >
           <span>Project: {projectLabel}</span>
@@ -32,7 +37,7 @@ export default function ScopeChips({
         <button
           type="button"
           className={`ig-scope-chips__chip${/^prod/i.test(environment) ? ' ig-scope-chips__chip--prod' : ''}`}
-          onClick={() => writeWorkspaceScope({ ...scope, environment: '' })}
+          onClick={() => (onClearEnvironment ? onClearEnvironment() : writeWorkspaceScope({ ...scope, environment: '' }))}
           title="Clear environment scope"
         >
           <StatusBadge kind="environment" value={environment} label={`Env: ${environment}`} />

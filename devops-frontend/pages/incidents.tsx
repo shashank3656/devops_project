@@ -1089,8 +1089,8 @@ export default function DevOpsIncidentsPage() {
                   title="No incidents recorded yet"
                   body="Acknowledging an incident assigns you and starts the response clock."
                   action={<Link href="/incidents/new" className="btn btn-primary btn-sm">Create incident</Link>}
-                  learnMoreHref="/runbooks"
-                  learnMoreLabel="Open runbooks"
+                  learnMoreHref="/getting-started"
+                  learnMoreLabel="Platform setup"
                 />
               )
             }

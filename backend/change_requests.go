@@ -678,6 +678,51 @@ func listChangeRequests(projectID int, environment, status, query string) ([]cha
 	return out, nil
 }
 
+// listChangeRequestsForWorkspace loads only actionable or failed changes for Overview.
+func listChangeRequestsForWorkspace(projectID int, failedOnly bool, limit int) ([]changeRequestRecord, error) {
+	if DB == nil {
+		return []changeRequestRecord{}, nil
+	}
+	if limit <= 0 {
+		limit = 40
+	}
+	sqlQuery := changeRequestSelect()
+	args := []any{}
+	where := []string{}
+	if projectID > 0 {
+		args = append(args, projectID)
+		where = append(where, fmt.Sprintf("c.project_id = $%d", len(args)))
+	}
+	if failedOnly {
+		where = append(where, "LOWER(COALESCE(c.status, '')) = 'failed'")
+	} else {
+		where = append(where, "LOWER(COALESCE(c.status, '')) IN ('monitoring', 'new', 'implementing')")
+	}
+	if len(where) > 0 {
+		sqlQuery += " WHERE " + strings.Join(where, " AND ")
+	}
+	args = append(args, limit)
+	sqlQuery += fmt.Sprintf(" ORDER BY c.updated_at DESC, c.id DESC LIMIT $%d", len(args))
+	rows, cancel, err := queryRowsWithTimeout(sqlQuery, args...)
+	if err != nil {
+		if strings.Contains(err.Error(), "does not exist") {
+			return []changeRequestRecord{}, nil
+		}
+		return nil, err
+	}
+	defer cancel()
+	defer rows.Close()
+	out := []changeRequestRecord{}
+	for rows.Next() {
+		item, err := scanChangeRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *item)
+	}
+	return out, nil
+}
+
 func prepareManualChange(payload parsedChangeWebhook, author string) (parsedChangeWebhook, error) {
 	payload.Title = strings.TrimSpace(payload.Title)
 	payload.Environment = normalizeChangeEnvironment(payload.Environment)

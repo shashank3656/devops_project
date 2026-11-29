@@ -17,7 +17,13 @@ import { environmentMatches } from '../lib/operationalViews';
 import { loadTicketAudience } from '../lib/ticketAudience';
 import { readRecentServices, type RecentService } from '../lib/recentServices';
 import ServiceSetupChecklist from '../components/ServiceSetupChecklist';
-import { buildPlatformSetupSteps, buildServiceSetupOptional, buildServiceSetupSteps, type ServiceSetupFields } from '../lib/serviceSetup';
+import {
+  buildPlatformSetupSteps,
+  buildServiceSetupOptional,
+  buildServiceSetupSteps,
+  resolvePlatformSetupFlags,
+  type ServiceSetupFields,
+} from '../lib/serviceSetup';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const emptyWorkspace: WorkspacePayload = {
@@ -46,6 +52,7 @@ export default function DevOpsDashboard() {
   const apiUrl = useApiUrl();
   const [workspace, setWorkspace] = useState<WorkspacePayload>(emptyWorkspace);
   const [loading, setLoading] = useState(true);
+  const [queueLoading, setQueueLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [serviceCount, setServiceCount] = useState<number | null>(null);
   const [waitingReviewCount, setWaitingReviewCount] = useState<number | null>(null);
@@ -70,7 +77,10 @@ export default function DevOpsDashboard() {
       routerRef.current.replace('/login');
       return;
     }
-    if (!opts?.silent) setLoading(true);
+    if (!opts?.silent) {
+      setLoading(true);
+      setQueueLoading(true);
+    }
     setError(null);
     const current = readWorkspaceScope();
     const headers = { Authorization: `Bearer ${token}` };
@@ -92,7 +102,65 @@ export default function DevOpsDashboard() {
     if (current.environment.trim()) reviewParams.set('environment', current.environment);
     const reviewUrl = `${apiUrl}/api/devops/requests?${reviewParams.toString()}`;
     const optionalJson = (url: string) => fetch(url, { headers }).then(async (res) => (res.ok ? res.json() : null)).catch(() => null);
-    Promise.all([
+    const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> => (
+      new Promise<T>((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms);
+        promise.then(
+          (value) => {
+            window.clearTimeout(timer);
+            resolve(value);
+          },
+          (err: unknown) => {
+            window.clearTimeout(timer);
+            reject(err);
+          },
+        );
+      })
+    );
+
+    // Platform setup / scorecards load independently so Overview is usable while /workspace catches up.
+    const platformLoad = Promise.all([
+      optionalJson(`${apiUrl}/api/devops/projects`),
+      optionalJson(`${apiUrl}/api/devops/cloud/accounts`),
+      optionalJson(`${apiUrl}/api/devops/cost-digest`),
+      optionalJson(`${apiUrl}/api/devops/k8s-connections`),
+      fetch(serviceUrl, { headers }).then(async (res) => (res.ok ? res.json() : null)).catch(() => null),
+      optionalJson(`${apiUrl}/api/devops/monitor-findings?limit=1`),
+      fetch(reviewUrl, { headers }).then(async (res) => {
+        if (res.status === 401) {
+          routerRef.current.replace('/login');
+          return null;
+        }
+        if (!res.ok) return null;
+        return res.json();
+      }).catch(() => null),
+    ]).then(([projectsBody, cloudBody, costBody, k8sBody, servicesBody, findingsBody, reviewBody]) => {
+      const incomplete = servicesBody?.setup && typeof servicesBody.setup === 'object' ? servicesBody.setup as ServiceSetupFields : null;
+      setServiceCount(typeof servicesBody?.total === 'number' ? servicesBody.total : null);
+      setWaitingReviewCount(typeof reviewBody?.total_count === 'number' ? reviewBody.total_count : null);
+      setSetupService(incomplete && (Number(incomplete.id) || 0) > 0 ? {
+        ...incomplete,
+        id: Number(incomplete.id) || 0,
+        name: String(incomplete.service || 'Service'),
+      } : null);
+      setPlatformFlags(resolvePlatformSetupFlags({
+        projectsBody,
+        cloudBody,
+        costBody,
+        k8sBody,
+        servicesBody,
+        findingsBody,
+        scopedProjectId: current.projectId,
+        setupProjectId: incomplete?.project_id,
+      }));
+    }).catch(() => {
+      setPlatformFlags(resolvePlatformSetupFlags({ scopedProjectId: current.projectId }));
+    }).finally(() => {
+      // Scorecards can render without waiting on the slower action queue.
+      if (!opts?.silent) setLoading(false);
+    });
+
+    const queueLoad = withTimeout(
       fetch(workspaceUrl, { headers }).then(async (res) => {
         if (res.status === 401) {
           routerRef.current.replace('/login');
@@ -101,83 +169,40 @@ export default function DevOpsDashboard() {
         if (!res.ok) throw new Error(`Home could not load (${res.status}).`);
         return res.json();
       }),
-      fetch(serviceUrl, { headers }).then(async (res) => (res.ok ? res.json() : null)),
-      fetch(reviewUrl, { headers }).then(async (res) => {
-        if (res.status === 401) {
-          routerRef.current.replace('/login');
-          return null;
-        }
-        if (!res.ok) return null;
-        return res.json();
-      }),
-      optionalJson(`${apiUrl}/api/devops/projects`),
-      optionalJson(`${apiUrl}/api/devops/cloud/accounts`),
-      optionalJson(`${apiUrl}/api/devops/cost-digest`),
-      optionalJson(`${apiUrl}/api/devops/k8s-connections`),
-    ])
-      .then(([data, servicesBody, reviewBody, projectsBody, cloudBody, costBody, k8sBody]) => {
-        if (!data?.workspace) throw new Error('Home response was empty.');
-        const summaryTotal = typeof servicesBody?.total === 'number' ? servicesBody.total : null;
-        setServiceCount(summaryTotal);
-        const reviewTotal = typeof reviewBody?.total_count === 'number' ? reviewBody.total_count : null;
-        setWaitingReviewCount(reviewTotal);
-        const incomplete = servicesBody?.setup && typeof servicesBody.setup === 'object' ? servicesBody.setup as ServiceSetupFields : null;
-        setSetupService(incomplete && (Number(incomplete.id) || 0) > 0 ? {
-          ...incomplete,
-          id: Number(incomplete.id) || 0,
-          name: String(incomplete.service || 'Service'),
-        } : null);
-        const projects = Array.isArray(projectsBody?.projects) ? projectsBody.projects : [];
-        const cloudAccounts = Array.isArray(cloudBody?.accounts)
-          ? cloudBody.accounts
-          : Array.isArray(cloudBody?.cloud_accounts)
-            ? cloudBody.cloud_accounts
-            : [];
-        const connections = Array.isArray(k8sBody?.connections) ? k8sBody.connections : Array.isArray(k8sBody?.items) ? k8sBody.items : [];
-        const hasBilling = Boolean(
-          costBody && (
-            (typeof costBody.total === 'number' && costBody.total > 0) ||
-            (typeof costBody.month_total === 'number' && costBody.month_total > 0) ||
-            (Array.isArray(costBody.projects) && costBody.projects.length > 0) ||
-            (Array.isArray(costBody.accounts) && costBody.accounts.length > 0) ||
-            Boolean(costBody.has_import || costBody.imported)
-          ),
-        );
-        setPlatformFlags({
-          hasProject: projects.length > 0 || (summaryTotal !== null && summaryTotal > 0) || Boolean(incomplete?.project_id),
-          hasCloud: cloudAccounts.length > 0,
-          hasBilling,
-          hasCluster: connections.length > 0,
-          hasScans: false,
-        });
-        return loadTicketAudience(apiUrl).then((audience) => {
-          setUpdatedAt(new Date());
-          const nextWorkspace = audience.scope === 'all' ? data.workspace : { ...data.workspace, activity: [] };
-          const nextIds = [
-            ...(nextWorkspace.needs_you || []),
-            ...(nextWorkspace.failed || []),
-          ].map((item: QueueItem) => item.id);
-          if (knownActionIds.current.size > 0) {
-            const fresh = nextIds.filter((id: string) => !knownActionIds.current.has(id));
-            if (fresh.length) {
-              setToast(fresh.length === 1 ? 'New item in Needs my action' : `${fresh.length} new items in Needs my action`);
-              window.setTimeout(() => setToast(''), 5000);
-            }
+      12_000,
+      'Action queue',
+    ).then((data) => {
+      if (!data?.workspace) throw new Error('Home response was empty.');
+      return loadTicketAudience(apiUrl).then((audience) => {
+        setUpdatedAt(new Date());
+        const nextWorkspace = audience.scope === 'all' ? data.workspace : { ...data.workspace, activity: [] };
+        const nextIds = [
+          ...(nextWorkspace.needs_you || []),
+          ...(nextWorkspace.failed || []),
+        ].map((item: QueueItem) => item.id);
+        if (knownActionIds.current.size > 0) {
+          const fresh = nextIds.filter((id: string) => !knownActionIds.current.has(id));
+          if (fresh.length) {
+            setToast(fresh.length === 1 ? 'New item in Needs my action' : `${fresh.length} new items in Needs my action`);
+            window.setTimeout(() => setToast(''), 5000);
           }
-          knownActionIds.current = new Set(nextIds);
-          setWorkspace(nextWorkspace);
-        });
-      })
-      .catch((err: Error) => {
-        setWorkspace(emptyWorkspace);
-        setServiceCount(null);
-        setWaitingReviewCount(null);
-        setSetupService(null);
-        setOnCallReady(false);
-        setPlatformFlags({ hasProject: false, hasCloud: false, hasBilling: false, hasCluster: false, hasScans: false });
-        setError(err?.message || 'Home could not load.');
-      })
-      .finally(() => setLoading(false));
+        }
+        knownActionIds.current = new Set(nextIds);
+        setWorkspace(nextWorkspace);
+        setError(null);
+      });
+    }).catch((err: Error) => {
+      setWorkspace(emptyWorkspace);
+      setOnCallReady(false);
+      setPlatformFlags((prev) => (
+        prev.hasProject || !current.projectId.trim()
+          ? prev
+          : resolvePlatformSetupFlags({ scopedProjectId: current.projectId })
+      ));
+      setError(err?.message || 'Home could not load.');
+    }).finally(() => setQueueLoading(false));
+
+    void Promise.all([platformLoad, queueLoad]);
   }, [apiUrl]);
 
   useEffect(() => {
@@ -315,18 +340,18 @@ export default function DevOpsDashboard() {
                 <FreshnessIndicator
                   updatedAt={updatedAt}
                   live={!error}
-                  loading={loading}
+                  loading={queueLoading}
                   onRefresh={() => loadWorkspace()}
                   label="Action list"
                 />
                 <span className="ops-card__head-status" aria-live="polite">
-                  {loading ? 'Loading…' : error ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
+                  {queueLoading ? 'Loading…' : error ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
                 </span>
               </div>
             </div>
             <WorkQueue
               items={actionItems}
-              loading={loading}
+              loading={queueLoading}
               emptyPresentation="success"
               error={error || ''}
               onRetry={() => loadWorkspace()}

@@ -215,12 +215,92 @@ export function buildServiceSetupOptional(item: ServiceSetupFields): ServiceSetu
   ];
 }
 
-export function buildPlatformSetupSteps(flags: {
+export type PlatformSetupFlags = {
   hasProject: boolean;
   hasCloud: boolean;
   hasBilling: boolean;
   hasCluster: boolean;
   hasScans: boolean;
+};
+
+/**
+ * Derive platform setup completion from live API payloads (and optional workspace scope).
+ * Completion is server-driven — not browser-local progress.
+ */
+export function resolvePlatformSetupFlags(input: {
+  projectsBody?: unknown;
+  cloudBody?: unknown;
+  costBody?: unknown;
+  k8sBody?: unknown;
+  servicesBody?: unknown;
+  findingsBody?: unknown;
+  /** Workspace scope project id, when the user already selected a project. */
+  scopedProjectId?: string | number | null;
+  /** Incomplete service setup row may already carry a project_id. */
+  setupProjectId?: string | number | null;
+}): PlatformSetupFlags {
+  const projectsBody = asRecord(input.projectsBody);
+  const cloudBody = asRecord(input.cloudBody);
+  const costBody = asRecord(input.costBody);
+  const k8sBody = asRecord(input.k8sBody);
+  const servicesBody = asRecord(input.servicesBody);
+  const findingsBody = asRecord(input.findingsBody);
+
+  const projects = Array.isArray(projectsBody.projects) ? projectsBody.projects : [];
+  const cloudAccounts = Array.isArray(cloudBody.accounts)
+    ? cloudBody.accounts
+    : Array.isArray(cloudBody.cloud_accounts)
+      ? cloudBody.cloud_accounts
+      : [];
+  const connections = Array.isArray(k8sBody.connections)
+    ? k8sBody.connections
+    : Array.isArray(k8sBody.items)
+      ? k8sBody.items
+      : [];
+  const summaryTotal = typeof servicesBody.total === 'number' ? servicesBody.total : null;
+  const scopedProjectId = String(input.scopedProjectId ?? '').trim();
+  const setupProjectId = Number(input.setupProjectId) || 0;
+  const hasBilling = Boolean(
+    costBody && (
+      (typeof costBody.total === 'number' && costBody.total > 0) ||
+      (typeof costBody.month_total === 'number' && costBody.month_total > 0) ||
+      (Array.isArray(costBody.projects) && costBody.projects.length > 0) ||
+      (Array.isArray(costBody.accounts) && costBody.accounts.length > 0) ||
+      Boolean(costBody.has_import || costBody.imported)
+    ),
+  );
+  const findings = Array.isArray(findingsBody.findings)
+    ? findingsBody.findings
+    : Array.isArray(findingsBody.items)
+      ? findingsBody.items
+      : [];
+  const findingsTotal =
+    typeof findingsBody.total === 'number'
+      ? findingsBody.total
+      : typeof findingsBody.total_count === 'number'
+        ? findingsBody.total_count
+        : findings.length;
+  const hasScans = Boolean(
+    findingsTotal > 0 ||
+    findingsBody.connected === true ||
+    findingsBody.has_scans === true ||
+    findingsBody.scanner_connected === true,
+  );
+
+  return {
+    hasProject:
+      projects.length > 0 ||
+      scopedProjectId !== '' ||
+      setupProjectId > 0 ||
+      (summaryTotal !== null && summaryTotal > 0),
+    hasCloud: cloudAccounts.length > 0,
+    hasBilling,
+    hasCluster: connections.length > 0,
+    hasScans,
+  };
+}
+
+export function buildPlatformSetupSteps(flags: PlatformSetupFlags & {
   href: (path: string) => string;
 }): PlatformSetupStep[] {
   return [
@@ -260,4 +340,8 @@ export function buildPlatformSetupSteps(flags: {
       detail: flags.hasScans ? 'Scanner reporting' : 'Missing coverage stays Unknown, never Secure',
     },
   ];
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }

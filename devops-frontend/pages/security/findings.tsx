@@ -296,8 +296,8 @@ export default function FindingsPage() {
                   <Link href="/services" className="btn btn-secondary btn-sm">Open service inventory</Link>
                 </>
               )}
-              learnMoreHref="/security/code-scan"
-              learnMoreLabel="Code scan coverage"
+              learnMoreHref="/getting-started"
+              learnMoreLabel="Platform setup"
             />
           ) : null}
           {visibleMonitor.length ? (

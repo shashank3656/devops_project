@@ -20,22 +20,44 @@ export default function ScopeBar({
   /** Review screens keep the full project, team, and environment visible. */
   showFacts?: boolean;
 }) {
+  const projectId = typeof scope?.projectId === 'string' ? scope.projectId : '';
+  const environmentName = typeof scope?.environment === 'string' ? scope.environment : '';
+
+  const projectsForSelect = useMemo(() => {
+    if (!projectId) return projects;
+    if (projects.some((project) => String(project.id) === String(projectId))) return projects;
+    // Keep the shared-link project visible even when the catalog has not loaded yet.
+    return [
+      {
+        id: projectId,
+        name: `Project ${projectId}`,
+        environments: environmentName ? [environmentName] : [],
+      },
+      ...projects,
+    ];
+  }, [environmentName, projectId, projects]);
+
   const selected = useMemo(
-    () => projects.find((project) => String(project.id) === String(scope.projectId)) || null,
-    [projects, scope.projectId],
+    () => projectsForSelect.find((project) => String(project.id) === String(projectId)) || null,
+    [projectsForSelect, projectId],
   );
   const environments = useMemo(() => {
     const fromCatalog = (catalogEnvironments || []).map((item) => String(item || '').trim()).filter(Boolean);
-    if (scope.projectId && fromCatalog.length) {
-      return Array.from(new Set(fromCatalog));
+    let base: string[];
+    if (projectId && fromCatalog.length) {
+      base = Array.from(new Set(fromCatalog));
+    } else {
+      const fromProject = selected?.environments?.length ? selected.environments : [];
+      const fromAll = projectsForSelect.flatMap((project) => project.environments || []);
+      const unique = Array.from(new Set((fromProject.length ? fromProject : fromAll).map((item) => String(item || '').trim()).filter(Boolean)));
+      base = unique.length ? unique : FALLBACK_ENVIRONMENTS;
     }
-    const fromProject = selected?.environments?.length ? selected.environments : [];
-    const fromAll = projects.flatMap((project) => project.environments || []);
-    const unique = Array.from(new Set((fromProject.length ? fromProject : fromAll).map((item) => String(item || '').trim()).filter(Boolean)));
-    return unique.length ? unique : FALLBACK_ENVIRONMENTS;
-  }, [projects, selected, catalogEnvironments, scope.projectId]);
-  const environmentName = typeof scope?.environment === 'string' ? scope.environment : '';
-  const hasScope = Boolean(scope?.projectId || environmentName);
+    if (environmentName && !base.includes(environmentName)) {
+      return [environmentName, ...base];
+    }
+    return base;
+  }, [catalogEnvironments, environmentName, projectId, projectsForSelect, selected]);
+  const hasScope = Boolean(projectId || environmentName);
   const projectLabel = selected
     ? (selected.code ? `${selected.name} (${selected.code})` : selected.name || 'Project')
     : 'All projects';
@@ -49,17 +71,17 @@ export default function ScopeBar({
           className="ig-scope-bar__control"
           title={projectLabel}
           aria-label={`Workspace project ${projectLabel}`}
-          value={typeof scope?.projectId === 'string' ? scope.projectId : ''}
+          value={projectId}
           onChange={(event) => {
-            const projectId = event.target.value;
+            const nextProjectId = event.target.value;
             onChange({
-              projectId,
-              environment: defaultEnvironmentForProject(projects, projectId, environmentName),
+              projectId: nextProjectId,
+              environment: defaultEnvironmentForProject(projectsForSelect, nextProjectId, environmentName),
             });
           }}
         >
           <option value="">All projects</option>
-          {projects.map((project) => (
+          {projectsForSelect.map((project) => (
             <option key={String(project.id)} value={String(project.id)}>
               {project.code ? `${project.name} (${project.code})` : project.name}
             </option>
