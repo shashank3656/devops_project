@@ -5,6 +5,7 @@ import { recordReference } from '../lib/recordRef';
 import ServiceActivityTimeline from './ServiceActivityTimeline';
 import ServiceEnvironmentMatrix from './ServiceEnvironmentMatrix';
 import LinkedJiraWork from './LinkedJiraWork';
+import { statTileValue } from '../lib/statDisplay';
 
 type TabId = 'overview' | 'resources' | 'changes' | 'incidents' | 'access' | 'environments' | 'activity';
 
@@ -258,50 +259,50 @@ export default function Service360({
       {loading ? <p className="work-empty">Loading service context…</p> : null}
       {tab === 'overview' ? (
         <>
-          <div className="service-360__facts">
+          <div className="service-360__facts" aria-busy={loading}>
             <div className="service-360__fact">
               <span>Service owner team</span>
-              <strong>{loading ? 'Unknown' : ownerLabel}</strong>
+              <strong>{statTileValue(loading, ownerLabel)}</strong>
             </div>
             <div className="service-360__fact">
               <span>Repository</span>
-              <strong>{loading ? 'Unknown' : repoLabel}</strong>
+              <strong>{statTileValue(loading, repoLabel)}</strong>
             </div>
             <button type="button" onClick={() => setTab('resources')}>
               <span>Linked resources</span>
-              <strong>{loading || error ? 'Unknown' : String(resources.length)}</strong>
+              <strong>{statTileValue(loading, resources.length, { error })}</strong>
             </button>
             <button type="button" onClick={() => setTab('incidents')}>
               <span>Active incidents</span>
-              <strong>{loading || error ? 'Unknown' : String(activeIncidents.length)}</strong>
+              <strong>{statTileValue(loading, activeIncidents.length, { error })}</strong>
             </button>
             <button type="button" onClick={() => setTab('changes')}>
               <span>Latest change</span>
-              <strong>{loading || error ? 'Unknown' : latestChange ? (latestChange.change_number || recordReference('CHG', latestChange.id)) : 'Unknown'}</strong>
-              <small>{loading || error ? 'Unknown' : latestChange?.status ? latestChange.status.replaceAll('_', ' ') : 'Unknown'}</small>
+              <strong>{statTileValue(loading, latestChange ? (latestChange.change_number || recordReference('CHG', latestChange.id)) : null, { error })}</strong>
+              <small>{statTileValue(loading, latestChange?.status ? latestChange.status.replaceAll('_', ' ') : null, { error })}</small>
             </button>
             <button type="button" onClick={() => setTab('access')}>
               <span>Access needing attention</span>
-              <strong>{loading || error ? 'Unknown' : String(accessAttention.length)}</strong>
+              <strong>{statTileValue(loading, accessAttention.length, { error })}</strong>
             </button>
             <div className="service-360__fact">
               <span>SLO</span>
               <strong>
-                {loading || error
-                  ? 'Unknown'
-                  : !slo
-                    ? 'Unknown'
-                    : (slo.samples || 0) <= 0
-                      ? 'Unknown'
-                      : slo.burned
-                        ? (slo.freeze_reason || 'Burning')
-                        : 'Inside budget'}
+                {statTileValue(
+                  loading,
+                  !slo || (slo.samples || 0) <= 0
+                    ? null
+                    : slo.burned
+                      ? (slo.freeze_reason || 'Burning')
+                      : 'Inside budget',
+                  { error },
+                )}
               </strong>
               <small><Link href="/slos">Open SLO objects</Link></small>
             </div>
             <div className="service-360__fact">
               <span>One-hop consumers</span>
-              <strong>{loading || error ? 'Unknown' : consumers.length ? String(consumers.length) : 'None recorded'}</strong>
+              <strong>{statTileValue(loading, consumers.length ? String(consumers.length) : 'None recorded', { error })}</strong>
               <small>Same team or repository. Not a proven call graph.</small>
             </div>
           </div>

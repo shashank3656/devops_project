@@ -12,11 +12,16 @@ import {
   changeScopeIncomplete,
   DeliveryVisibilityCard,
   DeploymentVerificationCard,
+  ActivityTimeline,
+  RecordActionHeader,
   ReleaseReadinessCard,
   ResourceContextPanel,
+  StatusBadge,
+  StatusStepper,
   parsePortalNumericId,
   parsePortalPathSegment,
   portalFetch,
+  type ActivityTimelineEntry,
   type ChangeDetailModel,
   type DeliveryVisibility,
   type DeploymentVerification,
@@ -27,6 +32,24 @@ import { useApiUrl } from '../../context/ApiUrlContext';
 import LinkedJiraWork from '../../components/LinkedJiraWork';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
+const CHANGE_LIFECYCLE_STEPS = [
+  { id: 'new', label: 'New' },
+  { id: 'authorized', label: 'Authorized' },
+  { id: 'scheduled', label: 'Scheduled' },
+  { id: 'implementing', label: 'Implementing' },
+  { id: 'monitoring', label: 'Monitoring' },
+  { id: 'resolved', label: 'Resolved' },
+  { id: 'closed', label: 'Closed' },
+];
+
+function changeLifecycleStep(item: ChangeDetailModel): string {
+  const status = (item.status || '').toLowerCase().replace(/\s+/g, '_');
+  if (status === 'approved' || status === 'authorized') return 'authorized';
+  if (status === 'implemented') return 'monitoring';
+  if (status === 'new' && (item.cab_status || '').toLowerCase() === 'approved') return 'authorized';
+  return status || 'new';
+}
+
 const CHANGE_STATUS_ACTIONS = new Set(['resolve', 'close', 'fail', 'cancel', 'reopen']);
 
 function toLocalInput(value?: string): string {
@@ -381,45 +404,119 @@ export default function ChangeDetailPage() {
     };
   }, [item, isManager, finished, acting, apiUrl, resourceId]);
 
+  const activityEntries = useMemo<ActivityTimelineEntry[]>(() => {
+    if (!item) return [];
+    const entries: ActivityTimelineEntry[] = [];
+    if (item.created_at) {
+      entries.push({ id: 'created', at: item.created_at, title: 'Change created', detail: item.author ? `Opened by ${item.author}` : undefined });
+    }
+    if (item.cab_status === 'approved' && item.cab_approved_by_username) {
+      entries.push({ id: 'approved', title: 'Approved', actor: item.cab_approved_by_username });
+    }
+    if (item.cab_window_start) {
+      entries.push({ id: 'window', at: item.cab_window_start, title: 'Deployment window planned', detail: item.cab_window_end ? `Until ${item.cab_window_end}` : undefined });
+    }
+    if (item.release_evidence?.captured_at) {
+      entries.push({
+        id: 'evidence',
+        at: item.release_evidence.captured_at,
+        title: item.release_evidence.invalidated ? 'Release evidence invalidated' : 'Release evidence captured',
+        detail: item.release_evidence.sha ? `Snapshot ${shortEvidenceSHA(item.release_evidence.sha)}` : undefined,
+      });
+    }
+    if (item.rollout_stage) {
+      entries.push({ id: 'rollout', title: `Rollout ${item.rollout_stage}${item.rollout_halted ? ' (halted)' : ''}`, detail: item.rollout_note || undefined });
+    }
+    incidents.forEach((incident) => {
+      entries.push({
+        id: `incident-${incident.id}`,
+        kind: 'incident',
+        title: `Linked incident ${incident.incident_number || `INC${incident.id}`}`,
+        detail: `${incident.summary} · ${incident.severity} · ${incident.status}`,
+      });
+    });
+    return entries;
+  }, [item, incidents]);
+
   return (
     <DevOpsLayout>
       <Head>
         <title>{item?.change_number || 'Change'} - OpsTrellis</title>
       </Head>
       <div className="work-page">
-        <header className="work-page__head">
-          <div>
-            <p className="ops-kicker">{item?.change_number || 'Change request'}</p>
-            <h1>{item?.title || (loading ? 'Loading change' : 'Change')}</h1>
-            <p>
-              {item
-                ? [item.status, item.priority || item.risk_level || 'No priority', item.assignee_username ? `Owner ${item.assignee_username}` : 'Owner unassigned', changeScopeIncomplete(item) ? 'Scope incomplete' : (item.project_name || 'No project')].filter(Boolean).join(' · ')
-                : 'Approval, schedule, and implementation for this change.'}
-            </p>
-            {item ? (
-              <ExecutionStage
-                status={item.status}
-                recovery={
-                  isManager && item.previous_sha ? (
-                    <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={applyRollback}>
-                      Roll back to {item.previous_sha.slice(0, 7)}
-                    </button>
-                  ) : (
-                    <Link href="/changes/new" className="btn btn-secondary">Start a follow-up change</Link>
-                  )
-                }
-              />
+        <RecordActionHeader
+          idLabel={item?.change_number || 'Change request'}
+          title={item?.title || (loading ? 'Loading change' : 'Change')}
+          badges={
+            item ? (
+              <>
+                <StatusBadge kind="status" value={item.status || 'new'} />
+                {item.priority ? <StatusBadge kind="priority" value={item.priority} /> : null}
+                {item.risk_level ? <StatusBadge kind="risk" value={item.risk_level} label={`Risk ${item.risk_level}`} /> : null}
+                {!changeScopeIncomplete(item) && item.environment ? <StatusBadge kind="environment" value={item.environment} /> : null}
+              </>
+            ) : null
+          }
+          meta={
+            item
+              ? [item.assignee_username ? `Owner ${item.assignee_username}` : 'Owner unassigned', changeScopeIncomplete(item) ? 'Scope incomplete' : (item.project_name || 'No project')].filter(Boolean).join(' · ')
+              : 'Approval, schedule, and implementation for this change.'
+          }
+          actions={
+            <>
+              {item && detailActions?.canApprove ? (
+                <button type="button" className="btn btn-primary" disabled={!!acting} onClick={detailActions.onApprove}>
+                  {acting === 'approve' ? 'Approving…' : 'Approve request'}
+                </button>
+              ) : null}
+              {item && detailActions?.canSchedule ? (
+                <button type="button" className="btn btn-primary" disabled={!!acting} onClick={detailActions.onSchedule}>
+                  {acting === 'schedule' ? 'Scheduling…' : 'Schedule'}
+                </button>
+              ) : null}
+              {item && detailActions?.canImplement ? (
+                <button type="button" className="btn btn-primary" disabled={!!acting} onClick={detailActions.onImplement}>
+                  {acting === 'implement' ? 'Starting…' : 'Implement'}
+                </button>
+              ) : null}
+              {item && detailActions?.canResolve && !finished ? (
+                <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={detailActions.onResolve}>
+                  {acting === 'resolve' ? 'Resolving…' : 'Resolve'}
+                </button>
+              ) : null}
+              {item && detailActions?.canReopen && finished ? (
+                <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={detailActions.onReopen}>
+                  {acting === 'reopen' ? 'Reopening…' : 'Reopen'}
+                </button>
+              ) : null}
+              {item && !finished && isManager && item.previous_sha ? (
+                <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={applyRollback}>
+                  {acting === 'rollback' ? 'Recording…' : `Roll back to ${item.previous_sha.slice(0, 7)}`}
+                </button>
+              ) : null}
+              <Link href="/changes" className="btn btn-secondary">Back to changes</Link>
+            </>
+          }
+        />
+        {item ? (
+          <>
+            {status !== 'failed' && status !== 'cancelled' ? (
+              <StatusStepper steps={CHANGE_LIFECYCLE_STEPS} current={changeLifecycleStep(item)} label="Change lifecycle" />
             ) : null}
-          </div>
-          <div className="request-actions" style={{ marginTop: 0 }}>
-            {item && !finished && isManager && item.previous_sha ? (
-              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={applyRollback}>
-                {acting === 'rollback' ? 'Recording…' : `Roll back to ${item.previous_sha.slice(0, 7)}`}
-              </button>
-            ) : null}
-            <Link href="/changes" className="btn btn-secondary">Back to changes</Link>
-          </div>
-        </header>
+            <ExecutionStage
+              status={item.status}
+              recovery={
+                isManager && item.previous_sha ? (
+                  <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={applyRollback}>
+                    Roll back to {item.previous_sha.slice(0, 7)}
+                  </button>
+                ) : (
+                  <Link href="/changes/new" className="btn btn-secondary">Start a follow-up change</Link>
+                )
+              }
+            />
+          </>
+        ) : null}
 
         {error ? <div className="alert alert-error">{error}</div> : null}
         {loading ? <p className="work-empty">Loading change…</p> : null}
@@ -503,6 +600,12 @@ export default function ChangeDetailPage() {
               resourceId={resourceId}
               hideDelivery
             />
+            {activityEntries.length ? (
+              <section className="work-board" aria-label="Change activity">
+                <h2 className="chg-detail__section-title">Activity</h2>
+                <ActivityTimeline entries={activityEntries} label="Change activity" />
+              </section>
+            ) : null}
             {(brief?.headline || incidents.length || blastRadius.length || drift?.drifted || item.files?.length || delivery) ? (
             <aside className="work-board">
               <DeliveryVisibilityCard delivery={delivery} portal="devops" />

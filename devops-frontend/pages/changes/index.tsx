@@ -2,18 +2,48 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BulkBar, ChangeCatalogTable, CopyButton, InspectorDrawer, SavedViews, useSavedFilterViews, type ChangeCatalogRow, type RowKey, type SavedView } from '@infragate/ui';
+import {
+  BulkBar,
+  ChangeCatalogTable,
+  ColumnChooser,
+  CopyButton,
+  EmptyState,
+  FreshnessIndicator,
+  InspectorDrawer,
+  PageFilters,
+  SavedViews,
+  useSavedFilterViews,
+  type ChangeCatalogRow,
+  type ColumnChooserOption,
+  type RowKey,
+  type SavedView,
+} from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import BlockedAction from '../../components/BlockedAction';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, environmentMatches } from '../../lib/operationalViews';
 
-type ChangeView = { team: string; environment: string; mine: string; unassigned: string; query: string; status: string; type: string };
+type ChangeView = { team: string; environment: string; mine: string; unassigned: string; awaiting: string; query: string; status: string; type: string };
+
+/** Statuses that still need the assignee (matches workspaceChangeNeedsAction + scheduled). */
+const AWAITING_ACTION_STATUSES = new Set(['new', 'scheduled', 'implementing', 'monitoring']);
+
+const CHANGE_COLUMNS_STORAGE_KEY = 'opstrellis-change-columns';
+const CHANGE_POLL_MS = 45_000;
+const CHANGE_COLUMN_OPTIONS: ColumnChooserOption[] = [
+  { id: 'priority', label: 'Priority' },
+  { id: 'environment', label: 'Environment' },
+  { id: 'risk', label: 'Risk' },
+  { id: 'type', label: 'Type' },
+  { id: 'created', label: 'Created' },
+  { id: 'incidents', label: 'Incidents' },
+];
 
 const CHANGE_VIEW_PRESETS: SavedView<ChangeView>[] = [
-  ...OPERATIONS_VIEW_PRESETS.map((preset) => ({ name: preset.name, filters: { ...preset.filters, query: '', status: '', type: '' } })),
-  { name: 'Changes awaiting my approval', filters: { team: '', environment: '', mine: '1', unassigned: '', query: '', status: 'new', type: '' } },
-  { name: 'Failed changes', filters: { team: '', environment: '', mine: '', unassigned: '', query: '', status: 'failed', type: '' } },
+  ...OPERATIONS_VIEW_PRESETS.map((preset) => ({ name: preset.name, filters: { ...preset.filters, query: '', status: '', type: '', awaiting: '' } })),
+  // Assignee + open action states — not status=new alone (that hides implementing changes).
+  { name: 'Changes awaiting my approval', filters: { team: '', environment: '', mine: '1', unassigned: '', awaiting: '1', query: '', status: '', type: '' } },
+  { name: 'Failed changes', filters: { team: '', environment: '', mine: '', unassigned: '', awaiting: '', query: '', status: 'failed', type: '' } },
 ];
 
 function currentUsername(): string {
@@ -163,11 +193,14 @@ export default function ChangesCatalogPage() {
   const [typeFilter, setTypeFilter] = useState('');
   const [mine, setMine] = useState(false);
   const [unassigned, setUnassigned] = useState(false);
+  const [awaiting, setAwaiting] = useState(false);
   const [environmentFilter, setEnvironmentFilter] = useState('');
   const [preview, setPreview] = useState<ChangeCatalogRow | null>(null);
   const [filtersReady, setFiltersReady] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<RowKey>>(new Set());
   const [copied, setCopied] = useState(false);
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const webhookUrl = `${apiUrl.replace(/\/$/, '')}/api/webhooks/change`;
   const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
   const { remoteViews, ready: savedViewsReady, saveRemote, deleteRemote } = useSavedFilterViews<ChangeView>({
@@ -178,10 +211,10 @@ export default function ChangesCatalogPage() {
     portal: 'devops',
   });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     try {
       const params = new URLSearchParams();
@@ -209,15 +242,32 @@ export default function ChangesCatalogPage() {
         return;
       }
       setItems(changes);
+      setUpdatedAt(new Date());
     } catch {
       setError('Failed to load changes');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [apiUrl, query, router.query.environment, router.query.project_id, statusFilter, typeFilter]);
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(CHANGE_COLUMNS_STORAGE_KEY);
+      if (stored) setHiddenColumns(stored.split(',').map((id) => id.trim()).filter(Boolean));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true);
+    }, CHANGE_POLL_MS);
+    return () => window.clearInterval(id);
   }, [load]);
 
   useEffect(() => {
@@ -227,6 +277,7 @@ export default function ChangesCatalogPage() {
     setQuery(queryValue(router.query.q));
     setMine(router.query.mine === '1');
     setUnassigned(router.query.unassigned === '1');
+    setAwaiting(router.query.awaiting === '1');
     setEnvironmentFilter(queryValue(router.query.environment));
     setFiltersReady(true);
   }, [filtersReady, router.isReady, router.query]);
@@ -242,16 +293,17 @@ export default function ChangesCatalogPage() {
     if (query.trim()) next.q = query.trim();
     if (mine) next.mine = '1';
     if (unassigned) next.unassigned = '1';
+    if (awaiting) next.awaiting = '1';
     const current = new URLSearchParams();
     Object.entries(next).forEach(([key, value]) => current.set(key, value));
     const existing = new URLSearchParams();
-    ['project_id', 'environment', 'status', 'change_type', 'q', 'mine', 'unassigned'].forEach((key) => {
+    ['project_id', 'environment', 'status', 'change_type', 'q', 'mine', 'unassigned', 'awaiting'].forEach((key) => {
       const value = queryValue(router.query[key]);
       if (value) existing.set(key, value);
     });
     if (current.toString() === existing.toString()) return;
     void router.replace({ pathname: '/changes', query: next }, undefined, { shallow: true });
-  }, [environmentFilter, filtersReady, mine, query, router, statusFilter, typeFilter, unassigned]);
+  }, [awaiting, environmentFilter, filtersReady, mine, query, router, statusFilter, typeFilter, unassigned]);
 
   const environmentOptions = useMemo(() => {
     return Array.from(new Set(items.map((item) => (item.environment || '').trim()).filter((value) => value && value.toLowerCase() !== 'unspecified'))).sort();
@@ -267,17 +319,49 @@ export default function ChangesCatalogPage() {
         if (!username || assignee !== username) return false;
       }
       if (unassigned && (item.assignee_username || '').trim()) return false;
+      if (awaiting && !AWAITING_ACTION_STATUSES.has(String(item.status || '').toLowerCase())) return false;
       if (!needle) return true;
       return `${item.change_number} ${item.repo} ${item.title} ${item.summary || ''} ${item.service} ${item.sha} ${item.pr_number}`
         .toLowerCase()
         .includes(needle);
     });
-  }, [environmentFilter, items, mine, query, unassigned]);
+  }, [awaiting, environmentFilter, items, mine, query, unassigned]);
 
   const implementedCount = items.filter((item) => item.status === 'implemented' || item.status === 'monitoring' || item.status === 'resolved' || item.status === 'closed').length;
   const failedCount = items.filter((item) => item.status === 'failed').length;
   const watchingCount = items.filter((item) => item.status === 'monitoring' || item.status === 'implemented').length;
-  const pendingApprove = items.filter((item) => item.status === 'new' && item.cab_status !== 'approved').length;
+  const pendingApprove = items.filter((item) => AWAITING_ACTION_STATUSES.has(String(item.status || '').toLowerCase()) && item.cab_status !== 'approved').length;
+
+  const filterChips = [
+    query.trim() ? { key: 'query', label: 'Search', value: query.trim() } : null,
+    statusFilter ? { key: 'status', label: 'Status', value: statusFilter } : null,
+    typeFilter ? { key: 'type', label: 'Type', value: typeFilter } : null,
+    environmentFilter ? { key: 'environment', label: 'Environment', value: environmentFilter } : null,
+    mine ? { key: 'mine', label: 'Assigned', value: 'Me' } : null,
+    awaiting ? { key: 'awaiting', label: 'Action', value: 'Awaiting' } : null,
+    unassigned ? { key: 'unassigned', label: 'Assignee', value: 'Unassigned' } : null,
+  ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
+  const hasFilters = filterChips.length > 0;
+
+  const clearChangeFilters = () => {
+    setQuery('');
+    setStatusFilter('');
+    setTypeFilter('');
+    setEnvironmentFilter('');
+    setMine(false);
+    setAwaiting(false);
+    setUnassigned(false);
+  };
+
+  const removeChip = (key: string) => {
+    if (key === 'query') setQuery('');
+    if (key === 'status') setStatusFilter('');
+    if (key === 'type') setTypeFilter('');
+    if (key === 'environment') setEnvironmentFilter('');
+    if (key === 'mine') setMine(false);
+    if (key === 'awaiting') setAwaiting(false);
+    if (key === 'unassigned') setUnassigned(false);
+  };
 
   const runBulk = async (action: string) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -341,27 +425,28 @@ export default function ChangesCatalogPage() {
 
         {error ? <div className="alert alert-error">{error}</div> : null}
 
-        <section className="changes-facts" aria-label="Change summary">
-          <div><span>Changes</span><strong>{loading ? 'Unknown' : items.length}</strong></div>
-          <div><span>Awaiting approval</span><strong>{loading ? 'Unknown' : pendingApprove}</strong></div>
-          <div><span>Watching</span><strong>{loading ? 'Unknown' : watchingCount}</strong></div>
-          <div><span>Shipped</span><strong>{loading ? 'Unknown' : implementedCount}</strong></div>
-          <div><span>Failed</span><strong>{loading ? 'Unknown' : failedCount}</strong></div>
+        <section className="changes-facts" aria-label="Change summary" aria-busy={loading}>
+          <div><span>Changes</span><strong>{loading ? '—' : items.length}</strong></div>
+          <div><span>Awaiting approval</span><strong>{loading ? '—' : pendingApprove}</strong></div>
+          <div><span>Watching</span><strong>{loading ? '—' : watchingCount}</strong></div>
+          <div><span>Shipped</span><strong>{loading ? '—' : implementedCount}</strong></div>
+          <div><span>Failed</span><strong>{loading ? '—' : failedCount}</strong></div>
         </section>
 
         <SavedViews<ChangeView>
           storageKey={OPERATIONS_STORAGE_KEY}
-          current={{ team: '', environment: environmentFilter, mine: mine ? '1' : '', unassigned: unassigned ? '1' : '', query, status: statusFilter, type: typeFilter }}
+          current={{ team: '', environment: environmentFilter, mine: mine ? '1' : '', unassigned: unassigned ? '1' : '', awaiting: awaiting ? '1' : '', query, status: statusFilter, type: typeFilter }}
           onApply={(next) => {
             setQuery(next.query || '');
             setStatusFilter(next.status || '');
             setTypeFilter(next.type || '');
             setMine(next.mine === '1');
             setUnassigned(next.unassigned === '1');
+            setAwaiting(next.awaiting === '1');
             setEnvironmentFilter(next.environment || '');
           }}
           presets={CHANGE_VIEW_PRESETS}
-          canSave={Boolean(query.trim() || statusFilter || typeFilter || mine || unassigned || environmentFilter)}
+          canSave={Boolean(query.trim() || statusFilter || typeFilter || mine || unassigned || awaiting || environmentFilter)}
           serverViews={savedViewsReady ? remoteViews : undefined}
           onServerSave={saveRemote}
           onServerDelete={deleteRemote}
@@ -428,8 +513,22 @@ export default function ChangesCatalogPage() {
                 ))}
               </select>
               <button type="button" className={`btn btn-sm ${mine ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={mine} onClick={() => setMine((value) => !value)}>Mine</button>
+              <button type="button" className={`btn btn-sm ${awaiting ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={awaiting} onClick={() => setAwaiting((value) => !value)} title="New, scheduled, implementing, or monitoring">Awaiting action</button>
               <button type="button" className={`btn btn-sm ${unassigned ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={unassigned} onClick={() => setUnassigned((value) => !value)}>Unassigned</button>
             </div>
+          </div>
+          <PageFilters chips={filterChips} onRemoveChip={removeChip} onClear={hasFilters ? clearChangeFilters : undefined} />
+          <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 0' }}>
+            <span className="ig-table-toolbar__count" role="status">
+              {loading ? 'Loading…' : `Showing ${visible.length} of ${items.length} change${items.length === 1 ? '' : 's'}`}
+            </span>
+            <ColumnChooser
+              storageKey={CHANGE_COLUMNS_STORAGE_KEY}
+              options={CHANGE_COLUMN_OPTIONS}
+              hidden={hiddenColumns}
+              onChange={setHiddenColumns}
+            />
+            <FreshnessIndicator updatedAt={updatedAt} live loading={loading} onRefresh={() => void load()} label="Changes" />
           </div>
           <ChangeCatalogTable
             rows={visible}
@@ -438,39 +537,50 @@ export default function ChangesCatalogPage() {
             selectable
             selectedKeys={selectedKeys}
             onSelectionChange={setSelectedKeys}
+            hiddenColumns={hiddenColumns}
+            rowVersion={(item) => `${item.status || ''}:${item.cab_status || ''}`}
             empty={
-              <div className="empty-state">
-                <p>No changes yet. Create from a pull request, or point a CI job at the webhook when code merges to main. A linked PR does not complete or deploy.</p>
-                <Link href="/changes/new" className="btn btn-primary btn-sm">Create from PR</Link>
-              </div>
+              hasFilters ? (
+                <EmptyState
+                  icon="○"
+                  title="No changes match these filters"
+                  body="Clear a filter or two to bring the catalog back."
+                  action={<button type="button" className="btn btn-secondary btn-sm" onClick={clearChangeFilters}>Clear filters</button>}
+                />
+              ) : (
+                <EmptyState
+                  icon="⇄"
+                  title="No changes yet"
+                  body="Create a change from a pull request, or record merges automatically with the change webhook."
+                  action={<Link href="/changes/new" className="btn btn-primary btn-sm">Create from PR</Link>}
+                  learnMoreHref="/operations/webhooks"
+                  learnMoreLabel="Set up the change webhook"
+                />
+              )
             }
             onOpen={(item) => setPreview(item)}
           />
         </section>
 
-        <section className="portal-surface">
-          <details>
-            <summary className="portal-surface__title" style={{ cursor: 'pointer' }}>
-              Change webhook
-            </summary>
-            <div className="portal-surface__header" style={{ marginTop: 16 }}>
-              <p className="portal-surface__subtitle">
-                POST from GitHub Actions after merge to main. Send <code>X-CI-Secret</code> or HMAC. Map PR body to JSON <code>summary</code>. Omit <code>environment</code> so the Services catalog fills service, project, and env. Manual Approve / Schedule / Implement / Close are available in the catalog and detail pages. Full doc: <code>docs/CICD.md</code>.
-              </p>
-              <button type="button" className="btn btn-secondary" onClick={() => void copyWebhook()}>
+        <section className="portal-surface" aria-label="Webhook setup">
+          <div className="portal-surface__header">
+            <div>
+              <h2 className="portal-surface__title">Webhook setup</h2>
+              <p className="portal-surface__subtitle">Record merges from CI. Samples and auth details live in docs.</p>
+            </div>
+            <div className="portal-page__actions">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copyWebhook()}>
                 {copied ? 'Copied' : 'Copy webhook URL'}
               </button>
+              <Link href="/operations/webhooks" className="btn btn-secondary btn-sm">Open webhook settings</Link>
             </div>
-            <p className="portal-surface__subtitle" style={{ marginBottom: 8 }}>
-              <code className="changes-page__webhook-url">{webhookUrl}</code>
-            </p>
-            <p className="portal-surface__subtitle" style={{ marginTop: 12, fontWeight: 600 }}>
-              Sample payload, single POST after deploy. This is not a recorded event.
+          </div>
+          <details className="onboard-advanced">
+            <summary>Sample GitHub Actions</summary>
+            <p className="portal-surface__subtitle" style={{ marginTop: 12 }}>
+              Endpoint <code className="changes-page__webhook-url">{webhookUrl}</code>. Send <code>X-CI-Secret</code>. Full guide: <code>docs/CICD.md</code>.
             </p>
             <pre className="code-block changes-page__sample">{CHANGE_WEBHOOK_SAMPLE}</pre>
-            <p className="portal-surface__subtitle" style={{ marginTop: 12, fontWeight: 600 }}>
-              Sample payload, two-phase lifecycle. This is not a recorded event.
-            </p>
             <pre className="code-block changes-page__sample">{CHANGE_WEBHOOK_LIFECYCLE_SAMPLE}</pre>
           </details>
         </section>

@@ -6,6 +6,7 @@ This directory contains environment configuration files.
 
 - **`.env.example`** - Example environment variables template
 - **`.env`** - Your actual environment variables (not committed to git)
+- **`prod-ca-2021.crt`** - Public Supabase Root 2021 CA for managed Postgres TLS (`DB_SSLROOTCERT`)
 
 ## Setup
 

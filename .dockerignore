@@ -7,9 +7,12 @@
 README.md
 DOCKER_COMPOSE.md
 
-# Environment files (allow config/.env* into backend images)
+# Environment files — never bake real secrets or APP_ENV=local into images
 /.env
 /.env.local
+config/.env
+config/.env.local
+!**/.env.example
 
 # IDE
 .vscode

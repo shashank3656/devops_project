@@ -98,8 +98,8 @@ function ServiceCostStrip({
   apiUrl: string;
   token: string;
 }) {
-  const [display, setDisplay] = useState('Unknown');
-  const [note, setNote] = useState('Operating cost stays Unknown until a billed line is allocated to this service.');
+  const [display, setDisplay] = useState('—');
+  const [note, setNote] = useState('Loading operating cost…');
   const [windowLabel, setWindowLabel] = useState('');
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
@@ -148,12 +148,14 @@ function ServiceCostStrip({
 }
 
 function ServiceCertificates({
+  serviceId,
   serviceName,
   projectId,
   environment,
   apiUrl,
   token,
 }: {
+  serviceId?: number;
   serviceName: string;
   projectId?: number;
   environment?: string;
@@ -169,7 +171,11 @@ function ServiceCertificates({
       .then((data) => setRows(Array.isArray(data?.assets) ? data.assets : []))
       .catch(() => setRows([]));
   }, [apiUrl, serviceName, token]);
-  const registerHref = `/certificates/new?service=${encodeURIComponent(serviceName)}${projectId ? `&project_id=${projectId}` : ''}${environment ? `&environment=${encodeURIComponent(environment)}` : ''}`;
+  const registerParams = new URLSearchParams();
+  if (serviceId) registerParams.set('service_id', String(serviceId));
+  if (projectId) registerParams.set('project_id', String(projectId));
+  if (environment) registerParams.set('environment', environment);
+  const registerHref = `/certificates/new?${registerParams.toString()}`;
   return (
     <section className="portal-surface">
       <div className="portal-surface__header">
@@ -494,7 +500,6 @@ export default function ServiceDetailPage() {
                 serviceName={item.service}
                 steps={buildServiceSetupSteps(item, onCallReady)}
                 optional={buildServiceSetupOptional(item)}
-                resumeHref={buildServiceSetupSteps(item, onCallReady).find((step) => !step.done)?.href}
               />
             ) : null}
             {sessionToken ? (
@@ -661,7 +666,7 @@ export default function ServiceDetailPage() {
                       {item.dashboard_url ? <a href={item.dashboard_url} target="_blank" rel="noreferrer">Open dashboard</a> : <p className="sre-meta__empty">Grafana {known(item.grafana_uid)}</p>}
                     </section>
                     <ServiceCostStrip serviceName={item.service} apiUrl={apiUrl} token={sessionToken} />
-                    <ServiceCertificates serviceName={item.service} projectId={item.project_id} environment={item.environment} apiUrl={apiUrl} token={sessionToken} />
+                    <ServiceCertificates serviceId={item.id} serviceName={item.service} projectId={item.project_id} environment={item.environment} apiUrl={apiUrl} token={sessionToken} />
                     <section className="portal-surface">
                       <div className="portal-surface__header">
                         <div>

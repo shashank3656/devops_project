@@ -31,9 +31,54 @@ const KIND_TONES: Record<string, Tone> = {
   handover: 'medium',
 };
 
+const URGENCY_RANK: Record<string, number> = {
+  freeze: 0,
+  incident: 1,
+  blocked: 2,
+  failed: 3,
+  approval: 4,
+  waiting: 5,
+  handover: 6,
+  change: 7,
+  pr_risk: 8,
+  coverage: 9,
+  rejected: 10,
+  draft: 11,
+};
+
 function badgeTone(item: QueueItem): Tone {
   if (item.kind === 'pr_risk') return item.tone || 'medium';
   return (item.kind && KIND_TONES[item.kind]) || item.tone || 'info';
+}
+
+function sevRank(item: QueueItem): number {
+  const blob = `${item.title} ${item.meta} ${item.ref || ''}`.toLowerCase();
+  if (/\bsev\s*1\b|\bp1\b|critical/.test(blob)) return 0;
+  if (/\bsev\s*2\b|\bp2\b/.test(blob)) return 1;
+  if (/\bsev\s*3\b|\bp3\b/.test(blob)) return 2;
+  if (/\bsla\b|breach/.test(blob)) return 1;
+  return 5;
+}
+
+export function sortQueueByUrgency(items: QueueItem[]): QueueItem[] {
+  return [...items].sort((a, b) => {
+    const kindA = URGENCY_RANK[String(a.kind || '').toLowerCase()] ?? 50;
+    const kindB = URGENCY_RANK[String(b.kind || '').toLowerCase()] ?? 50;
+    if (kindA !== kindB) return kindA - kindB;
+    const sev = sevRank(a) - sevRank(b);
+    if (sev !== 0) return sev;
+    const atA = a.at ? Date.parse(a.at) : 0;
+    const atB = b.at ? Date.parse(b.at) : 0;
+    return atA - atB;
+  });
+}
+
+function primaryActionLabel(item: QueueItem): string {
+  const kind = String(item.kind || '').toLowerCase();
+  const action = (item.action || '').toLowerCase();
+  if (kind === 'incident' || action.includes('ack')) return 'Ack';
+  if (kind === 'approval' || action.includes('approve') || action.includes('review')) return 'Approve';
+  return item.action || 'Open';
 }
 
 export default function WorkQueue({
@@ -44,6 +89,8 @@ export default function WorkQueue({
   emptyPresentation = 'success',
   error = '',
   onRetry,
+  onPrimaryAction,
+  sortByUrgency = true,
 }: {
   items: QueueItem[];
   loading?: boolean;
@@ -52,6 +99,8 @@ export default function WorkQueue({
   emptyPresentation?: 'success' | 'scope' | 'empty';
   error?: string;
   onRetry?: () => void;
+  onPrimaryAction?: (item: QueueItem) => void | Promise<void>;
+  sortByUrgency?: boolean;
 }) {
   if (loading) {
     return (
@@ -101,24 +150,45 @@ export default function WorkQueue({
     );
   }
 
+  const ordered = sortByUrgency ? sortQueueByUrgency(items) : items;
+
   return (
-    <ul className="ig-home-panel ig-home-queue">
-      {items.map((item) => {
+    <ul className="ig-home-panel ig-home-queue ig-home-queue--cards-mobile">
+      {ordered.map((item) => {
         const tone = badgeTone(item);
+        const primary = primaryActionLabel(item);
+        const canMutate = Boolean(onPrimaryAction) && (primary === 'Ack' || primary === 'Approve');
         return (
-          <li key={item.id}>
-            <Link href={item.href} className="ig-home-queue__row">
+          <li key={item.id} className="ig-home-queue__item">
+            <div className="ig-home-queue__row">
               <span className={`ig-badge ig-badge--${tone}`}>{(item.kind && KIND_LABELS[item.kind]) || 'Update'}</span>
-              <span className="ig-home-queue__body">
+              <Link href={item.href} className="ig-home-queue__body">
                 <span className="ig-home-queue__title">{item.title}</span>
                 <span className="ig-home-queue__meta">{item.meta}</span>
-              </span>
+              </Link>
               <span className="ig-home-queue__ref">
                 {item.ref ? <code>{item.ref}</code> : null}
-                {item.at ? <span><RelativeTime value={item.at} /></span> : null}
+                {item.at ? (
+                  <span>
+                    <RelativeTime value={item.at} />
+                  </span>
+                ) : null}
               </span>
-              <span className="ig-home-queue__action">{item.action || 'Open'}</span>
-            </Link>
+              <span className="ig-home-queue__actions">
+                {canMutate ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void onPrimaryAction?.(item)}
+                  >
+                    {primary}
+                  </button>
+                ) : null}
+                <Link href={item.href} className="ig-home-queue__action">
+                  {canMutate ? 'Open' : primary}
+                </Link>
+              </span>
+            </div>
           </li>
         );
       })}

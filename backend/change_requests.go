@@ -681,6 +681,9 @@ func listChangeRequests(projectID int, environment, status, query string) ([]cha
 func prepareManualChange(payload parsedChangeWebhook, author string) (parsedChangeWebhook, error) {
 	payload.Title = strings.TrimSpace(payload.Title)
 	payload.Environment = normalizeChangeEnvironment(payload.Environment)
+	if _, envErr := validateSingleEnvironment(payload.Environment); envErr != nil && payload.Environment != "unspecified" {
+		return payload, envErr
+	}
 	payload.Repo = strings.TrimSpace(payload.Repo)
 	payload.SHA = strings.TrimSpace(payload.SHA)
 	payload.Service = strings.TrimSpace(payload.Service)

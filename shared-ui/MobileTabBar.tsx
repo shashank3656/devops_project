@@ -39,6 +39,7 @@ export default function MobileTabBar({ tabs, onMore, moreOpen = false, MoreIcon 
         className={`ig-tabbar__item${moreOpen || !anyActive ? ' ig-tabbar__item--active' : ''}`}
         onClick={onMore}
         aria-expanded={moreOpen}
+        aria-label={moreOpen ? 'Close more navigation' : 'Open more navigation'}
       >
         <span className="ig-tabbar__icon-wrap">
           <MoreIcon className="ig-tabbar__icon" />

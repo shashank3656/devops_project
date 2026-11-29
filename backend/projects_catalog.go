@@ -542,7 +542,7 @@ func sanitizeProjectInput(input ProjectCatalogInput) (ProjectCatalogInput, error
 	if input.Status != "active" && input.Status != "archived" && input.Status != "inactive" {
 		return input, fmt.Errorf("status must be active, inactive, or archived")
 	}
-	input.Environments = uniqueSortedStrings(input.Environments)
+	input.Environments = expandProjectEnvironments(input.Environments)
 	input.Clouds = uniqueSortedStrings(input.Clouds)
 	input.Services = uniqueSortedServices(input.Services)
 	if input.Name == "" {
@@ -593,7 +593,7 @@ func sanitizeProjectInput(input ProjectCatalogInput) (ProjectCatalogInput, error
 			return input, fmt.Errorf("duplicate team access mapping for team %d", access.TeamID)
 		}
 		seenTeams[access.TeamID] = struct{}{}
-		envs := uniqueSortedStrings(access.Environments)
+		envs := expandProjectEnvironments(access.Environments)
 		if len(envs) == 0 {
 			envs = append(envs, input.Environments...)
 		}

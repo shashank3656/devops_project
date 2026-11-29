@@ -6,7 +6,8 @@
     "dev": "next dev --webpack -p 3002",
     "build": "next build --webpack",
     "start": "next start -p 3002",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "a11y:smoke": "node ./scripts/a11y-smoke.mjs"
   },
   "dependencies": {
     "next": "^16.4.2",

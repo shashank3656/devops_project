@@ -189,14 +189,28 @@ export default function NewProblemPage() {
       .finally(() => setLoading(false));
   }, [apiUrl]);
 
+  const launchedFromIncident = useMemo(() => {
+    if (!router.isReady) return false;
+    return Object.prototype.hasOwnProperty.call(router.query, 'incident_id');
+  }, [router.isReady, router.query]);
+
   useEffect(() => {
-    const incident = typeof router.query.incident_id === 'string' ? router.query.incident_id : '';
+    if (!router.isReady) return;
+    const rawIncident = router.query.incident_id;
+    const incident = Array.isArray(rawIncident) ? rawIncident[0] || '' : typeof rawIncident === 'string' ? rawIncident : '';
     const nextTitle = typeof router.query.title === 'string' ? router.query.title : '';
     const nextPriority = typeof router.query.priority === 'string' ? router.query.priority : '';
-    if (incident) setRelatedIncidentId(incident);
+    if (incident && /^\d+$/.test(incident.trim()) && Number(incident.trim()) > 0) {
+      setRelatedIncidentId(incident.trim());
+      setError('');
+    } else if (Object.prototype.hasOwnProperty.call(router.query, 'incident_id')) {
+      // Opened from an incident with a missing/blank id — block create until a real incident is chosen.
+      setRelatedIncidentId('');
+      setError('This problem was opened from an incident, but the incident link is missing. Choose a related incident before creating it.');
+    }
     if (nextTitle) setTitle((current) => current || nextTitle);
     if (nextPriority) setPriority(nextPriority);
-  }, [router.query.incident_id, router.query.priority, router.query.title]);
+  }, [router.isReady, router.query, router.query.incident_id, router.query.priority, router.query.title]);
 
   const applyService = (name: string) => {
     setService(name);
@@ -215,6 +229,12 @@ export default function NewProblemPage() {
     if (!title.trim()) {
       focusField('problem-title', 'Short description is required');
       setError('Short description is required');
+      return;
+    }
+    const linkedIncidentId = Number(relatedIncidentId.trim());
+    if (launchedFromIncident && (!Number.isSafeInteger(linkedIncidentId) || linkedIncidentId <= 0)) {
+      focusField('problem-related-incident', 'Choose the related incident before creating this problem.');
+      setError('This problem was opened from an incident and must keep that link. Choose a related incident before creating it.');
       return;
     }
     if (!projectId) {
@@ -593,8 +613,17 @@ export default function NewProblemPage() {
                 </label>
 <label className="label">
                   Related incident
-                  <select className="input" value={relatedIncidentId} onChange={(event) => setRelatedIncidentId(event.target.value)}>
-                    <option value="">None</option>
+                  <select
+                    id="problem-related-incident"
+                    className="input"
+                    value={relatedIncidentId}
+                    required={launchedFromIncident}
+                    onChange={(event) => {
+                      setRelatedIncidentId(event.target.value);
+                      if (event.target.value.trim()) setError('');
+                    }}
+                  >
+                    <option value="">{launchedFromIncident ? 'Choose the linked incident' : 'None'}</option>
                     {scopedIncidents.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.incident_number || `INC${String(item.id).padStart(7, '0')}`}

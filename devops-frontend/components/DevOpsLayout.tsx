@@ -32,8 +32,10 @@ import {
   CommandPalette,
   MobileTabBar,
   PortalErrorBoundary,
+  ScopeChips,
   SearchTrigger,
   ScopeBar,
+  ShortcutSheet,
   ThemeToggle,
   normalizeScopeProjects,
   queryToScope,
@@ -159,10 +161,18 @@ const PAGE_TITLES: Record<string, string> = {
   '/k8s/workspace': 'Kubernetes workspace',
   '/runbooks': 'Guides',
   '/incidents': 'Incidents',
+  '/incidents/[id]': 'Incident',
+  '/incidents/[id]/edit': 'Edit incident',
+  '/incidents/new': 'Create incident',
   '/incident-workspace': 'Incident Notes',
   '/promotions': 'Promotions',
   '/changes': 'Changes',
+  '/changes/[id]': 'Change',
   '/changes/new': 'Create change request',
+  '/services/[id]': 'Service',
+  '/problems/[id]': 'Problem',
+  '/projects/[id]': 'Project',
+  '/certificates/[id]': 'Certificate',
   '/change-calendar': 'Change calendar',
   '/release-notes': 'Release notes',
   '/previews': 'Preview environments',
@@ -364,12 +374,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const profileRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const [keyboardHelp, setKeyboardHelp] = useState('');
+  const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [accessNotice, setAccessNotice] = useState('');
   const [submission, setSubmission] = useState<SubmissionResult | null>(null);
   const [seenNotifyIds, setSeenNotifyIds] = useState<string[]>([]);
   const [compactRows, setCompactRows] = useState(false);
-  const keyboardHelpTimer = useRef<number | null>(null);
+  const newMenuRef = useRef<HTMLDivElement>(null);
 
   const clearSessionAndRedirect = useCallback(() => {
     expireSession(router.asPath || '');
@@ -799,12 +810,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       const inInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
       if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !inInput) {
         e.preventDefault();
-        const msg = isManager
-          ? 'Shortcuts: ? help, g then d = Home, g then t = Requests, g then a = Approval queue'
-          : 'Shortcuts: ? help, g then d = Home';
-        setKeyboardHelp(msg);
-        if (keyboardHelpTimer.current) window.clearTimeout(keyboardHelpTimer.current);
-        keyboardHelpTimer.current = window.setTimeout(() => setKeyboardHelp(''), 10000);
+        setShortcutSheetOpen(true);
         return;
       }
       if (e.key === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey && !inInput) {
@@ -1107,7 +1113,19 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
 
   const pageTitle = getPageTitle(pathname);
   const crumbProject = scopeProjects.find((item) => String(item.id) === scope.projectId);
-  const breadcrumbs = buildBreadcrumbs(pathname, router.isReady ? router.asPath : pathname, PAGE_TITLES);
+  const crumbAsPath = (() => {
+    if (router.isReady && router.asPath) return router.asPath;
+    // Resolve [id] from query before asPath is ready so crumbs never flash "…".
+    let resolved = pathname;
+    const queryId = typeof router.query.id === 'string' ? router.query.id : '';
+    if (queryId && resolved.includes('[id]')) resolved = resolved.replace('[id]', queryId);
+    const queryOwner = typeof router.query.owner === 'string' ? router.query.owner : '';
+    const queryRepo = typeof router.query.repo === 'string' ? router.query.repo : '';
+    if (queryOwner && resolved.includes('[owner]')) resolved = resolved.replace('[owner]', queryOwner);
+    if (queryRepo && resolved.includes('[repo]')) resolved = resolved.replace('[repo]', queryRepo);
+    return resolved;
+  })();
+  const breadcrumbs = buildBreadcrumbs(pathname, crumbAsPath, PAGE_TITLES);
   const roleLabel = !user
     ? ''
     : grants.portalAccess
@@ -1117,8 +1135,11 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     : grants.daily
     ? 'Operator'
     : 'Requester';
+  // Never show "Signing in" after a real session exists — that label was sticky on every page load.
   const statusLabel = !user
-    ? 'Signing in'
+    ? sessionReady
+      ? 'Session'
+      : 'Confirming session'
     : isManager
     ? !pendingCountKnown
       ? 'Checking approvals'
@@ -1338,7 +1359,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             </button>
             <div className="devops-navbar__title-wrap">
               <span className="devops-navbar__kicker">OpsTrellis</span>
-              <h1 className="devops-navbar__title">{pageTitle}</h1>
+              {/* Shell context only — page content owns the single H1. */}
+              <p className="devops-navbar__title">{pageTitle}</p>
             </div>
             <ScopeBar
               projects={scopeProjects}
@@ -1361,11 +1383,35 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           <div className="devops-navbar__right">
             <SearchTrigger placeholder="Search tickets, services, infrastructure, people…" />
             <div className="devops-navbar__actions">
+              <div className="ig-new-menu" ref={newMenuRef}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  aria-haspopup="menu"
+                  aria-expanded={newMenuOpen}
+                  aria-label="Create new"
+                  onClick={() => {
+                    setNewMenuOpen((open) => !open);
+                    setNotifyOpen(false);
+                    setProfileOpen(false);
+                  }}
+                >
+                  + New
+                </button>
+                {newMenuOpen ? (
+                  <div className="ig-new-menu__panel" role="menu" aria-label="Create new">
+                    <Link href="/incidents/new" role="menuitem" onClick={() => setNewMenuOpen(false)}>Raise incident</Link>
+                    <Link href="/changes/new" role="menuitem" onClick={() => setNewMenuOpen(false)}>New change</Link>
+                    <Link href="/services/new" role="menuitem" onClick={() => setNewMenuOpen(false)}>Add service</Link>
+                  </div>
+                ) : null}
+              </div>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 aria-pressed={compactRows}
-                title={compactRows ? 'Comfortable rows' : 'Compact rows'}
+                aria-label={compactRows ? 'Row density: compact. Switch to comfortable rows.' : 'Row density: comfortable. Switch to compact rows.'}
+                title={compactRows ? 'Comfortable rows — more space between table rows' : 'Compact rows — tighter table spacing'}
                 onClick={() => {
                   const next = !compactRows;
                   setCompactRows(next);
@@ -1563,7 +1609,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 aria-expanded={profileOpen}
                 aria-controls="devops-profile-menu"
                 aria-busy={!user || undefined}
-                aria-label={user ? `Account menu for ${user?.username || 'your account'}` : 'Account menu, signing in'}
+                aria-label={user ? `Account menu for ${user?.username || 'your account'}` : 'Account menu, confirming session'}
               >
                 <span className="devops-navbar__avatar" aria-hidden="true">{user ? profileInitials : ''}</span>
                 <span className="devops-navbar__profile-copy">
@@ -1579,8 +1625,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               {profileOpen ? (
                 <div className="devops-navbar__profile-menu" id="devops-profile-menu" role="menu" aria-label="Account" ref={profileMenuRef}>
                   <div className="devops-navbar__profile-head" role="presentation">
-                    <strong>{user ? user.username || 'Signed in' : 'Signing in…'}</strong>
-                    <span>{roleLabel || 'Role loading'}</span>
+                    <strong>{user ? user.username || 'Signed in' : 'Confirming session…'}</strong>
+                    <span>{roleLabel || (user ? 'Role loading' : 'Session')}</span>
                   </div>
                   <Link href="/profile" role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
                     Profile settings
@@ -1649,6 +1695,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             Workspace: {crumbProject ? `${typeof crumbProject.name === 'string' ? crumbProject.name : 'Project'} · ${typeof crumbProject.team === 'string' && crumbProject.team ? crumbProject.team : 'Team unknown'} · ${String(typeof crumbProject.cloud === 'string' && crumbProject.cloud ? crumbProject.cloud : 'cloud unknown').toUpperCase()}` : 'All projects'}
             {scope.environment ? ` · ${scope.environment}` : ''}
           </span>
+          <ScopeChips projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined} />
         </div>
         <main id="main-content" tabIndex={-1} className="devops-main-new ig-page">
           {sessionError ? (
@@ -1656,14 +1703,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               <span>{sessionError}</span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.location.reload()}>
                 Retry
-              </button>
-            </div>
-          ) : null}
-          {keyboardHelp ? (
-            <div className="devops-keyboard-hint" role="status">
-              <span>{keyboardHelp}</span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setKeyboardHelp('')}>
-                Dismiss
               </button>
             </div>
           ) : null}
@@ -1676,10 +1715,25 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         moreOpen={mobileMenuOpen}
         MoreIcon={IconMenu}
       />
+      <ShortcutSheet open={shortcutSheetOpen} onClose={() => setShortcutSheetOpen(false)} />
       <CommandPalette
         apiUrl={apiUrl}
         token={typeof window === 'undefined' ? null : localStorage.getItem(DEVOPS_TOKEN_KEY)}
         commands={[
+          { id: 'raise-incident', label: 'Raise incident', href: '/incidents/new', hint: 'Action' },
+          { id: 'create-change', label: 'New change', href: '/changes/new', hint: 'Action' },
+          { id: 'ack-incidents', label: 'Ack incidents…', href: '/incidents?mine=1', hint: 'Open your open incidents' },
+          { id: 'approve-changes', label: 'Approve changes…', href: '/changes?mine=1&awaiting=1', hint: 'Changes awaiting approval' },
+          {
+            id: 'switch-scope',
+            label: 'Switch project / environment',
+            hint: 'Focus the workspace scope controls',
+            onSelect: () => {
+              const el = document.querySelector<HTMLElement>('.ig-scope-bar select, .ig-scope-bar__field select, [data-scope-project]');
+              el?.focus();
+            },
+          },
+          { id: 'getting-started', label: 'Getting started', href: '/getting-started', hint: 'Platform setup wizard' },
           { id: 'home', label: 'Home', href: '/dashboard', hint: 'Daily overview' },
           { id: 'requests', label: 'Requests', href: '/tickets', hint: 'Service desk tickets' },
           { id: 'approval-queue', label: 'Approval queue', href: '/approval-center', hint: 'Waiting for a decision' },
@@ -1692,7 +1746,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'gitops', label: 'GitOps', href: '/gitops-projects', hint: 'Git-backed projects' },
           { id: 'gitops-control', label: 'GitOps control', href: '/gitops-control', hint: 'Sync and drift' },
           { id: 'projects', label: 'Projects', href: '/projects', hint: 'Project catalog' },
-          { id: 'create-change', label: 'Create change request', href: '/changes/new', hint: 'Open a change' },
           { id: 'change-calendar', label: 'Change calendar', href: '/change-calendar', hint: 'Scheduled changes' },
           { id: 'release-notes', label: 'Release notes', href: '/release-notes', hint: 'What shipped' },
           { id: 'cost', label: 'Cost', href: '/cost', hint: 'Operating bill and request estimates' },
@@ -1708,7 +1761,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'knowledge', label: 'Knowledge', href: '/knowledge', hint: 'Articles' },
           { id: 'delivery', label: 'Delivery', href: '/deploy-intelligence', hint: 'Repositories, pull requests, pipelines' },
           { id: 'pipelines', label: 'Pipelines', href: '/pipelines', hint: 'CI runs posted onto changes' },
-        ].filter((command) => !user || pathAllowed(command.href, grants))}
+        ].filter((command) => !user || !command.href || pathAllowed(command.href, grants))}
       />
       <SupportHub
         open={supportOpen}

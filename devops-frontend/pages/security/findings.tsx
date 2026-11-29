@@ -246,7 +246,7 @@ export default function FindingsPage() {
         <header className="portal-page__header">
           <div>
             <h1 className="portal-page__title">Findings</h1>
-            <p className="portal-page__subtitle">Open monitor and cloud findings. Empty coverage stays Unknown, never Secure. An exception is not cloud access.</p>
+            <p className="portal-page__subtitle">Open monitor and cloud findings. Empty coverage stays Unknown, never Secure.</p>
             {!listLoading ? (
               <CollectionStatus
                 source="Monitor findings · Cloud scan"
@@ -289,7 +289,15 @@ export default function FindingsPage() {
             <EmptyState
               title="No findings in this view"
               body="Missing telemetry stays Unknown, never Secure. Open a service monitor or run a cloud scan to record findings."
-              action={<Link href="/services" className="btn btn-primary btn-sm">Open service inventory</Link>}
+              icon="○"
+              action={(
+                <>
+                  <Link href="/security/cloud-scan" className="btn btn-primary btn-sm">Run a cloud scan</Link>
+                  <Link href="/services" className="btn btn-secondary btn-sm">Open service inventory</Link>
+                </>
+              )}
+              learnMoreHref="/security/code-scan"
+              learnMoreLabel="Code scan coverage"
             />
           ) : null}
           {visibleMonitor.length ? (

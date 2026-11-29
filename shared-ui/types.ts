@@ -198,8 +198,10 @@ export interface SearchHit {
 export interface PaletteCommand {
   id: string;
   label: string;
-  href: string;
+  href?: string;
   hint?: string;
+  /** Imperative action; when set, palette runs this instead of navigating. */
+  onSelect?: () => void | Promise<void>;
 }
 
 export interface PRImpactFile {

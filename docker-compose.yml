@@ -45,7 +45,7 @@ services:
     volumes:
       - ./backend:/app
       - ./config:/app/config:ro
-      - ./prod-ca-2021.crt:/app/certs/prod-ca-2021.crt:ro
+      - ./config/prod-ca-2021.crt:/app/certs/prod-ca-2021.crt:ro
       - /app/vendor
     command: sh -c "go mod download && go run -mod=mod ."
     depends_on:
@@ -72,7 +72,7 @@ services:
       - DB_SSLROOTCERT=/app/certs/prod-ca-2021.crt
     volumes:
       - ./config:/app/config:ro
-      - ./prod-ca-2021.crt:/app/certs/prod-ca-2021.crt:ro
+      - ./config/prod-ca-2021.crt:/app/certs/prod-ca-2021.crt:ro
     depends_on:
       redis:
         condition: service_healthy

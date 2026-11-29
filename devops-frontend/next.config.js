@@ -93,6 +93,7 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      { source: '/', destination: '/dashboard', permanent: false },
       { source: '/gitops', destination: '/gitops-projects', permanent: false },
       { source: '/deployments', destination: '/promotions', permanent: false },
     ];

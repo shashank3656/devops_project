@@ -90,14 +90,15 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const commandHits: SearchHit[] = commands
+    const commandHits: Array<SearchHit & { onSelect?: () => void | Promise<void> }> = commands
       .filter((command) => !needle || command.label.toLowerCase().includes(needle) || (command.hint || '').toLowerCase().includes(needle))
       .map((command) => ({
         id: `cmd-${command.id}`,
-        kind: 'page',
+        kind: command.onSelect ? 'action' : 'page',
         title: command.label,
         subtitle: command.hint || '',
-        href: command.href,
+        href: command.href || '',
+        onSelect: command.onSelect,
       }));
     return [...commandHits, ...hits].slice(0, 24);
   }, [commands, hits, query]);
@@ -105,6 +106,7 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
   const grouped = useMemo(() => {
     const order = ['Tickets', 'Service inventory', 'Projects', 'People', 'Pages', 'Other'] as const;
     const bucket = (kind: string) => {
+      if (kind === 'action') return 'Actions';
       if (kind === 'request' || kind === 'incident' || kind === 'change' || kind === 'problem' || kind === 'pr') return 'Tickets';
       if (kind === 'service') return 'Service inventory';
       if (kind === 'project') return 'Projects';
@@ -112,14 +114,15 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
       if (kind === 'page') return 'Pages';
       return 'Other';
     };
-    const groups = new Map<string, Array<SearchHit & { index: number }>>();
+    const groups = new Map<string, Array<SearchHit & { index: number; onSelect?: () => void | Promise<void> }>>();
     results.forEach((item, index) => {
       const name = bucket(item.kind);
       const list = groups.get(name) || [];
       list.push({ ...item, index });
       groups.set(name, list);
     });
-    return order.filter((name) => groups.has(name)).map((name) => ({ name, items: groups.get(name) || [] }));
+    const ordered = ['Actions', ...order] as const;
+    return ordered.filter((name) => groups.has(name)).map((name) => ({ name, items: groups.get(name) || [] }));
   }, [results]);
 
   useEffect(() => {
@@ -128,9 +131,13 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
 
   if (!open) return null;
 
-  const go = (href: string) => {
+  const run = (item: SearchHit & { onSelect?: () => void | Promise<void> }) => {
     setOpen(false);
-    void router.push(href);
+    if (item.onSelect) {
+      void item.onSelect();
+      return;
+    }
+    if (item.href) void router.push(item.href);
   };
 
   const trimmed = query.trim();
@@ -167,7 +174,7 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
               setActive((value) => Math.max(value - 1, 0));
             } else if (event.key === 'Enter' && results[active]) {
               event.preventDefault();
-              go(results[active].href);
+              run(results[active] as SearchHit & { onSelect?: () => void | Promise<void> });
             }
           }}
         />
@@ -197,13 +204,13 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
                     tabIndex={-1}
                     className={`ig-palette__item ${item.index === active ? 'is-active' : ''}`}
                     onMouseEnter={() => setActive(item.index)}
-                    onClick={() => go(item.href)}
+                    onClick={() => run(item)}
                   >
                     <span>
                       <strong>{item.title}</strong>
                       {item.subtitle ? <div className="ig-muted">{item.subtitle}</div> : null}
                     </span>
-                    <span className="ig-muted">{item.kind === 'page' ? item.href : item.kind}</span>
+                    <span className="ig-muted">{item.kind === 'page' ? item.href : item.kind === 'action' ? 'action' : item.kind}</span>
                   </button>
                 ))}
               </div>

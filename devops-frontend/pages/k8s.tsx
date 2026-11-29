@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import K8sWorkspaceShell from '../components/K8sWorkspaceShell';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -281,40 +282,41 @@ export default function DevOpsK8sClustersPage() {
                 </div>
               </div>
             ) : visibleClusters.length === 0 ? (
-              <div className="portal-table-state portal-table-state--empty">
-                <div className="portal-table-state__icon" aria-hidden>⋯</div>
-                <h3 className="portal-table-state__title">
-                  {clusterCatalog.length === 0 ? 'No K8s clusters yet' : 'No K8s clusters match the current filters'}
-                </h3>
-                <p className="portal-table-state__copy">
-                  {clusterCatalog.length === 0
-                    ? 'Connect a cloud account, then onboard a cluster. Kubernetes cost is a breakdown of the cloud bill, never an extra line.'
-                    : 'Clear the current filters or onboard a new cluster to start building this workspace.'}
-                </p>
-                <div className="portal-table-state__actions">
-                  {clusterCatalog.length === 0 ? (
-                    <Link href="/cloud-accounts" className="btn btn-secondary">Connect cloud</Link>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => {
-                        setSearch('');
-                        setProjectId('');
-                        setCloud('');
-                        setEnvironment('');
-                      }}
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                  {catalog?.k8s_access === 'write' ? (
-                    <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
-                      Onboard cluster
-                    </Link>
-                  ) : null}
-                </div>
-              </div>
+              <EmptyState
+                icon="⋯"
+                title={clusterCatalog.length === 0 ? 'No K8s clusters yet' : 'No K8s clusters match the current filters'}
+                body={clusterCatalog.length === 0
+                  ? 'Connect a cloud account, then onboard a cluster.'
+                  : 'Clear the current filters or onboard a new cluster to start building this workspace.'}
+                blockedHint={catalog && catalog.k8s_access !== 'write' ? 'Your role can view clusters but cannot onboard one. Ask a K8s operator.' : undefined}
+                action={
+                  <>
+                    {clusterCatalog.length === 0 ? (
+                      <Link href="/cloud-accounts" className="btn btn-secondary">Connect cloud</Link>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setSearch('');
+                          setProjectId('');
+                          setCloud('');
+                          setEnvironment('');
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                    {catalog?.k8s_access === 'write' ? (
+                      <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
+                        Onboard cluster
+                      </Link>
+                    ) : null}
+                  </>
+                }
+                learnMoreHref="/k8s/onboard"
+                learnMoreLabel="How cluster onboarding works"
+              />
             ) : (
               <div className="table-scroll">
                 <table className="templates-table k8s-data-table">

@@ -1,7 +1,23 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { CopyButton, DataTable, InspectorDrawer, SavedViews, useSavedFilterViews, type DataTableColumn, type SavedView } from '@infragate/ui';
+import {
+  ColumnChooser,
+  CopyButton,
+  DataTable,
+  EmptyState,
+  FreshnessIndicator,
+  InspectorDrawer,
+  PageFilters,
+  RelativeTime,
+  SavedViews,
+  StatusBadge,
+  useSavedFilterViews,
+  type ColumnChooserOption,
+  type DataTableColumn,
+  type SavedView,
+  type StatusBadgeTone,
+} from '@infragate/ui';
 import Link from 'next/link';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -29,12 +45,22 @@ function slaBadgeClass(tone: ReturnType<typeof slaClockTone>): string | undefine
   return undefined;
 }
 
-function incidentStateBadge(status: string): string {
+const INCIDENT_COLUMNS_STORAGE_KEY = 'incident-columns';
+const INCIDENT_POLL_MS = 45_000;
+const INCIDENT_COLUMN_OPTIONS: ColumnChooserOption[] = [
+  { id: 'priority', label: 'Priority' },
+  { id: 'response_sla', label: 'Response SLA' },
+  { id: 'resolve_sla', label: 'Resolve SLA' },
+  { id: 'updated', label: 'Updated' },
+];
+
+function incidentStateTone(status: string): StatusBadgeTone {
   const value = status.toLowerCase();
-  if (value.includes('cancel') || value.includes('fail')) return 'ig-badge ig-badge--danger';
-  if (value.includes('resolv') || value.includes('close')) return 'ig-badge ig-badge--ok';
-  if (value.includes('progress') || value.includes('watch')) return 'ig-badge ig-badge--medium';
-  return 'ig-badge ig-badge--info';
+  if (value.includes('fail')) return 'danger';
+  if (value.includes('cancel')) return 'neutral';
+  if (value.includes('resolv') || value.includes('close')) return 'ok';
+  if (value.includes('progress') || value.includes('watch') || value.includes('hold') || value.includes('acknowledg') || value.includes('investigat')) return 'medium';
+  return 'info';
 }
 
 function currentUsername(): string {
@@ -111,6 +137,8 @@ interface Incident {
   alert_source?: string;
   suspected_change_number?: string;
   sla?: IncidentSLA | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 function normalizeIncident(incident: unknown): Incident {
@@ -143,6 +171,8 @@ function normalizeIncident(incident: unknown): Incident {
     alert_source: typeof item.alert_source === 'string' ? item.alert_source : '',
     suspected_change_number: typeof item.suspected_change_number === 'string' ? item.suspected_change_number : '',
     sla: normalizeSLA(item.sla),
+    created_at: typeof item.created_at === 'string' ? item.created_at : '',
+    updated_at: typeof item.updated_at === 'string' ? item.updated_at : '',
   };
 }
 
@@ -253,6 +283,8 @@ export default function DevOpsIncidentsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const displayedIncidentNumber =
     currentIncidentNumber || (editingId ? `INC${String(editingId).padStart(7, '0')}` : '');
@@ -383,6 +415,15 @@ export default function DevOpsIncidentsPage() {
   const hasActiveFilters = Boolean(
     activeRequestID || activeSeverityFilter || activeStatusFilter || activeEnvironmentFilter || activeTeamFilter || activeMine || activeUnassigned,
   );
+  const incidentFilterChips = [
+    activeRequestID ? { key: 'request', label: 'Request', value: String(activeRequestID) } : null,
+    activeSeverityFilter ? { key: 'severity', label: 'Priority', value: activeSeverityFilter.toUpperCase() } : null,
+    activeStatusFilter ? { key: 'status', label: 'State', value: incidentStateLabel(activeStatusFilter) } : null,
+    activeEnvironmentFilter ? { key: 'environment', label: 'Environment', value: activeEnvironmentFilter.toUpperCase() } : null,
+    activeTeamFilter ? { key: 'team', label: 'Team', value: activeTeamFilter === 'mine' ? 'My team' : activeTeamFilter } : null,
+    activeMine ? { key: 'mine', label: 'Owner', value: 'Me' } : null,
+    activeUnassigned ? { key: 'unassigned', label: 'Owner', value: 'Unassigned' } : null,
+  ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
   const resolvedIncidentRequestId = useMemo(() => resolveIncidentReferenceInput(requestId, incidents), [incidents, requestId]);
 
   const visibleIncidentSummary = useMemo(() => {
@@ -466,8 +507,25 @@ export default function DevOpsIncidentsPage() {
           );
         },
       },
-      { id: 'priority', header: 'Priority', cell: (incident) => priorityLabel(incident.severity) },
-      { id: 'state', header: 'State', cell: (incident) => <span className={incidentStateBadge(incident.status)}>{incidentStateLabel(incident.status)}</span> },
+      {
+        id: 'priority',
+        header: 'Priority',
+        cell: (incident) => (
+          <StatusBadge kind="severity" value={severityToPriority(incident.severity)} label={priorityLabel(incident.severity)} />
+        ),
+      },
+      {
+        id: 'state',
+        header: 'State',
+        cell: (incident) => (
+          <StatusBadge
+            kind="status"
+            value={incidentStateValue(incident.status)}
+            label={incidentStateLabel(incident.status)}
+            tone={incidentStateTone(incident.status)}
+          />
+        ),
+      },
       {
         id: 'response_sla',
         header: 'Response',
@@ -487,6 +545,15 @@ export default function DevOpsIncidentsPage() {
         cell: (incident) => (
           <span className={slaBadgeClass(slaClockTone(incident.sla, 'resolve'))}>
             {slaClockLabel(incident.sla, 'resolve')}
+          </span>
+        ),
+      },
+      {
+        id: 'updated',
+        header: 'Updated',
+        cell: (incident) => (
+          <span className="ig-cell-meta">
+            {incident.updated_at || incident.created_at ? <RelativeTime value={incident.updated_at || incident.created_at} /> : '—'}
           </span>
         ),
       },
@@ -583,14 +650,18 @@ export default function DevOpsIncidentsPage() {
     ],
     [router, finishingId, apiUrl],
   );
+  const visibleIncidentColumns = useMemo(
+    () => incidentQueueColumns.filter((column) => !hiddenColumns.includes(column.id)),
+    [hiddenColumns, incidentQueueColumns],
+  );
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
       clearSessionAndRedirect();
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     try {
       const params = new URLSearchParams();
@@ -619,15 +690,32 @@ export default function DevOpsIncidentsPage() {
       setTeams(normalizeTeams(data.teams));
       setMembersByTeam(normalizeMembersByTeam(data.team_members_by_team));
       setIncidents(normalizeIncidents(data.incidents));
+      setUpdatedAt(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load incidents');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     void loadData();
+  }, [apiUrl, activeStatusFilter]);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(INCIDENT_COLUMNS_STORAGE_KEY);
+      if (stored) setHiddenColumns(stored.split(',').map((id) => id.trim()).filter(Boolean));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadData(true);
+    }, INCIDENT_POLL_MS);
+    return () => window.clearInterval(id);
   }, [apiUrl, activeStatusFilter]);
 
   const resetForm = () => {
@@ -937,6 +1025,25 @@ export default function DevOpsIncidentsPage() {
               ) : null}
             </div>
           </div>
+          <PageFilters
+            chips={incidentFilterChips}
+            onRemoveChip={(key) => {
+              if (key === 'request') {
+                const query: Record<string, string> = {};
+                if (activeProjectID) query.project_id = String(activeProjectID);
+                if (activeSeverityFilter) query.severity = activeSeverityFilter;
+                if (activeStatusFilter) query.status = activeStatusFilter;
+                if (activeEnvironmentFilter) query.environment = activeEnvironmentFilter;
+                if (activeTeamFilter) query.team = activeTeamFilter;
+                if (activeMine) query.mine = '1';
+                if (activeUnassigned) query.unassigned = '1';
+                void router.push({ pathname: '/incidents', query }, undefined, { shallow: true });
+                return;
+              }
+              updateQueueFilters({ [key]: '' } as Partial<IncidentView>);
+            }}
+            onClear={hasActiveFilters ? clearQueueFilters : undefined}
+          />
         </section>
 
         <section className="portal-surface">
@@ -949,19 +1056,43 @@ export default function DevOpsIncidentsPage() {
               </p>
             </div>
           </div>
+          <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
+            <span className="ig-table-toolbar__count" role="status">
+              {loading ? 'Loading…' : `Showing ${filteredIncidents.length} of ${incidents.length} incident${incidents.length === 1 ? '' : 's'}`}
+            </span>
+            <ColumnChooser
+              storageKey={INCIDENT_COLUMNS_STORAGE_KEY}
+              options={INCIDENT_COLUMN_OPTIONS}
+              hidden={hiddenColumns}
+              onChange={setHiddenColumns}
+            />
+            <FreshnessIndicator updatedAt={updatedAt} live loading={loading} onRefresh={() => void loadData()} label="Incidents" />
+          </div>
           <DataTable
-            columns={incidentQueueColumns}
+            columns={visibleIncidentColumns}
             rows={filteredIncidents}
             rowKey={(incident) => incident.id}
             label="Incident queue"
             loading={loading}
+            rowVersion={(incident) => `${incident.status}:${incident.escalation_level}:${incident.owner_user_id || ''}`}
             empty={
-              <div className="empty-state">
-                <p>{hasActiveFilters ? 'No incidents match the current filters.' : 'No incidents recorded yet. Acknowledging assigns you and starts the response clock.'}</p>
-                {!hasActiveFilters ? (
-                  <Link href="/incidents/new" className="btn btn-primary btn-sm">Create incident</Link>
-                ) : null}
-              </div>
+              hasActiveFilters ? (
+                <EmptyState
+                  icon="○"
+                  title="No incidents match these filters"
+                  body="Clear a filter or two to bring the queue back."
+                  action={<button type="button" className="btn btn-secondary btn-sm" onClick={clearQueueFilters}>Clear filters</button>}
+                />
+              ) : (
+                <EmptyState
+                  icon="!"
+                  title="No incidents recorded yet"
+                  body="Acknowledging an incident assigns you and starts the response clock."
+                  action={<Link href="/incidents/new" className="btn btn-primary btn-sm">Create incident</Link>}
+                  learnMoreHref="/runbooks"
+                  learnMoreLabel="Open runbooks"
+                />
+              )
             }
             onRowOpen={(incident) => setPreview(incident)}
           />

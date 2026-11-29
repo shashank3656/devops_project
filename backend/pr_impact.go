@@ -182,7 +182,7 @@ func buildPRImpactFromRequest(req *PRRequest) prImpactBrief {
 		RequestID:       req.ID,
 		PRNumber:        number,
 		PRURL:           req.PRURL,
-		Title:           fmt.Sprintf("%s %s for %s", req.Cloud, req.Service, req.Team),
+		Title:           fmt.Sprintf("Onboard %s in %s", firstNonEmpty(req.Service, req.Cloud, "infrastructure"), firstNonEmpty(req.Env, "unknown")),
 		HeadBranch:      req.Branch,
 		BaseBranch:      BaseBranch,
 		MergeState:      req.Status,

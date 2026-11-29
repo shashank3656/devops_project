@@ -33,6 +33,13 @@ function contentSecurityPolicy(nonce: string): string {
 }
 
 export function middleware(request: NextRequest) {
+  // Edge redirect for `/` — avoid the client-only "Redirecting…" flash from pages/index.
+  if (request.nextUrl.pathname === '/') {
+    const destination = request.nextUrl.clone();
+    destination.pathname = '/dashboard';
+    return NextResponse.redirect(destination);
+  }
+
   const nonce = btoa(crypto.randomUUID());
   const policy = contentSecurityPolicy(nonce);
   const requestHeaders = new Headers(request.headers);

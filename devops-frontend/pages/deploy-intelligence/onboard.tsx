@@ -62,6 +62,20 @@ export default function DeployIntelligenceOnboardPage() {
       .catch((err: Error) => setError(err.message));
   }, [apiUrl]);
 
+  useEffect(() => {
+    if (!router.isReady) return;
+    const project = typeof router.query.project_id === 'string' ? router.query.project_id : '';
+    const repo = typeof router.query.repo === 'string' ? router.query.repo : '';
+    if (project && /^\d+$/.test(project)) setOnboardProjectId(project);
+    if (repo) {
+      const split = splitRepoInput(repo);
+      if (split) {
+        setOnboardOwner(split.owner);
+        setOnboardName(split.name);
+      }
+    }
+  }, [router.isReady, router.query.project_id, router.query.repo]);
+
   const applyOwnerChange = (value: string) => {
     const split = splitRepoInput(value);
     if (split) {

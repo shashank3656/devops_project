@@ -33,6 +33,14 @@ export type ServiceSetupOptional = {
   href: string;
 };
 
+export type PlatformSetupStep = {
+  key: string;
+  label: string;
+  href: string;
+  done: boolean;
+  detail: string;
+};
+
 function assigned(value?: string): string {
   return (value || '').trim();
 }
@@ -59,33 +67,71 @@ export function serviceHasDeployment(item: ServiceSetupFields): boolean {
   return serviceHasRepo(item) && serviceHasEnvironment(item);
 }
 
+/** On-call coverage only counts once an owner team is assigned. */
+export function serviceHasOnCall(item: ServiceSetupFields, onCallReady: boolean): boolean {
+  return serviceHasOwner(item) && onCallReady;
+}
+
+export function serviceConfigHref(item: ServiceSetupFields, focus = ''): string {
+  const id = item.id || 0;
+  if (!id) return '/services/new';
+  const params = new URLSearchParams({ tab: 'configuration' });
+  if (focus) params.set('focus', focus);
+  return `/services/${id}?${params.toString()}`;
+}
+
 export function deploymentSetupHref(item: ServiceSetupFields): string {
-  const repo = assigned(item.repo);
-  if (repo.includes('/')) {
-    const [owner, name] = repo.split('/');
-    if (owner && name) {
-      return `/deploy-intelligence/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-    }
+  const id = item.id || 0;
+  // Keep deployment setup on the service record (same pattern as repository), not a bare onboard form.
+  if (id > 0) {
+    if (!serviceHasEnvironment(item)) return serviceConfigHref(item, 'environment');
+    if (!serviceHasRepo(item)) return serviceConfigHref(item, 'repo');
+    return serviceConfigHref(item, 'deployment');
   }
-  return '/deploy-intelligence/onboard';
+  const params = new URLSearchParams();
+  if (item.project_id) params.set('project_id', String(item.project_id));
+  const repo = assigned(item.repo);
+  if (repo) params.set('repo', repo);
+  const query = params.toString();
+  return query ? `/deploy-intelligence/onboard?${query}` : '/deploy-intelligence/onboard';
+}
+
+export function certificateSetupHref(item: ServiceSetupFields): string {
+  const id = item.id || 0;
+  const params = new URLSearchParams();
+  if (id > 0) params.set('service_id', String(id));
+  if (item.project_id) params.set('project_id', String(item.project_id));
+  const environment = assigned(item.environment);
+  if (environment && environment.toLowerCase() !== 'unspecified') {
+    params.set('environment', environment);
+  }
+  const query = params.toString();
+  return query ? `/certificates/new?${query}` : '/certificates/new';
 }
 
 export function serviceNeedsSetup(item: ServiceSetupFields, onCallReady = true): boolean {
-  return !serviceHasOwner(item) || !serviceHasRepo(item) || !serviceHasMonitoring(item) || !onCallReady || !serviceHasDeployment(item);
+  return (
+    !serviceHasOwner(item) ||
+    !serviceHasRepo(item) ||
+    !serviceHasMonitoring(item) ||
+    !serviceHasOnCall(item, onCallReady) ||
+    !serviceHasDeployment(item)
+  );
 }
 
 export function buildServiceSetupSteps(item: ServiceSetupFields, onCallReady = false): ServiceSetupStep[] {
   const id = item.id || 0;
   const projectId = item.project_id || 0;
-  const base = id ? `/services/${id}` : '/services/new';
+  const hasOwner = serviceHasOwner(item);
+  const hasOnCall = serviceHasOnCall(item, onCallReady);
   return [
     {
       key: 'owner',
       label: 'Owner',
-      detail: serviceHasOwner(item) ? assigned(item.team) : 'Assign the service owner team',
-      done: serviceHasOwner(item),
+      detail: hasOwner ? assigned(item.team) : 'Assign the service owner team',
+      done: hasOwner,
       mandatory: true,
-      href: id ? `${base}?tab=configuration&focus=owner` : base,
+      href: serviceConfigHref(item, 'owner'),
       actionLabel: 'Assign owner',
     },
     {
@@ -94,7 +140,7 @@ export function buildServiceSetupSteps(item: ServiceSetupFields, onCallReady = f
       detail: serviceHasRepo(item) ? assigned(item.repo) : 'Connect the source repository',
       done: serviceHasRepo(item),
       mandatory: true,
-      href: id ? `${base}?tab=configuration&focus=repo` : base,
+      href: serviceConfigHref(item, 'repo'),
       actionLabel: 'Connect repository',
     },
     {
@@ -103,17 +149,25 @@ export function buildServiceSetupSteps(item: ServiceSetupFields, onCallReady = f
       detail: serviceHasMonitoring(item) ? 'Dashboard or metrics linked' : 'Link a dashboard or metrics endpoint',
       done: serviceHasMonitoring(item),
       mandatory: true,
-      href: id ? `${base}?tab=configuration&focus=monitoring` : base,
+      href: serviceConfigHref(item, 'monitoring'),
       actionLabel: 'Link monitoring',
     },
     {
       key: 'oncall',
       label: 'On-call',
-      detail: onCallReady ? 'Project teams are on the roster' : 'Assign on-call coverage for this project',
-      done: onCallReady,
+      detail: !hasOwner
+        ? 'Assign an owner team before on-call'
+        : hasOnCall
+          ? 'Project teams are on the roster'
+          : 'Assign on-call coverage for this project',
+      done: hasOnCall,
       mandatory: true,
-      href: projectId ? `/on-call/onboard?project_id=${projectId}` : '/on-call/onboard',
-      actionLabel: 'Assign on-call',
+      href: !hasOwner
+        ? serviceConfigHref(item, 'owner')
+        : projectId
+          ? `/on-call/onboard?project_id=${projectId}`
+          : '/on-call/onboard',
+      actionLabel: !hasOwner ? 'Assign owner' : 'Assign on-call',
     },
     {
       key: 'deployment',
@@ -121,13 +175,11 @@ export function buildServiceSetupSteps(item: ServiceSetupFields, onCallReady = f
       detail: serviceHasDeployment(item)
         ? 'Repository and environment are recorded for delivery'
         : !serviceHasEnvironment(item)
-          ? 'Record the monitored environment. This is not release approval.'
-          : 'Connect delivery configuration. This is not release approval.',
+          ? 'Record the monitored environment'
+          : 'Connect delivery configuration',
       done: serviceHasDeployment(item),
       mandatory: true,
-      href: !serviceHasEnvironment(item)
-        ? (id ? `${base}?tab=configuration` : base)
-        : deploymentSetupHref(item),
+      href: deploymentSetupHref(item),
       actionLabel: !serviceHasEnvironment(item) ? 'Set environment' : 'Configure deployment',
     },
   ];
@@ -135,19 +187,18 @@ export function buildServiceSetupSteps(item: ServiceSetupFields, onCallReady = f
 
 export function buildServiceSetupOptional(item: ServiceSetupFields): ServiceSetupOptional[] {
   const id = item.id || 0;
-  const name = encodeURIComponent(assigned(item.service));
   return [
     {
       key: 'runbook',
       label: 'Runbook',
       done: Boolean(assigned(item.runbook_url)),
-      href: id ? `/services/${id}?tab=configuration&focus=runbook` : '/runbooks/new',
+      href: id ? serviceConfigHref(item, 'runbook') : '/runbooks/new',
     },
     {
       key: 'support',
       label: 'Support and escalation',
       done: Boolean(assigned(item.support_team) || assigned(item.escalation_route)),
-      href: id ? `/services/${id}?tab=configuration&focus=support` : '/services/new',
+      href: id ? serviceConfigHref(item, 'support') : '/services/new',
     },
     {
       key: 'jira',
@@ -159,7 +210,54 @@ export function buildServiceSetupOptional(item: ServiceSetupFields): ServiceSetu
       key: 'certificates',
       label: 'Certificates and domains',
       done: false,
-      href: name ? `/certificates/new?service=${name}` : '/certificates/new',
+      href: certificateSetupHref(item),
+    },
+  ];
+}
+
+export function buildPlatformSetupSteps(flags: {
+  hasProject: boolean;
+  hasCloud: boolean;
+  hasBilling: boolean;
+  hasCluster: boolean;
+  hasScans: boolean;
+  href: (path: string) => string;
+}): PlatformSetupStep[] {
+  return [
+    {
+      key: 'project',
+      label: 'Project',
+      href: flags.hasProject ? flags.href('/projects') : '/projects/new',
+      done: flags.hasProject,
+      detail: flags.hasProject ? 'Project is onboarded' : 'Team and environments',
+    },
+    {
+      key: 'cloud',
+      label: 'Cloud account',
+      href: flags.href('/cloud-accounts'),
+      done: flags.hasCloud,
+      detail: flags.hasCloud ? 'Cloud account connected' : 'Inventory stays empty until connected',
+    },
+    {
+      key: 'billing',
+      label: 'Billing import',
+      href: flags.href('/cost'),
+      done: flags.hasBilling,
+      detail: flags.hasBilling ? 'Billing data imported' : 'Manual CUR 2.0. Incomplete is never $0',
+    },
+    {
+      key: 'cluster',
+      label: 'Cluster',
+      href: flags.href('/k8s'),
+      done: flags.hasCluster,
+      detail: flags.hasCluster ? 'Cluster connected' : 'Connect a Kubernetes cluster',
+    },
+    {
+      key: 'scans',
+      label: 'Scans',
+      href: flags.href('/security/findings'),
+      done: flags.hasScans,
+      detail: flags.hasScans ? 'Scanner reporting' : 'Missing coverage stays Unknown, never Secure',
     },
   ];
 }

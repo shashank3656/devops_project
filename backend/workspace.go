@@ -871,7 +871,8 @@ func workspaceIncidentHref(id int) string {
 	if id <= 0 {
 		return "/incidents"
 	}
-	return fmt.Sprintf("/incidents/%d/edit", id)
+	// Read view — Edit stays an explicit action on the incident page (SHA-14).
+	return fmt.Sprintf("/incidents/%d", id)
 }
 
 func workspaceChangeHref(id int) string {

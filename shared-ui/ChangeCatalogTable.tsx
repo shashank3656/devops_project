@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import CopyButton from './CopyButton';
 import DataTable, { type DataTableColumn, type RowKey } from './DataTable';
-import { formatOperationalTime } from './time';
+import StatusBadge from './StatusBadge';
+import RelativeTime from './RelativeTime';
 
 export interface ChangeCatalogRow {
   id: number;
@@ -27,18 +28,6 @@ function changeNumber(row: ChangeCatalogRow): string {
   return row.change_number || `CHG${String(row.id).padStart(7, '0')}`;
 }
 
-function formatWhen(value?: string): string {
-  return formatOperationalTime(value, 'Unknown');
-}
-
-function statusBadge(status?: string): string {
-  const value = (status || '').toLowerCase();
-  if (value.includes('fail') || value.includes('reject') || value.includes('cancel')) return 'ig-badge ig-badge--danger';
-  if (value.includes('implement') || value.includes('approv') || value.includes('close') || value.includes('success')) return 'ig-badge ig-badge--ok';
-  if (value.includes('watch') || value.includes('schedul')) return 'ig-badge ig-badge--medium';
-  return 'ig-badge ig-badge--info';
-}
-
 export function buildChangeCatalogColumns(options?: { showRisk?: boolean }): DataTableColumn<ChangeCatalogRow>[] {
   const cols: DataTableColumn<ChangeCatalogRow>[] = [
     {
@@ -61,19 +50,31 @@ export function buildChangeCatalogColumns(options?: { showRisk?: boolean }): Dat
         );
       },
     },
-    { id: 'priority', header: 'Priority', cell: (item) => item.priority || 'Unknown' },
+    {
+      id: 'priority',
+      header: 'Priority',
+      cell: (item) => <StatusBadge kind="priority" value={item.priority || 'Unknown'} />,
+    },
+    {
+      id: 'environment',
+      header: 'Environment',
+      cell: (item) => {
+        const env = (item.environment || '').trim();
+        return env && env.toLowerCase() !== 'unspecified' ? <StatusBadge kind="environment" value={env} /> : '—';
+      },
+    },
   ];
   if (options?.showRisk) {
-    cols.push({ id: 'risk', header: 'Risk', cell: (item) => item.risk_level || 'Unknown' });
+    cols.push({ id: 'risk', header: 'Risk', cell: (item) => <StatusBadge kind="risk" value={item.risk_level || 'Unknown'} /> });
   }
   cols.push(
     { id: 'type', header: 'Type', cell: (item) => item.change_type || '—' },
     {
       id: 'status',
       header: 'Status',
-      cell: (item) => <span className={statusBadge(item.status)}>{item.status || 'Unknown'}</span>,
+      cell: (item) => <StatusBadge kind="status" value={item.status || 'Unknown'} />,
     },
-    { id: 'created', header: 'Created', cell: (item) => formatWhen(item.created_at) },
+    { id: 'created', header: 'Created', cell: (item) => (item.created_at ? <RelativeTime value={item.created_at} /> : 'Unknown') },
     { id: 'incidents', header: 'Incidents', align: 'right', className: 'ig-col-num', cell: (item) => (typeof item.linked_incidents === 'number' ? String(item.linked_incidents) : 'Unknown') },
   );
   return cols;
@@ -88,6 +89,8 @@ export default function ChangeCatalogTable({
   selectable = false,
   selectedKeys,
   onSelectionChange,
+  hiddenColumns,
+  rowVersion,
 }: {
   rows: ChangeCatalogRow[];
   loading?: boolean;
@@ -97,8 +100,13 @@ export default function ChangeCatalogTable({
   selectable?: boolean;
   selectedKeys?: Set<RowKey>;
   onSelectionChange?: (next: Set<RowKey>) => void;
+  /** Column ids to hide (e.g. from ColumnChooser). The primary `change` column is never hidden. */
+  hiddenColumns?: string[];
+  rowVersion?: (row: ChangeCatalogRow) => string;
 }) {
-  const columns = buildChangeCatalogColumns({ showRisk });
+  const columns = buildChangeCatalogColumns({ showRisk }).filter(
+    (column) => column.id === 'change' || !hiddenColumns?.includes(column.id),
+  );
   return (
     <DataTable
       columns={columns}
@@ -111,6 +119,7 @@ export default function ChangeCatalogTable({
       selectable={selectable}
       selectedKeys={selectedKeys}
       onSelectionChange={onSelectionChange}
+      rowVersion={rowVersion}
     />
   );
 }

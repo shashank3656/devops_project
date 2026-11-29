@@ -1,0 +1,44 @@
+import { useEffect, useState } from 'react';
+import { formatRelativeTime } from './time';
+
+export default function FreshnessIndicator({
+  updatedAt,
+  live = false,
+  loading = false,
+  onRefresh,
+  label = 'Data',
+}: {
+  updatedAt: Date | number | string | null;
+  live?: boolean;
+  loading?: boolean;
+  onRefresh?: () => void;
+  label?: string;
+}) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!updatedAt) return undefined;
+    const id = window.setInterval(() => setTick((value) => value + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, [updatedAt]);
+
+  const iso =
+    updatedAt instanceof Date
+      ? updatedAt.toISOString()
+      : typeof updatedAt === 'number'
+        ? new Date(updatedAt).toISOString()
+        : updatedAt || '';
+  const relative = iso ? formatRelativeTime(iso) : '';
+  const text = loading ? 'Refreshing…' : live ? `Live · Updated ${relative || 'just now'}` : relative ? `Updated ${relative}` : 'Not refreshed yet';
+
+  return (
+    <div className="ig-freshness" aria-live="polite" aria-label={`${label} freshness`}>
+      <span className={`ig-freshness__dot${live && !loading ? ' is-live' : ''}`} aria-hidden />
+      <span>{text}</span>
+      {onRefresh ? (
+        <button type="button" className="ig-freshness__refresh" onClick={onRefresh} disabled={loading}>
+          Refresh
+        </button>
+      ) : null}
+    </div>
+  );
+}

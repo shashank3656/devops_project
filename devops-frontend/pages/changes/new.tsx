@@ -472,10 +472,6 @@ export default function NewChangeRequestPage() {
                 ? 'Project and service are filled from the service you opened. Change either of them if this change belongs somewhere else.'
                 : 'Name the project, the service, and the window.'}
             </p>
-            <details className="onboard-advanced">
-              <summary>How a change moves</summary>
-              <p className="form-section__copy">Saving a request is not a deployment. Approval is not execution.</p>
-            </details>
           </div>
           <Link href={exitHref} className="btn btn-secondary">
             {exitLabel}

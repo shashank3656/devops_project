@@ -67,18 +67,14 @@ Before any deployment:
    curl -s http://localhost:8080/health
    ```
 
-4. Validate the portals:
+4. Validate the stack:
 
-   - User Portal on `:3000`
-   - Admin Portal on `:3001`
-   - DevOps Portal on `:3002`
+   - OpsTrellis portal on `:3002`
    - Backend health on `:8080/health`
 
 ### Docker Compose URLs
 
-- User Portal: `http://localhost:3000`
-- Admin Portal: `http://localhost:3001`
-- DevOps Portal: `http://localhost:3002`
+- Portal: `http://localhost:3002`
 - Backend API: `http://localhost:8080`
 
 ## Option 2: Helm on Kubernetes
@@ -90,18 +86,17 @@ The chart lives at:
 ### What the chart deploys
 
 - backend deployment and service
-- user/admin/devops frontend deployments and services
-- one frontend ingress for all portal hosts
-- one backend ingress for the API
+- OpsTrellis portal (`devops-frontend`) deployment and service
+- portal ingress and backend ingress
 - ConfigMaps and Secrets for env injection
 
 ### Recommended deployment shape
 
-InfraGate is designed to be deployed with:
+OpsTrellis is designed to be deployed with:
 
 - one backend release
-- three separate frontend deployments
-- one shared frontend ingress
+- one portal frontend deployment (`devops-frontend`)
+- one portal ingress
 - one backend ingress
 - external or separately managed PostgreSQL
 - external or separately managed Redis

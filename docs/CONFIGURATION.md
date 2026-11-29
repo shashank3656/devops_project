@@ -15,6 +15,8 @@ Preferred database configuration:
 
 `config/.env` is the only local/runtime source. Backend, Next.js, and Docker Compose all read it. Compose only overrides Redis (`redis:6379`) and the in-container CA path.
 
+Keep `APP_ENV` aligned with the database you point at: `local` only for local Postgres; `production` when using Supabase/Railway/RDS. The backend refuses to start on a managed/prod DB host with a non-prod `APP_ENV`. On Railway, set service variable `APP_ENV=production` (the production image also defaults to it and no longer bakes `config/.env`).
+
 Start with:
 
 ```bash
@@ -44,11 +46,12 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_TOKEN` | GitHub integration for PR workflows |
 | `ADMIN_SECRET` | Admin API secret. Break-glass only when `ADMIN_BREAKGLASS_USER_ID` is also set |
 | `ADMIN_BREAKGLASS_USER_ID` | User id recorded for `X-Admin-Secret` break-glass calls. Required; secret-only calls as user 0 are rejected |
+| `APP_ENV` | Runtime tier (`local`, `production` / `prod`, …). **Railway production must set `APP_ENV=production`.** The production image defaults to `production` and does not bake `config/.env`. Startup refuses managed/prod database hosts (Supabase, Railway, RDS, …) when `APP_ENV` is not production, and refuses `RAILWAY_ENVIRONMENT=production` with a non-prod `APP_ENV`. Exceptional break-glass: `ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true`. |
 | `SESSION_SECRET` or `JWT_SECRET` | HMAC key for signed session tokens. Required when `APP_ENV=production` |
 | `API_KEY_HASH_SECRET` | API key hash pepper. Required when `APP_ENV=production` |
 | `ALLOW_TEST_OTP` | Dev/CI only. If `true` outside production, API may include `otp_for_testing` when SMTP is down. **Leave unset/false for customer deployments** — portals never display test OTPs. |
 | `SMTP_*` | Required for login 2FA and password reset. Without `SMTP_HOST`, enabling 2FA blocks login with a clear error. Maintenance, on-call cover, major-incident, and IAM grant messages are still saved in the app when SMTP is empty; they are emailed only when `SMTP_HOST` is set. See [FLOWS.md](./FLOWS.md#who-is-told). |
-| `CORS_ALLOWED_ORIGINS` | Extra comma-separated browser origins. Portal URLs are already allowed. `*` is ignored |
+| `CORS_ALLOWED_ORIGINS` | Extra comma-separated browser origins. Portal URLs are already allowed. `*` is ignored. When `APP_ENV=production`, `http://localhost` / `127.0.0.1` origins are stripped even if listed. |
 | `FRONTEND_URL`, `ADMIN_FRONTEND_URL`, `DEVOPS_FRONTEND_URL` | Portal URLs used for CORS, links, and emails. Point these at your **custom domain** (not the default `*.up.railway.app` hostname) so password-reset and SSO return links match the live portal. With one portal, set all three to the same custom host. |
 | `IAM_ACCESS_GITHUB_OWNER`, `IAM_ACCESS_GITHUB_REPO`, `IAM_ACCESS_WORKFLOW` | Access-file repo for grant/revoke dispatches. Defaults: `shashank3656` / `project_infra` / `iam-access.yaml`. Copy [docs/workflows/iam-access.yaml](./workflows/iam-access.yaml) into that repo so `mode=revoke` is accepted. |
 | `IAM_ACCESS_CALLBACK_SECRET` | Shared secret for `POST /api/webhooks/iam-access` (also as GitHub Actions secret `OPSTRELLIS_IAM_CALLBACK_SECRET`). |

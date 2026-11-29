@@ -1578,6 +1578,7 @@ func MigrateDatabase() error {
 	_, _ = DB.Exec(`ALTER TABLE change_requests ALTER COLUMN status SET DEFAULT 'new'`)
 	_, _ = DB.Exec(`ALTER TABLE deploy_intel_repos ADD COLUMN IF NOT EXISTS merge_tracking BOOLEAN NOT NULL DEFAULT FALSE`)
 	correctIncompleteExecutingChanges()
+	archiveObviousTestFixtures()
 
 	log.Println("Database schema is up to date")
 	return nil

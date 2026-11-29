@@ -630,7 +630,7 @@ func seedCleanupDemoCandidates(projectID int, environment string) (int, error) {
 	if DB == nil || projectID <= 0 {
 		return 0, errCleanupInvalid
 	}
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production") {
+	if isProductionRuntime() {
 		allow := strings.ToLower(strings.TrimSpace(os.Getenv("ALLOW_CLEANUP_FIXTURES")))
 		if allow != "1" && allow != "true" {
 			return 0, errCleanupBlocked

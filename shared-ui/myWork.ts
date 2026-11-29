@@ -77,6 +77,11 @@ export function workspaceScopeBlock(projectId: string, environment: string): str
   return deskSubmitBlock(true, environment);
 }
 
+/** True when My work can use the project+environment desk APIs. Empty scope is allowed (all projects). */
+export function workspaceFullyScoped(projectId: string, environment: string): boolean {
+  return workspaceScopeBlock(projectId, environment) === '';
+}
+
 export function workspaceScopeChoice(
   linkedProject: string,
   linkedEnvironment: string,
@@ -109,8 +114,9 @@ export function workKind(value: string): WorkKind | '' {
 
 export function workspaceQuery(projectId: string, environment: string, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams();
-  params.set('project_id', projectId);
-  params.set('environment', environment.trim().toLowerCase());
+  if (/^[1-9]\d*$/.test(projectId)) params.set('project_id', projectId);
+  const env = environment.trim().toLowerCase();
+  if (env) params.set('environment', env);
   for (const [key, value] of Object.entries(extra)) {
     if (value) params.set(key, value);
   }
@@ -119,12 +125,88 @@ export function workspaceQuery(projectId: string, environment: string, extra: Re
 
 export function workRecordHref(projectId: string, environment: string, kind: string, sourceId: string, service = ''): string {
   const params = new URLSearchParams();
-  params.set('project_id', projectId);
-  params.set('environment', environment.trim().toLowerCase());
+  if (/^[1-9]\d*$/.test(projectId)) params.set('project_id', projectId);
+  const env = environment.trim().toLowerCase();
+  if (env) params.set('environment', env);
   params.set('kind', kind);
   if (service) params.set('service', service);
   if (sourceId && !deskValueRejected(sourceId)) params.set('source_id', sourceId);
   return `/my-work?${params.toString()}`;
+}
+
+function queueKindToWorkKind(kind: string): WorkKind {
+  const folded = kind.trim().toLowerCase();
+  if (folded.includes('incident')) return 'incident';
+  if (folded.includes('security') || folded.includes('vuln') || folded.includes('finding')) return 'security';
+  if (folded.includes('resource') || folded.includes('cloud') || folded.includes('inventory')) return 'resource';
+  if (
+    folded.includes('change') ||
+    folded.includes('deploy') ||
+    folded.includes('pr') ||
+    folded.includes('release') ||
+    folded.includes('failed') ||
+    folded.includes('blocked')
+  ) {
+    return 'deployment';
+  }
+  return 'owner';
+}
+
+/** Map Overview `/api/devops/workspace` needs_you+failed into a My work view (all-projects). */
+export function parseAssignedQueueView(body: unknown, page = 1, pageSize: WorkPageSize = 10): WorkView {
+  const record = asRecord(body);
+  const workspace = asRecord(record.workspace);
+  const raw = [
+    ...(Array.isArray(workspace.needs_you) ? workspace.needs_you : []),
+    ...(Array.isArray(workspace.failed) ? workspace.failed : []),
+  ];
+  const counts: Record<WorkKind, number> = {
+    deployment: 0,
+    incident: 0,
+    security: 0,
+    resource: 0,
+    owner: 0,
+  };
+  const items: WorkRecord[] = [];
+  for (const entry of raw) {
+    const item = asRecord(entry);
+    const rawKind = typeof item.kind === 'string' ? item.kind : '';
+    const kind = queueKindToWorkKind(rawKind);
+    const id = typeof item.id === 'string' ? item.id.trim() : typeof item.ref === 'string' ? item.ref.trim() : '';
+    const title = typeof item.title === 'string' ? item.title.trim() : '';
+    const href = typeof item.href === 'string' ? item.href.trim() : '';
+    const meta = typeof item.meta === 'string' ? item.meta.trim() : '';
+    const env = typeof item.environment === 'string' ? item.environment.trim() : '';
+    // Queue ids like "approval-12" contain substrings that deskValueRejected blocks; keep them.
+    if (!id) continue;
+    counts[kind] += 1;
+    items.push({
+      key: `${kind}:${id}`,
+      label: title || `${workKindLabel(kind)} ${id}`,
+      state: 'ready',
+      kind,
+      href: href || '/',
+      owner: meta,
+      service: env,
+    });
+  }
+  const sections: WorkSection[] = WORK_KINDS.map((kind) => ({
+    kind,
+    state: counts[kind] > 0 ? 'ready' : 'empty',
+    count: counts[kind],
+  }));
+  const size = workPageSize(pageSize);
+  const safePage = page > 0 ? page : 1;
+  const start = (safePage - 1) * size;
+  const pageItems = items.slice(start, start + size);
+  return {
+    state: items.length ? 'ready' : 'empty',
+    sections,
+    items: pageItems,
+    page: safePage,
+    pageSize: size,
+    total: items.length,
+  };
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

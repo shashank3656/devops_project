@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useRef } from 'react';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { MyWorkDesk, readWorkPageSize } from '../components/MyWorkPanel';
-import { queryString, readWorkspaceScope, workKind, workspaceScopeBlock, writeWorkspaceScope, type WorkKind } from '@infragate/ui';
+import { queryString, readWorkspaceScope, workKind, writeWorkspaceScope, type WorkKind } from '@infragate/ui';
 
 export default function MyWorkPage() {
   const router = useRouter();
@@ -21,7 +21,8 @@ export default function MyWorkPage() {
     const key = `${projectId}\n${environment}`;
     if (seeded.current === key) return;
     seeded.current = key;
-    if (workspaceScopeBlock(projectId, environment)) return;
+    // Project/environment query params are optional filters (SHA-13). Sync them into the top-bar scope when present.
+    if (!projectId && !environment) return;
     const current = readWorkspaceScope();
     if (current.projectId !== projectId || current.environment !== environment) {
       writeWorkspaceScope({ projectId, environment });

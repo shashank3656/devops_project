@@ -77,6 +77,17 @@ jobs:
           echo "ts_devops_exit=$EXIT_CODE" >> $GITHUB_OUTPUT
           exit 0
 
+      - name: Run axe a11y smoke (DevOps Frontend)
+        id: a11y-devops
+        working-directory: ./devops-frontend
+        run: |
+          set +e
+          npm install --no-save --no-audit --no-fund axe-core@^4.10.3 jsdom@^26.1.0
+          npm run a11y:smoke 2>&1 | tee a11y-devops-output.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          echo "a11y_devops_exit=$EXIT_CODE" >> $GITHUB_OUTPUT
+          exit 0
+
       # ── Go Lint ──
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -124,6 +135,7 @@ jobs:
           ESLINT_DEVOPS=${{ steps.eslint-devops.outputs.eslint_devops_exit }}
           PRETTIER=${{ steps.prettier.outputs.prettier_exit }}
           TS_DEVOPS=${{ steps.typescript-devops.outputs.ts_devops_exit }}
+          A11Y_DEVOPS=${{ steps.a11y-devops.outputs.a11y_devops_exit }}
           GOVET=${{ steps.govet.outputs.govet_exit }}
           GOTEST=${{ steps.gotest.outputs.gotest_exit }}
           GOLANGCI=${{ steps.golangci.outcome }}
@@ -131,8 +143,10 @@ jobs:
           [ "$PRETTIER" != "0" ] && PRETTIER_NOTE=" Prettier check failed (non-blocking)."
           GOLANGCI_NOTE=""
           [ "$GOLANGCI" != "success" ] && GOLANGCI_NOTE=" golangci-lint failed (non-blocking: full-package lint; only-new-issues cannot fetch this PR's 20k+ line diff)."
+          A11Y_NOTE=""
+          [ "$A11Y_DEVOPS" != "0" ] && A11Y_NOTE=" axe a11y smoke failed."
 
-          if [ "$ESLINT_DEVOPS" = "0" ] && [ "$TS_DEVOPS" = "0" ] && [ "$GOVET" = "0" ] && [ "$GOTEST" = "0" ]; then
+          if [ "$ESLINT_DEVOPS" = "0" ] && [ "$TS_DEVOPS" = "0" ] && [ "$A11Y_DEVOPS" = "0" ] && [ "$GOVET" = "0" ] && [ "$GOTEST" = "0" ]; then
             echo "status=success" >> $GITHUB_OUTPUT
             echo "details=All lint checks passed ✅$GOLANGCI_NOTE$PRETTIER_NOTE" >> $GITHUB_OUTPUT
           else
@@ -140,6 +154,7 @@ jobs:
             DETAILS=""
             [ "$ESLINT_DEVOPS" != "0" ] && DETAILS="$DETAILS DevOps ESLint failed."
             [ "$TS_DEVOPS" != "0" ] && DETAILS="$DETAILS DevOps TypeScript errors found."
+            [ "$A11Y_DEVOPS" != "0" ] && DETAILS="$DETAILS$A11Y_NOTE"
             [ "$GOVET" != "0" ] && DETAILS="$DETAILS go vet failed."
             [ "$GOTEST" != "0" ] && DETAILS="$DETAILS Go unit tests failed."
             echo "details=$DETAILS$GOLANGCI_NOTE$PRETTIER_NOTE" >> $GITHUB_OUTPUT
@@ -155,6 +170,7 @@ jobs:
             devops-frontend/eslint-devops-output.txt
             devops-frontend/prettier-output.txt
             devops-frontend/typescript-devops-output.txt
+            devops-frontend/a11y-devops-output.txt
             backend/govet-output.txt
             backend/gotest-output.txt
 

@@ -8,16 +8,37 @@ export const supportQuickPrompts = [
   'Where should I look for Kubernetes issues?',
   'How do incidents and runbooks fit together?',
   'How should I use command center and project views?',
+  'What do team, owner, assignee, and service mean?',
 ];
 
 export function supportQuickPromptsForPath(path: string) {
   if (path === '/cost' || path.startsWith('/cost/')) {
     return COST_COPILOT_CHIPS;
   }
+  if (path === '/dashboard' || path === '/' || path === '/my-work') {
+    return [
+      'What do team, owner, assignee, and service mean?',
+      'Where do my open incidents and awaiting review come from?',
+      ...supportQuickPrompts.filter((prompt) => !prompt.startsWith('What do team')),
+    ];
+  }
   return supportQuickPrompts;
 }
 
 export const supportArticles: SupportArticle[] = [
+  {
+    id: 'ops-glossary',
+    category: 'Overview',
+    title: 'How these words are used',
+    summary: 'Team, person, owner, assignee, service, and resource — short definitions used across Overview and queues.',
+    content:
+      'A team is the group that owns the work. A person is someone with a portal account. The owner is accountable for the record; the assignee is the person doing the current step. A service is the catalog entry; a resource is one cloud object that belongs to it. Service setup records ownership and delivery links; it is not release approval. Saving a change request is not a deployment, and approval is not execution. Findings exceptions document risk acceptance; they are not cloud access. Kubernetes cost is a breakdown of the cloud bill, never an extra line.',
+    keywords: ['glossary', 'team', 'owner', 'assignee', 'service', 'resource', 'disclaimer', 'overview'],
+    routePrefixes: ['/dashboard', '/my-work', '/services', '/changes', '/security/findings', '/k8s'],
+    actions: [
+      { label: 'Open Overview', href: '/dashboard' },
+    ],
+  },
   {
     id: 'promotions-gates',
     category: 'Deployments',
