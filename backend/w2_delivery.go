@@ -12,19 +12,22 @@ import (
 )
 
 type previewEnvironment struct {
-	ID               int        `json:"id"`
-	Repo             string     `json:"repo"`
-	PRNumber         int        `json:"pr_number"`
-	Branch           string     `json:"branch,omitempty"`
-	SHA              string     `json:"sha,omitempty"`
-	URL              string     `json:"url,omitempty"`
-	Status           string     `json:"status"`
-	ChangeID         *int       `json:"change_id,omitempty"`
-	ChangeNumber     string     `json:"change_number,omitempty"`
-	EstimatedCostUSD float64    `json:"estimated_cost_usd"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
-	TornDownAt       *time.Time `json:"torn_down_at,omitempty"`
+	ID                 int        `json:"id"`
+	Repo               string     `json:"repo"`
+	PRNumber           int        `json:"pr_number"`
+	Branch             string     `json:"branch,omitempty"`
+	SHA                string     `json:"sha,omitempty"`
+	URL                string     `json:"url,omitempty"`
+	Status             string     `json:"status"`
+	ChangeID           *int       `json:"change_id,omitempty"`
+	ChangeNumber       string     `json:"change_number,omitempty"`
+	ExpiresAt          *time.Time `json:"expires_at,omitempty"`
+	Expired            bool       `json:"expired"`
+	CleanupCandidateID *int       `json:"cleanup_candidate_id,omitempty"`
+	EstimatedCostUSD   float64    `json:"estimated_cost_usd"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
+	TornDownAt         *time.Time `json:"torn_down_at,omitempty"`
 }
 
 func normalizeRolloutStage(value string) string {
@@ -230,14 +233,15 @@ func upsertPreviewFromPullRequest(owner, repo string, pr map[string]interface{},
 	cost := estimatePreviewCost(time.Now(), nil)
 	var id int
 	err = queryRowContext(`
-		INSERT INTO preview_environments (repo, pr_number, branch, sha, url, status, change_id, estimated_cost_usd, updated_at)
-		VALUES ($1, $2, $3, $4, $5, 'live', $6, $7, CURRENT_TIMESTAMP)
+		INSERT INTO preview_environments (repo, pr_number, branch, sha, url, status, change_id, estimated_cost_usd, expires_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, 'live', $6, $7, $8, CURRENT_TIMESTAMP)
 		ON CONFLICT (LOWER(repo), pr_number)
 		DO UPDATE SET branch = EXCLUDED.branch, sha = EXCLUDED.sha, url = EXCLUDED.url, status = 'live',
 		              change_id = EXCLUDED.change_id, estimated_cost_usd = EXCLUDED.estimated_cost_usd,
+		              expires_at = EXCLUDED.expires_at, cleanup_candidate_id = NULL,
 		              torn_down_at = NULL, updated_at = CURRENT_TIMESTAMP
 		RETURNING id
-	`, fullRepo, number, branch, sha, url, item.ID, cost).Scan(&id)
+	`, fullRepo, number, branch, sha, url, item.ID, cost, time.Now().UTC().Add(previewTTL())).Scan(&id)
 	if err != nil {
 		return nil
 	}
@@ -290,7 +294,8 @@ func listPreviewEnvironments(limit int) []previewEnvironment {
 	}
 	rows, cancel, err := queryRowsWithTimeout(`
 		SELECT p.id, p.repo, p.pr_number, COALESCE(p.branch,''), COALESCE(p.sha,''), COALESCE(p.url,''), COALESCE(p.status,''),
-		       p.change_id, COALESCE(c.change_number,''), COALESCE(p.estimated_cost_usd,0), p.created_at, p.updated_at, p.torn_down_at
+		       p.change_id, COALESCE(c.change_number,''), COALESCE(p.estimated_cost_usd,0), p.created_at, p.updated_at, p.torn_down_at,
+		       p.expires_at, p.cleanup_candidate_id
 		FROM preview_environments p
 		LEFT JOIN change_requests c ON c.id = p.change_id
 		ORDER BY p.updated_at DESC
@@ -304,10 +309,18 @@ func listPreviewEnvironments(limit int) []previewEnvironment {
 	out := []previewEnvironment{}
 	for rows.Next() {
 		var item previewEnvironment
-		var changeID sql.NullInt64
-		var torn sql.NullTime
-		if err := rows.Scan(&item.ID, &item.Repo, &item.PRNumber, &item.Branch, &item.SHA, &item.URL, &item.Status, &changeID, &item.ChangeNumber, &item.EstimatedCostUSD, &item.CreatedAt, &item.UpdatedAt, &torn); err != nil {
+		var changeID, candidateID sql.NullInt64
+		var torn, expires sql.NullTime
+		if err := rows.Scan(&item.ID, &item.Repo, &item.PRNumber, &item.Branch, &item.SHA, &item.URL, &item.Status, &changeID, &item.ChangeNumber, &item.EstimatedCostUSD, &item.CreatedAt, &item.UpdatedAt, &torn, &expires, &candidateID); err != nil {
 			continue
+		}
+		if expires.Valid {
+			item.ExpiresAt = &expires.Time
+			item.Expired = item.Status == "live" && !expires.Time.After(time.Now())
+		}
+		if candidateID.Valid && candidateID.Int64 > 0 {
+			value := int(candidateID.Int64)
+			item.CleanupCandidateID = &value
 		}
 		if changeID.Valid && changeID.Int64 > 0 {
 			value := int(changeID.Int64)

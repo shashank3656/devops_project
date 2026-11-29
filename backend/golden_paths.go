@@ -25,6 +25,7 @@ func goldenPaths() []goldenPath {
 		{ID: "kubernetes", Title: "Run a Kubernetes app", Summary: "Cluster or workload path with a production-ready node default.", Cloud: "aws", Service: "eks", Href: "/select-service?cloud=aws&service=eks", Icon: "kubernetes", Review: "Manager + DevOps review"},
 		{ID: "api", Title: "Expose a public API", Summary: "Load balancer or ingress so a service can be reached safely.", Cloud: "aws", Service: "alb", Href: "/select-service?cloud=aws&service=alb", Icon: "globe", Review: "DevOps review"},
 		{ID: "iam", Title: "Grant IAM access", Summary: "Identity and permission changes for a cloud account.", Cloud: "aws", Service: "iam", Href: "/create-infrastructure/iam", Icon: "key", Review: "Manager + security review"},
+		{ID: "decommission", Title: "Decommission a resource", Summary: "Retire a resource through Cleanup with an owner review and a GitOps removal PR.", Href: "/cleanup?decommission=1", Icon: "trash", Review: "Owner review + DevOps approval"},
 		{ID: "advanced", Title: "Cloud + JSON", Summary: "Use the raw cloud picker or paste a prepared payload.", Href: "/custom-json", Icon: "code", Advanced: true},
 	}
 }

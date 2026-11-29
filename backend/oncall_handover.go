@@ -126,7 +126,7 @@ type handoverSummary struct {
 
 func handoverLocation(timezone string) *time.Location {
 	if !oncallTimezoneAllowed(timezone) {
-		timezone = "Asia/Kolkata"
+		timezone = "UTC"
 	}
 	loc, err := time.LoadLocation(timezone)
 	if err != nil {
@@ -548,9 +548,7 @@ func generateHandover(userID, teamID, projectID int, timezone, shiftDate, notes 
 	if teamID <= 0 {
 		return handoverView{}, errOncallInvalid
 	}
-	if timezone == "" {
-		timezone = "Asia/Kolkata"
-	}
+	timezone = resolveOncallTimezone(projectID, teamID, timezone)
 	if !oncallTimezoneAllowed(timezone) {
 		return handoverView{}, errOncallInvalid
 	}
@@ -643,9 +641,7 @@ func generateHandover(userID, teamID, projectID int, timezone, shiftDate, notes 
 }
 
 func generateHandoversForVisibleTeams(userID int, timezone, shiftDate string) ([]handoverView, error) {
-	if timezone == "" {
-		timezone = "Asia/Kolkata"
-	}
+	timezone = resolveOncallTimezone(0, 0, timezone)
 	visible := visibleProjectIDsForUser(userID)
 	if len(visible) == 0 {
 		return []handoverView{}, nil

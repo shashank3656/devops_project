@@ -76,6 +76,18 @@ export interface RequestCostCheck {
   estimate_basis: string;
   variance: 'within' | 'above' | 'below' | 'unknown';
   updated_at?: string;
+  actual?: RequestActualSpend;
+}
+
+export interface RequestActualSpend {
+  status: 'pending' | 'no_inventory' | 'no_cost_data' | 'linked';
+  basis?: string;
+  currency: string;
+  actual_last_30d: number;
+  line_count: number;
+  resources: { id: number; resource_id: string; display_name?: string; service_type: string; region?: string }[];
+  variance: 'within' | 'above' | 'below' | 'unknown';
+  note: string;
 }
 
 export interface IdleCandidate {

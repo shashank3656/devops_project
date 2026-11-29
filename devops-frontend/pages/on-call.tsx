@@ -15,6 +15,7 @@ import {
   nextSevenDateKeys,
   onCallTeamHref,
   shiftMonth,
+  preferredOnCallTimezone,
   timezoneAbbrev,
   timezoneCompactLabel,
   weekdayShort,
@@ -155,9 +156,9 @@ export default function OnCallPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
   const { scope, updateScope } = useWorkspaceScope();
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
-  const [periodStart, setPeriodStart] = useState(() => todayKey('Asia/Kolkata'));
-  const [month, setMonth] = useState(currentMonth('Asia/Kolkata'));
+  const [timezone, setTimezone] = useState(() => preferredOnCallTimezone(TIMEZONES));
+  const [periodStart, setPeriodStart] = useState(() => todayKey(preferredOnCallTimezone(TIMEZONES)));
+  const [month, setMonth] = useState(() => currentMonth(preferredOnCallTimezone(TIMEZONES)));
   const [projects, setProjects] = useState<RosterProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -178,6 +179,7 @@ export default function OnCallPage() {
   const [catalogServices, setCatalogServices] = useState<CatalogService[]>([]);
   const [forecastDays, setForecastDays] = useState<ForecastDays>(7);
   const [gapsOpen, setGapsOpen] = useState(false);
+  const [pageLoad, setPageLoad] = useState<{ name?: string; pages?: number; after_hours_hours?: number }[]>([]);
 
   useEffect(() => {
     try {
@@ -260,6 +262,26 @@ export default function OnCallPage() {
       })
       .finally(() => setLoading(false));
   }, [apiUrl, month, periodStart, refresh, timezone]);
+
+  useEffect(() => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return;
+    fetch(`${apiUrl}/api/oncall/page-load?days=30`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) return;
+        const people = Array.isArray(body?.people) ? body.people : [];
+        setPageLoad(people
+          .map((item: { name?: string; pages?: number; after_hours_hours?: number }) => ({
+            name: String(item.name || '').trim() || 'Unknown',
+            pages: Number(item.pages) || 0,
+            after_hours_hours: Number(item.after_hours_hours) || 0,
+          }))
+          .filter((item: { pages: number }) => item.pages > 0)
+          .slice(0, 5));
+      })
+      .catch(() => setPageLoad([]));
+  }, [apiUrl, refresh]);
 
   const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
   const { remoteViews, ready: savedViewsReady, saveRemote, deleteRemote } = useSavedFilterViews<OperationalView>({
@@ -781,6 +803,18 @@ export default function OnCallPage() {
             <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Review gaps' : `Review gaps · ${scoreCopy}`}</p>
           </button>
         </section>
+        {pageLoad.length > 0 ? (
+          <p className="access-hint" role="status">
+            Last 30 days page load:{' '}
+            {pageLoad.map((person, index) => (
+              <span key={`${person.name}-${index}`}>
+                {index > 0 ? ' · ' : ''}
+                {person.name} ({person.pages} pages
+                {person.after_hours_hours ? `, ${person.after_hours_hours}h after-hours` : ''})
+              </span>
+            ))}
+          </p>
+        ) : null}
 
         <section className="portal-surface oncall-roster">
           <div className="oncall-toolbar">

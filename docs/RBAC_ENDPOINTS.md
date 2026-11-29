@@ -81,7 +81,7 @@ Any authenticated DevOps user (or admin acting in DevOps) may call read-heavy De
 | PATCH | `/api/devops/environment-catalog` | manager | NF-03 catalog metadata (type, region, cluster override, owners, cloud account link) |
 | GET | `/api/admin/cloud/accounts` | admin | All onboarded accounts (read-only) |
 
-**User portal** has no cloud account or inventory routes. **Admin** does not onboard accounts in the UI (DevOps managers only).
+Cloud account and inventory routes live in the one portal under DevOps/operations grants. Admins do not onboard accounts in a separate UI (DevOps managers only).
 
 ## Current operational flows
 
@@ -89,14 +89,14 @@ These checks are the ones the live screens use. Detail is in [FLOWS.md](./FLOWS.
 
 | Method | Path | Guard |
 | --- | --- | --- |
-| POST | `/api/maintenance/windows` | Signed-in user. Create fails when `manager_id` is missing. |
-| POST | `/api/maintenance/windows/:id/decision` | Current step only: creator’s manager, then `devops_profiles.is_manager`, then `role=admin`. The creator is always denied. |
+| POST | `/api/maintenance/windows` | Signed-in user. Falls back to a DevOps manager or admin when the creator has no manager. |
+| POST | `/api/maintenance/windows/:id/decision` | Current step: creator’s manager, then DevOps manager **or admin**, then admin. The creator is always denied. |
 | POST | `/api/devops/iam/approvals/:id/decision` | DevOps approver (admin or `devops_user`). The requester is denied. |
 | POST | `/api/webhooks/iam-access` | `IAM_ACCESS_CALLBACK_SECRET`. This is what records the grant. |
-| POST | `/api/oncall/roster` | Admin, DevOps manager, or a person who can manage that team. |
+| POST | `/api/oncall/roster` | Admin, DevOps manager, or a person who can manage that team. Body may include `timezone`. |
 | POST | `/api/oncall/covers/decision` | The person who was asked to cover. |
 
-## User portal
+## Portal read scopes
 
 | Method | Path | Guard |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ These checks are the ones the live screens use. Detail is in [FLOWS.md](./FLOWS.
 | GET | `/api/me/incidents` | Team + project visibility |
 | GET | `/api/me/scorecards` | Visible services |
 
-## Admin
+## Admin / break-glass
 
 | Method | Path | Guard |
 | --- | --- | --- |

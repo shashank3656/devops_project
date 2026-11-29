@@ -27,7 +27,7 @@ type AccessGrant = {
   providerRevocation?: string;
 };
 
-type GrantView = 'active' | 'expiring' | 'review';
+type GrantView = 'active' | 'expiring' | 'expired' | 'review';
 
 const STATUS_OPTIONS = ['New', 'In progress', 'Provisioning', 'Provision failed', 'Active', 'Rejected', 'Cancelled'];
 
@@ -104,7 +104,8 @@ export default function IamHomePage() {
     return (grants || []).filter((item) => {
       if (grantView === 'active') return item.scheduledStatus === 'active';
       if (grantView === 'expiring') return item.scheduledStatus === 'expiring';
-      if (grantView === 'review') return item.scheduledStatus === 'expired' || item.scheduledStatus === 'review';
+      if (grantView === 'expired') return item.scheduledStatus === 'expired';
+      if (grantView === 'review') return item.scheduledStatus === 'review';
       return false;
     });
   }, [grantView, grants]);
@@ -147,6 +148,7 @@ export default function IamHomePage() {
           <button type="button" className={grantView === '' ? 'is-selected' : ''} onClick={() => setGrantView('')}>Requests</button>
           <button type="button" className={grantView === 'active' ? 'is-selected' : ''} onClick={() => setGrantView('active')}>Active grants</button>
           <button type="button" className={grantView === 'expiring' ? 'is-selected' : ''} onClick={() => setGrantView('expiring')}>Expiring soon</button>
+          <button type="button" className={grantView === 'expired' ? 'is-selected' : ''} onClick={() => setGrantView('expired')}>Expired</button>
           <button type="button" className={grantView === 'review' ? 'is-selected' : ''} onClick={() => setGrantView('review')}>Review required</button>
         </div>
         {grantView ? (

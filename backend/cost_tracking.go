@@ -33,6 +33,8 @@ type requestCostCheck struct {
 	EstimateBasis   string     `json:"estimate_basis"`
 	Variance        string     `json:"variance"` // within, above, below, unknown
 	UpdatedAt       *time.Time `json:"updated_at,omitempty"`
+	// Actual billed spend for the inventory resources linked to this request (cost_actual.go).
+	Actual *requestActualSpend `json:"actual,omitempty"`
 }
 
 type idleCandidate struct {
@@ -146,6 +148,7 @@ func buildRequestCostCheck(req *PRRequest) requestCostCheck {
 		  FROM pr_request_costs WHERE request_id = $1
 	`, req.ID).Scan(&check.Currency, &check.MonthlyCost, &check.PastMonthlyCost, &check.DiffMonthlyCost, &updatedAt)
 	if err != nil {
+		check.Actual = loadRequestActualSpend(req, check)
 		return check
 	}
 	check.HasInfracost = true
@@ -162,6 +165,7 @@ func buildRequestCostCheck(req *PRRequest) requestCostCheck {
 	default:
 		check.Variance = "within"
 	}
+	check.Actual = loadRequestActualSpend(req, check)
 	return check
 }
 

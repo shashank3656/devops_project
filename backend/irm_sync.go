@@ -95,6 +95,14 @@ func applyInboundIRMStatus(item *requestIncident, status string) (*requestIncide
 	if err != nil {
 		return nil, err
 	}
+	kind := "irm"
+	switch next {
+	case "acknowledged":
+		kind = "ack"
+	case "resolved", "closed":
+		kind = "resolve"
+	}
+	recordIncidentTimelineEvent(item.ID, kind, "IRM status "+item.Status+" → "+next, firstNonEmpty(item.ExternalProvider, "irm")+" "+item.ExternalID, "")
 	return getRequestIncidentByID(item.ID)
 }
 

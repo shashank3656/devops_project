@@ -49,7 +49,9 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `ALLOW_TEST_OTP` | Dev/CI only. If `true` outside production, API may include `otp_for_testing` when SMTP is down. **Leave unset/false for customer deployments** — portals never display test OTPs. |
 | `SMTP_*` | Required for login 2FA and password reset. Without `SMTP_HOST`, enabling 2FA blocks login with a clear error. Maintenance, on-call cover, major-incident, and IAM grant messages are still saved in the app when SMTP is empty; they are emailed only when `SMTP_HOST` is set. See [FLOWS.md](./FLOWS.md#who-is-told). |
 | `CORS_ALLOWED_ORIGINS` | Extra comma-separated browser origins. Portal URLs are already allowed. `*` is ignored |
-| `FRONTEND_URL`, `ADMIN_FRONTEND_URL`, `DEVOPS_FRONTEND_URL` | Portal URLs used for CORS, links, and emails |
+| `FRONTEND_URL`, `ADMIN_FRONTEND_URL`, `DEVOPS_FRONTEND_URL` | Portal URLs used for CORS, links, and emails. Point these at your **custom domain** (not the default `*.up.railway.app` hostname) so password-reset and SSO return links match the live portal. With one portal, set all three to the same custom host. |
+| `IAM_ACCESS_GITHUB_OWNER`, `IAM_ACCESS_GITHUB_REPO`, `IAM_ACCESS_WORKFLOW` | Access-file repo for grant/revoke dispatches. Defaults: `shashank3656` / `project_infra` / `iam-access.yaml`. Copy [docs/workflows/iam-access.yaml](./workflows/iam-access.yaml) into that repo so `mode=revoke` is accepted. |
+| `IAM_ACCESS_CALLBACK_SECRET` | Shared secret for `POST /api/webhooks/iam-access` (also as GitHub Actions secret `OPSTRELLIS_IAM_CALLBACK_SECRET`). |
 | `DEFAULT_ADMIN_USERNAME`, `DEFAULT_ADMIN_PASSWORD`, `DEFAULT_ADMIN_EMAIL` | Initial admin bootstrap |
 | `SLACK_WEBHOOK_URL`, `TEAMS_WEBHOOK_URL`, `OPS_NOTIFICATION_WEBHOOK_URL` | Optional notification targets |
 | `SMTP_*` | Email delivery settings |

@@ -9159,6 +9159,8 @@ html[data-theme] .login-page__access-toggle {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 

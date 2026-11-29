@@ -75,7 +75,9 @@ func maintenancePublicText(value string) bool {
 	if lower == "" || strings.Contains(value, "@") {
 		return false
 	}
-	return !strings.Contains(lower, "password") && !strings.Contains(lower, "secret") && !strings.Contains(lower, "token") && !strings.Contains(lower, "recovered") && !strings.Contains(lower, "healthy")
+	// Block credential-shaped language only. Words like "recovered" or "healthy"
+	// are normal operational text and must not reject the description.
+	return !strings.Contains(lower, "password") && !strings.Contains(lower, "secret") && !strings.Contains(lower, "token")
 }
 
 func maintenanceOverlaps(left, right maintenanceWindow) bool {
@@ -260,7 +262,13 @@ func maintenanceNoticeHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "That value is not accepted.", nil)
 		return
 	}
-	write := action == "approve" || action == "publish" || action == "cancel"
+	// Legacy notices API skips the three-step maintenance_windows chain. Restrict
+	// mutating actions to admins; prefer /api/maintenance/windows for operators.
+	write := action == "approve" || action == "publish" || action == "cancel" || action == "preview" || action == "review"
+	if write && !maintenanceIsAdmin(userID) {
+		writeAPIError(w, r, http.StatusForbidden, "Maintenance notices are admin-only. Use Maintenance windows for the approval chain.", nil)
+		return
+	}
 	decision := authorizeResource(authzRequest{
 		Subject: subject,
 		Resource: authzResource{

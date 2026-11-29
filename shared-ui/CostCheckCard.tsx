@@ -57,6 +57,28 @@ export default function CostCheckCard({ check }: { check: RequestCostCheck | nul
         </p>
       )}
       {check.has_infracost && VARIANCE_COPY[check.variance] ? <p className="ig-cost__note">{VARIANCE_COPY[check.variance]}.</p> : null}
+      {check.actual && check.actual.status !== 'pending' ? (
+        check.actual.status === 'linked' ? (
+          <dl className="ig-cost">
+            <div>
+              <dt>Estimate</dt>
+              <dd>{range}</dd>
+            </div>
+            <div>
+              <dt>Actual, last 30 days</dt>
+              <dd className={check.actual.variance === 'above' ? 'is-up' : check.actual.variance === 'below' ? 'is-down' : ''}>
+                {formatMoney(check.actual.actual_last_30d, check.actual.currency)}
+              </dd>
+            </div>
+            <div>
+              <dt>Linked resources</dt>
+              <dd>{check.actual.resources.length}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="ig-cost__note">{check.actual.note}</p>
+        )
+      ) : null}
     </section>
   );
 }

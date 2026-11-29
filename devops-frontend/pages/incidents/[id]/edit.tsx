@@ -223,6 +223,8 @@ export default function EditIncidentPage() {
   const [childIncidents, setChildIncidents] = useState<NonNullable<Incident['child_incidents']>>([]);
   const [sla, setSla] = useState<IncidentSLA | null>(null);
   const [journal, setJournal] = useState<ITSMJournalEntry[]>([]);
+  const [timeline, setTimeline] = useState<{ at?: string; kind?: string; title?: string; detail?: string; actor?: string }[]>([]);
+  const [downstream, setDownstream] = useState<{ service?: string; team?: string }[]>([]);
 
   const incidentId = useMemo(() => parseIncidentId(router.query.id), [router.query.id]);
 
@@ -330,6 +332,12 @@ export default function EditIncidentPage() {
             setMajor(Boolean(detailIncident.major || matched.major));
           }
           setJournal(normalizeJournal(body.journal));
+          setTimeline(Array.isArray(body.timeline)
+            ? body.timeline.filter((entry): entry is { at?: string; kind?: string; title?: string; detail?: string; actor?: string } => Boolean(entry && typeof entry === 'object'))
+            : []);
+          setDownstream(Array.isArray(body.downstream)
+            ? body.downstream.filter((entry): entry is { service?: string; team?: string } => Boolean(entry && typeof entry === 'object'))
+            : []);
         }
       }
     } catch (err) {
@@ -650,6 +658,34 @@ export default function EditIncidentPage() {
                 <p className="portal-surface__subtitle">
                   Recurring problem: <Link href={`/problems/${problemId}`}>open problem</Link>
                 </p>
+              ) : null}
+              {downstream.length > 0 ? (
+                <p className="portal-surface__subtitle">
+                  Downstream impact:{' '}
+                  {downstream.map((item, index) => (
+                    <span key={`${item.service || 'svc'}-${index}`}>
+                      {index > 0 ? ', ' : ''}
+                      {item.service || 'Unknown'}
+                      {item.team ? ` (${item.team})` : ''}
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+              {timeline.length > 0 ? (
+                <div className="portal-surface" style={{ marginTop: 12 }}>
+                  <h3 className="portal-surface__title">Timeline</h3>
+                  <p className="portal-surface__subtitle">Alert, change, IRM, pages, and notes merged for this incident. Used to pre-fill the review draft.</p>
+                  <ol className="access-hint" style={{ paddingLeft: 18, margin: '8px 0 0' }}>
+                    {timeline.map((entry, index) => (
+                      <li key={`${entry.at || index}-${entry.kind || 'event'}-${index}`} style={{ marginBottom: 6 }}>
+                        <strong>{entry.title || entry.kind || 'Event'}</strong>
+                        {entry.at ? ` · ${formatOperationalTime(entry.at)}` : ''}
+                        {entry.actor ? ` · ${entry.actor}` : ''}
+                        {entry.detail ? <div>{entry.detail}</div> : null}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               ) : null}
               {silencedUntil ? (
                 <p className="portal-surface__subtitle">Silenced until {formatOperationalTime(silencedUntil)}</p>

@@ -7,7 +7,7 @@ How the live screens behave is in [FLOWS.md](./FLOWS.md). The matching HTTP cont
 - Portal hub: https://app.notion.com/p/3e50f430ed10816699fec83b1b270288
 - Change / Incident / Health BRD: https://app.notion.com/p/3e50f430ed1081adb731c7f64bdfa1b2
 
-The display name is **OpsTrellis**. GitHub check IDs still use `infragate/*`.
+The display name is **OpsTrellis**. GitHub check IDs use `OpsTrellis/*` (for example `OpsTrellis/policy`, `OpsTrellis/deploy-intel`).
 
 ---
 
@@ -15,7 +15,7 @@ The display name is **OpsTrellis**. GitHub check IDs still use `infragate/*`.
 
 OpsTrellis is one Go API and one Next.js portal, `devops-frontend` (port 3002, browser token `devops_token`). The separate `frontend/` and `admin-frontend/` apps are not in this tree. Requesters, operators, managers, and admins use the same shell. Section grants decide which sidebar groups they see. There is no Sign up page. People, groups, and sign-in settings are **Portal Access**.
 
-The tables later in this file that name a User portal or an Admin portal describe the earlier split. For on-call, IAM, change requests, incidents, problems, maintenance, and webhooks, follow [FLOWS.md](./FLOWS.md).
+Historical section titles that said “User portal” or “Admin portal” are rewritten as capabilities inside this one portal. For on-call, IAM, change requests, incidents, problems, maintenance, and webhooks, follow [FLOWS.md](./FLOWS.md).
 
 Landing pages are **catalogs**. Forms open only after Onboard / Create / Edit.
 
@@ -52,40 +52,38 @@ Workspace scope (`project_id`, `environment`) is stored in `localStorage` key `o
 | Concept | How it works |
 | --- | --- |
 | Catalog-first | List pages show existing records. Create / Onboard / Edit is a separate route. |
-| ScopeBar | Filters catalogs by project and environment across all three portals. |
+| ScopeBar | Filters catalogs by project and environment in the one OpsTrellis portal. |
 | Golden path / template | A saved request shape (cloud + service + fields). Users pick one instead of writing Terraform. |
 | GitOps project | Mapping from a OpsTrellis project to a GitHub repo/path where `request.json` is written. |
 | Service map | CMDB-lite. A named service belongs to a project and (optionally) a default environment. Feeds the CHG form dropdown and webhook fill-in. |
 | Change Request | Record of an application deploy. Numbered `CHG%07d`. Owned by DevOps. Readable in Admin (all) and User (visible projects only). Unmapped CHGs (no `project_id`) are hidden from the user portal. |
 | Incident | Page from a person, Grafana, logger, or the watcher. Numbered `INC…`. `request_id` is optional (alert-driven incidents are not ticket-tied). |
 | Health | Post-release watch: watch window, baseline vs latest metrics, SLO, rollback hint, DORA from CHGs. |
-| Deploy intel | Onboarded GitHub repos get a change brief and `infragate/deploy-intel` check run on PRs. |
+| Deploy intel | Onboarded GitHub repos get a change brief and `OpsTrellis/deploy-intel` check run on PRs. |
 | Promotion | Move an approved infra change through environments with gate policies. |
 | Freeze | Blocks promotions / high-risk merges during a window. A burned SLO writes the same row. |
 | Problem | Recurring-incident record (P4). One problem can cover many incidents. |
 
 ---
 
-## User portal
+## Portal (requesters and operators)
 
-Who: developers and team leads. They ask for infrastructure and watch their own work. They do **not** create Change Requests.
+Who: developers, team leads, DevOps operators, managers, and admins in **one** Next.js app (`devops-frontend`). Section grants decide which sidebar groups each person sees. There is **no** Sign up page and **no** separate user/admin apps in this tree. People, groups, and sign-in settings are **Portal Access**.
 
-Primary nav: Home, Requests, Projects, Changes, Incidents. Mobile tabs: Home, Requests, Changes, Incidents. Scorecards stays at `/scorecards` but is not a top-level item.
+Primary nav depends on grants (Home, Requests, Projects, Changes, Incidents, Operations, and more). Scorecards stays at `/scorecards`.
 
 ### Sign in and account
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Login | `/login` | `POST /api/auth/login`. Stores a signed JWT in `token`. Legacy `userID:unix` values are rejected. User must be `portal_user` (or a permitted role) to use this portal. |
-| Signup | `/signup` | `POST /api/auth/signup`. Creates an unverified viewer. OTP is emailed. `otp_for_testing` is only returned when `ALLOW_TEST_OTP=true` outside production. |
-| Verify email / OTP | `/verify-email`, `/verify-required` | `GET /api/verify-email`, `POST /api/verify-otp`, `POST /api/resend-verification`. |
-| Forgot / reset password | `/forgot-password`, `/reset-password` | Emails a reset link using `FRONTEND_URL`. |
+| Login | `/login` | `POST /api/auth/login` accepts email or username. Stores a signed JWT in `devops_token`. Legacy `userID:unix` values are rejected. SSO uses `GET /api/public/sso/options?portal=devops` when enabled in Portal Access. |
+| Forgot / reset password | `/forgot-password`, `/reset-password` | Accepts email or username. Always shows a neutral confirmation. Reset links use `DEVOPS_FRONTEND_URL` / `FRONTEND_URL` (set these to your custom domain, not the default Railway hostname). |
 | 2FA | `/profile` | `GET/POST/DELETE /api/me/2fa` then `POST /api/auth/verify-2fa` at login. |
 | Profile / password | `/profile` | `GET /api/me`, `POST /api/change-password`. |
 | API keys | `/profile` | `GET/POST /api/me/api-keys`, `DELETE /api/me/api-keys/:id`. Session token only; keys are for automation. |
 | Notification prefs | `/profile` | `GET/PATCH /api/me/notification-preferences`. |
 
-User, DevOps, and Admin portals share the same profile edit blocks (password, notification prefs, 2FA, API keys, resend verification) via shared `PortalProfileSettings`. DevOps and Admin call the same `/api/me/*` routes with their session token; DevOps `GET /api/me` also returns `devops_profile` and DevOps teams.
+Profile edit blocks (password, notification prefs, 2FA, API keys) use shared `PortalProfileSettings` with the same `/api/me/*` routes. `GET /api/me` also returns `devops_profile` and DevOps teams when applicable.
 
 ### Home and search
 
@@ -132,23 +130,23 @@ Users cannot create, close, CAB-approve, or edit Changes or Incidents.
 
 ---
 
-## Admin portal
+## Portal Access and admin capabilities
 
-Who: platform / IAM admins (`role=admin`). They own people, access, templates, and integrations. They do **not** own the CHG or INC queue (read catalogs only).
+Who: platform / IAM admins (`role=admin`) work in the **same** portal. Section grants open People, templates, and integrations. They do **not** own the CHG or INC queue unless they also have operations grants.
 
-Primary nav: Home, Approvals, Requests, People, Projects, Catalog, More. Mobile tabs: Home, Approvals, Requests, Projects. Changes and Incidents live under More. `/catalog` redirects to `/templates`.
+Admin capabilities below map to Portal Access and related routes inside `devops-frontend` (not a separate `admin-frontend` app). Session token is `devops_token`.
 
 ### Directory
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Home | `/dashboard` | Attention dashboard from `GET /api/admin/workspace`: needs my action, failed or blocked deliveries, recent operations, and environments I own. Loading, empty, and error + retry are shown. |
-| Users | `/users` | `GET /api/admin/users`. Create portal users or DevOps users (`/users/new`, `/users/new-devops`). Edit `/users/[id]/edit`. |
-| Teams | `/teams`, `/teams/new`, `/teams/[id]` | Create teams, set default env/cloud, add/remove members, change member role. |
-| Access review | `/access-review` | `GET /api/admin/access-review`. Who has what, stale access. |
-| Team ownership | `/team-ownership` | `GET /api/admin/team-ownership`. Which team owns which project. |
-| User activity | `/activity` | `GET /api/admin/user-activity` plus `/api/admin/audit-log`. |
-| Profile settings | `/profile` | Same account controls as the user portal (password, 2FA, API keys, notification prefs, resend verification) via `GET /api/me` with `admin_token`. |
+| Home | `/dashboard` or `/home` | Attention dashboard from workspace APIs: needs my action, failed or blocked deliveries, recent operations, and environments I own. Loading, empty, and error + retry are shown. |
+| Users | Portal Access / people | Create portal users or DevOps users. Edit membership and roles. |
+| Teams | Portal Access / teams | Create teams, set default env/cloud, add/remove members, change member role. |
+| Access review | `/access-review` | Who has what, stale access. |
+| Team ownership | `/team-ownership` | Which team owns which project. |
+| User activity | `/activity` | User activity plus audit log. |
+| Profile settings | `/profile` | Password, 2FA, API keys, notification prefs via `GET /api/me` with `devops_token`. |
 
 ### Requests and governance
 
@@ -207,11 +205,11 @@ Primary nav: Home, Requests, **ITSM**, then (managers only) Deployments, Kuberne
 | Feature | Page | How it works |
 | --- | --- | --- |
 | Catalog | `/changes` | `GET /api/devops/changes`. Filters: `project_id`, `environment`, `status`, `q`, `change_type`. Webhook sample is on this page. |
-| New change | `/changes/new` | `POST /api/devops/changes`. Title required. Service from Services catalog. Assigned to = all portal users (`GET /api/devops/users?audience=portal`). No environment field (filled from service map or stored as `unspecified`). No files field. Priority, risk, planned window, impact, backout. If repo/sha empty, backend sets `repo=manual` and `sha=manual-{nano}`. |
+| New change | `/changes/new` | `POST /api/devops/changes`. Title, project, service, and **environment** are required. Assigned person is limited to the project’s teams (`GET /api/devops/users?audience=portal&project_id=`). Clash checks run against maintenance, freezes, and other CHGs. Priority, risk, planned window, impact, backout. If repo/sha empty, backend sets `repo=manual` and `sha=manual-{nano}`. |
 | Change detail | `/changes/[id]` | `GET /api/devops/changes/:id` includes **delivery** (repo, SHA, pipeline links, rollout/promote state). Actions: Resolve, Close, Fail, Cancel, Reopen, CAB approve. Documents upload to the Incidents S3 bucket. Resolve/close blocked while linked incidents are open. A clean watch auto-resolves. |
 | Services catalog | `/services` | `GET /api/devops/services`. Feeds the CHG dropdown. |
 | Add service | `/services/new` | `POST /api/devops/services`. Name + project (and optional default env). |
-| Service detail | `/services/[id]` | `GET /api/devops/services/:id`. |
+| Service detail | `/services/[id]` | `GET /api/devops/services/:id`. Edit can set `depends_on`, `auto_rollback`, and `auto_rollback_nonprod_only`. |
 | Calendar | `/change-calendar` | `GET /api/devops/change-calendar`. Planned windows and CAB slots. |
 | Release notes | `/release-notes` | `GET /api/devops/release-notes`. Weekly notes assembled from closed CHGs. |
 | Change risk | `/change-risk` | `GET /api/devops/change-risk`. Risk heatmap for upcoming changes. |
@@ -329,7 +327,7 @@ Login **email OTP (2FA)**: codes are sent with `SendEmail` (SMTP required). UIs 
 
 ### Kubernetes workspace (NF-02)
 
-**Who:** DevOps operators and managers (`devops_token`). User and Admin portals have no K8s workspace.
+**Who:** DevOps operators and managers (`devops_token`). Kubernetes is gated by section grants in the one portal.
 
 **End goal:** One **cluster-scoped workspace** instead of ~15 sibling top-level routes — pick **cluster → namespace → resource type**, then drill into pod logs, terminal, or rollout detail without losing context.
 
@@ -380,7 +378,7 @@ Alert-created incidents skip the form: Grafana POSTs `/api/webhooks/alerts`. Sam
 | GitOps projects | `/gitops-projects` | Registry of GitOps mappings. |
 | Deploy intel catalog | `/deploy-intelligence` | Onboarded repos and open PRs. |
 | Onboard repo | `/deploy-intelligence/onboard` | Registers owner/repo. After onboard, open PRs are fetched from GitHub (repo does not have to be a GitOps project). |
-| Repo detail | `/deploy-intelligence/[owner]/[repo]` | Change brief, similar past merges, plan vs apply, watchlist, stack conflicts, protect-branch, suggest-ticket. Posts `infragate/deploy-intel` check. |
+| Repo detail | `/deploy-intelligence/[owner]/[repo]` | Change brief, similar past merges, plan vs apply, watchlist, stack conflicts, protect-branch, suggest-ticket. Posts `OpsTrellis/deploy-intel` check. |
 
 ### Kubernetes (day-2 detail)
 
@@ -484,10 +482,10 @@ Each catalog service gets a 0–100 score from owner, SLO, open incidents, runbo
 `POST /api/webhooks/change` accepts `cost_delta_usd` / `cost_monthly_after` or an `infracost_report`. If the CHG is linked to an infra ticket, the watcher copies Infracost onto the CHG when the watch window ends. Detail pages, Health, and the evidence pack show the monthly delta.
 
 ### Compliance evidence pack
-DevOps **Evidence** exports the last 30 days: who approved, SHA shipped, watch result, policy, cost, incidents, approvals, previews, and required `infragate/*` branch checks. JSON or Markdown (`?format=md`). Admin has the same pack read-only.
+DevOps **Evidence** exports the last 30 days: who approved, SHA shipped, watch result, policy, cost, incidents, approvals, previews, and required `OpsTrellis/*` branch checks. JSON or Markdown (`?format=md`). Admins with grants see the same pack read-only.
 
 ### OPA / Rego on request.json and CHG
-DevOps **Policies** stores lightweight Rego `deny` rules (`target=change` or `request`). Built-in rules reuse existing gates: active deployment freeze on high-control envs, no standard prod change on Friday/Saturday without CAB, no public exposure on high-control request environments. CAB approve re-evaluates the CHG. Failures write `policy_status` / `policy_reasons` and post `infragate/policy`. Manual / preview / flag SHAs skip the GitHub status.
+DevOps **Policies** stores lightweight Rego `deny` rules (`target=change` or `request`). Built-in rules reuse existing gates: active deployment freeze on high-control envs, no standard prod change on Friday/Saturday without CAB, no public exposure on high-control request environments. CAB approve re-evaluates the CHG. Failures write `policy_status` / `policy_reasons` and post `OpsTrellis/policy`. Manual / preview / flag SHAs skip the GitHub status.
 
 ---
 
@@ -603,3 +601,5 @@ The incident workspace form is no longer a blank second ITSM. `w5_incident_revie
 **Priority / risk on CHG:** `low` / `medium` / `high` / `critical` (normalized from several aliases).
 
 **Change type:** `standard` / `normal` / `emergency` / `preview` / `flag`.
+
+**Phases 1–4 additions:** time-limited IAM access with automatic revoke, alert muting during approved maintenance, calendar clash checks on scheduled changes, per-service opt-in auto rollback, service `depends_on` blast radius, merged incident timeline with postmortem prefill, escalation with on-call page load, estimated vs actual cost, preview environment expiry into Cleanup, and a decommission golden path (GitOps PR is a stub). Details are in `FLOWS.md`.

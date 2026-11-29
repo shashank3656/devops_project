@@ -207,6 +207,47 @@ func listPortalUsers() ([]simpleUserOption, error) {
 	return out, nil
 }
 
+// listPortalUsersForProject limits assignees to members of the project's owner team
+// and any team linked to the project's services.
+func listPortalUsersForProject(projectID int) ([]simpleUserOption, error) {
+	if projectID <= 0 {
+		return listPortalUsers()
+	}
+	rows, cancel, err := queryRowsWithTimeout(`
+		SELECT DISTINCT u.id, u.username, COALESCE(u.email,'')
+		FROM users u
+		INNER JOIN team_members m ON m.user_id = u.id
+		WHERE COALESCE(u.user_type, 'portal_user') = 'portal_user'
+		  AND m.team_id IN (
+			SELECT p.owner_team_id FROM projects p WHERE p.id = $1 AND p.owner_team_id IS NOT NULL
+			UNION
+			SELECT t.id FROM teams t
+			INNER JOIN service_map s ON LOWER(TRIM(s.team)) = LOWER(TRIM(t.name))
+			WHERE s.project_id = $1 AND COALESCE(s.team,'') <> ''
+			UNION
+			SELECT pot.team_id FROM project_oncall_teams pot WHERE pot.project_id = $1
+		)
+		ORDER BY u.username
+	`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	defer rows.Close()
+	out := []simpleUserOption{}
+	for rows.Next() {
+		var user simpleUserOption
+		if err := rows.Scan(&user.ID, &user.Username, &user.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, user)
+	}
+	if len(out) == 0 {
+		return listPortalUsers()
+	}
+	return out, nil
+}
+
 func listProjectRunbooks(projectID int) ([]projectRunbook, error) {
 	if DB == nil {
 		return []projectRunbook{}, nil
@@ -728,6 +769,15 @@ func upsertAlertIncident(event parsedAlertEvent) (*requestIncident, string, erro
 			_, _ = upsertProblemFromIncident(*item)
 		}
 		return item, "updated", getErr
+	}
+	// Maintenance mute: attach to the active window instead of opening an INC (SEV1/critical excluded).
+	if existing == nil {
+		if windowID := maintenanceShouldSuppress(event, time.Now()); windowID > 0 {
+			if err := recordMaintenanceSuppression(windowID, event); err != nil {
+				return nil, "", err
+			}
+			return nil, "silenced", nil
+		}
 	}
 	var projectID *int
 	if event.BoundProject > 0 {
@@ -1971,7 +2021,12 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		journal, _ := listITSMJournal("incident", id)
 		actions, _ := listIncidentImprovementActions(id)
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions, "status": "ok"})
+		var linkedRequest *PRRequest
+		if item.RequestID > 0 {
+			linkedRequest, _ = GetPRRequestByID(item.RequestID)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions,
+			"timeline": buildIncidentTimeline(*item, linkedRequest), "downstream": downstreamImpactForService(firstNonEmpty(item.Service, item.RequestService)), "status": "ok"})
 		return
 	}
 	if r.Method != "PATCH" {

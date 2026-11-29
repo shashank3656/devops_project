@@ -78,9 +78,16 @@ export default function CleanupLandingPage() {
   const [executionStatus, setExecutionStatus] = useState('Execution disabled');
   const [candidateFilter, setCandidateFilter] = useState<'all' | 'review' | 'blocked'>('all');
   const [planFilter, setPlanFilter] = useState<'all' | 'awaiting' | 'verified'>('all');
+  const [decommissionOpen, setDecommissionOpen] = useState(false);
+  const [decommissionResourceType, setDecommissionResourceType] = useState('preview');
+  const [decommissionResourceId, setDecommissionResourceId] = useState('');
+  const [decommissionDisplayName, setDecommissionDisplayName] = useState('');
+  const [decommissionReason, setDecommissionReason] = useState('');
+  const [decommissionBusy, setDecommissionBusy] = useState(false);
 
   const queryProjectId = typeof router.query.project_id === 'string' ? router.query.project_id : '';
   const queryEnvironment = typeof router.query.environment === 'string' ? router.query.environment : '';
+  const wantDecommission = router.query.decommission === '1' || router.query.decommission === 'true';
   const projectId = scope.projectId || queryProjectId;
   const environment = isConcreteCleanupEnvironment(scope.environment)
     ? scope.environment
@@ -100,7 +107,55 @@ export default function CleanupLandingPage() {
       next.environment = queryEnvironment;
     }
     if (Object.keys(next).length) updateScope(next);
-  }, [queryEnvironment, queryProjectId, router.isReady, scope.environment, scope.projectId, updateScope]);
+    if (wantDecommission) setDecommissionOpen(true);
+  }, [queryEnvironment, queryProjectId, router.isReady, scope.environment, scope.projectId, updateScope, wantDecommission]);
+
+  const submitDecommission = async () => {
+    if (!apiUrl || !projectId || !environment) {
+      setError('Choose a project and environment before requesting decommission.');
+      return;
+    }
+    if (!decommissionResourceId.trim() || !decommissionResourceType.trim()) {
+      setError('Resource type and resource id are required.');
+      return;
+    }
+    setDecommissionBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`${apiUrl}/api/cleanup/decommission`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) || ''}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          project_id: Number(projectId),
+          environment,
+          resource_type: decommissionResourceType.trim(),
+          resource_id: decommissionResourceId.trim(),
+          display_name: decommissionDisplayName.trim(),
+          reason: decommissionReason.trim() || 'Decommission requested from Cleanup.',
+          provider: 'aws',
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Decommission could not be queued.');
+      const candidateId = data?.candidate?.id;
+      const stubNote = data?.gitops_pr?.note ? ` ${data.gitops_pr.note}` : '';
+      setNote(`Decommission queued${candidateId ? ` as candidate #${candidateId}` : ''}.${stubNote}`);
+      setDecommissionResourceId('');
+      setDecommissionDisplayName('');
+      setDecommissionReason('');
+      await load();
+      if (candidateId) {
+        await router.push(scopeHref(`/cleanup/${candidateId}`, projectId, environment));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Decommission could not be queued.');
+    } finally {
+      setDecommissionBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!apiUrl || !projectId) {
@@ -305,6 +360,52 @@ export default function CleanupLandingPage() {
 
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
         {note && <p className="crcl-helper">{note}</p>}
+
+        {canManage ? (
+          <section className="crcl-section">
+            <div className="crcl-section-head">
+              <h2>Decommission a resource</h2>
+              <button type="button" className="btn btn-secondary crcl-btn-secondary btn-sm" onClick={() => setDecommissionOpen((open) => !open)}>
+                {decommissionOpen ? 'Hide' : 'Open form'}
+              </button>
+            </div>
+            {decommissionOpen ? (
+              <>
+                <p className="crcl-helper">
+                  Queues an owner-review Cleanup candidate and returns a GitOps removal PR stub. Nothing is deleted until a plan is approved.
+                </p>
+                <div className="portal-form-grid">
+                  <label className="label">
+                    Resource type
+                    <input className="input" value={decommissionResourceType} onChange={(event) => setDecommissionResourceType(event.target.value)} placeholder="preview" />
+                  </label>
+                  <label className="label">
+                    Resource id
+                    <input className="input" value={decommissionResourceId} onChange={(event) => setDecommissionResourceId(event.target.value)} placeholder="preview-pr-1842" />
+                  </label>
+                  <label className="label">
+                    Display name
+                    <input className="input" value={decommissionDisplayName} onChange={(event) => setDecommissionDisplayName(event.target.value)} placeholder="Optional" />
+                  </label>
+                  <label className="label">
+                    Reason
+                    <input className="input" value={decommissionReason} onChange={(event) => setDecommissionReason(event.target.value)} placeholder="Why this should be removed" />
+                  </label>
+                </div>
+                <div className="crcl-header-actions" style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={decommissionBusy || !projectId || !environment}
+                    onClick={() => void submitDecommission()}
+                  >
+                    {decommissionBusy ? 'Queuing…' : 'Queue decommission'}
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
 
         {projectId && noAccounts && (
           <div className="crcl-empty crcl-empty--lead">

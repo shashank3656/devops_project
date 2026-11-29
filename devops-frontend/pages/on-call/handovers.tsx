@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
+import { preferredOnCallTimezone } from '../../lib/onCallMonth';
 
 const TOKEN_KEY = 'devops_token';
 const TIMEZONES = ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney'];
@@ -53,7 +54,7 @@ export default function OnCallHandoversPage() {
   const [teamId, setTeamId] = useState('');
   const [state, setState] = useState('');
   const [waiting, setWaiting] = useState(false);
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
+  const [timezone, setTimezone] = useState(() => preferredOnCallTimezone(TIMEZONES));
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);

@@ -33,6 +33,9 @@ interface ServiceDetail {
   support_team?: string;
   escalation_route?: string;
   runbook_url?: string;
+  auto_rollback?: boolean;
+  auto_rollback_nonprod_only?: boolean;
+  depends_on?: string[];
 }
 
 interface ProjectOption {
@@ -217,6 +220,9 @@ export default function ServiceDetailPage() {
   const [supportTeam, setSupportTeam] = useState('');
   const [escalationRoute, setEscalationRoute] = useState('');
   const [runbookURL, setRunbookURL] = useState('');
+  const [dependsOn, setDependsOn] = useState('');
+  const [autoRollback, setAutoRollback] = useState(false);
+  const [autoRollbackNonprodOnly, setAutoRollbackNonprodOnly] = useState(false);
   const [editFocus, setEditFocus] = useState('');
   const [onCallReady, setOnCallReady] = useState(false);
   useUnsavedChanges(editing && Boolean(item) && (
@@ -232,6 +238,9 @@ export default function ServiceDetailPage() {
     || supportTeam !== (item?.support_team || '')
     || escalationRoute !== (item?.escalation_route || '')
     || runbookURL !== (item?.runbook_url || '')
+    || dependsOn !== (item?.depends_on || []).join(', ')
+    || autoRollback !== Boolean(item?.auto_rollback)
+    || autoRollbackNonprodOnly !== Boolean(item?.auto_rollback_nonprod_only)
     || projectId !== (item?.project_id ? String(item.project_id) : '')
   ));
   const id = Array.isArray(router.query.id) ? router.query.id[0] : router.query.id;
@@ -364,6 +373,9 @@ export default function ServiceDetailPage() {
       setSupportTeam(item.support_team || '');
       setEscalationRoute(item.escalation_route || '');
       setRunbookURL(item.runbook_url || '');
+      setDependsOn((item.depends_on || []).join(', '));
+      setAutoRollback(Boolean(item.auto_rollback));
+      setAutoRollbackNonprodOnly(Boolean(item.auto_rollback_nonprod_only));
       setError('');
       setNotice('');
       setEditing(true);
@@ -424,6 +436,9 @@ export default function ServiceDetailPage() {
           support_team: supportTeam.trim(),
           escalation_route: escalationRoute.trim(),
           runbook_url: runbookURL.trim(),
+          depends_on: dependsOn.split(',').map((entry) => entry.trim()).filter(Boolean),
+          auto_rollback: autoRollback,
+          auto_rollback_nonprod_only: autoRollbackNonprodOnly,
           project_id: projectId ? Number(projectId) : undefined,
         }),
       });
@@ -453,7 +468,7 @@ export default function ServiceDetailPage() {
               <p className="portal-page__subtitle sre-service-kicker">
                 <ServiceClassBadge value={item.criticality} />
                 <span>{assigned(item.team) || 'Owner not assigned'}</span>
-                <span>Production</span>
+                <span>{assigned(item.environment) || 'Environment not set'}</span>
               </p>
             ) : null}
           </div>
@@ -524,7 +539,7 @@ export default function ServiceDetailPage() {
                             </label>
                             <label className="label">
                               Monitored environment
-                              <input className="input" value="Production" readOnly />
+                              <input className="input" value={environment || 'Not set'} readOnly />
                             </label>
                             <label className="label">
                               Criticality
@@ -555,13 +570,31 @@ export default function ServiceDetailPage() {
                             <label className="label">PromQL<textarea className="input" rows={3} value={promql} onChange={(event) => setPromql(event.target.value)} /></label>
                           </div>
                         </fieldset>
-                        <details className="onboard-advanced" open={editFocus === 'support' || editFocus === 'runbook' || Boolean(supportTeam || escalationRoute || runbookURL) || undefined}>
+                        <details className="onboard-advanced" open={editFocus === 'support' || editFocus === 'runbook' || Boolean(supportTeam || escalationRoute || runbookURL || dependsOn || autoRollback) || undefined}>
                           <summary>Optional integrations</summary>
-                          <p className="form-section__copy">Support, escalation, and runbook stay on the service. They are not required to finish setup and are not a health signal.</p>
+                          <p className="form-section__copy">Support, escalation, runbook, dependencies, and rollback policy stay on the service. They are not required to finish setup and are not a health signal.</p>
                           <div className="portal-form-grid">
                             <label className="label">Support team<input id="service-support" className="input" value={supportTeam} onChange={(event) => setSupportTeam(event.target.value)} /></label>
                             <label className="label">Escalation route<input id="service-escalation" className="input" value={escalationRoute} onChange={(event) => setEscalationRoute(event.target.value)} /></label>
                             <label className="label">Runbook URL<input id="service-runbook" className="input" value={runbookURL} onChange={(event) => setRunbookURL(event.target.value)} /></label>
+                            <label className="label">
+                              Depends on
+                              <input
+                                id="service-depends-on"
+                                className="input"
+                                value={dependsOn}
+                                onChange={(event) => setDependsOn(event.target.value)}
+                                placeholder="payments-api, checkout-worker"
+                              />
+                            </label>
+                            <label className="label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <input type="checkbox" checked={autoRollback} onChange={(event) => setAutoRollback(event.target.checked)} />
+                              Automatic rollback on change regression
+                            </label>
+                            <label className="label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <input type="checkbox" checked={autoRollbackNonprodOnly} onChange={(event) => setAutoRollbackNonprodOnly(event.target.checked)} disabled={!autoRollback} />
+                              Non-prod only (prod still needs confirm)
+                            </label>
                           </div>
                         </details>
                         <div className="portal-form-actions">
@@ -572,11 +605,13 @@ export default function ServiceDetailPage() {
                     ) : (
                       <>
                         <dl className="sre-meta">
-                          <IdentityField label="Monitored environment">Production</IdentityField>
+                          <IdentityField label="Monitored environment"><IdentityValue value={item.environment} empty="Not set" /></IdentityField>
                           <IdentityField label="Criticality"><ServiceClassBadge value={item.criticality} /></IdentityField>
                           <IdentityField label="Service owner team"><IdentityValue value={item.team} empty="Not assigned" /></IdentityField>
                           <IdentityField label="Support team"><IdentityValue value={item.support_team} empty="Not assigned" /></IdentityField>
                           <IdentityField label="Escalation route"><IdentityValue value={item.escalation_route} empty="Not assigned" /></IdentityField>
+                          <IdentityField label="Depends on"><IdentityValue value={(item.depends_on || []).join(', ')} empty="None recorded" /></IdentityField>
+                          <IdentityField label="Auto rollback"><IdentityValue value={item.auto_rollback ? (item.auto_rollback_nonprod_only ? 'On (non-prod only)' : 'On') : 'Off'} empty="Off" /></IdentityField>
                           <IdentityField label="Runbook">
                             {assigned(item.runbook_url) ? <a href={item.runbook_url} target="_blank" rel="noreferrer">{item.runbook_url}</a> : <span className="sre-meta__empty">Not linked</span>}
                           </IdentityField>
@@ -594,17 +629,19 @@ export default function ServiceDetailPage() {
                       <div className="portal-surface__header">
                         <div>
                           <h2 className="portal-surface__title">Ownership and source</h2>
-                          <p className="portal-surface__subtitle">Identity for this production service. Class is not a health indicator.</p>
+                          <p className="portal-surface__subtitle">Identity for this service. Class is not a health indicator.</p>
                         </div>
                         {isManager ? <button type="button" className="btn btn-secondary" onClick={() => startEdit()}>Edit identity</button> : null}
                       </div>
                       <dl className="sre-meta">
                         <IdentityField label="Project"><IdentityValue value={item.project_name} empty="Not assigned" /></IdentityField>
-                        <IdentityField label="Monitored environment">Production</IdentityField>
+                        <IdentityField label="Monitored environment"><IdentityValue value={item.environment} empty="Not set" /></IdentityField>
                         <IdentityField label="Criticality"><ServiceClassBadge value={item.criticality} /></IdentityField>
                         <IdentityField label="Service owner team"><IdentityValue value={item.team} empty="Not assigned" /></IdentityField>
                         <IdentityField label="Support team"><IdentityValue value={item.support_team} empty="Not assigned" /></IdentityField>
                         <IdentityField label="Escalation route"><IdentityValue value={item.escalation_route} empty="Not assigned" /></IdentityField>
+                        <IdentityField label="Depends on"><IdentityValue value={(item.depends_on || []).join(', ')} empty="None recorded" /></IdentityField>
+                        <IdentityField label="Auto rollback"><IdentityValue value={item.auto_rollback ? (item.auto_rollback_nonprod_only ? 'On (non-prod only)' : 'On') : 'Off'} empty="Off" /></IdentityField>
                         <IdentityField label="Runbook">
                           {assigned(item.runbook_url) ? <a href={item.runbook_url} target="_blank" rel="noreferrer">{item.runbook_url}</a> : <span className="sre-meta__empty">Not linked</span>}
                         </IdentityField>

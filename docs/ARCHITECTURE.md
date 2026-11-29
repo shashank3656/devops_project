@@ -158,7 +158,7 @@ Across the app, these objects are the most important:
 - problems and knowledge articles
 - on-call rotations, project teams, and cover requests
 - maintenance windows (`pending_manager` → `pending_devops` → `pending_admin`)
-- IAM access requests (in memory until restart; grant only after the access-file callback)
+- IAM access requests, grants, and audit events (Postgres tables `iam_*`; grant only after the access-file callback)
 - promotions, SLO freezes, and rollback CHGs
 - teams and assignments
 - K8s health findings and live-vs-CHG drift

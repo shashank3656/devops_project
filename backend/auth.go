@@ -337,19 +337,26 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get user from database
-	var user User
-	var hashedPassword string
-	err := DB.QueryRow(
-		"SELECT id, username, email, password, created_at FROM users WHERE username = $1",
-		req.Username,
-	).Scan(&user.ID, &user.Username, &user.Email, &hashedPassword, &user.CreatedAt)
+	identifier := strings.TrimSpace(req.Username)
+	if identifier == "" {
+		writeAPIError(w, r, http.StatusUnauthorized, "invalid username or password", nil)
+		return
+	}
 
-	if err == sql.ErrNoRows {
+	found, err := GetUserByEmailOrUsername(identifier)
+	if err == sql.ErrNoRows || found == nil {
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid username or password", nil)
 		return
 	} else if err != nil {
 		log.Printf("Error querying user: %v", err)
+		writeAPIError(w, r, http.StatusInternalServerError, "database error", nil)
+		return
+	}
+	user := *found
+
+	var hashedPassword string
+	if err := DB.QueryRow(`SELECT password FROM users WHERE id = $1`, user.ID).Scan(&hashedPassword); err != nil {
+		log.Printf("Error loading password hash: %v", err)
 		writeAPIError(w, r, http.StatusInternalServerError, "database error", nil)
 		return
 	}

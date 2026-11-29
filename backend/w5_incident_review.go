@@ -10,17 +10,18 @@ import (
 )
 
 type incidentReviewDraft struct {
-	Generated         bool   `json:"generated"`
-	ImpactSummary     string `json:"impact_summary"`
-	RootCause         string `json:"root_cause"`
-	DetectionSummary  string `json:"detection_summary"`
-	MitigationSummary string `json:"mitigation_summary"`
-	CorrectiveActions string `json:"corrective_actions"`
-	ReviewNotes       string `json:"review_notes"`
-	CausedByChange    string `json:"caused_by_change,omitempty"`
-	PreviousSHA       string `json:"previous_sha,omitempty"`
-	WatchResult       string `json:"watch_result,omitempty"`
-	AcknowledgedBy    string `json:"acknowledged_by,omitempty"`
+	Generated         bool                    `json:"generated"`
+	ImpactSummary     string                  `json:"impact_summary"`
+	RootCause         string                  `json:"root_cause"`
+	DetectionSummary  string                  `json:"detection_summary"`
+	MitigationSummary string                  `json:"mitigation_summary"`
+	CorrectiveActions string                  `json:"corrective_actions"`
+	ReviewNotes       string                  `json:"review_notes"`
+	CausedByChange    string                  `json:"caused_by_change,omitempty"`
+	PreviousSHA       string                  `json:"previous_sha,omitempty"`
+	WatchResult       string                  `json:"watch_result,omitempty"`
+	AcknowledgedBy    string                  `json:"acknowledged_by,omitempty"`
+	Timeline          []incidentTimelineEntry `json:"timeline"`
 }
 
 func buildIncidentReview(incident requestIncident) incidentReviewDraft {
@@ -92,20 +93,25 @@ func buildIncidentReview(incident requestIncident) incidentReviewDraft {
 	if incident.RequestID > 0 {
 		request, _ = GetPRRequestByID(incident.RequestID)
 	}
-	timeline := buildIncidentWorkspaceTimeline(incident, request, nil, nil)
+	timeline := buildIncidentTimeline(incident, request)
+	draft.Timeline = timeline
 	if len(timeline) > 0 {
-		var b strings.Builder
-		for _, event := range timeline {
-			b.WriteString(event.Timestamp.Format(time.RFC3339))
-			b.WriteString(" · ")
-			b.WriteString(event.Title)
-			if strings.TrimSpace(event.Detail) != "" {
-				b.WriteString(": ")
-				b.WriteString(strings.TrimSpace(event.Detail))
+		draft.ReviewNotes = formatIncidentTimelineNotes(timeline)
+		pages, ackAfter, resolveAfter, ackedBy := incidentTimelineSummary(timeline)
+		if ackAfter > 0 {
+			draft.DetectionSummary += fmt.Sprintf(" · acknowledged %s after the first signal", ackAfter.Round(time.Minute))
+			if ackedBy != "" {
+				draft.AcknowledgedBy = firstNonEmpty(draft.AcknowledgedBy, ackedBy)
 			}
-			b.WriteString("\n")
+		} else if incidentIsActive(incident.Status) {
+			draft.DetectionSummary += " · not acknowledged yet"
 		}
-		draft.ReviewNotes = strings.TrimSpace(b.String())
+		if pages > 0 {
+			draft.MitigationSummary = strings.TrimSpace(draft.MitigationSummary + fmt.Sprintf("\nOn-call was paged %d time(s).", pages))
+		}
+		if resolveAfter > 0 {
+			draft.MitigationSummary = strings.TrimSpace(draft.MitigationSummary + fmt.Sprintf("\nResolved %s after the first signal.", resolveAfter.Round(time.Minute)))
+		}
 	}
 	return draft
 }
@@ -160,7 +166,22 @@ func incidentReviewPayload(item *requestIncident) (incidentReviewDraft, *inciden
 		return incidentReviewDraft{}, nil
 	}
 	postmortem, _ := getIncidentPostmortem(item.ID)
-	return buildIncidentReview(*item), postmortem
+	draft := buildIncidentReview(*item)
+	if postmortem != nil {
+		// Pre-fill empty fields from the merged timeline draft (response only; not persisted).
+		fill := func(dst *string, src string) {
+			if strings.TrimSpace(*dst) == "" {
+				*dst = src
+			}
+		}
+		fill(&postmortem.ImpactSummary, draft.ImpactSummary)
+		fill(&postmortem.RootCause, draft.RootCause)
+		fill(&postmortem.DetectionSummary, draft.DetectionSummary)
+		fill(&postmortem.MitigationSummary, draft.MitigationSummary)
+		fill(&postmortem.CorrectiveActions, draft.CorrectiveActions)
+		fill(&postmortem.ReviewNotes, draft.ReviewNotes)
+	}
+	return draft, postmortem
 }
 
 func handleIncidentReviewRoute(w http.ResponseWriter, r *http.Request, managerID, id int) bool {

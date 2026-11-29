@@ -212,7 +212,14 @@ func devopsUsersHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("audience")), "portal") {
-		users, err := listPortalUsers()
+		projectID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("project_id")))
+		var users []simpleUserOption
+		var err error
+		if projectID > 0 {
+			users, err = listPortalUsersForProject(projectID)
+		} else {
+			users, err = listPortalUsers()
+		}
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)

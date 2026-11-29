@@ -65,6 +65,7 @@ func finalizeChangeCost(id int) {
 	if err != nil || item == nil {
 		return
 	}
+	linkChangeInventory(item) // estimate vs actual: link the completed request to Cloud inventory
 	if item.CostDeltaUSD != 0 || item.CostMonthlyAfter != 0 || item.RequestID == nil {
 		return
 	}

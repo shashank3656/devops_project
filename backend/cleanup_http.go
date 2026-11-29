@@ -35,6 +35,8 @@ func cleanupHandler(w http.ResponseWriter, r *http.Request) {
 		serveCleanupRunDetail(w, r, userID, id)
 	case rest == "scan":
 		serveCleanupScan(w, r, userID)
+	case rest == "decommission":
+		serveCleanupDecommission(w, r, userID)
 	case rest == "seed-fixtures":
 		serveCleanupSeedFixtures(w, r, userID)
 	case rest == "candidates":

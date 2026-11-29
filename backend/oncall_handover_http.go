@@ -52,9 +52,7 @@ func oncallHandoverHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 			return
 		}
-		if body.Timezone == "" {
-			body.Timezone = "Asia/Kolkata"
-		}
+		body.Timezone = resolveOncallTimezone(body.ProjectID, body.TeamID, body.Timezone)
 		if body.TeamID <= 0 {
 			items, err := generateHandoversForVisibleTeams(userID, body.Timezone, body.ShiftDate)
 			if err != nil {

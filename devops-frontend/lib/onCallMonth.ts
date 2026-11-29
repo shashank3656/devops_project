@@ -28,7 +28,9 @@ export function monthDays(monthValue: string, timeZone: string, people: OnCallPe
   for (let day = 1; day <= last; day += 1) {
     const date = zonedDate(year, month, day);
     const parts = zonedParts(date, timeZone);
-    const person = people.length ? people[(day - 1) % people.length] : null;
+    // Continuous day index from the same 2024-01-01 epoch the API uses (not day-of-month).
+    const dayIndex = Math.round((Date.UTC(year, month - 1, day, 12, 0, 0) - ANCHOR) / 86400000);
+    const person = people.length ? people[((dayIndex % people.length) + people.length) % people.length] : null;
     const key = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     days.push({
       date: key,
@@ -215,6 +217,16 @@ const ZONE_ABBREV: Record<string, string> = {
   'Asia/Tokyo': 'JST',
   'Australia/Sydney': 'AET',
 };
+
+export function preferredOnCallTimezone(allowed: string[] = Object.keys(ZONE_ABBREV)): string {
+  try {
+    const browser = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (browser && allowed.includes(browser)) return browser;
+  } catch {
+    // fall through
+  }
+  return 'UTC';
+}
 
 export function timezoneAbbrev(timeZone: string, at = new Date()): string {
   if (ZONE_ABBREV[timeZone]) return ZONE_ABBREV[timeZone];
