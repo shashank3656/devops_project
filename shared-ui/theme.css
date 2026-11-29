@@ -7711,8 +7711,23 @@ html[data-theme] .devops-main-new {
 }
 
 .ops-home__head {
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
+  gap: 1rem;
+}
+
+.ops-home__intro {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ops-home__head-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex: 0 0 auto;
 }
 
 .ops-home__eyebrow {
@@ -7913,6 +7928,45 @@ html[data-theme] .devops-layout .work-page__head h1 {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ops-card__head h2 {
+  margin: 0;
+}
+
+.ops-card__head-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem 0.85rem;
+  min-width: 0;
+}
+
+.ops-card__head-status {
+  color: var(--ig-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.ops-card__head-status::before {
+  content: '·';
+  margin-right: 0.85rem;
+  color: var(--ig-faint, var(--ig-muted));
+}
+
+.ops-card--setup-compact > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ops-card--setup-compact > summary::-webkit-details-marker {
+  display: none;
 }
 
 .ops-demo-badge {
@@ -10351,14 +10405,18 @@ html[data-theme] .devops-layout .ops-home {
 
 html[data-theme] .devops-layout .ops-home__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 1rem 1.5rem;
 }
 
-html[data-theme] .devops-layout .ops-home__head > div {
+html[data-theme] .devops-layout .ops-home__head > .ops-home__intro {
   min-width: 0;
   flex: 1 1 auto;
+}
+
+html[data-theme] .devops-layout .ops-home__head > .ops-home__head-actions {
+  flex: 0 0 auto;
 }
 
 html[data-theme] .devops-layout .ops-home__primary {
@@ -11172,10 +11230,25 @@ html[data-theme] .devops-layout .onboard-progress {
 
 /* Breadcrumbs */
 html[data-theme] .devops-layout .ops-crumb {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 1rem;
   color: var(--ig-muted);
   font-size: 13px;
+}
+
+html[data-theme] .devops-layout .ops-crumb__left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.85rem;
+  min-width: 0;
+}
+
+html[data-theme] .devops-layout .ops-crumb .ig-scope-chips {
+  margin: 0;
 }
 
 html[data-theme] .devops-layout .ops-crumb__list {
@@ -13409,7 +13482,7 @@ html[data-theme='dark'] .sec-sev--medium { background: #3a3420; border-color: #8
 .ig-activity-timeline__body p { margin: 0.2rem 0 0; }
 .ig-activity-timeline--empty { padding: 0.75rem 0; }
 
-.ig-scope-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0 0.75rem; }
+.ig-scope-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
 .ig-scope-chips__chip {
   display: inline-flex;
   align-items: center;
@@ -13421,6 +13494,12 @@ html[data-theme='dark'] .sec-sev--medium { background: #3a3420; border-color: #8
   color: var(--ig-text);
   font-size: 0.8rem;
   cursor: pointer;
+}
+.ig-scope-chips__chip .ig-status-badge {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
 }
 .ig-scope-chips__chip:hover,
 .ig-scope-chips__chip:focus-visible {
@@ -13481,14 +13560,19 @@ html[data-theme='dark'] .sec-sev--medium { background: #3a3420; border-color: #8
   gap: 0.4rem;
   font-size: 0.8rem;
   color: var(--ig-muted);
+  white-space: nowrap;
 }
 .ig-freshness__dot {
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
   background: var(--ig-muted);
+  flex: 0 0 auto;
 }
 .ig-freshness__dot.is-live { background: var(--ig-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ig-success) 25%, transparent); }
+.ig-freshness__sep {
+  color: var(--ig-faint, var(--ig-muted));
+}
 .ig-freshness__refresh {
   border: 0;
   background: transparent;
@@ -13496,7 +13580,9 @@ html[data-theme='dark'] .sec-sev--medium { background: #3a3420; border-color: #8
   cursor: pointer;
   text-decoration: underline;
   padding: 0;
+  margin: 0;
   font: inherit;
+  line-height: inherit;
 }
 .ig-freshness__refresh:focus-visible { outline: none; box-shadow: var(--ig-focus-ring); }
 
@@ -13642,6 +13728,15 @@ html[data-theme='dark'] .sec-sev--medium { background: #3a3420; border-color: #8
   .ops-home__head {
     flex-direction: column;
     align-items: stretch;
+  }
+  .ops-home__head-actions {
+    justify-content: flex-start;
+  }
+  .ops-card__head-meta {
+    justify-content: flex-start;
+  }
+  .ops-card__head-status::before {
+    display: none;
   }
   .ops-scores {
     grid-template-columns: 1fr 1fr;

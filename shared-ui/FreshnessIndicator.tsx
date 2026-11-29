@@ -33,11 +33,16 @@ export default function FreshnessIndicator({
   return (
     <div className="ig-freshness" aria-live="polite" aria-label={`${label} freshness`}>
       <span className={`ig-freshness__dot${live && !loading ? ' is-live' : ''}`} aria-hidden />
-      <span>{text}</span>
+      <span className="ig-freshness__text">{text}</span>
       {onRefresh ? (
-        <button type="button" className="ig-freshness__refresh" onClick={onRefresh} disabled={loading}>
-          Refresh
-        </button>
+        <>
+          <span className="ig-freshness__sep" aria-hidden>
+            ·
+          </span>
+          <button type="button" className="ig-freshness__refresh" onClick={onRefresh} disabled={loading}>
+            Refresh
+          </button>
+        </>
       ) : null}
     </div>
   );

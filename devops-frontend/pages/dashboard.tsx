@@ -6,7 +6,6 @@ import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
   FreshnessIndicator,
-  ScopeChips,
   useWorkspaceScope,
   WORKSPACE_SCOPE_EVENT,
   WorkQueue,
@@ -55,7 +54,6 @@ export default function DevOpsDashboard() {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [recentServices, setRecentServices] = useState<RecentService[]>([]);
   const [toast, setToast] = useState('');
-  const [setupOpen, setSetupOpen] = useState(false);
   const knownActionIds = useRef<Set<string>>(new Set());
   const [platformFlags, setPlatformFlags] = useState({
     hasProject: false,
@@ -295,11 +293,10 @@ export default function DevOpsDashboard() {
       <DevOpsLayout>
         <div className="ops-home desk-landing">
           <header className="ops-home__head">
-            <div>
+            <div className="ops-home__intro">
               <p className="ops-home__eyebrow">Your control room</p>
               <h1>Overview</h1>
               <p>{allProjects ? 'Across every project you can access.' : `Work that needs you in this project · ${envLabel}.`}</p>
-              <ScopeChips />
             </div>
             <div className="ops-home__head-actions">
               {!setupComplete ? (
@@ -322,7 +319,7 @@ export default function DevOpsDashboard() {
                   onRefresh={() => loadWorkspace()}
                   label="Action list"
                 />
-                <span>
+                <span className="ops-card__head-status" aria-live="polite">
                   {loading ? 'Loading…' : error ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
                 </span>
               </div>
@@ -388,22 +385,22 @@ export default function DevOpsDashboard() {
           </section>
 
           {!setupComplete ? (
-            <section className="ops-card ops-card--setup-compact" aria-label="Platform setup">
-              <button type="button" className="ig-setup-pill" onClick={() => setSetupOpen((open) => !open)} aria-expanded={setupOpen}>
+            <details className="ops-card ops-card--setup-compact" aria-label="Platform setup">
+              <summary>
                 Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
-              </button>
-              <Link href="/getting-started" className="btn btn-secondary btn-sm">Continue setup</Link>
-              {setupOpen ? (
-                <ol className="ops-setup">
-                  {platformSteps.map((step) => (
-                    <li key={step.key} className={step.done ? 'is-done' : undefined}>
-                      <Link href={step.href}>{step.label}</Link>
-                      <small>{step.done ? 'Done' : step.detail}</small>
-                    </li>
-                  ))}
-                </ol>
-              ) : null}
-            </section>
+                <Link href="/getting-started" className="btn btn-secondary btn-sm" onClick={(event) => event.stopPropagation()}>
+                  Continue
+                </Link>
+              </summary>
+              <ol className="ops-setup">
+                {platformSteps.map((step) => (
+                  <li key={step.key} className={step.done ? 'is-done' : undefined}>
+                    <Link href={step.href}>{step.label}</Link>
+                    <small>{step.done ? 'Done' : step.detail}</small>
+                  </li>
+                ))}
+              </ol>
+            </details>
           ) : null}
 
           <section className="ops-actions" aria-label="Quick actions">

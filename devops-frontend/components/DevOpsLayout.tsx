@@ -1678,23 +1678,27 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         <div className="ops-crumb">
-          <nav aria-label="Breadcrumb">
-            <ol className="ops-crumb__list">
-              {breadcrumbs.map((crumb, index) => (
-                <li key={`${crumb.label}-${index}`}>
-                  {crumb.href ? (
-                    <Link href={crumb.href}>{crumb.label}</Link>
-                  ) : (
-                    <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </nav>
-          <span className="ops-crumb__context">
-            Workspace: {crumbProject ? `${typeof crumbProject.name === 'string' ? crumbProject.name : 'Project'} · ${typeof crumbProject.team === 'string' && crumbProject.team ? crumbProject.team : 'Team unknown'} · ${String(typeof crumbProject.cloud === 'string' && crumbProject.cloud ? crumbProject.cloud : 'cloud unknown').toUpperCase()}` : 'All projects'}
-            {scope.environment ? ` · ${scope.environment}` : ''}
-          </span>
+          <div className="ops-crumb__left">
+            <nav aria-label="Breadcrumb">
+              <ol className="ops-crumb__list">
+                {breadcrumbs.map((crumb, index) => (
+                  <li key={`${crumb.label}-${index}`}>
+                    {crumb.href ? (
+                      <Link href={crumb.href}>{crumb.label}</Link>
+                    ) : (
+                      <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </nav>
+            <span className="ops-crumb__context">
+              {crumbProject
+                ? `${typeof crumbProject.name === 'string' ? crumbProject.name : 'Project'} · ${typeof crumbProject.team === 'string' && crumbProject.team ? crumbProject.team : 'Team unknown'} · ${String(typeof crumbProject.cloud === 'string' && crumbProject.cloud ? crumbProject.cloud : 'cloud unknown').toUpperCase()}`
+                : 'All projects'}
+              {scope.environment ? ` · ${scope.environment}` : ''}
+            </span>
+          </div>
           <ScopeChips projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined} />
         </div>
         <main id="main-content" tabIndex={-1} className="devops-main-new ig-page">
