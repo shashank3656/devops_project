@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import LinkedJiraWork from './LinkedJiraWork';
 import { statTileValue } from '../lib/statDisplay';
 import {
@@ -80,10 +80,10 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
   }, [apiUrl]);
 
   return (
-    <section className="portal-surface" aria-label="Handovers waiting for you" aria-busy={loading}>
+    <section className="portal-surface" aria-label="On-call handovers for you" aria-busy={loading}>
       <div className="portal-surface__header">
         <div>
-          <h2 className="portal-surface__title">Waiting for me</h2>
+          <h2 className="portal-surface__title">Handovers for me</h2>
           <p className="portal-surface__subtitle">On-call handovers waiting for you to submit or acknowledge.</p>
         </div>
         <Link href="/on-call/handovers" className="btn btn-secondary btn-sm">All handovers</Link>
@@ -251,6 +251,7 @@ export function MyWorkDesk({
   const [draftService, setDraftService] = useState(service);
   const [loading, setLoading] = useState(true);
   const selectedKind = workKind(kind);
+  const scrolledHash = useRef('');
 
   useEffect(() => {
     setDraftService(service);
@@ -420,6 +421,24 @@ export function MyWorkDesk({
   const shownWork = workView;
   const shownMessage = shownPage.state === 'error' ? message : '';
   const allProjects = !/^[1-9]\d*$/.test(chosen.projectId);
+  const summaryBusy = loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale');
+  const decisionCount = shownWork.items.filter((item) => /review|approv/i.test(item.state) || /review|approv/i.test(item.label)).length;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || loading) return;
+    const hash = window.location.hash.replace(/^#/, '');
+    if (hash !== 'waiting-on-you') {
+      scrolledHash.current = '';
+      return;
+    }
+    if (scrolledHash.current === hash) return;
+    scrolledHash.current = hash;
+    const target = document.getElementById('waiting-on-you');
+    if (!target) return;
+    window.requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }, [loading, shownWork.total]);
 
   const meta = (item: { owner: string; service: string }) => [item.service, item.owner].map((value) => value.trim()).filter(Boolean).join(' · ');
 
@@ -433,117 +452,119 @@ export function MyWorkDesk({
         </div>
         <Link href="/service-desk" className="btn btn-secondary">Open service desk</Link>
       </header>
+      <div id="waiting-on-you" className="work-waiting-on-you">
+        <section className="ops-minis" aria-label="Waiting on you" aria-busy={summaryBusy}>
+          <article className="ops-mini ops-mini--mint">
+            <span>Waiting on you</span>
+            <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
+            <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'Assigned items in this environment' : 'Assigned items in this scope') : 'Nothing is assigned to you here'}</small>
+          </article>
+          <article className="ops-mini ops-mini--lilac">
+            <span>Needs a decision</span>
+            <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
+            <small>{loading ? 'Loading…' : 'Reviews and approvals on this page'}</small>
+          </article>
+          <Link href="/service-desk" className="ops-mini ops-mini--blue">
+            <span>All tickets</span>
+            <strong>Service desk</strong>
+            <small>See tickets beyond your own queue</small>
+          </Link>
+        </section>
+        {!scoped ? (
+          <section className="ops-caught work-guide">
+            <h2>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h2>
+            <p>
+              {allProjects
+                ? 'Choose a project and environment in the top bar to narrow this list.'
+                : 'Choose an environment in the top bar to narrow further, or leave it open for the whole project.'}
+            </p>
+            {allProjects && projects.length > 0 ? (
+              <div className="work-kinds" role="group" aria-label="Optional project filter">
+                {projects.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => updateScope({ projectId: String(project.id) })}
+                  >
+                    Filter to {project.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {!allProjects && environments.length > 0 ? (
+              <div className="work-kinds" role="group" aria-label="Optional environment filter">
+                {environments.map((name) => (
+                  <button key={name} type="button" className="btn btn-secondary" onClick={() => updateScope({ environment: name })}>
+                    Focus {name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+        {!loading && shownWork.items.length === 0 ? (
+          <section className="ops-caught">
+            <h2>Nothing is waiting on you.</h2>
+            <p>
+              {scoped
+                ? 'No items are assigned to you in this environment. Change the environment in the top bar, or open the service desk to see every ticket.'
+                : 'No items are assigned to you in this scope. Open the service desk to see every ticket.'}
+            </p>
+            <Link href="/service-desk" className="btn btn-primary">Open service desk</Link>
+          </section>
+        ) : null}
+        <DeskError message={shownMessage} />
+        {loading || shownWork.items.length > 0 ? <section className="work-board" aria-label="Waiting on you list">
+          <div className="work-toolbar">
+            <div className="work-kinds" role="group" aria-label="Filter by type">
+              <button type="button" className={selectedKind === '' ? 'is-selected' : ''} onClick={() => onKind('')}>All types</button>
+              {WORK_KINDS.map((item) => {
+                const section = shownPage.sections.find((entry) => entry.kind === item);
+                return (
+                  <button type="button" key={item} className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
+                    {PLAIN_KIND[item]}
+                    {section && section.count > 0 ? <small>{section.count}</small> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="work-size">
+              Items per page
+              <select className="input" value={pageSize} onChange={(event) => onPageSize(workPageSize(event.target.value))} aria-label="Rows per page">
+                {WORK_PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {loading ? <p className="work-empty">Loading work…</p> : null}
+          {!loading && shownWork.items.length > 0 ? (
+            <ul className="work-list">
+              {shownWork.items.map((item) => (
+                <li key={item.key}>
+                  <Link href={item.href} aria-current={focused && item.key.endsWith(`:${sourceId}`) ? 'true' : undefined}>
+                    <span className="work-kind">{PLAIN_KIND[item.kind]}</span>
+                    <span>
+                      <strong>{item.label}</strong>
+                      {meta(item) ? <small>{meta(item)}</small> : null}
+                    </span>
+                    <DeskStateChip value={item.state} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {!loading && shownWork.items.length > 0 && lastPage > 1 ? (
+            <div className="work-pager">
+              <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
+              <span>Page {page} of {lastPage}</span>
+              <button type="button" className="btn btn-secondary" disabled={page >= lastPage} onClick={() => onPage(page + 1)}>Next</button>
+            </div>
+          ) : null}
+        </section> : null}
+      </div>
       <HandoverWaitingPanel apiUrl={apiUrl} />
-      {!scoped ? (
-        <section className="ops-caught work-guide">
-          <h2>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h2>
-          <p>
-            {allProjects
-              ? 'Choose a project and environment in the top bar to narrow this list.'
-              : 'Choose an environment in the top bar to narrow further, or leave it open for the whole project.'}
-          </p>
-          {allProjects && projects.length > 0 ? (
-            <div className="work-kinds" role="group" aria-label="Optional project filter">
-              {projects.map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => updateScope({ projectId: String(project.id) })}
-                >
-                  Filter to {project.name}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {!allProjects && environments.length > 0 ? (
-            <div className="work-kinds" role="group" aria-label="Optional environment filter">
-              {environments.map((name) => (
-                <button key={name} type="button" className="btn btn-secondary" onClick={() => updateScope({ environment: name })}>
-                  Focus {name}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-      <section id="waiting-on-you" className="ops-minis" aria-label="Work summary" aria-busy={loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale')}>
-        <article className="ops-mini ops-mini--mint">
-          <span>Waiting on you</span>
-          <strong>{statTileValue(loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale'), shownWork.total)}</strong>
-          <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'Assigned items in this environment' : 'Assigned items in this scope') : 'Nothing is assigned to you here'}</small>
-        </article>
-        <article className="ops-mini ops-mini--lilac">
-          <span>Needs a decision</span>
-          <strong>{statTileValue(loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale'), shownWork.items.filter((item) => /review|approv/i.test(item.state) || /review|approv/i.test(item.label)).length)}</strong>
-          <small>{loading ? 'Loading…' : 'Reviews and approvals on this page'}</small>
-        </article>
-        <Link href="/service-desk" className="ops-mini ops-mini--blue">
-          <span>All tickets</span>
-          <strong>Service desk</strong>
-          <small>See tickets beyond your own queue</small>
-        </Link>
-      </section>
-      {!loading && shownWork.items.length === 0 ? (
-        <section className="ops-caught">
-          <h2>Nothing is waiting on you.</h2>
-          <p>
-            {scoped
-              ? 'No items are assigned to you in this environment. Change the environment in the top bar, or open the service desk to see every ticket.'
-              : 'No items are assigned to you in this scope. Open the service desk to see every ticket.'}
-          </p>
-          <Link href="/service-desk" className="btn btn-primary">Open service desk</Link>
-        </section>
-      ) : null}
-      <DeskError message={shownMessage} />
-      {loading || shownWork.items.length > 0 ? <section className="work-board" aria-label="Work list">
-        <div className="work-toolbar">
-          <div className="work-kinds" role="group" aria-label="Filter by type">
-            <button type="button" className={selectedKind === '' ? 'is-selected' : ''} onClick={() => onKind('')}>All types</button>
-            {WORK_KINDS.map((item) => {
-              const section = shownPage.sections.find((entry) => entry.kind === item);
-              return (
-                <button type="button" key={item} className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
-                  {PLAIN_KIND[item]}
-                  {section && section.count > 0 ? <small>{section.count}</small> : null}
-                </button>
-              );
-            })}
-          </div>
-          <label className="work-size">
-            Items per page
-            <select className="input" value={pageSize} onChange={(event) => onPageSize(workPageSize(event.target.value))} aria-label="Rows per page">
-              {WORK_PAGE_SIZES.map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {loading ? <p className="work-empty">Loading work…</p> : null}
-        {!loading && shownWork.items.length > 0 ? (
-          <ul className="work-list">
-            {shownWork.items.map((item) => (
-              <li key={item.key}>
-                <Link href={item.href} aria-current={focused && item.key.endsWith(`:${sourceId}`) ? 'true' : undefined}>
-                  <span className="work-kind">{PLAIN_KIND[item.kind]}</span>
-                  <span>
-                    <strong>{item.label}</strong>
-                    {meta(item) ? <small>{meta(item)}</small> : null}
-                  </span>
-                  <DeskStateChip value={item.state} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {!loading && shownWork.items.length > 0 && lastPage > 1 ? (
-          <div className="work-pager">
-            <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-            <span>Page {page} of {lastPage}</span>
-            <button type="button" className="btn btn-secondary" disabled={page >= lastPage} onClick={() => onPage(page + 1)}>Next</button>
-          </div>
-        ) : null}
-      </section> : null}
       {scoped ? <section className="work-lookup" aria-label="Find one service">
         <h2>Find one service</h2>
         <p>Type a service name to see only the work for that service. Leave it blank and choose Show to return to your full list.</p>
