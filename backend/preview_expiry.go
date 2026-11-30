@@ -35,7 +35,33 @@ func migratePreviewExpirySchema() {
 	if DB == nil {
 		return
 	}
+	// CREATE TABLE previously used UNIQUE (LOWER(repo), pr_number), which Postgres rejects —
+	// the relation never existed and the expiry worker logged every cycle. Create the table
+	// here with a proper unique index so a single boot self-heals production.
+	if _, err := DB.Exec(`
+		CREATE TABLE IF NOT EXISTS preview_environments (
+			id SERIAL PRIMARY KEY,
+			repo VARCHAR(400) NOT NULL,
+			pr_number INTEGER NOT NULL,
+			branch VARCHAR(240) NOT NULL DEFAULT '',
+			sha VARCHAR(80) NOT NULL DEFAULT '',
+			url TEXT NOT NULL DEFAULT '',
+			status VARCHAR(40) NOT NULL DEFAULT 'pending',
+			change_id INTEGER,
+			estimated_cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
+			expires_at TIMESTAMP,
+			cleanup_candidate_id INTEGER,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			torn_down_at TIMESTAMP
+		)
+	`); err != nil {
+		logSchemaMigrationWarning("preview_expiry_create", err)
+		return
+	}
 	stmts := []string{
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_preview_environments_repo_pr ON preview_environments (LOWER(repo), pr_number)`,
+		`CREATE INDEX IF NOT EXISTS idx_preview_environments_branch ON preview_environments (LOWER(branch), status)`,
 		`ALTER TABLE preview_environments ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP`,
 		`ALTER TABLE preview_environments ADD COLUMN IF NOT EXISTS cleanup_candidate_id INTEGER`,
 		// Backfill existing live previews so they do not live forever.
@@ -85,8 +111,20 @@ func runPreviewExpiryCycle(now time.Time) int {
 		ORDER BY p.expires_at LIMIT 100
 	`, now.UTC())
 	if err != nil {
-		log.Printf("[Preview Expiry] list failed: %v", err)
-		return 0
+		if strings.Contains(err.Error(), "preview_environments") && strings.Contains(err.Error(), "does not exist") {
+			migratePreviewExpirySchema()
+			rows, cancel, err = queryRowsWithTimeout(`
+				SELECT p.id, p.repo, p.pr_number, COALESCE(p.url,''), COALESCE(p.change_id,0), COALESCE(c.project_id,0),
+				       COALESCE(c.author,''), p.expires_at, COALESCE(p.estimated_cost_usd,0)
+				FROM preview_environments p LEFT JOIN change_requests c ON c.id = p.change_id
+				WHERE p.status = 'live' AND p.expires_at IS NOT NULL AND p.expires_at <= $1 AND p.cleanup_candidate_id IS NULL
+				ORDER BY p.expires_at LIMIT 100
+			`, now.UTC())
+		}
+		if err != nil {
+			log.Printf("[Preview Expiry] list failed: %v", err)
+			return 0
+		}
 	}
 	var due []expiredPreview
 	for rows.Next() {

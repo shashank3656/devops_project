@@ -1366,7 +1366,9 @@ func MigrateDatabase() error {
 	_, _ = DB.Exec(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS rollout_percent INTEGER NOT NULL DEFAULT 100`)
 	_, _ = DB.Exec(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS rollout_halted BOOLEAN NOT NULL DEFAULT FALSE`)
 	_, _ = DB.Exec(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS rollout_note TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`
+	// Expression UNIQUE constraints are invalid in CREATE TABLE; use unique indexes instead
+	// so ON CONFLICT (LOWER(repo), pr_number) / (LOWER(service), LOWER(environment)) work.
+	_, err = DB.Exec(`
 		CREATE TABLE IF NOT EXISTS preview_environments (
 			id SERIAL PRIMARY KEY,
 			repo VARCHAR(400) NOT NULL,
@@ -1377,14 +1379,19 @@ func MigrateDatabase() error {
 			status VARCHAR(40) NOT NULL DEFAULT 'pending',
 			change_id INTEGER,
 			estimated_cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
+			expires_at TIMESTAMP,
+			cleanup_candidate_id INTEGER,
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			torn_down_at TIMESTAMP,
-			UNIQUE (LOWER(repo), pr_number)
+			torn_down_at TIMESTAMP
 		)
 	`)
+	if err != nil {
+		log.Printf("migrate preview_environments: %v", err)
+	}
+	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_preview_environments_repo_pr ON preview_environments (LOWER(repo), pr_number)`)
 	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_preview_environments_branch ON preview_environments (LOWER(branch), status)`)
-	_, _ = DB.Exec(`
+	_, err = DB.Exec(`
 		CREATE TABLE IF NOT EXISTS service_metric_latest (
 			service VARCHAR(200) NOT NULL,
 			environment VARCHAR(80) NOT NULL DEFAULT '',
@@ -1393,10 +1400,13 @@ func MigrateDatabase() error {
 			saturation DOUBLE PRECISION NOT NULL DEFAULT 0,
 			source VARCHAR(80) NOT NULL DEFAULT 'otlp',
 			taken_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			UNIQUE (LOWER(service), LOWER(environment))
+			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
+	if err != nil {
+		log.Printf("migrate service_metric_latest: %v", err)
+	}
+	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_service_metric_latest_svc_env ON service_metric_latest (LOWER(service), LOWER(environment))`)
 
 	_, _ = DB.Exec(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS cost_delta_usd DOUBLE PRECISION NOT NULL DEFAULT 0`)
 	_, _ = DB.Exec(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS cost_monthly_after DOUBLE PRECISION NOT NULL DEFAULT 0`)
