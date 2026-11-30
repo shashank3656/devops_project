@@ -32,8 +32,8 @@ export const supportArticles: SupportArticle[] = [
     title: 'How these words are used',
     summary: 'Team, person, owner, assignee, service, and resource — short definitions used across Overview and queues.',
     content:
-      'A team is the group that owns the work. A person is someone with a portal account. The owner is accountable for the record; the assignee is the person doing the current step. A service is the catalog entry; a resource is one cloud object that belongs to it. Service setup records ownership and delivery links; it is not release approval. Saving a change request is not a deployment, and approval is not execution. Findings exceptions document risk acceptance; they are not cloud access. Kubernetes cost is a breakdown of the cloud bill, never an extra line.',
-    keywords: ['glossary', 'team', 'owner', 'assignee', 'service', 'resource', 'disclaimer', 'overview'],
+      'A team is the group that owns the work. A person is someone with a portal account. The owner is accountable for the record; the assignee is the person doing the current step. A service is the catalog entry; a resource is one cloud object that belongs to it. Service setup records ownership and delivery links; it is not release approval. Saving a change request is not a deployment, and approval is not execution. Findings exceptions document risk acceptance; they are not cloud access. Kubernetes cost is a breakdown of the cloud bill, never an extra line. Missing data is never shown as a healthy result: incomplete cost stays Unknown (never $0), and missing scan coverage stays Unknown (never Secure).',
+    keywords: ['glossary', 'team', 'owner', 'assignee', 'service', 'resource', 'disclaimer', 'overview', 'unknown', 'secure', 'coverage'],
     routePrefixes: ['/dashboard', '/my-work', '/services', '/changes', '/security/findings', '/k8s'],
     actions: [
       { label: 'Open Overview', href: '/dashboard' },

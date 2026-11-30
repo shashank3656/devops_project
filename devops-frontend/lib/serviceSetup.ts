@@ -316,14 +316,14 @@ export function buildPlatformSetupSteps(flags: PlatformSetupFlags & {
       label: 'Cloud account',
       href: flags.href('/cloud-accounts'),
       done: flags.hasCloud,
-      detail: flags.hasCloud ? 'Cloud account connected' : 'Inventory stays empty until connected',
+      detail: flags.hasCloud ? 'Cloud account connected' : 'Connect AWS to see your resources.',
     },
     {
       key: 'billing',
       label: 'Billing import',
       href: flags.href('/cost'),
       done: flags.hasBilling,
-      detail: flags.hasBilling ? 'Billing data imported' : 'Manual CUR 2.0. Incomplete is never $0',
+      detail: flags.hasBilling ? 'Billing data imported' : 'Upload an AWS Cost and Usage Report (CUR 2.0) to see spend.',
     },
     {
       key: 'cluster',
@@ -337,7 +337,7 @@ export function buildPlatformSetupSteps(flags: PlatformSetupFlags & {
       label: 'Scans',
       href: flags.href('/security/findings'),
       done: flags.hasScans,
-      detail: flags.hasScans ? 'Scanner reporting' : 'Missing coverage stays Unknown, never Secure',
+      detail: flags.hasScans ? 'Scanner reporting' : 'Connect a scanner to see security findings.',
     },
   ];
 }
