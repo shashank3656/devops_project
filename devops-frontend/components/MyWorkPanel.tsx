@@ -43,11 +43,16 @@ type WaitingHandover = {
 function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
   const [items, setItems] = useState<WaitingHandover[]>([]);
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     let cancel = false;
+    setLoading(true);
     fetch(`${apiUrl}/api/oncall/handovers?waiting=me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
@@ -65,6 +70,9 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
           setMessage('Handovers waiting for you could not be loaded.');
           setItems([]);
         }
+      })
+      .finally(() => {
+        if (!cancel) setLoading(false);
       });
     return () => {
       cancel = true;
@@ -72,7 +80,7 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
   }, [apiUrl]);
 
   return (
-    <section className="portal-surface" aria-label="Handovers waiting for you">
+    <section className="portal-surface" aria-label="Handovers waiting for you" aria-busy={loading}>
       <div className="portal-surface__header">
         <div>
           <h2 className="portal-surface__title">Waiting for me</h2>
@@ -81,7 +89,9 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
         <Link href="/on-call/handovers" className="btn btn-secondary btn-sm">All handovers</Link>
       </div>
       {message ? <p className="access-hint">{message}</p> : null}
-      {items.length ? (
+      {loading ? (
+        <p>Loading handovers…</p>
+      ) : items.length ? (
         <ul className="handover-cards">
           {items.map((row) => (
             <li key={row.id}>

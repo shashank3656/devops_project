@@ -327,7 +327,11 @@ export default function DevOpsDashboard() {
               <p>{allProjects ? 'Across every project you can access.' : `Work that needs you in this project · ${envLabel}.`}</p>
             </div>
             <div className="ops-home__head-actions">
-              {!setupComplete ? (
+              {loading ? (
+                <span className="ig-setup-pill" aria-busy="true" title="Checking platform setup">
+                  Setup …
+                </span>
+              ) : !setupComplete ? (
                 <Link href="/getting-started" className="ig-setup-pill" title="Continue platform setup">
                   Setup {platformDone}/{platformSteps.length}
                 </Link>
@@ -405,14 +409,23 @@ export default function DevOpsDashboard() {
                     : 'Catalog total'}
               </small>
             </Link>
-            <Link href={scoped('/security/findings')} className="ops-score ops-score--peach ops-score--disconnected">
+            <Link
+              href={scoped('/security/findings')}
+              className={`ops-score ops-score--peach${loading || platformFlags.hasScans ? '' : ' ops-score--disconnected'}`}
+            >
               <span>Scan coverage</span>
-              <strong>Not connected</strong>
-              <small>Connect a scanner to begin</small>
+              <strong>{loading ? '—' : platformFlags.hasScans ? 'Connected' : 'Not connected'}</strong>
+              <small>
+                {loading
+                  ? 'Loading…'
+                  : platformFlags.hasScans
+                    ? 'Scanner reporting'
+                    : 'Connect a scanner to begin'}
+              </small>
             </Link>
           </section>
 
-          {!setupComplete ? (
+          {loading || !setupComplete ? (
             <details className="ops-card ops-card--setup-compact" aria-label="Platform setup">
               <summary>
                 Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
@@ -422,9 +435,9 @@ export default function DevOpsDashboard() {
               </summary>
               <ol className="ops-setup">
                 {platformSteps.map((step) => (
-                  <li key={step.key} className={step.done ? 'is-done' : undefined}>
+                  <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>
                     <Link href={step.href}>{step.label}</Link>
-                    <small>{step.done ? 'Done' : step.detail}</small>
+                    <small>{loading ? 'Checking…' : step.done ? 'Done' : step.detail}</small>
                   </li>
                 ))}
               </ol>

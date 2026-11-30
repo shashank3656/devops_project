@@ -30,15 +30,20 @@ export default function FreshnessIndicator({
   const relative = iso ? formatRelativeTime(iso) : '';
   const text = loading ? 'Refreshing…' : live ? `Live · Updated ${relative || 'just now'}` : relative ? `Updated ${relative}` : 'Not refreshed yet';
 
+  // Only put "·" before Refresh when the text already carries a timestamp (not while "Refreshing…").
+  const showRefreshSep = Boolean(onRefresh) && !loading && Boolean(relative || live);
+
   return (
     <div className="ig-freshness" aria-live="polite" aria-label={`${label} freshness`}>
       <span className={`ig-freshness__dot${live && !loading ? ' is-live' : ''}`} aria-hidden />
       <span className="ig-freshness__text">{text}</span>
       {onRefresh ? (
         <>
-          <span className="ig-freshness__sep" aria-hidden>
-            ·
-          </span>
+          {showRefreshSep ? (
+            <span className="ig-freshness__sep" aria-hidden>
+              ·
+            </span>
+          ) : null}
           <button type="button" className="ig-freshness__refresh" onClick={onRefresh} disabled={loading}>
             Refresh
           </button>

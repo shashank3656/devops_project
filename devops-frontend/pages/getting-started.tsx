@@ -150,7 +150,11 @@ export default function GettingStartedPage() {
           </header>
 
           <StatusStepper
-            steps={steps.map((step) => ({ id: step.key, label: step.label, detail: step.done ? 'Done' : undefined }))}
+            steps={steps.map((step) => ({
+              id: step.key,
+              label: step.label,
+              detail: loading ? 'Checking…' : step.done ? 'Done' : undefined,
+            }))}
             current={current?.key || 'project'}
             nextHint={loading ? 'Checking setup…' : `${done} of ${steps.length} complete`}
             label="Platform setup"
@@ -163,18 +167,18 @@ export default function GettingStartedPage() {
                 <h2>
                   Step {currentIndex + 1}: {current.label}
                 </h2>
-                <span>{current.done ? 'Done' : 'To do'}</span>
+                <span>{loading ? 'Checking…' : current.done ? 'Done' : 'To do'}</span>
               </div>
               <p>{current.detail}</p>
               <p className="ig-muted">{UNLOCKS[current.key]}</p>
-              {blockedHint ? <p className="ig-empty__blocked" role="status">{blockedHint}</p> : null}
+              {blockedHint && !loading ? <p className="ig-empty__blocked" role="status">{blockedHint}</p> : null}
               <div className="ig-empty__action" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <Link
                   href={current.href}
                   className="btn btn-primary"
                   onClick={() => window.localStorage.setItem(PROGRESS_KEY, current.key)}
                 >
-                  {current.done ? `Open ${current.label}` : `Set up ${current.label}`}
+                  {loading ? `Open ${current.label}` : current.done ? `Open ${current.label}` : `Set up ${current.label}`}
                 </Link>
                 {currentIndex < steps.length - 1 ? (
                   <button
@@ -224,7 +228,7 @@ export default function GettingStartedPage() {
                       {index + 1}. {step.label}
                     </button>
                     <small>
-                      {step.done ? 'Done' : blocked ? 'Blocked' : UNLOCKS[step.key]}
+                      {loading ? 'Checking…' : step.done ? 'Done' : blocked ? 'Blocked' : UNLOCKS[step.key]}
                     </small>
                   </li>
                 );

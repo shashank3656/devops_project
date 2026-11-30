@@ -464,8 +464,16 @@ export default function ServiceInventoryPage() {
             </label>
             <label>
               Owner team
-              <select className="input" value={ownerTeamId} onChange={(event) => setOwnerTeamId(event.target.value)} disabled={!teams.length && !ownerTeamId}>
-                <option value="">{teams.length ? 'All owner teams' : 'No owner teams available'}</option>
+              <select
+                className="input"
+                value={ownerTeamId}
+                onChange={(event) => setOwnerTeamId(event.target.value)}
+                disabled={loading || (!teams.length && !ownerTeamId)}
+                aria-busy={loading}
+              >
+                <option value="">
+                  {loading ? 'Loading teams…' : teams.length ? 'All owner teams' : 'No owner teams available'}
+                </option>
                 {teams.map((team) => (
                   <option key={team.id} value={team.id}>{team.name}</option>
                 ))}
