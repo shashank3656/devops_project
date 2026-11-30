@@ -14,6 +14,7 @@ import {
   K8sClustersData,
   readQueryString,
 } from '../lib/k8sWorkspace';
+import { statTileValue } from '../lib/statDisplay';
 
 function cloudPillClass(cloud: string): string {
   const value = cloud.toLowerCase();
@@ -177,26 +178,26 @@ export default function DevOpsK8sClustersPage() {
               </div>
             </div>
 
-            <div className="k8s-summary-strip">
+            <div className="k8s-summary-strip" aria-busy={loading}>
               <div className="k8s-summary-card is-clusters">
                 <span className="k8s-summary-card__label">Clusters</span>
-                <strong className="k8s-summary-card__value">{summary.clusters}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.clusters)}</strong>
               </div>
               <div className="k8s-summary-card is-namespaces">
                 <span className="k8s-summary-card__label">Namespaces</span>
-                <strong className="k8s-summary-card__value">{summary.namespaces}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.namespaces)}</strong>
               </div>
               <div className="k8s-summary-card is-workloads">
                 <span className="k8s-summary-card__label">Workloads</span>
-                <strong className="k8s-summary-card__value">{summary.workloads}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.workloads)}</strong>
               </div>
               <div className="k8s-summary-card is-services">
                 <span className="k8s-summary-card__label">Services</span>
-                <strong className="k8s-summary-card__value">{summary.services}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.services)}</strong>
               </div>
               <div className="k8s-summary-card is-storage">
                 <span className="k8s-summary-card__label">Storage</span>
-                <strong className="k8s-summary-card__value">{summary.storage}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.storage)}</strong>
               </div>
             </div>
 
@@ -252,7 +253,7 @@ export default function DevOpsK8sClustersPage() {
               </label>
 
               <div className="k8s-filterbar__actions">
-                <span className="portal-pill">{visibleClusters.length} visible</span>
+                <span className="portal-pill">{loading ? 'Loading…' : `${visibleClusters.length} visible`}</span>
                 {(search || projectId || cloud || environment) ? (
                   <button
                     type="button"
@@ -280,6 +281,11 @@ export default function DevOpsK8sClustersPage() {
                     Try again
                   </button>
                 </div>
+              </div>
+            ) : loading ? (
+              <div className="portal-table-state" aria-busy="true">
+                <h3 className="portal-table-state__title">Loading clusters…</h3>
+                <p className="portal-table-state__copy">Cluster counts stay blank until the inventory finishes loading.</p>
               </div>
             ) : visibleClusters.length === 0 ? (
               <EmptyState

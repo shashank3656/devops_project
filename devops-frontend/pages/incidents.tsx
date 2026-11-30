@@ -25,6 +25,7 @@ import { downloadCSV } from '../lib/csv';
 import { INCIDENT_STATES, ITSM_PRIORITIES, IncidentSLA, incidentCanFinish, incidentStateLabel, incidentStateValue, normalizeSLA, priorityLabel, severityToPriority, slaClockLabel, slaClockTone } from '../lib/itsm';
 import { asRecord, getString } from '../lib/payload';
 import { expireSession } from '../lib/sessionExpiry';
+import { statTileValue } from '../lib/statDisplay';
 import BlockedAction from '../components/BlockedAction';
 import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, environmentMatches } from '../lib/operationalViews';
 
@@ -896,8 +897,23 @@ export default function DevOpsIncidentsPage() {
             <h1 className="portal-page__title">Incidents</h1>
           </div>
           <div className="portal-page__actions">
-            <BlockedAction blocked={filteredIncidents.length === 0} reason="No incidents match this view, so there is nothing to export.">
-              <button type="button" className="btn btn-secondary" onClick={exportIncidents} disabled={filteredIncidents.length === 0} title={filteredIncidents.length === 0 ? 'No incidents match this view, so there is nothing to export.' : 'Export the visible incidents'}>
+            <BlockedAction
+              blocked={!loading && filteredIncidents.length === 0}
+              reason={loading ? 'Incidents are still loading.' : 'No incidents match this view, so there is nothing to export.'}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={exportIncidents}
+                disabled={loading || filteredIncidents.length === 0}
+                title={
+                  loading
+                    ? 'Loading incidents…'
+                    : filteredIncidents.length === 0
+                      ? 'No incidents match this view, so there is nothing to export.'
+                      : 'Export the visible incidents'
+                }
+              >
                 Export CSV
               </button>
             </BlockedAction>
@@ -913,22 +929,22 @@ export default function DevOpsIncidentsPage() {
 
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
-        <section className="devops-incident-strip">
+        <section className="devops-incident-strip" aria-busy={loading}>
           <div className="devops-incident-pill">
             <span className="devops-incident-pill__label">Visible incidents</span>
-            <strong className="devops-incident-pill__value">{visibleIncidentSummary.total}</strong>
+            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.total)}</strong>
           </div>
           <div className="devops-incident-pill">
             <span className="devops-incident-pill__label">Active response</span>
-            <strong className="devops-incident-pill__value">{visibleIncidentSummary.active}</strong>
+            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.active)}</strong>
           </div>
           <div className="devops-incident-pill">
             <span className="devops-incident-pill__label">High priority</span>
-            <strong className="devops-incident-pill__value">{visibleIncidentSummary.urgent}</strong>
+            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.urgent)}</strong>
           </div>
           <div className="devops-incident-pill">
             <span className="devops-incident-pill__label">Assigned owner</span>
-            <strong className="devops-incident-pill__value">{visibleIncidentSummary.assigned}</strong>
+            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.assigned)}</strong>
           </div>
         </section>
 
