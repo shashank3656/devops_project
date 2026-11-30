@@ -467,7 +467,7 @@ export function MyWorkDesk({
           ) : null}
         </section>
       ) : null}
-      <section className="ops-minis" aria-label="Work summary" aria-busy={loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale')}>
+      <section id="waiting-on-you" className="ops-minis" aria-label="Work summary" aria-busy={loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale')}>
         <article className="ops-mini ops-mini--mint">
           <span>Waiting on you</span>
           <strong>{statTileValue(loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale'), shownWork.total)}</strong>

@@ -56,7 +56,6 @@ export default function DevOpsDashboard() {
   const [queueLoading, setQueueLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [serviceCount, setServiceCount] = useState<number | null>(null);
-  const [waitingReviewCount, setWaitingReviewCount] = useState<number | null>(null);
   const [setupService, setSetupService] = useState<SetupService | null>(null);
   const [onCallReady, setOnCallReady] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -97,13 +96,6 @@ export default function DevOpsDashboard() {
     const serviceUrl = current.projectId.trim()
       ? `${apiUrl}/api/devops/services?view=summary&project_id=${encodeURIComponent(current.projectId)}`
       : `${apiUrl}/api/devops/services?view=summary`;
-    const reviewParams = new URLSearchParams();
-    reviewParams.set('status', 'pending_devops_approval');
-    reviewParams.set('limit', '1');
-    reviewParams.set('offset', '0');
-    if (current.projectId.trim()) reviewParams.set('project_id', current.projectId);
-    if (current.environment.trim()) reviewParams.set('environment', current.environment);
-    const reviewUrl = `${apiUrl}/api/devops/requests?${reviewParams.toString()}`;
     const optionalJson = (url: string) => fetch(url, { headers }).then(async (res) => {
       if (expireIfUnauthorized(res.status)) return null;
       return res.ok ? res.json() : null;
@@ -135,15 +127,9 @@ export default function DevOpsDashboard() {
         return res.ok ? res.json() : null;
       }).catch(() => null),
       optionalJson(`${apiUrl}/api/devops/monitor-findings?limit=1`),
-      fetch(reviewUrl, { headers }).then(async (res) => {
-        if (expireIfUnauthorized(res.status)) return null;
-        if (!res.ok) return null;
-        return res.json();
-      }).catch(() => null),
-    ]).then(([projectsBody, cloudBody, costBody, k8sBody, servicesBody, findingsBody, reviewBody]) => {
+    ]).then(([projectsBody, cloudBody, costBody, k8sBody, servicesBody, findingsBody]) => {
       const incomplete = servicesBody?.setup && typeof servicesBody.setup === 'object' ? servicesBody.setup as ServiceSetupFields : null;
       setServiceCount(typeof servicesBody?.total === 'number' ? servicesBody.total : null);
-      setWaitingReviewCount(typeof reviewBody?.total_count === 'number' ? reviewBody.total_count : null);
       setSetupService(incomplete && (Number(incomplete.id) || 0) > 0 ? {
         ...incomplete,
         id: Number(incomplete.id) || 0,
@@ -248,14 +234,15 @@ export default function DevOpsDashboard() {
     const query = params.toString();
     return query ? `${path}?${query}` : path;
   };
+  const needsYouItems = (workspace.needs_you || [])
+    .filter((item) => environmentMatches(item.environment, scope.environment));
   const actionItems: QueueItem[] = [
-    ...(workspace.needs_you || []),
-    ...(workspace.failed || []),
-  ]
-    .filter((item) => environmentMatches(item.environment, scope.environment))
-    .map((item) => ({ ...item, href: scoped(item.href) }));
+    ...needsYouItems,
+    ...(workspace.failed || []).filter((item) => environmentMatches(item.environment, scope.environment)),
+  ].map((item) => ({ ...item, href: scoped(item.href) }));
   const incidentCount = actionItems.filter((item) => String(item.kind || '').toLowerCase().includes('incident')).length;
-  const waitingCount = waitingReviewCount;
+  // Combined tickets + changes + incidents waiting on me (same queue My work uses as the entry point).
+  const waitingOnYouCount = needsYouItems.length;
   const setupSteps = setupService ? buildServiceSetupSteps(setupService, onCallReady) : [];
   const platformSteps = buildPlatformSetupSteps({ ...platformFlags, href: scoped });
   const platformDone = platformSteps.filter((step) => step.done).length;
@@ -387,15 +374,15 @@ export default function DevOpsDashboard() {
               <strong>{loading ? '—' : countText(incidentCount)}</strong>
               <small>{loading ? 'Loading…' : error ? 'Could not load' : 'Assigned to you'}</small>
             </Link>
-            <Link href={scoped('/tickets?status=pending_devops_approval')} className="ops-score ops-score--lilac">
-              <span>Awaiting your review</span>
-              <strong>{loading ? '—' : waitingCount === null ? 'Unknown' : countText(waitingCount)}</strong>
+            <Link href={`${scoped('/my-work')}#waiting-on-you`} className="ops-score ops-score--lilac">
+              <span>Waiting on you</span>
+              <strong>{queueLoading ? '—' : countText(waitingOnYouCount)}</strong>
               <small>
-                {loading
+                {queueLoading
                   ? 'Loading…'
-                  : waitingCount === null || error
+                  : error
                     ? 'Could not load'
-                    : 'Pending DevOps approval'}
+                    : 'Tickets, changes, and incidents'}
               </small>
             </Link>
             <Link href={scoped('/services')} className="ops-score ops-score--blue">
@@ -455,7 +442,7 @@ export default function DevOpsDashboard() {
             </Link>
             <Link href={scoped('/changes?mine=1&awaiting=1')} className="ops-action ops-action--lilac">
               <span>Review a change</span>
-              <small>Awaiting your approval</small>
+              <small>Change requests only</small>
             </Link>
           </section>
 
