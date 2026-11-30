@@ -20,6 +20,7 @@ import { ServiceClassBadge } from '../../components/SreServiceWorkspace';
 import { SERVICE_CLASSES, catalogueSliTone, inventoryServicesPath, scheduleModeCopy, scoreDisplay } from '../../lib/sreMonitoring';
 import { serviceDetailHref, serviceTicketHref } from '../../lib/scopeHref';
 import { useApiUrl } from '../../context/ApiUrlContext';
+import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
 import { serviceNeedsSetup } from '../../lib/serviceSetup';
 import { statTileValue } from '../../lib/statDisplay';
 
@@ -166,15 +167,27 @@ export default function ServiceInventoryPage() {
 
   const loadInventory = useCallback((silent = false) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-    if (!token || !filtersReady) return Promise.resolve();
+    if (!token) {
+      if (!silent) setLoading(false);
+      expireSession();
+      return Promise.resolve();
+    }
+    if (!filtersReady) return Promise.resolve();
     if (!silent) setLoading(true);
     const headers = { Authorization: `Bearer ${token}` };
     return Promise.all([
-      fetch(`${apiUrl}${inventoryServicesPath()}`, { headers }).then((res) => res.json().catch(() => ({}))),
-      fetch(`${apiUrl}/api/devops/projects`, { headers }).then((res) => res.json().catch(() => ({}))),
+      fetch(`${apiUrl}${inventoryServicesPath()}`, { headers }).then(async (res) => {
+        if (expireIfUnauthorized(res.status)) return null;
+        return res.json().catch(() => ({}));
+      }),
+      fetch(`${apiUrl}/api/devops/projects`, { headers }).then(async (res) => {
+        if (expireIfUnauthorized(res.status)) return null;
+        return res.json().catch(() => ({}));
+      }),
       loadOwnerTeams(apiUrl, token),
     ])
       .then(([servicesData, projectsData, ownerTeams]) => {
+        if (!servicesData) return;
         if (servicesData?.error && !Array.isArray(servicesData.services)) {
           setError(servicesData.error || 'Failed to load service inventory');
           return;

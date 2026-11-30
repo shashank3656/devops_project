@@ -22,6 +22,7 @@ import DevOpsLayout from '../../components/DevOpsLayout';
 import BlockedAction from '../../components/BlockedAction';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, environmentMatches } from '../../lib/operationalViews';
+import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
 
 type ChangeView = { team: string; environment: string; mine: string; unassigned: string; awaiting: string; query: string; status: string; type: string };
 
@@ -129,7 +130,11 @@ export default function ChangesCatalogPage() {
 
   const load = useCallback(async (silent = false) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-    if (!token) return;
+    if (!token) {
+      if (!silent) setLoading(false);
+      expireSession();
+      return;
+    }
     if (!silent) setLoading(true);
     setError('');
     try {
@@ -144,10 +149,12 @@ export default function ChangesCatalogPage() {
       const search = params.toString();
       const headers = { Authorization: `Bearer ${token}` };
       const res = await fetch(`${apiUrl}/api/devops/changes?${search}`, { headers });
+      if (expireIfUnauthorized(res.status)) return;
       const data = await res.json().catch(() => ({}));
       let changes = Array.isArray(data?.changes) ? data.changes : [];
       if (storedIsAdmin()) {
         const adminRes = await fetch(`${apiUrl}/api/admin/changes?${search}`, { headers });
+        if (expireIfUnauthorized(adminRes.status)) return;
         if (adminRes.ok) {
           const adminData = await adminRes.json().catch(() => ({}));
           if (Array.isArray(adminData?.changes)) changes = adminData.changes;

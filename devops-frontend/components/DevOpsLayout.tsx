@@ -342,8 +342,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const pathname = router.pathname;
-  const [user, setUser] = useState<DevopsUser | null>(null);
-  const [sessionReady, setSessionReady] = useState(false);
+  // Seed from localStorage on the first client render so SSR / page-readers never stick on
+  // "Confirming session" when a remembered account already exists.
+  const [user, setUser] = useState<DevopsUser | null>(() => (typeof window !== 'undefined' ? readStoredUser() : null));
+  const [sessionReady, setSessionReady] = useState(() => (typeof window !== 'undefined' ? Boolean(readStoredUser()) : false));
   const [sessionError, setSessionError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingCountKnown, setPendingCountKnown] = useState(false);
@@ -540,10 +542,16 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (res.status === 401 || res.status === 403) {
+          clearSessionAndRedirect();
+          return null;
+        }
+        return res.ok ? res.json() : null;
+      })
       .then((data) => setScopeProjects(normalizeScopeProjects(data?.projects)))
       .catch(() => setScopeProjects([]));
-  }, [apiUrl]);
+  }, [apiUrl, clearSessionAndRedirect]);
 
   useEffect(() => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -1166,11 +1174,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     : grants.daily
     ? 'Operator'
     : 'Requester';
-  // Never show "Signing in" after a real session exists — that label was sticky on every page load.
+  // Avoid "Confirming session" — it reads as stuck. Remembered users render immediately;
+  // token-only waits briefly as Signing in; ready-without-user means sign-in is required.
   const statusLabel = !user
     ? sessionReady
-      ? 'Session'
-      : 'Confirming session'
+      ? 'Sign in required'
+      : 'Signing in'
     : isManager
     ? !pendingCountKnown
       ? 'Checking approvals'
@@ -1656,7 +1665,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               {profileOpen ? (
                 <div className="devops-navbar__profile-menu" id="devops-profile-menu" role="menu" aria-label="Account" ref={profileMenuRef}>
                   <div className="devops-navbar__profile-head" role="presentation">
-                    <strong>{user ? user.username || 'Signed in' : 'Confirming session…'}</strong>
+                    <strong>{user ? user.username || 'Signed in' : 'Signing in…'}</strong>
                     <span>{roleLabel || (user ? 'Role loading' : 'Session')}</span>
                   </div>
                   <Link href="/profile" role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>

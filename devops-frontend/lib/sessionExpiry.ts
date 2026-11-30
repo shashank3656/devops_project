@@ -18,6 +18,13 @@ export function expireSession(returnTo?: string) {
   window.location.assign('/login');
 }
 
+/** Soft `/login` redirects leave a stale token/user and bounce back into Loading shells. */
+export function expireIfUnauthorized(status: number, returnTo?: string): boolean {
+  if (status !== 401 && status !== 403) return false;
+  expireSession(returnTo);
+  return true;
+}
+
 export function readAuthNotice(): 'expired' | '' {
   if (typeof window === 'undefined') return '';
   const value = sessionStorage.getItem(NOTICE_KEY) === 'expired' ? 'expired' : '';

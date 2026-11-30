@@ -27,6 +27,7 @@ import {
   type WorkView,
 } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
+import { expireSession } from '../lib/sessionExpiry';
 
 const TOKEN_KEY = 'devops_token';
 
@@ -116,8 +117,8 @@ async function loadScopedWorkspace(apiUrl: string, path: string, projectId: stri
     headers: { Authorization: `Bearer ${token}` },
   });
   const body = await response.json().catch(() => null);
-  if (response.status === 401) {
-    window.location.assign('/login');
+  if (response.status === 401 || response.status === 403) {
+    expireSession();
     return { view: unknownWorkView(), message: '' };
   }
   if (!response.ok) {
@@ -138,8 +139,8 @@ async function loadAssignedQueue(apiUrl: string, projectId: string, environment:
     headers: { Authorization: `Bearer ${token}` },
   });
   const body = await response.json().catch(() => null);
-  if (response.status === 401) {
-    window.location.assign('/login');
+  if (response.status === 401 || response.status === 403) {
+    expireSession();
     return { view: unknownWorkView(), message: '' };
   }
   if (!response.ok) {

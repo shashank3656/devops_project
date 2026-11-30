@@ -16,6 +16,7 @@ import {
 import { environmentMatches } from '../lib/operationalViews';
 import { loadTicketAudience } from '../lib/ticketAudience';
 import { readRecentServices, type RecentService } from '../lib/recentServices';
+import { expireIfUnauthorized, expireSession } from '../lib/sessionExpiry';
 import ServiceSetupChecklist from '../components/ServiceSetupChecklist';
 import {
   buildPlatformSetupSteps,
@@ -74,7 +75,9 @@ export default function DevOpsDashboard() {
   const loadWorkspace = useCallback((opts?: { silent?: boolean }) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
-      routerRef.current.replace('/login');
+      setLoading(false);
+      setQueueLoading(false);
+      expireSession();
       return;
     }
     if (!opts?.silent) {
@@ -101,7 +104,10 @@ export default function DevOpsDashboard() {
     if (current.projectId.trim()) reviewParams.set('project_id', current.projectId);
     if (current.environment.trim()) reviewParams.set('environment', current.environment);
     const reviewUrl = `${apiUrl}/api/devops/requests?${reviewParams.toString()}`;
-    const optionalJson = (url: string) => fetch(url, { headers }).then(async (res) => (res.ok ? res.json() : null)).catch(() => null);
+    const optionalJson = (url: string) => fetch(url, { headers }).then(async (res) => {
+      if (expireIfUnauthorized(res.status)) return null;
+      return res.ok ? res.json() : null;
+    }).catch(() => null);
     const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> => (
       new Promise<T>((resolve, reject) => {
         const timer = window.setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms);
@@ -124,13 +130,13 @@ export default function DevOpsDashboard() {
       optionalJson(`${apiUrl}/api/devops/cloud/accounts`),
       optionalJson(`${apiUrl}/api/devops/cost-digest`),
       optionalJson(`${apiUrl}/api/devops/k8s-connections`),
-      fetch(serviceUrl, { headers }).then(async (res) => (res.ok ? res.json() : null)).catch(() => null),
+      fetch(serviceUrl, { headers }).then(async (res) => {
+        if (expireIfUnauthorized(res.status)) return null;
+        return res.ok ? res.json() : null;
+      }).catch(() => null),
       optionalJson(`${apiUrl}/api/devops/monitor-findings?limit=1`),
       fetch(reviewUrl, { headers }).then(async (res) => {
-        if (res.status === 401) {
-          routerRef.current.replace('/login');
-          return null;
-        }
+        if (expireIfUnauthorized(res.status)) return null;
         if (!res.ok) return null;
         return res.json();
       }).catch(() => null),
@@ -162,10 +168,7 @@ export default function DevOpsDashboard() {
 
     const queueLoad = withTimeout(
       fetch(workspaceUrl, { headers }).then(async (res) => {
-        if (res.status === 401) {
-          routerRef.current.replace('/login');
-          return null;
-        }
+        if (expireIfUnauthorized(res.status)) return null;
         if (!res.ok) throw new Error(`Home could not load (${res.status}).`);
         return res.json();
       }),
@@ -261,7 +264,7 @@ export default function DevOpsDashboard() {
   const onPrimaryAction = async (item: QueueItem) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
-      router.replace('/login');
+      expireSession();
       return;
     }
     const id = queueNumericId(item);
