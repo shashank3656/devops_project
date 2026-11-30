@@ -421,7 +421,8 @@ export function MyWorkDesk({
   const shownWork = workView;
   const shownMessage = shownPage.state === 'error' ? message : '';
   const allProjects = !/^[1-9]\d*$/.test(chosen.projectId);
-  const summaryBusy = loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale');
+  // Use the work request loading flag only — pageView can stay non-ready while the assigned list is already usable.
+  const summaryBusy = loading;
   const decisionCount = shownWork.items.filter((item) => /review|approv/i.test(item.state) || /review|approv/i.test(item.label)).length;
 
   useEffect(() => {
