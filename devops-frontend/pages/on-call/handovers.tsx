@@ -120,7 +120,7 @@ export default function OnCallHandoversPage() {
         setError(typeof data.error === 'string' ? data.error : 'The draft could not be generated.');
         return;
       }
-      setNote('Draft generated from the current roster, including approved covers. Missing sources stay Partial.');
+      setNote('Draft generated from the current roster, including approved covers.');
       setRefresh((value) => value + 1);
     } catch {
       setError('The draft could not be generated.');
@@ -137,7 +137,7 @@ export default function OnCallHandoversPage() {
           <div>
             <span className="portal-page__eyebrow">Operations</span>
             <h1 className="portal-page__title">Handovers</h1>
-            <p className="portal-page__subtitle">Incoming responders get a reviewed snapshot of open work. Acknowledgement can reassign open incidents when that option is on. Empty collection is Partial, never “nothing to hand over.”</p>
+            <p className="portal-page__subtitle">Incoming responders get a reviewed snapshot of open work. Acknowledgement can reassign open incidents when that option is on.</p>
           </div>
           <div className="portal-page__actions">
             <Link href="/on-call" className="btn btn-secondary">Roster</Link>

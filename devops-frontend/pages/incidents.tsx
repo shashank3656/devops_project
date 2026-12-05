@@ -1068,7 +1068,7 @@ export default function DevOpsIncidentsPage() {
               <span className="portal-surface__eyebrow">Incident Queue</span>
               <h2 className="portal-surface__title">Open and recent incidents</h2>
               <p className="portal-surface__subtitle">
-                Create and edit incidents on dedicated pages so the queue stays easier to scan.
+                Open an incident to update status, ownership, and response.
               </p>
             </div>
           </div>

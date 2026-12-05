@@ -116,11 +116,7 @@ export default function K8sWorkspaceShell({
                 Cost for this cluster
               </Link>
             </p>
-          ) : (
-            <p className="portal-page__subtitle" style={{ marginTop: 8 }}>
-              Pick a cluster from the catalog to scope workloads, pods, and logs in one place.
-            </p>
-          )}
+          ) : null}
         </div>
         {actions ? <div className="portal-page__actions">{actions}</div> : null}
       </div>

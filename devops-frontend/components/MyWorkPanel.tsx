@@ -465,11 +465,6 @@ export function MyWorkDesk({
             <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
             <small>{loading ? 'Loading…' : 'Reviews and approvals on this page'}</small>
           </article>
-          <Link href="/service-desk" className="ops-mini ops-mini--blue">
-            <span>All tickets</span>
-            <strong>Service desk</strong>
-            <small>See tickets beyond your own queue</small>
-          </Link>
         </section>
         {!scoped ? (
           <section className="ops-caught work-guide">

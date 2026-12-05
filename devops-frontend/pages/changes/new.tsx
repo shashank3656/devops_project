@@ -233,6 +233,17 @@ export default function NewChangeRequestPage() {
   }, [router.query.incident, router.query.problem, router.query.title]);
 
   useEffect(() => {
+    if (!router.isReady || loading) return;
+    const planned = String(router.query.planned || '') === '1';
+    if (!planned) return;
+    const target = document.getElementById('change-risk') || document.getElementById('change-window');
+    if (!target) return;
+    window.requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }, [loading, router.isReady, router.query.planned]);
+
+  useEffect(() => {
     const raw = sessionStorage.getItem(CHANGE_DRAFT_KEY);
     if (!raw) return;
     try {
@@ -516,7 +527,7 @@ export default function NewChangeRequestPage() {
               <span className="portal-surface__eyebrow">New change</span>
               <h2 className="portal-surface__title">Change details</h2>
               <p className="portal-surface__subtitle">
-                Request reference: <strong>{previewNumber || 'Generated on save'}</strong>. A commit SHA is entered separately and is never generated here.
+                Request reference: <strong>{previewNumber || 'Generated on save'}</strong>.
               </p>
             </div>
             <Link href="/services/new" className="btn btn-secondary">
@@ -621,7 +632,7 @@ export default function NewChangeRequestPage() {
                 <p className="form-section__copy">Repo is filled from the selected service.</p>
                 <details className="onboard-advanced">
                   <summary>How this relates to a deploy</summary>
-                  <p className="form-section__copy">A commit SHA is entered separately and is never generated here. Submitting still creates a change request, not a deploy.</p>
+                  <p className="form-section__copy">Submitting still creates a change request, not a deploy.</p>
                 </details>
                 <div className="portal-form-grid">
                   <label className="label">
@@ -651,7 +662,7 @@ export default function NewChangeRequestPage() {
                   </label>
                 </div>
               </fieldset>
-              <fieldset className="form-section">
+              <fieldset id="change-risk" className="form-section">
                 <legend className="form-section__title">Change</legend>
                 <div className="portal-form-grid">
                   <label className="label">
@@ -710,9 +721,13 @@ export default function NewChangeRequestPage() {
                   <textarea className="input" rows={3} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder="What is changing and why this window is safe." />
                 </label>
               </fieldset>
-              <fieldset className="form-section">
-                <legend className="form-section__title">Window <span className="onboard-optional">Optional</span></legend>
-                <p className="access-hint">Planned start and end use {zoneLabel || 'this browser’s timezone'}.</p>
+              <fieldset id="change-window" className="form-section">
+                <legend className="form-section__title">Window {String(router.query.planned || '') === '1' ? null : <span className="onboard-optional">Optional</span>}</legend>
+                <p className="access-hint">
+                  {String(router.query.planned || '') === '1'
+                    ? `Set the planned window and risk before you submit. Times use ${zoneLabel || 'this browser’s timezone'}.`
+                    : `Planned start and end use ${zoneLabel || 'this browser’s timezone'}.`}
+                </p>
                 <div className="portal-form-grid">
                   <label className="label">
                     Planned start

@@ -161,7 +161,7 @@ export default function CloudAccountsPage() {
         <PageHeader
           eyebrow="Cloud workspace"
           title="Cloud accounts"
-          subtitle="Onboard AWS, Azure, or GCP for your teams. Trust stays on the API — switch to Inventory when accounts are connected."
+          subtitle="Connect AWS, Azure or GCP. Resources appear under Inventory once connected."
           actions={
             <Link href="/cloud-accounts/new" className="btn btn-primary">
               Onboard account

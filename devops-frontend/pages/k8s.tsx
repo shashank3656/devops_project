@@ -152,7 +152,7 @@ export default function DevOpsK8sClustersPage() {
       <DevOpsLayout>
         <K8sWorkspaceShell
           title="K8s Clusters"
-          subtitle="Browse onboarded Kubernetes clusters, filter the list quickly, and move straight into workloads, services, configmaps, or storage."
+          subtitle="Select a cluster to see its workloads, pods and logs."
           queryState={{ project_id: projectId, environment }}
           actions={
             <>
@@ -172,9 +172,6 @@ export default function DevOpsK8sClustersPage() {
               <div>
                 <span className="portal-surface__eyebrow">Cluster inventory</span>
                 <h2 className="portal-surface__title">Onboarded K8s clusters</h2>
-                <p className="portal-surface__subtitle">
-                  Select a cluster to open its workload view. Filters stay compact so the cluster table remains the main focus.
-                </p>
               </div>
             </div>
 
