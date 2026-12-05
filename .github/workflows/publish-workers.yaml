@@ -159,7 +159,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=worker-${{ matrix.name }}
 
       - name: Trivy container scan
-        uses: aquasecurity/trivy-action@0.35.0
+        uses: aquasecurity/trivy-action@0.36.0
         with:
           image-ref: ${{ steps.refs.outputs.primary }}
           format: json
