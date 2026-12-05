@@ -7200,6 +7200,24 @@ html[data-theme] .portal-page.desk-landing {
   width: 100%;
 }
 
+.work-waiting-on-you__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.work-waiting-on-you__head h2 {
+  margin: 0 0 4px;
+}
+
+.work-waiting-on-you__tiles {
+  margin: 0;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
 .work-page__head {
   display: flex;
   align-items: flex-start;

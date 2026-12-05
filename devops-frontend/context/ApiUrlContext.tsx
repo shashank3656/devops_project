@@ -11,16 +11,18 @@ function fallbackApiUrl(): string {
   if (typeof window !== 'undefined') {
     return resolveRuntimeApiUrl(BUILT_API_URL) || RAILWAY_PRODUCTION_API_URL;
   }
-  return (BUILT_API_URL || RAILWAY_PRODUCTION_API_URL).replace(/\/+$/, '');
+  return String(BUILT_API_URL || RAILWAY_PRODUCTION_API_URL).replace(/\/+$/, '');
 }
 
 /**
- * Resolve the backend URL from `/api/config` before any page fires API calls.
- * Starting with a baked localhost default made prod pages hang on the first paint
- * until config loaded (or forever, if those requests never settled).
+ * Seed the API URL on the first client paint so Overview / My work can fetch immediately.
+ * `/api/config` may still refine the value; until then deployed hosts use the production API,
+ * never a hanging localhost default.
  */
 export function ApiUrlProvider({ children }: { children: ReactNode }) {
-  const [apiUrl, setApiUrl] = useState('');
+  const [apiUrl, setApiUrl] = useState(() => (
+    typeof window !== 'undefined' ? fallbackApiUrl() : ''
+  ));
 
   useEffect(() => {
     let cancelled = false;

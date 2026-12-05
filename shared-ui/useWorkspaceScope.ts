@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 
 export const WORKSPACE_SCOPE_KEY = 'opstrellis-workspace-scope';
 export const WORKSPACE_SCOPE_EVENT = 'opstrellis-scope';
@@ -9,6 +19,13 @@ export type WorkspaceScope = {
 };
 
 const EMPTY_SCOPE: WorkspaceScope = { projectId: '', environment: '' };
+
+type WorkspaceScopeContextValue = {
+  scope: WorkspaceScope;
+  updateScope: (partial: Partial<WorkspaceScope>) => WorkspaceScope;
+};
+
+const WorkspaceScopeContext = createContext<WorkspaceScopeContextValue | null>(null);
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -99,15 +116,20 @@ export function defaultEnvironmentForProject(projects: ScopeProject[], projectId
   return environments[0] || current || '';
 }
 
-export function useWorkspaceScope() {
-  // Seed from the URL on the first client render so shared links never flash "All projects".
-  // Note: SSR still starts EMPTY; useLayoutEffect below applies the URL before paint.
-  const [scope, setScope] = useState<WorkspaceScope>(() => (
-    typeof window !== 'undefined' ? resolveActiveScope() : EMPTY_SCOPE
-  ));
+function initialScope(ssrScope?: Partial<WorkspaceScope> | null): WorkspaceScope {
+  if (typeof window !== 'undefined') {
+    return resolveActiveScope();
+  }
+  return {
+    projectId: typeof ssrScope?.projectId === 'string' ? ssrScope.projectId : '',
+    environment: typeof ssrScope?.environment === 'string' ? ssrScope.environment : '',
+  };
+}
+
+function useWorkspaceScopeState(ssrScope?: Partial<WorkspaceScope> | null): WorkspaceScopeContextValue {
+  const [scope, setScope] = useState<WorkspaceScope>(() => initialScope(ssrScope));
 
   useLayoutEffect(() => {
-    // Apply shareable ?project_id=&environment= before the browser paints the shell.
     const active = resolveActiveScope();
     writeWorkspaceScope(active);
     setScope(active);
@@ -131,7 +153,6 @@ export function useWorkspaceScope() {
   }, []);
 
   const updateScope = useCallback((partial: Partial<WorkspaceScope>) => {
-    // Preserve any URL keys that are already active when a partial update omits them.
     const baseline = resolveActiveScope(readWorkspaceScope());
     const next = { ...baseline, ...partial };
     writeWorkspaceScope(next);
@@ -139,7 +160,27 @@ export function useWorkspaceScope() {
     return next;
   }, []);
 
-  return { scope, updateScope };
+  return useMemo(() => ({ scope, updateScope }), [scope, updateScope]);
+}
+
+/** One shared scope for the whole portal so SSR query params and the top bar stay in sync. */
+export function WorkspaceScopeProvider({
+  children,
+  ssrScope = null,
+}: {
+  children: ReactNode;
+  ssrScope?: Partial<WorkspaceScope> | null;
+}) {
+  const value = useWorkspaceScopeState(ssrScope);
+  return createElement(WorkspaceScopeContext.Provider, { value }, children);
+}
+
+export function useWorkspaceScope() {
+  const ctx = useContext(WorkspaceScopeContext);
+  if (!ctx) {
+    throw new Error('useWorkspaceScope requires WorkspaceScopeProvider');
+  }
+  return ctx;
 }
 
 export type ScopeProject = {

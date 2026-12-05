@@ -461,21 +461,23 @@ export function MyWorkDesk({
       </header>
       <div id="waiting-on-you" className="work-waiting-on-you">
         <header className="work-waiting-on-you__head">
-          <h2>Waiting on you</h2>
-          <p>Tickets, changes, and incidents assigned to you in this scope.</p>
+          <div>
+            <h2>Waiting on you</h2>
+            <p>Tickets, changes, and incidents assigned to you in this scope.</p>
+          </div>
+          <section className="ops-minis work-waiting-on-you__tiles" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
+            <article className="ops-mini ops-mini--mint">
+              <span>Assigned</span>
+              <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
+              <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
+            </article>
+            <article className="ops-mini ops-mini--lilac">
+              <span>Needs a decision</span>
+              <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
+              <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
+            </article>
+          </section>
         </header>
-        <section className="ops-minis" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
-          <article className="ops-mini ops-mini--mint">
-            <span>Waiting on you</span>
-            <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
-            <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'Assigned items in this environment' : 'Assigned items in this scope') : 'Nothing is assigned to you here'}</small>
-          </article>
-          <article className="ops-mini ops-mini--lilac">
-            <span>Needs a decision</span>
-            <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
-            <small>{loading ? 'Loading…' : 'Reviews and approvals on this page'}</small>
-          </article>
-        </section>
         {!scoped ? (
           <section className="ops-caught work-guide">
             <h3>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h3>

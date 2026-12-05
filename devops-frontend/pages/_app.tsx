@@ -1,7 +1,16 @@
-import type { AppProps } from 'next/app';
+import type { AppContext, AppProps } from 'next/app';
+import App from 'next/app';
 import Head from 'next/head';
 import { useEffect } from 'react';
-import { applyTheme, ConfirmProvider, installApiUrlRewrite, PortalErrorBoundary } from '@infragate/ui';
+import {
+  applyTheme,
+  ConfirmProvider,
+  installApiUrlRewrite,
+  PortalErrorBoundary,
+  queryToScope,
+  WorkspaceScopeProvider,
+  type WorkspaceScope,
+} from '@infragate/ui';
 import { ApiUrlProvider } from '../context/ApiUrlContext';
 import { purgeUnsignedDevopsSession } from '../lib/session';
 import { DEVOPS_SITE_NAME } from '../lib/site';
@@ -14,27 +23,39 @@ import '../../shared-ui/theme.css';
 installApiUrlRewrite(process.env.NEXT_PUBLIC_API_URL);
 purgeUnsignedDevopsSession();
 
-export default function App({ Component, pageProps }: AppProps) {
+type PortalAppProps = AppProps & {
+  ssrScope?: Partial<WorkspaceScope>;
+};
+
+export default function PortalApp({ Component, pageProps, ssrScope }: PortalAppProps) {
   useEffect(() => {
     applyTheme();
   }, []);
   return (
     <ApiUrlProvider>
-      <Head>
-        <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-        <link rel="manifest" href="/manifest.json" />
-        <title>{DEVOPS_SITE_NAME}</title>
-        <meta name="application-name" content={DEVOPS_SITE_NAME} />
-        <meta name="theme-color" content="#121A31" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes" />
-      </Head>
-      <ConfirmProvider>
-        <PortalErrorBoundary>
-          <div className="ot-fonts">
-            <Component {...pageProps} />
-          </div>
-        </PortalErrorBoundary>
-      </ConfirmProvider>
+      <WorkspaceScopeProvider ssrScope={ssrScope || null}>
+        <Head>
+          <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+          <link rel="manifest" href="/manifest.json" />
+          <title>{DEVOPS_SITE_NAME}</title>
+          <meta name="application-name" content={DEVOPS_SITE_NAME} />
+          <meta name="theme-color" content="#121A31" />
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes" />
+        </Head>
+        <ConfirmProvider>
+          <PortalErrorBoundary>
+            <div className="ot-fonts">
+              <Component {...pageProps} />
+            </div>
+          </PortalErrorBoundary>
+        </ConfirmProvider>
+      </WorkspaceScopeProvider>
     </ApiUrlProvider>
   );
 }
+
+PortalApp.getInitialProps = async (appContext: AppContext) => {
+  const appProps = await App.getInitialProps(appContext);
+  const ssrScope = queryToScope(appContext.ctx.query || {});
+  return { ...appProps, ssrScope };
+};

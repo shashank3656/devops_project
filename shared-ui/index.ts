@@ -58,6 +58,7 @@ export {
   resolveActiveScope,
   scopeToQuery,
   useWorkspaceScope,
+  WorkspaceScopeProvider,
   writeWorkspaceScope,
   WORKSPACE_SCOPE_EVENT,
   WORKSPACE_SCOPE_KEY,
