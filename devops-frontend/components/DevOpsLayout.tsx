@@ -1656,8 +1656,14 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 aria-haspopup="menu"
                 aria-expanded={profileOpen}
                 aria-controls="devops-profile-menu"
-                aria-busy={!user || undefined}
-                aria-label={user ? `Account menu for ${user?.username || 'your account'}` : 'Account menu, confirming session'}
+                aria-busy={!user && !sessionReady ? true : undefined}
+                aria-label={user
+                  ? `Account menu for ${user?.username || 'your account'}`
+                  : sessionError
+                    ? 'Account menu, session expired'
+                    : sessionReady
+                      ? 'Account menu, sign in required'
+                      : 'Account menu, checking session'}
               >
                 <span className="devops-navbar__avatar" aria-hidden="true">{user ? profileInitials : ''}</span>
                 <span className="devops-navbar__profile-copy">
