@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { preferredOnCallTimezone } from '../../lib/onCallMonth';
+import { statTileValue } from '../../lib/statDisplay';
 
 const TOKEN_KEY = 'devops_token';
 const TIMEZONES = ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney'];
@@ -150,12 +151,12 @@ export default function OnCallHandoversPage() {
         ) : null}
         {note ? <div className="alert alert-success">{note}</div> : null}
 
-        <section className="portal-surface">
+        <section className="portal-surface" aria-busy={loading}>
           <div className="portal-pill-row">
-            <span className="portal-pill">Awaiting acknowledgement {summary.awaiting_acknowledgement}</span>
-            <span className="portal-pill">Overdue {summary.overdue}</span>
-            <span className="portal-pill">Critical open items {summary.critical_open_items}</span>
-            <span className="portal-pill">Missing owners {summary.missing_owners}</span>
+            <span className="portal-pill">Awaiting acknowledgement {statTileValue(loading, summary.awaiting_acknowledgement)}</span>
+            <span className="portal-pill">Overdue {statTileValue(loading, summary.overdue)}</span>
+            <span className="portal-pill">Critical open items {statTileValue(loading, summary.critical_open_items)}</span>
+            <span className="portal-pill">Missing owners {statTileValue(loading, summary.missing_owners)}</span>
           </div>
         </section>
 

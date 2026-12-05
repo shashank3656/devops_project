@@ -857,7 +857,7 @@ export default function ServiceDeskPage() {
         <section className="ops-actions-4" aria-label="Start a request">
           <Link href="/incidents/new" className="ops-jump ops-jump--peach">
             <span>Restore a service</span>
-            <small>Something broken? Start here. {loading || error ? 'Critical count unknown.' : `${stats.critical} critical.`}</small>
+            <small>Something broken? Start here. {loading ? 'Critical count —.' : error ? 'Critical count unknown.' : `${stats.critical} critical.`}</small>
           </Link>
           <Link href="/changes/new" className="ops-jump ops-jump--lilac">
             <span>Plan a change</span>
