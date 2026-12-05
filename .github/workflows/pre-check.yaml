@@ -99,7 +99,9 @@ jobs:
         id: golangci
         uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.6.2
+          # Install with the job's Go 1.27 toolchain so the binary can load go 1.27 modules.
+          version: v2.15.0
+          install-mode: goinstall
           working-directory: ./backend
           # Lint package main only (the trailing `.`). `./...` typechecks backend/test
           # as a second package, which cannot compile until `make test` stages those files.
