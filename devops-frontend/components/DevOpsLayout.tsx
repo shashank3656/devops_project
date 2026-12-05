@@ -478,17 +478,20 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [openNavGroups, openSections]);
 
   useEffect(() => {
+    // Wait until /api/config has resolved — never hit localhost from a prod page.
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
       clearSessionAndRedirect();
       return;
     }
     const stored = readStoredUser();
-    // Show the remembered account immediately — never leave the shell on "Confirming session"
-    // while /me is in flight or while a slow Overview API is loading.
+    // Show the remembered account immediately — never leave the shell on "Signing in"
+    // / "Confirming session" while /me is in flight.
     if (stored) {
       setUser(stored);
       setSessionReady(true);
+      setSessionError('');
     } else {
       setSessionReady(false);
     }
@@ -497,7 +500,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       controller.abort();
       setSessionReady(true);
       if (!readStoredUser()) {
-        setSessionError('Session check timed out. Retry, or sign in again.');
+        setSessionError('Session expired · Sign in');
       }
     }, 8000);
     fetch(`${apiUrl}/api/devops/me`, {
@@ -529,7 +532,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       .catch((error: Error) => {
         if (error?.name === 'AbortError') return;
         setSessionReady(true);
-        if (!readStoredUser()) setSessionError('Session could not be confirmed. Retry, or sign in again.');
+        if (!readStoredUser()) setSessionError('Session expired · Sign in');
       })
       .finally(() => window.clearTimeout(timer));
     return () => {
@@ -539,6 +542,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [apiUrl, clearSessionAndRedirect]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } })
@@ -554,6 +558,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [apiUrl, clearSessionAndRedirect]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token || !scope.projectId) {
       setCatalogEnvironments([]);
@@ -633,6 +638,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     const refreshSession = () => {
@@ -669,7 +675,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const isManager = Boolean(user?.devops_profile?.is_manager) || user?.role === 'admin';
 
   const refreshPendingCount = useCallback(() => {
-    if (!isManager) return;
+    if (!isManager || !apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     fetch(`${apiUrl}/api/devops/notifications`, { headers: { Authorization: `Bearer ${token}` } })
@@ -690,6 +696,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [isManager, apiUrl, clearSessionAndRedirect]);
 
   const refreshInbox = useCallback(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
@@ -764,7 +771,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [isManager, refreshPendingCount]);
 
   const refreshPendingApprovals = useCallback(() => {
-    if (!isManager) return;
+    if (!isManager || !apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     setPendingApprovalsLoading(true);
@@ -1174,19 +1181,20 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     : grants.daily
     ? 'Operator'
     : 'Requester';
-  // Avoid "Confirming session" — it reads as stuck. Remembered users render immediately;
-  // token-only waits briefly as Signing in; ready-without-user means sign-in is required.
-  const statusLabel = !user
-    ? sessionReady
-      ? 'Sign in required'
-      : 'Signing in'
-    : isManager
-    ? !pendingCountKnown
-      ? 'Checking approvals'
-      : pendingCount > 0
-      ? `${pendingCount} pending approvals`
-      : 'No pending approvals'
-    : 'Active session';
+  // One chip label everywhere. Remembered accounts never show "Signing in" / "Confirming session".
+  const statusLabel = user
+    ? (isManager
+      ? (!pendingCountKnown
+        ? 'Checking approvals'
+        : pendingCount > 0
+          ? `${pendingCount} pending approvals`
+          : 'No pending approvals')
+      : (user.username || 'Active session'))
+    : sessionError
+      ? 'Session expired · Sign in'
+      : sessionReady
+        ? 'Sign in required'
+        : 'Checking session…';
   const getSidebarBadge = (href: string): string | null => {
     if ((href === '/service-desk' || href === '/tickets') && isManager && pendingCountKnown && pendingCount > 0) {
       return pendingCount > 99 ? '99+' : String(pendingCount);
@@ -1665,7 +1673,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               {profileOpen ? (
                 <div className="devops-navbar__profile-menu" id="devops-profile-menu" role="menu" aria-label="Account" ref={profileMenuRef}>
                   <div className="devops-navbar__profile-head" role="presentation">
-                    <strong>{user ? user.username || 'Signed in' : 'Signing in…'}</strong>
+                    <strong>{user ? user.username || 'Signed in' : (sessionError ? 'Session expired' : 'Checking session…')}</strong>
                     <span>{roleLabel || (user ? 'Role loading' : 'Session')}</span>
                   </div>
                   <Link href="/profile" role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>

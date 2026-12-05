@@ -8,7 +8,8 @@ import { useEffect } from 'react';
 export default function DevOpsIndex() {
   const router = useRouter();
   useEffect(() => {
-    void router.replace('/dashboard');
+    // Keep shareable ?project_id=&environment= when the edge redirect is unavailable.
+    void router.replace({ pathname: '/dashboard', query: router.query });
   }, [router]);
   return <p className="loading-text" style={{ padding: 24 }}>Opening Overview…</p>;
 }

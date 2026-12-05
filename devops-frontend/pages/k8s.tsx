@@ -86,7 +86,7 @@ export default function DevOpsK8sClustersPage() {
   }, [router.isReady, router.query.environment, router.query.project_id]);
 
   useEffect(() => {
-    if (!router.isReady) return;
+    if (!router.isReady || !apiUrl) return;
     let active = true;
     setLoading(true);
     setError('');
@@ -282,7 +282,6 @@ export default function DevOpsK8sClustersPage() {
             ) : loading ? (
               <div className="portal-table-state" aria-busy="true">
                 <h3 className="portal-table-state__title">Loading clusters…</h3>
-                <p className="portal-table-state__copy">Cluster counts stay blank until the inventory finishes loading.</p>
               </div>
             ) : visibleClusters.length === 0 ? (
               <EmptyState

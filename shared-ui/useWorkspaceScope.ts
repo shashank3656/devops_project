@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 export const WORKSPACE_SCOPE_KEY = 'opstrellis-workspace-scope';
 export const WORKSPACE_SCOPE_EVENT = 'opstrellis-scope';
@@ -100,24 +100,40 @@ export function defaultEnvironmentForProject(projects: ScopeProject[], projectId
 }
 
 export function useWorkspaceScope() {
-  const [scope, setScope] = useState<WorkspaceScope>(EMPTY_SCOPE);
+  // Seed from the URL on the first client render so shared links never flash "All projects".
+  // Note: SSR still starts EMPTY; useLayoutEffect below applies the URL before paint.
+  const [scope, setScope] = useState<WorkspaceScope>(() => (
+    typeof window !== 'undefined' ? resolveActiveScope() : EMPTY_SCOPE
+  ));
 
-  useEffect(() => {
-    // URL wins over remembered storage before any page logic runs.
+  useLayoutEffect(() => {
+    // Apply shareable ?project_id=&environment= before the browser paints the shell.
     const active = resolveActiveScope();
     writeWorkspaceScope(active);
     setScope(active);
+  }, []);
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const active = resolveActiveScope();
+      writeWorkspaceScope(active);
+      setScope(active);
+    };
     const refresh = () => setScope(readWorkspaceScope());
     window.addEventListener('storage', refresh);
     window.addEventListener(WORKSPACE_SCOPE_EVENT, refresh);
+    window.addEventListener('popstate', syncFromUrl);
     return () => {
       window.removeEventListener('storage', refresh);
       window.removeEventListener(WORKSPACE_SCOPE_EVENT, refresh);
+      window.removeEventListener('popstate', syncFromUrl);
     };
   }, []);
 
   const updateScope = useCallback((partial: Partial<WorkspaceScope>) => {
-    const next = { ...readWorkspaceScope(), ...partial };
+    // Preserve any URL keys that are already active when a partial update omits them.
+    const baseline = resolveActiveScope(readWorkspaceScope());
+    const next = { ...baseline, ...partial };
     writeWorkspaceScope(next);
     setScope(next);
     return next;

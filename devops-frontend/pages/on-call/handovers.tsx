@@ -63,6 +63,7 @@ export default function OnCallHandoversPage() {
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
@@ -73,6 +74,7 @@ export default function OnCallHandoversPage() {
   }, [apiUrl]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     setLoading(true);
@@ -195,7 +197,7 @@ export default function OnCallHandoversPage() {
               <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>
             </div>
           </form>
-          <p className="access-hint">A shift ends at 00:00 in the selected timezone. Generate uses the roster and approved covers. Manual notes stay separate from collected facts.</p>
+          <p className="access-hint">A shift ends at 00:00 in the selected timezone. Generate uses the roster and approved covers.</p>
         </section>
 
         <section className="portal-surface portal-surface--table">

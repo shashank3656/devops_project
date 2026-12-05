@@ -69,6 +69,7 @@ export default function NewServiceMapPage() {
   const { allowLeave } = useUnsavedChanges(dirty);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
       setProjectsLoading(false);
@@ -236,7 +237,6 @@ export default function NewServiceMapPage() {
               <li>Service name</li>
               <li>Project</li>
               <li>Environment</li>
-              <li>Criticality</li>
               <li>Owner / team</li>
               <li>Repository</li>
               <li>Monitoring</li>

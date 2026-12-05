@@ -46,6 +46,7 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) {
       setLoading(false);
@@ -167,6 +168,7 @@ export function MyWorkSummary() {
   const scoped = workspaceFullyScoped(scope.projectId, scope.environment);
 
   useEffect(() => {
+    if (!apiUrl) return;
     let cancel = false;
     setMessage('');
     const load = scoped
@@ -258,6 +260,7 @@ export function MyWorkDesk({
   }, [service]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     let cancel = false;
     setLoading(true);
     setMessage('');
@@ -323,6 +326,7 @@ export function MyWorkDesk({
   }, [apiUrl, chosen.environment, chosen.projectId, page, pageSize, scoped, selectedKind, service]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     if (!scoped) {
       setServiceView(hiddenWorkView());
       setServiceMessage('');
@@ -366,6 +370,7 @@ export function MyWorkDesk({
   }
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     let cancel = false;
@@ -389,6 +394,7 @@ export function MyWorkDesk({
   }, [apiUrl]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     if (!/^[1-9]\d*$/.test(chosen.projectId)) {
       setEnvironments([]);
       return;
@@ -454,7 +460,11 @@ export function MyWorkDesk({
         <Link href="/service-desk" className="btn btn-secondary">Open service desk</Link>
       </header>
       <div id="waiting-on-you" className="work-waiting-on-you">
-        <section className="ops-minis" aria-label="Waiting on you" aria-busy={summaryBusy}>
+        <header className="work-waiting-on-you__head">
+          <h2>Waiting on you</h2>
+          <p>Tickets, changes, and incidents assigned to you in this scope.</p>
+        </header>
+        <section className="ops-minis" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
           <article className="ops-mini ops-mini--mint">
             <span>Waiting on you</span>
             <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
@@ -468,7 +478,7 @@ export function MyWorkDesk({
         </section>
         {!scoped ? (
           <section className="ops-caught work-guide">
-            <h2>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h2>
+            <h3>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h3>
             <p>
               {allProjects
                 ? 'Choose a project and environment in the top bar to narrow this list.'

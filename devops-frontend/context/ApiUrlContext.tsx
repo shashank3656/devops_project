@@ -1,20 +1,44 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { RAILWAY_PRODUCTION_API_URL, resolveRuntimeApiUrl } from '@infragate/ui';
 
-const DEFAULT_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+const BUILT_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
-const ApiUrlContext = createContext<string>(DEFAULT_API_URL);
+const ApiUrlContext = createContext<string>('');
 
+function fallbackApiUrl(): string {
+  // Never leave prod pages pointing at localhost when /api/config is slow or empty.
+  if (typeof window !== 'undefined') {
+    return resolveRuntimeApiUrl(BUILT_API_URL) || RAILWAY_PRODUCTION_API_URL;
+  }
+  return (BUILT_API_URL || RAILWAY_PRODUCTION_API_URL).replace(/\/+$/, '');
+}
+
+/**
+ * Resolve the backend URL from `/api/config` before any page fires API calls.
+ * Starting with a baked localhost default made prod pages hang on the first paint
+ * until config loaded (or forever, if those requests never settled).
+ */
 export function ApiUrlProvider({ children }: { children: ReactNode }) {
-  const [apiUrl, setApiUrl] = useState(DEFAULT_API_URL);
+  const [apiUrl, setApiUrl] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
+    const apply = (value: string) => {
+      if (cancelled) return;
+      const trimmed = String(value || '').replace(/\/+$/, '');
+      setApiUrl(resolveRuntimeApiUrl(trimmed || fallbackApiUrl()));
+    };
     fetch('/api/config')
-      .then((r) => r.ok ? r.json() : null)
+      .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
-        if (data?.apiUrl) setApiUrl(data.apiUrl);
+        if (data?.apiUrl) apply(String(data.apiUrl));
+        else apply(fallbackApiUrl());
       })
-      .catch(() => {});
+      .catch(() => apply(fallbackApiUrl()));
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return <ApiUrlContext.Provider value={apiUrl}>{children}</ApiUrlContext.Provider>;

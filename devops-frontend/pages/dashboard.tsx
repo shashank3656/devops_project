@@ -72,6 +72,7 @@ export default function DevOpsDashboard() {
   const { scope } = useWorkspaceScope();
 
   const loadWorkspace = useCallback((opts?: { silent?: boolean }) => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
       setLoading(false);
