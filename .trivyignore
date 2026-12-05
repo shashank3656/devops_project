@@ -1,0 +1,5 @@
+# Acceptable Trivy findings (fixable HIGH/CRITICAL still fail CI unless listed here).
+# Format: CVE-ID  # reason — expires YYYY-MM-DD
+#
+# Example:
+# CVE-2024-0000  # no production exposure; tracked in SHA-XX — expires 2027-06-01

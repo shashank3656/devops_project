@@ -48,7 +48,7 @@ jobs:
       request_id: ${{ github.event_name == 'workflow_dispatch' && inputs.request_id || '' }}
       application_id: ${{ github.event_name == 'workflow_dispatch' && inputs.application_id || '' }}
       publish_latest: ${{ github.event_name != 'pull_request' }}
-      fail_on_trivy: ${{ github.event_name != 'pull_request' }}
+      fail_on_trivy: true
       pr_number: ${{ github.event.pull_request.number || '' }}
       # Feature PR builds must update Railway too — otherwise prod keeps serving stale images
       # while CI looks green (SHA-29/34 reopens). workflow_dispatch still publishes latest.
