@@ -423,7 +423,7 @@ func GetOutboundWebhooks() ([]OutboundWebhook, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []OutboundWebhook
 	for rows.Next() {
 		var w OutboundWebhook
@@ -444,7 +444,7 @@ func GetEnabledOutboundWebhooksForEvent(event string) ([]OutboundWebhook, error)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []OutboundWebhook
 	for rows.Next() {
 		var w OutboundWebhook
@@ -933,8 +933,7 @@ func loadRequestServiceItems(requestID int) ([]ServiceBundleEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	entries := make([]ServiceBundleEntry, 0)
 	for rows.Next() {
 		var entry ServiceBundleEntry
@@ -971,8 +970,7 @@ func loadRequestServiceItemsMap(requestIDs []int) (map[int][]ServiceBundleEntry,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	out := make(map[int][]ServiceBundleEntry, len(requestIDs))
 	for rows.Next() {
 		var requestID int
@@ -1161,7 +1159,7 @@ func GetGitHubLogs(limit int) ([]GitHubLogEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []GitHubLogEntry
 	for rows.Next() {
 		var e GitHubLogEntry
@@ -1245,7 +1243,7 @@ func ListUserNotificationsFiltered(userID int, limit, offset int, unreadOnly boo
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []UserNotification
 	for rows.Next() {
 		var n UserNotification
@@ -1304,7 +1302,7 @@ func CountUserNotificationsByKind(userID int) (map[string]int, error) {
 			return nil, err
 		}
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		out := map[string]int{}
 		total := 0
 		for rows.Next() {
@@ -1407,7 +1405,7 @@ func GetRequestDependencies(requestID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []int
 	for rows.Next() {
 		var id int
@@ -1428,7 +1426,7 @@ func GetRequestsThatDependOn(requestID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []int
 	for rows.Next() {
 		var id int
@@ -1459,7 +1457,7 @@ func GetBlockedByWithStatus(requestID int) ([]BlockedByItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []BlockedByItem
 	for rows.Next() {
 		var item BlockedByItem
@@ -1531,7 +1529,7 @@ func GetPortalTeamMemberUserIDs(managerUserID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var ids []int
 	for rows.Next() {
 		var id int
@@ -1549,7 +1547,7 @@ func GetReporteeUserIDs(managerUserID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var ids []int
 	for rows.Next() {
 		var id int
@@ -1572,7 +1570,7 @@ func GetPortalTeamMemberUserIDsForPortalManager(userID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var ids []int
 	for rows.Next() {
 		var id int
@@ -1638,7 +1636,7 @@ func GetUsernamesByUserIDs(userIDs []int) (map[int]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make(map[int]string)
 	for rows.Next() {
 		var id int
@@ -1833,8 +1831,7 @@ func listPRRequests(team, env, cloud string, projectID int, statusFilter, priori
 	if err != nil {
 		return nil, fmt.Errorf("failed to query PR requests: %w", err)
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	var requests []PRRequest
 	for rows.Next() {
 		var req PRRequest
@@ -1992,7 +1989,7 @@ func GetPRRequestsByAssignedTo(assigneeID int, limit, offset int) ([]PRRequest, 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var requests []PRRequest
 	for rows.Next() {
 		var req PRRequest
@@ -2064,7 +2061,7 @@ func getWorkloadInProgress(includeUnassigned bool) ([]WorkloadItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []WorkloadItem
 	for rows.Next() {
 		var req PRRequest
@@ -2130,7 +2127,7 @@ func GetWorkloadSummaryByTeam() ([]WorkloadSummaryRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []WorkloadSummaryRow
 	for rows.Next() {
 		var r WorkloadSummaryRow
@@ -2162,7 +2159,7 @@ func GetWorkloadSummaryByPerson() ([]WorkloadSummaryRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []WorkloadSummaryRow
 	for rows.Next() {
 		var r WorkloadSummaryRow
@@ -2203,7 +2200,7 @@ func GetRequestConfigHistory(requestID int, limit int) ([]struct {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []struct {
 		ID        int
 		Config    string
@@ -2274,7 +2271,7 @@ func GetRequestComments(requestID int) ([]RequestComment, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []RequestComment
 	for rows.Next() {
 		var c RequestComment
@@ -2337,7 +2334,7 @@ func GetRequestTimeline(requestID int) ([]TimelineEntry, error) {
 		ORDER BY ua.created_at ASC
 	`, rid)
 	if err == nil {
-		defer rowsUA.Close()
+		defer func() { _ = rowsUA.Close() }()
 		for rowsUA.Next() {
 			var e TimelineEntry
 			if err := rowsUA.Scan(&e.ID, &e.Action, &e.Details, &e.CreatedAt, &e.Username); err != nil {
@@ -2360,7 +2357,7 @@ func GetRequestTimeline(requestID int) ([]TimelineEntry, error) {
 		ORDER BY a.created_at ASC
 	`, rid)
 	if err == nil {
-		defer rowsAL.Close()
+		defer func() { _ = rowsAL.Close() }()
 		for rowsAL.Next() {
 			var e TimelineEntry
 			if err := rowsAL.Scan(&e.ID, &e.Action, &e.Details, &e.CreatedAt, &e.Username); err != nil {
@@ -2380,7 +2377,7 @@ func GetRequestTimeline(requestID int) ([]TimelineEntry, error) {
 		ORDER BY c.created_at ASC
 	`, requestID)
 	if err == nil {
-		defer rowsC.Close()
+		defer func() { _ = rowsC.Close() }()
 		for rowsC.Next() {
 			var e TimelineEntry
 			if err := rowsC.Scan(&e.ID, &e.Body, &e.CreatedAt, &e.Username); err != nil {
@@ -2459,7 +2456,7 @@ func GetDevopsUsers() ([]DevopsUserListItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []DevopsUserListItem
 	for rows.Next() {
 		var u DevopsUserListItem
@@ -2772,13 +2769,12 @@ func GetStats(userIDInt int) (*Stats, error) {
 		var cloud string
 		var count int
 		if err := rows.Scan(&cloud, &count); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, err
 		}
 		stats.ByCloud[cloud] = count
 	}
-	rows.Close()
-
+	_ = rows.Close()
 	// By status
 	rows, err = DB.Query("SELECT status, COUNT(*) FROM pr_requests"+whereClause+" GROUP BY status", args...)
 	if err != nil {
@@ -2788,13 +2784,12 @@ func GetStats(userIDInt int) (*Stats, error) {
 		var status string
 		var count int
 		if err := rows.Scan(&status, &count); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, err
 		}
 		stats.ByStatus[status] = count
 	}
-	rows.Close()
-
+	_ = rows.Close()
 	// By env
 	rows, err = DB.Query("SELECT env, COUNT(*) FROM pr_requests"+whereClause+" GROUP BY env", args...)
 	if err != nil {
@@ -2804,13 +2799,12 @@ func GetStats(userIDInt int) (*Stats, error) {
 		var env string
 		var count int
 		if err := rows.Scan(&env, &count); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, err
 		}
 		stats.ByEnv[env] = count
 	}
-	rows.Close()
-
+	_ = rows.Close()
 	return stats, nil
 }
 
@@ -2936,7 +2930,7 @@ func GetAtRiskRequestsForSLABreach(limit int) ([]PRRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var reqs []PRRequest
 	for rows.Next() {
 		var r PRRequest
@@ -3063,7 +3057,7 @@ func GetAuditLogs(limit, offset int, actionFilter, fromDate, toDate string, proj
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []AuditLogEntry
 	for rows.Next() {
 		var e AuditLogEntry
@@ -3165,7 +3159,7 @@ func GetCredentialAuditLogs(limit, offset int, cloudFilter, fromDate, toDate str
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []CredentialAuditEntry
 	for rows.Next() {
 		var e CredentialAuditEntry
@@ -3264,7 +3258,7 @@ func GetRequestsByStatusInDateRange(from, to time.Time) (DateRangeStats, error) 
 		return s, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var status string
 		var count int
@@ -3422,7 +3416,7 @@ func ListAPIKeysForUser(userID int) ([]APIKeyRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []APIKeyRecord
 	for rows.Next() {
 		var r APIKeyRecord
@@ -3453,7 +3447,7 @@ func GetTeams() ([]Team, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Team
 	for rows.Next() {
 		var t Team
@@ -3591,7 +3585,7 @@ func GetTeamMembers(teamID int) ([]struct {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []struct {
 		TeamMember
 		Username string `json:"username"`
@@ -3618,7 +3612,7 @@ func GetTeamsForUser(userID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var ids []int
 	for rows.Next() {
 		var id int
@@ -3678,7 +3672,7 @@ func GetTeamsForUserWithDetails(userID int) ([]Team, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Team
 	for rows.Next() {
 		var t Team
@@ -3723,7 +3717,7 @@ func GetPortalTeamsManagedByUser(userID int) ([]Team, error) {
 			out = append(out, t)
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	if u.IsPortalManager {
 		// Also include any portal team I'm a member of (any role)
 		rows2, err2 := DB.Query(
@@ -3743,7 +3737,7 @@ func GetPortalTeamsManagedByUser(userID int) ([]Team, error) {
 					out = append(out, t)
 				}
 			}
-			rows2.Close()
+			_ = rows2.Close()
 		}
 	}
 	return out, nil
@@ -3780,7 +3774,7 @@ func GetDevopsTeamsForUser(userID int) ([]Team, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Team
 	for rows.Next() {
 		var t Team
@@ -3848,7 +3842,7 @@ func ListRequestTemplates() ([]RequestTemplate, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []RequestTemplate
 	for rows.Next() {
 		var t RequestTemplate
@@ -4183,7 +4177,7 @@ func GetRequestTemplateProjects(templateID int) ([]ProjectSummary, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]ProjectSummary, 0)
 	for rows.Next() {
 		var project ProjectSummary
@@ -4213,7 +4207,7 @@ func GetRequestTemplateTeams(templateID int) ([]Team, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]Team, 0)
 	for rows.Next() {
 		var team Team
@@ -4300,7 +4294,7 @@ func ListUserSavedConfigs(userID int) ([]UserSavedConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []UserSavedConfig
 	for rows.Next() {
 		var c UserSavedConfig

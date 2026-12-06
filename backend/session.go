@@ -323,7 +323,7 @@ func loadRevokedSessions() {
 		logSessionRevocation(err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	revokedSessions.Lock()
 	defer revokedSessions.Unlock()
 	for rows.Next() {

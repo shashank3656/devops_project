@@ -324,7 +324,7 @@ func loadWorkspaceRows(query string, projectID int, environment string) ([]works
 	if err != nil {
 		return nil, errWorkspaceSource
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []workspaceRef{}
 	for rows.Next() {
 		var item workspaceRef

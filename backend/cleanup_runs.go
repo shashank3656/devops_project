@@ -58,7 +58,7 @@ func cleanupRegionsForAccount(acct cloudAccountRecord) []string {
 		WHERE LOWER(cloud) = LOWER($1) AND account_id = $2 AND TRIM(region) <> ''
 		ORDER BY region LIMIT 40`, acct.Provider, acct.AccountID)
 	if err == nil {
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		out := make([]string, 0)
 		for rows.Next() {
 			var region string
@@ -275,7 +275,7 @@ func listCleanupRunAccountResults(runID int) ([]cleanupRunAccountResult, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupRunAccountResult, 0)
 	for rows.Next() {
 		var item cleanupRunAccountResult
@@ -307,7 +307,7 @@ func listCleanupRuns(projectID int, environment string, limit int) ([]cleanupRun
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupRun, 0)
 	for rows.Next() {
 		var id int
@@ -344,7 +344,7 @@ func buildCleanupCharts(projectID int, environment string) cleanupChartSeries {
 		WHERE project_id = $1`+envClause+fixtureExclude+` AND review_state NOT IN ('kept','ineligible','retired')
 		GROUP BY resource_type ORDER BY COUNT(*) DESC`, args...)
 	if err == nil {
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var name string
 			var count int
@@ -370,7 +370,7 @@ func buildCleanupCharts(projectID int, environment string) cleanupChartSeries {
 		WHERE project_id = $1`+trendEnv+fixtureExclude+` AND created_at >= CURRENT_DATE - INTERVAL '29 days'
 		GROUP BY 1 ORDER BY 1`, trendArgs...)
 	if err == nil {
-		defer trows.Close()
+		defer func() { _ = trows.Close() }()
 		for trows.Next() {
 			var p cleanupTrendPoint
 			if trows.Scan(&p.Day, &p.Detected, &p.Kept, &p.Proposed) == nil {

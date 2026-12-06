@@ -239,14 +239,12 @@ export default function JiraConnectionPage() {
         })
         .catch(() => setActivity([]));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, spaceId]);
 
   useEffect(() => {
     if (!conn) return;
     if (router.query.select_site === '1' || setupStep === 'select_site') void loadSites();
     if (router.query.select_spaces === '1' || setupStep === 'select_spaces') void discover();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn?.id, conn?.cloud_id, setupStep, router.query.select_site, router.query.select_spaces]);
 
   async function saveGrants() {

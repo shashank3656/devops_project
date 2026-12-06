@@ -174,8 +174,7 @@ func getRequestStatusCountsForUser(userID int) (map[string]int, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	out := map[string]int{
 		"draft":                         0,
 		"pending_user_manager_approval": 0,

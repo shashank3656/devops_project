@@ -193,7 +193,7 @@ func listAdminDeployIntelFeed(limit int) ([]repoDeployEvent, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]repoDeployEvent, 0)
 	for rows.Next() {
 		var ev repoDeployEvent
@@ -348,7 +348,7 @@ func listDevopsManagerEmails() []string {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]string, 0)
 	for rows.Next() {
 		var email string

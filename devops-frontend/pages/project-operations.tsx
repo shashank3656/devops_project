@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
+import { navigateTo } from '../lib/navigate';
 import { asRecord, getString } from '../lib/payload';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -82,7 +83,7 @@ export default function DevOpsProjectOperationsPage() {
   const clearSessionAndRedirect = () => {
     localStorage.removeItem(DEVOPS_TOKEN_KEY);
     localStorage.removeItem(DEVOPS_USER_KEY);
-    window.location.assign('/login');
+    navigateTo('/login');
   };
 
   const exportProjects = async () => {

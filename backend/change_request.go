@@ -403,7 +403,7 @@ func loadChangeRequestFromDB(id int) (changeRequest, error) {
 	if err != nil {
 		return changeRequest{}, errChangeHidden
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		return changeRequest{}, errChangeHidden
 	}
@@ -418,7 +418,7 @@ func listLifecycleChangesFromDB(projectID int) ([]changeRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []changeRequest
 	for rows.Next() {
 		item, err := scanChange(rows)

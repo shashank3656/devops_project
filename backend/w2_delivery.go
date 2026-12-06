@@ -305,7 +305,7 @@ func listPreviewEnvironments(limit int) []previewEnvironment {
 		return nil
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []previewEnvironment{}
 	for rows.Next() {
 		var item previewEnvironment

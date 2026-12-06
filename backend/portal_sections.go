@@ -307,7 +307,7 @@ func sectionGrantsForUser(user *User) sectionGrants {
 	if err != nil {
 		return fallbackSectionGrants(user)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	manager := false
 	if user.UserType == "devops_user" {
 		if prof, profErr := GetDevopsProfile(user.ID); profErr == nil && prof != nil && prof.IsManager {
@@ -388,7 +388,7 @@ func loadSavedSectionGrants() (map[int]sectionGrants, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var raw sql.NullString

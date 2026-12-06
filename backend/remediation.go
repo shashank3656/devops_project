@@ -351,7 +351,7 @@ func listVerificationRunsFromDB(linkID int) ([]verificationRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []verificationRun
 	for rows.Next() {
 		var item verificationRun

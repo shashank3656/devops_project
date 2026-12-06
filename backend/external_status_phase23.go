@@ -199,7 +199,7 @@ func buildExternalStatusHistoryReport(spaceKey string, days int) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	series := []bucket{}
 	totalIncidents := 0
 	totalRelevant := 0
@@ -232,7 +232,7 @@ func buildExternalStatusHistoryReport(spaceKey string, days int) (map[string]any
 		ORDER BY incidents DESC
 	`, spaceKey, days)
 	if err == nil {
-		defer provRows.Close()
+		defer func() { _ = provRows.Close() }()
 		for provRows.Next() {
 			var name string
 			var incidents, relevant int
@@ -456,7 +456,7 @@ func listExternalStatusLinks(externalID int) []map[string]any {
 	if err != nil {
 		return out
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var internalID int
 		var number, status, summary, linkType string
@@ -491,7 +491,7 @@ func listExternalStatusActivity(externalID int) []map[string]any {
 	if err != nil {
 		return out
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var kind, detail string
 		var created time.Time
@@ -517,7 +517,7 @@ func propagateExternalStatusResolutionToLinks(externalID int, providerTitle, pro
 	if err != nil {
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var internalID int
 		if rows.Scan(&internalID) != nil {

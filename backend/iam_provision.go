@@ -276,7 +276,7 @@ func dispatchIAMAccessWorkflows(dispatches []iamAccessDispatch) error {
 		if err != nil {
 			return err
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusNoContent {
 			return fmt.Errorf("access file workflow returned %d", resp.StatusCode)
 		}

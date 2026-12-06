@@ -104,7 +104,7 @@ func observedCloudResourceVerification(req *PRRequest) ResourceVerificationView 
 	if err != nil {
 		return ResourceVerificationView{}
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var resourceID, status string
 		var updated time.Time

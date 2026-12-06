@@ -154,7 +154,7 @@ func loadDoraWindow(projectID int, from, to time.Time) (doraWindow, error) {
 	for rows.Next() {
 		var createdAt, updatedAt time.Time
 		if err := rows.Scan(&createdAt, &updatedAt); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			cancel()
 			return window, err
 		}
@@ -163,7 +163,7 @@ func loadDoraWindow(projectID int, from, to time.Time) (doraWindow, error) {
 			window.leadHours = append(window.leadHours, updatedAt.Sub(createdAt).Hours())
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	cancel()
 
 	if err := addChangeRequestDoraSamples(&window, projectID, from, to); err != nil {
@@ -192,7 +192,7 @@ func loadDoraWindow(projectID int, from, to time.Time) (doraWindow, error) {
 		return window, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var openedAt, resolvedAt time.Time
 		if err := rows.Scan(&openedAt, &resolvedAt); err != nil {
@@ -219,7 +219,7 @@ func addChangeRequestDoraSamples(window *doraWindow, projectID int, from, to tim
 		return err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var createdAt, updatedAt time.Time

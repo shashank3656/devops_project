@@ -88,7 +88,7 @@ func listServiceSLOs(projectID int, environment string) ([]serviceSLO, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []serviceSLO{}
 	for rows.Next() {
 		var item serviceSLO

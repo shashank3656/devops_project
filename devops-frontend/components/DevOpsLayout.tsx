@@ -477,24 +477,26 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     } catch (_) {}
   }, [openNavGroups, openSections]);
 
+  // Restore the remembered account immediately — never wait on apiUrl for the chip label (SHA-34).
   useEffect(() => {
-    // Wait until /api/config has resolved — never hit localhost from a prod page.
-    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
       clearSessionAndRedirect();
       return;
     }
     const stored = readStoredUser();
-    // Show the remembered account immediately — never leave the shell on "Signing in"
-    // / "Confirming session" while /me is in flight.
     if (stored) {
       setUser(stored);
       setSessionReady(true);
       setSessionError('');
-    } else {
-      setSessionReady(false);
     }
+  }, [clearSessionAndRedirect]);
+
+  useEffect(() => {
+    if (!apiUrl) return;
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!token) return;
+    if (!readStoredUser()) setSessionReady(false);
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       controller.abort();
@@ -622,7 +624,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (!folderPage && !recordDetailPage) {
       void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) } }, undefined, { shallow: true });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- URL/asPath is the source of truth; omit updateScope identity
   }, [router.isReady, router.asPath, router.pathname]);
 
   const writeScopeQuery = (next: WorkspaceScope) => {

@@ -433,7 +433,7 @@ func listAssignmentEventsFromDB(assignmentID int) ([]findingAssignmentEvent, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []findingAssignmentEvent
 	for rows.Next() {
 		var item findingAssignmentEvent
@@ -463,7 +463,7 @@ func listTriageAssignmentsFromDB(projectID int) ([]findingAssignment, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []findingAssignment
 	for rows.Next() {
 		var item findingAssignment

@@ -47,8 +47,7 @@ func getGitOpsAssignableUsers() ([]GitOpsAssignableUser, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	var out []GitOpsAssignableUser
 	for rows.Next() {
 		var user GitOpsAssignableUser

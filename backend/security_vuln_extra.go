@@ -252,7 +252,7 @@ func listVulnPRComparisons(userID int) []map[string]any {
 		return []map[string]any{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, pr, introC, introH, removed int
@@ -297,7 +297,7 @@ func getVulnPRComparison(userID, id int) map[string]any {
 		return found
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	detail := []map[string]any{}
 	for rows.Next() {
 		var class, canonical, eco, pkg, module, base, head, sev string
@@ -381,7 +381,7 @@ func listNewDependencies(userID int) []map[string]any {
 				ids = append(ids, id)
 			}
 		}
-		inv.Close()
+		_ = inv.Close()
 		cancel()
 		if len(ids) < 2 {
 			continue
@@ -416,7 +416,7 @@ func listVulnExceptions(findingID int) []map[string]any {
 		return []map[string]any{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []map[string]any{}
 	for rows.Next() {
 		var id int
@@ -452,7 +452,7 @@ func listVulnRepoConfigs(userID int) []vulnRepoConfig {
 		return []vulnRepoConfig{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnRepoConfig{}
 	for rows.Next() {
 		var item vulnRepoConfig
@@ -580,7 +580,7 @@ func serviceVulnDetail(userID, serviceID int) map[string]any {
 		rt, cancel, rtErr := queryRowsWithTimeout(`SELECT kind, value, provenance, path, commit_sha, collected_at FROM vuln_runtime_observations WHERE repo_id=$1 ORDER BY id DESC LIMIT 20`, service.RepoID)
 		if rtErr == nil {
 			defer cancel()
-			defer rt.Close()
+			defer func() { _ = rt.Close() }()
 			for rt.Next() {
 				var kind, value, prov, path, sha string
 				var collected time.Time
@@ -669,7 +669,7 @@ func enqueueDueVulnSchedules() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type row struct{ ID, ProjectID, Minutes int }
 	items := []row{}
 	for rows.Next() {

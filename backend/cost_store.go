@@ -141,7 +141,7 @@ func listCostConnections(userID int) ([]costConnection, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costConnection{}
 	for rows.Next() {
 		item, scanErr := scanCostConnection(rows)
@@ -416,7 +416,7 @@ func loadCostLines(connectionIDs []int, revisionByConnection map[int]int, basis 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costLineRow{}
 	for rows.Next() {
 		var line costLineRow

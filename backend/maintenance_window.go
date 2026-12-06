@@ -298,7 +298,7 @@ func listMaintenanceWindows(userID int) ([]maintenanceWindowRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []maintenanceWindowRecord{}
 	for rows.Next() {
 		item, scanErr := scanMaintenanceWindow(rows)
@@ -412,7 +412,7 @@ func maintenanceDevopsManagerIDs() []int {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int
@@ -428,7 +428,7 @@ func maintenanceAdminIDs() []int {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int

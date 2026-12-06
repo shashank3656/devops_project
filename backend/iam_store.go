@@ -243,7 +243,7 @@ func iamListAuditEvents() ([]iamAuditEvent, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var event iamAuditEvent
 		if err := rows.Scan(&event.ID, &event.At, &event.ActorID, &event.Action, &event.RequestID, &event.Detail); err != nil {
@@ -357,7 +357,7 @@ func iamListRequests(all bool, visible map[int]bool, onlyStatus string, excludeR
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		item, err := scanIAMRequest(rows)
 		if err != nil {
@@ -640,7 +640,7 @@ func iamListGrants(userID int, all bool, now time.Time) ([]iamGrant, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var grant iamGrant
 		var expires sql.NullTime

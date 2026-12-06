@@ -116,7 +116,7 @@ func adminUsersListHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to list users", err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var users []map[string]interface{}
 	for rows.Next() {
 		var id int

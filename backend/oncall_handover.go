@@ -329,7 +329,7 @@ func loadHandoverItems(handoverID int) ([]handoverItemView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []handoverItemView{}
 	for rows.Next() {
 		var item handoverItemView
@@ -357,7 +357,7 @@ func loadHandoverActions(handoverID int) ([]handoverActionView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	actions := []handoverActionView{}
 	for rows.Next() {
 		var item handoverActionView
@@ -428,7 +428,7 @@ func getHandover(id, userID int) (handoverView, error) {
 	`, id)
 	if err == nil {
 		defer cancel()
-		defer revRows.Close()
+		defer func() { _ = revRows.Close() }()
 		for revRows.Next() {
 			var rev handoverRevisionView
 			if err := revRows.Scan(&rev.Revision, &rev.State, &rev.Notes, &rev.CreatedBy, &rev.CreatedAt); err == nil {
@@ -480,7 +480,7 @@ func listHandovers(userID int, teamID, projectID int, state, shiftDate string, w
 		return nil, summary, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	visible := projectIDSet(visibleProjectIDsForUser(userID))
 	unscoped := false
 	if user, userErr := GetUserByID(userID); userErr == nil && user != nil && user.Role == "admin" {
@@ -528,7 +528,7 @@ func firstHandoverProject(teamID int, preferred int, visible map[int]struct{}) i
 		return preferred
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		if err := rows.Scan(&id); err != nil {
@@ -657,7 +657,7 @@ func generateHandoversForVisibleTeams(userID int, timezone, shiftDate string) ([
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seen := map[int]bool{}
 	out := []handoverView{}
 	for rows.Next() {

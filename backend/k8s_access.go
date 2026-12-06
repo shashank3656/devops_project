@@ -104,7 +104,7 @@ func k8sAccessByProject(userID int) map[int]string {
 	if err != nil {
 		return map[int]string{}
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	best := map[int]int{}
 	for rows.Next() {
 		var projectID int
@@ -375,7 +375,7 @@ func loadTeamK8sAccessPayload(teamID int, teamType string) (map[string]interface
 	if err != nil {
 		return nil, err
 	}
-	defer linkRows.Close()
+	defer func() { _ = linkRows.Close() }()
 	links := make([]map[string]interface{}, 0)
 	for linkRows.Next() {
 		var projectID int
@@ -396,7 +396,7 @@ func loadTeamK8sAccessPayload(teamID int, teamType string) (map[string]interface
 	if err != nil {
 		return nil, err
 	}
-	defer projectRows.Close()
+	defer func() { _ = projectRows.Close() }()
 	projects := make([]map[string]interface{}, 0)
 	for projectRows.Next() {
 		var projectID int
@@ -425,7 +425,7 @@ func saveTeamK8sAccess(teamID int, level string, projects []k8sAccessProjectBody
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.Exec(`UPDATE teams SET k8s_access = $2 WHERE id = $1`, teamID, level); err != nil {
 		return err
 	}

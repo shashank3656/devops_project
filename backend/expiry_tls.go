@@ -88,7 +88,7 @@ func probeExpiryTLS(ctx context.Context, hostname string, port int) expiryObserv
 		obs.Assessment = "unknown"
 		return obs
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	_ = raw.SetDeadline(time.Now().Add(8 * time.Second))
 	cfg := &tls.Config{ServerName: hostname, MinVersion: tls.VersionTLS12, Time: time.Now}
 	conn := tls.Client(raw, cfg)
@@ -104,7 +104,7 @@ func probeExpiryTLS(ctx context.Context, hostname string, port int) expiryObserv
 			obs.Assessment = "invalid"
 			return obs
 		}
-		defer raw2.Close()
+		defer func() { _ = raw2.Close() }()
 		_ = raw2.SetDeadline(time.Now().Add(8 * time.Second))
 		conn2 := tls.Client(raw2, insecure)
 		_ = conn2.HandshakeContext(ctx)

@@ -315,7 +315,7 @@ func listNativeFindingsFromDB(projectID int, accountID string) ([]nativeFinding,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []nativeFinding
 	for rows.Next() {
 		var item nativeFinding
@@ -349,7 +349,7 @@ func listCoverageGapsFromDB(projectID int, accountID string) ([]coverageGap, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []coverageGap
 	for rows.Next() {
 		var item coverageGap
@@ -373,7 +373,7 @@ func listCoverageResultsFromDB(projectID int, accountID string) (map[string]stri
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var checkID, result, coverage string
 		if err := rows.Scan(&checkID, &result, &coverage); err != nil {

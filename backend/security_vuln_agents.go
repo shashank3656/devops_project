@@ -56,7 +56,7 @@ func listVulnAgents(userID int) ([]vulnAgentView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnAgentView{}
 	for rows.Next() {
 		var item vulnAgentView

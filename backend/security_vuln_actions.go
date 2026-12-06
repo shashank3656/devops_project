@@ -278,7 +278,7 @@ func listVulnDeployments(serviceID int) []map[string]any {
 		return []map[string]any{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []map[string]any{}
 	for rows.Next() {
 		var id int

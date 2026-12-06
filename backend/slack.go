@@ -28,7 +28,7 @@ func sendSlackNotificationToWebhook(webhookURL, text string, blocks []map[string
 		log.Printf("[Slack] POST failed: %v", err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
 		log.Printf("[Slack] Webhook returned status %d (check URL validity)", resp.StatusCode)
 	} else {

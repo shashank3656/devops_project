@@ -200,7 +200,7 @@ func loadCleanupInventoryRowsScoped(environment, provider, accountRef, region st
 			return nil, err
 		}
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupInventoryRow, 0)
 	for rows.Next() {
 		var row cleanupInventoryRow

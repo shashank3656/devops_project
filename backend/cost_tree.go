@@ -130,7 +130,9 @@ func costSharePercent(part, total string) int {
 	pct.Mul(pct, big.NewRat(100, 1))
 	shown := pct.FloatString(0)
 	n := 0
-	fmt.Sscanf(shown, "%d", &n)
+	if _, err := fmt.Sscanf(shown, "%d", &n); err != nil {
+		return 0
+	}
 	if n < 0 {
 		return 0
 	}

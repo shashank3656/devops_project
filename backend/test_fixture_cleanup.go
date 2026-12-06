@@ -89,7 +89,7 @@ func archiveObviousTestFixtures() {
 	if err != nil {
 		return
 	}
-	defer projRows.Close()
+	defer func() { _ = projRows.Close() }()
 	type gluedEnv struct {
 		projectID int
 		raw       string

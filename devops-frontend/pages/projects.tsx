@@ -131,8 +131,7 @@ export default function DevOpsProjectsPage() {
   const clearSessionAndRedirect = () => {
     localStorage.removeItem(DEVOPS_TOKEN_KEY);
     localStorage.removeItem(DEVOPS_USER_KEY);
-    if (typeof window !== 'undefined') return window.location.assign('/login');
-    router.replace('/login');
+    void router.push('/login');
   };
 
   const validateDevOpsSession = async (): Promise<string | null> => {

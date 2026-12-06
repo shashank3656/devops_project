@@ -125,7 +125,7 @@ func listConnectivityAgents(projectID int, environment string) ([]connectivityAg
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivityAgent{}
 	for rows.Next() {
 		item, err := scanConnectivityAgent(rows)
@@ -435,7 +435,7 @@ func listConnectivityRuns(projectID int, environment string, limit int) ([]conne
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivityRun{}
 	for rows.Next() {
 		item, err := scanConnectivityRun(rows)
@@ -457,7 +457,7 @@ func listConnectivityPhases(runID int) ([]connectivityPhaseObservation, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivityPhaseObservation{}
 	for rows.Next() {
 		var item connectivityPhaseObservation
@@ -520,7 +520,7 @@ func listConnectivityConfigSnapshots(runID int) ([]connectivityConfigSnapshot, e
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivityConfigSnapshot{}
 	for rows.Next() {
 		var item connectivityConfigSnapshot
@@ -562,7 +562,7 @@ func listConnectivityActivity(runID int) ([]connectivityActivity, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivityActivity{}
 	for rows.Next() {
 		var item connectivityActivity
@@ -694,7 +694,7 @@ func listQueuedConnectivityRuns(limit int) ([]connectivityRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivityRun{}
 	for rows.Next() {
 		item, err := scanConnectivityRun(rows)
@@ -776,7 +776,7 @@ func listConnectivitySavedPairs(projectID int, environment string) ([]connectivi
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivitySavedPair{}
 	for rows.Next() {
 		var item connectivitySavedPair
@@ -816,7 +816,7 @@ func listConnectivityEndpoints(projectID int, environment string) ([]connectivit
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectivityEndpoint{}
 	for rows.Next() {
 		var item connectivityEndpoint

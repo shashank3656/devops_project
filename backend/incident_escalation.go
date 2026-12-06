@@ -137,7 +137,7 @@ func incidentPagedUsers(incidentID int) map[int]bool {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		if rows.Scan(&id) == nil {
@@ -295,7 +295,7 @@ func buildOncallPageLoad(days int, now time.Time) []oncallPageLoad {
 		return []oncallPageLoad{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	byUser := map[int]*oncallPageLoad{}
 	for rows.Next() {
 		var uid int

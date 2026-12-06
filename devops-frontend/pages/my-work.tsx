@@ -30,7 +30,13 @@ export default function MyWorkPage() {
     const query = { ...router.query };
     delete query.project_id;
     delete query.environment;
-    void router.replace({ pathname: '/my-work', query }, undefined, { shallow: true });
+    // Preserve #waiting-on-you (and any other hash) so Overview deep-links still scroll (SHA-39).
+    const hash = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '';
+    void router.replace(
+      { pathname: '/my-work', query, ...(hash ? { hash } : {}) },
+      undefined,
+      { shallow: true },
+    );
   }, [environment, projectId, router]);
 
   function replace(next: Record<string, string>) {

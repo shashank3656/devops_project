@@ -322,7 +322,7 @@ func loadCostK8sNodes(snapshotID int) ([]costK8sNode, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costK8sNode{}
 	for rows.Next() {
 		var item costK8sNode

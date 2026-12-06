@@ -540,7 +540,7 @@ func githubGraphQL(ctx context.Context, query string, variables map[string]inter
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return err
@@ -616,7 +616,7 @@ func findChangesForRepoPRs(owner, name string, prNumbers []int) map[int]changeRe
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		item, err := scanChangeRequest(rows)
 		if err != nil || item == nil || item.PRNumber <= 0 {
@@ -746,7 +746,7 @@ func findPreviewEnvironmentsForBranch(headBranch string) []deployIntelPreviewLin
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]deployIntelPreviewLink, 0)
 	for rows.Next() {
 		var link deployIntelPreviewLink

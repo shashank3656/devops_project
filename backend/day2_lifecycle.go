@@ -403,7 +403,7 @@ func runLifetimeSweep(now time.Time) {
 			items = append(items, item)
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	cancel()
 
 	for _, item := range items {

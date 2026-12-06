@@ -145,7 +145,7 @@ func jiraOverviewHandler(w http.ResponseWriter, r *http.Request, userID int) {
 	links, _ := listAllJiraIssueLinks(80)
 	links = filterVisibleJiraLinks(userID, links)
 	ops, _ := listJiraOperations(80)
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":      "ok",
 		"oauth_ready": jiraOAuthConfigured(),
 		"oauth_app":   jiraOAuthAppPublicView(userID),
@@ -164,7 +164,7 @@ func jiraListConnectionsHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "connections could not be loaded", err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connections": conns, "oauth_ready": jiraOAuthConfigured()})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connections": conns, "oauth_ready": jiraOAuthConfigured()})
 }
 
 func jiraGetOAuthAppHandler(w http.ResponseWriter, r *http.Request, userID int) {
@@ -173,7 +173,7 @@ func jiraGetOAuthAppHandler(w http.ResponseWriter, r *http.Request, userID int) 
 		writeAPIError(w, r, http.StatusInternalServerError, "oauth app view leaked a secret", nil)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "oauth_app": view})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "oauth_app": view})
 }
 
 func jiraSaveOAuthAppHandler(w http.ResponseWriter, r *http.Request, userID int) {
@@ -201,7 +201,7 @@ func jiraSaveOAuthAppHandler(w http.ResponseWriter, r *http.Request, userID int)
 		writeAPIError(w, r, http.StatusInternalServerError, "oauth app view leaked a secret", nil)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":    "ok",
 		"oauth_app": view,
 		"note":      "Client ID and secret are stored encrypted on the API. They are not returned after save.",
@@ -234,7 +234,7 @@ func jiraCreateConnectionHandler(w http.ResponseWriter, r *http.Request, userID 
 	if url, err := startJiraAuthorization(conn.ID, userID); err == nil && url != "" {
 		payload["authorize_url"] = url
 	}
-	writeJSONResponse(w, http.StatusCreated, payload)
+	_ = writeJSONResponse(w, http.StatusCreated, payload)
 }
 
 func startJiraAuthorization(connectionID, userID int) (string, error) {
@@ -267,7 +267,7 @@ func jiraConnectionHandler(w http.ResponseWriter, r *http.Request, userID, id in
 			m, _ := listJiraMappings(space.ID)
 			mappings = append(mappings, m...)
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]any{
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 			"status":          "ok",
 			"connection":      conn,
 			"spaces":          spaces,
@@ -293,7 +293,7 @@ func jiraConnectionHandler(w http.ResponseWriter, r *http.Request, userID, id in
 			_, _ = DB.Exec(`UPDATE jira_connections SET name = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, id, strings.TrimSpace(req.Name))
 		}
 		updated, _ := getJiraConnection(id)
-		writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": updated})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": updated})
 	case http.MethodDelete:
 		if !jiraCanManageConnection(userID, conn) {
 			writeAPIError(w, r, http.StatusForbidden, "you cannot disconnect this connection", nil)
@@ -306,7 +306,7 @@ func jiraConnectionHandler(w http.ResponseWriter, r *http.Request, userID, id in
 		}
 		insertJiraAudit(id, userID, "disconnect", "", 0, conn.CloudID, "", "paused", "Synchronization stopped. Jira issues were not deleted.")
 		updated, _ := getJiraConnection(id)
-		writeJSONResponse(w, http.StatusOK, map[string]any{
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 			"status":     "ok",
 			"connection": updated,
 			"note":       "Synchronization stopped. Linked portal records and Jira issues were kept.",
@@ -331,7 +331,7 @@ func jiraStartAuthorizeHandler(w http.ResponseWriter, r *http.Request, userID, i
 		writeAPIError(w, r, http.StatusConflict, err.Error(), err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":           "ok",
 		"authorize_url":    url,
 		"requested_access": jiraOAuthScopes(),
@@ -410,7 +410,7 @@ func jiraListSitesHandler(w http.ResponseWriter, r *http.Request, userID, id int
 		writeAPIError(w, r, http.StatusBadGateway, err.Error(), err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "sites": sites})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "sites": sites})
 }
 
 func jiraSelectSiteHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -454,7 +454,7 @@ func jiraSelectSiteHandler(w http.ResponseWriter, r *http.Request, userID, id in
 	}
 	insertJiraAudit(id, userID, "select_site", "", 0, selected.ID, "", "ok", selected.Name)
 	conn, _ := getJiraConnection(id)
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": conn})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": conn})
 }
 
 func jiraDiscoverSpacesHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -476,7 +476,7 @@ func jiraDiscoverSpacesHandler(w http.ResponseWriter, r *http.Request, userID, i
 		writeAPIError(w, r, http.StatusBadGateway, err.Error(), err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "spaces": spaces})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "spaces": spaces})
 }
 
 func jiraSelectSpacesHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -503,7 +503,7 @@ func jiraSelectSpacesHandler(w http.ResponseWriter, r *http.Request, userID, id 
 		saved = append(saved, space)
 	}
 	insertJiraAudit(id, userID, "select_spaces", "", 0, "", "", "ok", fmt.Sprintf("%d spaces", len(saved)))
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "spaces": saved})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "spaces": saved})
 }
 
 func jiraEnableConnectionHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -527,7 +527,7 @@ func jiraEnableConnectionHandler(w http.ResponseWriter, r *http.Request, userID,
 	insertJiraAudit(id, userID, "enable", "", 0, conn.CloudID, "", "ok", "Initial collection is limited to linked issues.")
 	go ensureJiraWebhooks(id)
 	updated, _ := getJiraConnection(id)
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": updated})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": updated})
 }
 
 func jiraPauseConnectionHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -541,7 +541,7 @@ func jiraPauseConnectionHandler(w http.ResponseWriter, r *http.Request, userID, 
 	insertJiraAudit(id, userID, "pause", "", 0, "", "", "ok", "")
 	go deleteJiraWebhooks(id)
 	updated, _ := getJiraConnection(id)
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": updated, "note": "Synchronization paused. Linked records and Jira issues were kept."})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "connection": updated, "note": "Synchronization paused. Linked records and Jira issues were kept."})
 }
 
 func jiraListSpacesHandler(w http.ResponseWriter, r *http.Request, userID int) {
@@ -559,7 +559,7 @@ func jiraListSpacesHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		space.CanView, space.CanLink, space.CanCreate, space.CanAdminister = access.CanView, access.CanLink, access.CanCreate, access.CanAdminister
 		visible = append(visible, space)
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "spaces": withJiraSpaceMappings(visible)})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "spaces": withJiraSpaceMappings(visible)})
 }
 
 func jiraSpaceHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -589,7 +589,7 @@ func jiraSpaceHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
 	}
 	mappings, _ := listJiraMappings(id)
 	grants, _ := listJiraSpaceAccess(id)
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "space": space, "mappings": mappings, "access": grants, "permissions": access})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "space": space, "mappings": mappings, "access": grants, "permissions": access})
 }
 
 func jiraSpaceAccessHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -604,7 +604,7 @@ func jiraSpaceAccessHandler(w http.ResponseWriter, r *http.Request, userID, id i
 			return
 		}
 		grants, _ := listJiraSpaceAccess(id)
-		writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "access": grants})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "access": grants})
 		return
 	}
 	if r.Method != http.MethodPut {
@@ -627,7 +627,7 @@ func jiraSpaceAccessHandler(w http.ResponseWriter, r *http.Request, userID, id i
 		return
 	}
 	grants, _ := listJiraSpaceAccess(id)
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "access": grants})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "access": grants})
 }
 
 func jiraSpaceMappingsHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -642,7 +642,7 @@ func jiraSpaceMappingsHandler(w http.ResponseWriter, r *http.Request, userID, id
 			return
 		}
 		mappings, _ := listJiraMappings(id)
-		writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "mappings": mappings})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "mappings": mappings})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -664,7 +664,7 @@ func jiraSpaceMappingsHandler(w http.ResponseWriter, r *http.Request, userID, id
 		writeAPIError(w, r, http.StatusInternalServerError, "mapping could not be saved", err)
 		return
 	}
-	writeJSONResponse(w, http.StatusCreated, map[string]any{"status": "ok", "mapping": saved})
+	_ = writeJSONResponse(w, http.StatusCreated, map[string]any{"status": "ok", "mapping": saved})
 }
 
 func jiraDeleteMappingHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -682,7 +682,7 @@ func jiraDeleteMappingHandler(w http.ResponseWriter, r *http.Request, userID, id
 		writeAPIError(w, r, http.StatusInternalServerError, "mapping could not be removed", err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 func jiraIssueTypesHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -706,7 +706,7 @@ func jiraIssueTypesHandler(w http.ResponseWriter, r *http.Request, userID, id in
 		writeAPIError(w, r, http.StatusBadGateway, err.Error(), err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "issue_types": types})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "issue_types": types})
 }
 
 func jiraCreateMetaHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -735,7 +735,7 @@ func jiraCreateMetaHandler(w http.ResponseWriter, r *http.Request, userID, id in
 		writeAPIError(w, r, http.StatusBadGateway, err.Error(), err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status": "ok",
 		"preview": jiraCreatePreview{
 			SiteName:     space.SiteName,
@@ -786,7 +786,7 @@ func jiraSearchIssuesHandler(w http.ResponseWriter, r *http.Request, userID int)
 		}
 		out = append(out, view)
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "issues": out})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "issues": out})
 }
 
 func escapeJQL(s string) string {
@@ -822,7 +822,7 @@ func jiraListLinksHandler(w http.ResponseWriter, r *http.Request, userID int) {
 			note = "Assigned Jira tasks appear when your Jira account is known from a connection you own. This list is authorized linked work, not a second queue."
 		}
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "links": links, "note": note})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "links": links, "note": note})
 }
 
 func jiraGetIssueHandler(w http.ResponseWriter, r *http.Request, userID int) {
@@ -854,7 +854,7 @@ func jiraGetIssueHandler(w http.ResponseWriter, r *http.Request, userID int) {
 			related = append(related, link)
 		}
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status": "ok",
 		"issue":  issue,
 		"links":  filterVisibleJiraLinks(userID, related),
@@ -881,7 +881,7 @@ func jiraCreateLinkHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		return
 	}
 	go processJiraOperation(op.OperationID)
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok", "operation": op})
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok", "operation": op})
 }
 
 func jiraDeleteLinkHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -905,7 +905,7 @@ func jiraDeleteLinkHandler(w http.ResponseWriter, r *http.Request, userID, id in
 		return
 	}
 	insertJiraAudit(space.ConnectionID, userID, "unlink", sourceType, 0, cloudID, issueID, "ok", "")
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 func jiraCreateIssueHandler(w http.ResponseWriter, r *http.Request, userID int) {
@@ -920,7 +920,7 @@ func jiraCreateIssueHandler(w http.ResponseWriter, r *http.Request, userID int) 
 		return
 	}
 	go processJiraOperation(op.OperationID)
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok", "operation": op})
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok", "operation": op})
 }
 
 func jiraTeamsHandler(w http.ResponseWriter, r *http.Request, userID int) {
@@ -943,7 +943,7 @@ func jiraTeamsHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		writeAPIError(w, r, http.StatusInternalServerError, "teams could not be loaded", err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	teams := []map[string]any{}
 	for rows.Next() {
 		var id int
@@ -954,7 +954,7 @@ func jiraTeamsHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		}
 		teams = append(teams, map[string]any{"id": id, "name": name, "slug": slug})
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "teams": teams})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "teams": teams})
 }
 
 func jiraActivityHandler(w http.ResponseWriter, r *http.Request, _ int) {
@@ -964,7 +964,7 @@ func jiraActivityHandler(w http.ResponseWriter, r *http.Request, _ int) {
 		return
 	}
 	audit, _ := listJiraAudit(80)
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "operations": ops, "audit": audit})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "operations": ops, "audit": audit})
 }
 
 func jiraGetOperationHandler(w http.ResponseWriter, r *http.Request, operationID string) {
@@ -973,7 +973,7 @@ func jiraGetOperationHandler(w http.ResponseWriter, r *http.Request, operationID
 		writeAPIError(w, r, http.StatusNotFound, "operation not found", err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "operation": op})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "operation": op})
 }
 
 func jiraRetryOperationHandler(w http.ResponseWriter, r *http.Request, userID int, operationID string) {
@@ -983,7 +983,7 @@ func jiraRetryOperationHandler(w http.ResponseWriter, r *http.Request, userID in
 	}
 	insertJiraAudit(0, userID, "retry", "", 0, "", "", "queued", operationID)
 	go processJiraOperation(operationID)
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok"})
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok"})
 }
 
 func jiraConnectionChecks(conn jiraConnection, spaces []jiraSpace) []map[string]string {

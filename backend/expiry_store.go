@@ -257,7 +257,7 @@ func listExpiryAssets(userID int, assetType, assessment, service string) ([]expi
 		return nil, summary, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	visible := loadExpiryProjectVisibility(userID)
 	out := []expiryAssetView{}
 	for rows.Next() {
@@ -308,7 +308,7 @@ func attachSharedForAsset(row *expiryAssetView) {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int
@@ -381,7 +381,7 @@ func listExpiryObservations(assetID int) ([]expiryObservation, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []expiryObservation{}
 	for rows.Next() {
 		obs, err := scanExpiryObservation(rows)
@@ -402,7 +402,7 @@ func listExpiryRenewalCases(assetID int) ([]expiryRenewalCase, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []expiryRenewalCase{}
 	for rows.Next() {
 		var item expiryRenewalCase
@@ -593,7 +593,7 @@ func listExpiryHistory(userID int) ([]expiryHistoryRow, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	visible := projectIDSet(visibleProjectIDsForUser(userID))
 	out := []expiryHistoryRow{}
 	for rows.Next() {

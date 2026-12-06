@@ -366,7 +366,7 @@ func listCostBatches(userID int) ([]costBatchRow, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costBatchRow{}
 	for rows.Next() {
 		var row costBatchRow

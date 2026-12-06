@@ -29,7 +29,7 @@ func registeredExpiryHosts() map[string]bool {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var host string
 		if err := rows.Scan(&host); err == nil && strings.TrimSpace(host) != "" {
@@ -169,7 +169,7 @@ func suggestCloudCertificateManagers(registered, seen map[string]bool) []expiryH
 		return nil
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []expiryHostSuggestion{}
 	for rows.Next() {
 		var name, resourceID, serviceType string

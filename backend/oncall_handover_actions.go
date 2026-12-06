@@ -357,7 +357,7 @@ func remindDueHandoverDrafts(now time.Time) int {
 		return 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seen := map[int]bool{}
 	count := 0
 	for rows.Next() {
@@ -398,7 +398,7 @@ func escalateOverdueHandovers(now time.Time) int {
 		return 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seen := map[int]bool{}
 	count := 0
 	for rows.Next() {
@@ -441,7 +441,7 @@ func generateDueHandoverDrafts(now time.Time) int {
 		return 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	count := 0
 	seen := map[string]bool{}
 	for rows.Next() {

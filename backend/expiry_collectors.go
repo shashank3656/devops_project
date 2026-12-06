@@ -40,7 +40,7 @@ func listExpiryCollectors(userID int) ([]expiryCollectorView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []expiryCollectorView{}
 	for rows.Next() {
 		var item expiryCollectorView

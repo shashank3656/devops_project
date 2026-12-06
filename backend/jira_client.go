@@ -263,7 +263,7 @@ func (a liveJiraCloudAPI) AddAttachment(accessToken, cloudID, issueID, filename 
 	if err != nil {
 		return "", jiraAPIError{Status: 0, Message: "Jira could not be reached", Temporary: true}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode >= 400 {
 		return "", jiraAPIError{Status: resp.StatusCode, Message: jiraSafeAPIMessage(body), Temporary: resp.StatusCode >= 500}
@@ -450,7 +450,7 @@ func (a liveJiraCloudAPI) RefreshToken(refreshToken string) (jiraTokenSet, error
 	if err != nil {
 		return jiraTokenSet{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode >= 400 {
 		return jiraTokenSet{}, jiraAPIError{Status: resp.StatusCode, Message: "Jira reauthorization is required"}
@@ -524,7 +524,7 @@ func (a liveJiraCloudAPI) do(req *http.Request) ([]byte, error) {
 	if err != nil {
 		return nil, jiraAPIError{Status: 0, Message: "Jira could not be reached", Temporary: true}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if resp.StatusCode == http.StatusTooManyRequests {
 		return nil, jiraAPIError{Status: resp.StatusCode, Message: "Jira rate limit reached. Retry shortly.", Temporary: true, RetryAfter: jiraRetryAfter(resp.Header.Get("Retry-After"))}

@@ -146,7 +146,7 @@ func listRepoDeployEvents(owner, repo string, limit int) ([]repoDeployEvent, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]repoDeployEvent, 0)
 	for rows.Next() {
 		var ev repoDeployEvent

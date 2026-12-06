@@ -70,7 +70,7 @@ func loadAccessReviewProjectScopes(teamIDs []int) (map[int][]AccessReviewProject
 		return nil, nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	scopeIndex := make(map[string]int)
 	projectMap := make(map[int]ProjectSummary)
@@ -106,7 +106,7 @@ func loadAccessReviewProjectScopes(teamIDs []int) (map[int][]AccessReviewProject
 		}
 	} else {
 		defer cancel()
-		defer envRows.Close()
+		defer func() { _ = envRows.Close() }()
 		for envRows.Next() {
 			var projectID int
 			var teamID int
@@ -158,7 +158,7 @@ func listAccessReviewUsers() ([]AccessReviewUser, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	userIndex := make(map[int]int)
 	users := make([]AccessReviewUser, 0)

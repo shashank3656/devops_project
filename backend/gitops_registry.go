@@ -176,8 +176,7 @@ func queryAllGitOpsCatalogProjects() ([]GitOpsCatalogProject, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	out := []GitOpsCatalogProject{}
 	for rows.Next() {
 		var project GitOpsCatalogProject
@@ -228,8 +227,7 @@ func loadGitOpsProjectAccess(projectIDs map[int]bool) (map[int][]GitOpsProjectAc
 		}
 		return nil, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	out := make(map[int][]GitOpsProjectAccessRow)
 	for rows.Next() {
 		var access GitOpsProjectAccessRow
@@ -679,8 +677,7 @@ func SetGitOpsProjectAccess(projectID, targetUserID, createdBy int, environments
 	if err != nil {
 		return err
 	}
-	defer currentRows.Close()
-
+	defer func() { _ = currentRows.Close() }()
 	currentByEnvironment := make(map[string]int)
 	for currentRows.Next() {
 		var accessID int

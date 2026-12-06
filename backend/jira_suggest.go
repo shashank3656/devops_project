@@ -48,7 +48,7 @@ func jiraSuggestionsHandler(w http.ResponseWriter, r *http.Request, userID int) 
 	body := q.Get("body")
 	keys := jiraExtractIssueKeys(title, branch, body)
 	if len(keys) == 0 {
-		writeJSONResponse(w, http.StatusOK, map[string]any{
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 			"status":      "ok",
 			"suggestions": []jiraSuggestion{},
 			"note":        "A matching issue key is a suggestion until someone confirms the link.",
@@ -138,7 +138,7 @@ func jiraSuggestionsHandler(w http.ResponseWriter, r *http.Request, userID int) 
 			Note:         "Matched in the pull request text. Search a permitted space to confirm before linking.",
 		})
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":      "ok",
 		"suggestions": out,
 		"note":        "A matching issue key is a suggestion until someone confirms the link.",
@@ -166,7 +166,7 @@ func jiraDismissSuggestionHandler(w http.ResponseWriter, r *http.Request, userID
 		writeAPIError(w, r, http.StatusInternalServerError, "suggestion could not be dismissed", err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 func jiraSuggestionDismissed(sourceType string, sourceID int, sourceKey, cloudID, issueID string) bool {

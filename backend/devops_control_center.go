@@ -195,7 +195,7 @@ func listPortalUsers() ([]simpleUserOption, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []simpleUserOption{}
 	for rows.Next() {
 		var user simpleUserOption
@@ -233,7 +233,7 @@ func listPortalUsersForProject(projectID int) ([]simpleUserOption, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []simpleUserOption{}
 	for rows.Next() {
 		var user simpleUserOption
@@ -270,7 +270,7 @@ func listProjectRunbooks(projectID int) ([]projectRunbook, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []projectRunbook{}
 	for rows.Next() {
 		var item projectRunbook
@@ -401,7 +401,7 @@ func listRequestIncidentsFiltered(statusFilter string, ownerUserID *int, include
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []requestIncident{}
 	for rows.Next() {
 		var item requestIncident
@@ -503,7 +503,7 @@ func listRequestIncidentsForWorkspace(projectID, limit int) ([]requestIncident, 
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []requestIncident{}
 	for rows.Next() {
 		var item requestIncident
@@ -1140,7 +1140,7 @@ func activeProjectAccessOverridesForUser(userID int) ([]projectAccessOverride, e
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanProjectAccessOverrides(rows)
 }
 
@@ -1195,7 +1195,7 @@ func listProjectAccessOverrides(activeOnly bool) ([]projectAccessOverride, error
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanProjectAccessOverrides(rows)
 }
 
@@ -1269,7 +1269,7 @@ func listPromotionCenterItems() ([]promotionCenterItem, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []promotionCenterItem{}
 	for rows.Next() {
 		var item promotionCenterItem
@@ -1639,7 +1639,7 @@ func listOpsDeliveryFailures(statusFilter string) ([]opsDeliveryFailure, error) 
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []opsDeliveryFailure{}
 	for rows.Next() {
 		var item opsDeliveryFailure

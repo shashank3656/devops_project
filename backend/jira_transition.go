@@ -35,7 +35,7 @@ func jiraListTransitionsHandler(w http.ResponseWriter, r *http.Request, userID i
 		writeAPIError(w, r, http.StatusBadGateway, err.Error(), err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":      "ok",
 		"transitions": transitions,
 		"note":        "Status changes use Jira transitions. Done in Jira does not close the portal record.",
@@ -61,7 +61,7 @@ func jiraTransitionHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		return
 	}
 	go processJiraOperation(op.OperationID)
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok", "operation": op})
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok", "operation": op})
 }
 
 func enqueueJiraTransition(userID int, cloudID, issueID, transitionID, sourceType, sourceKey string, sourceID int) (jiraOperationView, error) {

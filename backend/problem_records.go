@@ -78,7 +78,7 @@ func listProblemRecords(status, query string) ([]problemRecord, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []problemRecord{}
 	now := time.Now()
 	for rows.Next() {

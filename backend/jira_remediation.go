@@ -29,7 +29,7 @@ func jiraListRemediationRulesHandler(w http.ResponseWriter, r *http.Request, use
 		}
 		visible = append(visible, rule)
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status": "ok",
 		"rules":  visible,
 		"note":   "Rules never mark a finding Fixed or a cost recommendation as verified savings. Jira Done stays informational.",
@@ -68,7 +68,7 @@ func jiraSaveRemediationRuleHandler(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	insertJiraAudit(0, userID, "remediation_rule_saved", req.SourceType, 0, "", "", "ok", fmt.Sprintf("space %d", spaceID))
-	writeJSONResponse(w, http.StatusCreated, map[string]any{"status": "ok", "rule": saved})
+	_ = writeJSONResponse(w, http.StatusCreated, map[string]any{"status": "ok", "rule": saved})
 }
 
 func jiraDeleteRemediationRuleHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -86,7 +86,7 @@ func jiraDeleteRemediationRuleHandler(w http.ResponseWriter, r *http.Request, us
 		writeAPIError(w, r, http.StatusInternalServerError, "rule could not be removed", err)
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 func jiraApplyRemediationRuleHandler(w http.ResponseWriter, r *http.Request, userID, id int) {
@@ -112,7 +112,7 @@ func jiraApplyRemediationRuleHandler(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	go processJiraOperation(op.OperationID)
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{
 		"status":    "ok",
 		"operation": op,
 		"note":      "A Jira issue does not mark the finding Fixed or the savings verified.",
@@ -205,7 +205,7 @@ func listJiraRemediationRules(spaceID int, sourceType string) ([]jiraRemediation
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraRemediationRule{}
 	for rows.Next() {
 		var rule jiraRemediationRule
@@ -326,7 +326,7 @@ func jiraRemediationCandidates(rule jiraRemediationRule) []jiraRemediationCandid
 		if err != nil {
 			return out
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var item jiraRemediationCandidate
 			item.sourceType = jiraSourceFinding
@@ -351,7 +351,7 @@ func jiraRemediationCandidates(rule jiraRemediationRule) []jiraRemediationCandid
 		if err != nil {
 			return out
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var item jiraRemediationCandidate
 			item.sourceType = jiraSourceCost

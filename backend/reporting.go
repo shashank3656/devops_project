@@ -389,7 +389,7 @@ func loadReportSourcesFromDB(projectID int, environment string) ([]reportSource,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []reportSource
 	for rows.Next() {
 		var item reportSource

@@ -777,7 +777,7 @@ func listCostK8sSnapshots(bindingID int) ([]costK8sSnapshotRow, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costK8sSnapshotRow{}
 	for rows.Next() {
 		var item costK8sSnapshotRow
@@ -817,7 +817,7 @@ func listCostK8sIdentities(snapshotID int) ([]costK8sIdentity, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costK8sIdentity{}
 	for rows.Next() {
 		var item costK8sIdentity

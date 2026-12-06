@@ -63,7 +63,7 @@ func probeExpiryRDAP(ctx context.Context, domain string) expiryObservation {
 			obs.Detail = "RDAP could not be reached. Domain expiry stays Unknown until WHOIS or a later check."
 		} else {
 			body, readErr := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-			res.Body.Close()
+			_ = res.Body.Close()
 			if readErr != nil {
 				obs.ErrorClass = "unknown"
 				obs.Detail = "RDAP response could not be read. Domain expiry stays Unknown until WHOIS or a later check."

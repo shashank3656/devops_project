@@ -131,7 +131,7 @@ func adminAccessRequestsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []portalAccessRequest{}
 	for rows.Next() {
 		var item portalAccessRequest

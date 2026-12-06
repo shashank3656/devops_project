@@ -152,8 +152,7 @@ func listDeploymentGateApprovals(requestID int, targetEnvironment string, source
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	now := time.Now()
 	out := make([]deploymentGateApprovalRecord, 0)
 	for rows.Next() {

@@ -68,7 +68,7 @@ func userCostRoleForProject(userID, projectID int) string {
 	if err != nil {
 		return "view"
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	best := 0
 	role := "view"
 	for rows.Next() {
@@ -224,7 +224,7 @@ func loadTeamCostAccessPayload(teamID int) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer linkRows.Close()
+	defer func() { _ = linkRows.Close() }()
 	links := make([]map[string]any, 0)
 	for linkRows.Next() {
 		var projectID int
@@ -242,7 +242,7 @@ func loadTeamCostAccessPayload(teamID int) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer projectRows.Close()
+	defer func() { _ = projectRows.Close() }()
 	projects := make([]map[string]any, 0)
 	for projectRows.Next() {
 		var projectID int

@@ -267,7 +267,7 @@ func listExternalStatusProviders(spaceKey string) ([]externalStatusProvider, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []externalStatusProvider{}
 	for rows.Next() {
 		var id int
@@ -524,7 +524,7 @@ func listExternalStatusSubscriptions(providerID int, spaceKey string) ([]externa
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []externalStatusSubscription{}
 	for rows.Next() {
 		var id int
@@ -882,7 +882,7 @@ func listExternalStatusIncidents(filter map[string]string, relevantOnly bool) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []externalStatusIncidentView{}
 	for rows.Next() {
 		var item externalStatusIncidentView
@@ -941,7 +941,7 @@ func getExternalStatusIncidentDetail(id int) (map[string]any, error) {
 		ORDER BY observed_at DESC, id DESC
 	`, id)
 	if err == nil {
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var externalID, status, body string
 			var observed time.Time
@@ -971,7 +971,7 @@ func getExternalStatusIncidentDetail(id int) (map[string]any, error) {
 		ORDER BY d.service_name
 	`, id)
 	if err == nil {
-		defer depRows.Close()
+		defer func() { _ = depRows.Close() }()
 		for depRows.Next() {
 			var service, team, environment, projectName, projectCode, ownerTeam, relevance, reason string
 			var serviceID, projectID int
@@ -1237,7 +1237,7 @@ func listExternalStatusCandidateIncidents(projectID, limit int) []map[string]any
 	if err != nil {
 		return []map[string]any{}
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []map[string]any{}
 	for rows.Next() {
 		var id int

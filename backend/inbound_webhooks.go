@@ -173,7 +173,7 @@ func listEnabledInboundCredentials(kind string) []inboundCredential {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []inboundCredential{}
 	for rows.Next() {
 		var secret string
@@ -685,7 +685,7 @@ func parseFlexibleTime(value string) time.Time {
 }
 
 func readWebhookBody(r *http.Request) ([]byte, error) {
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	return io.ReadAll(io.LimitReader(r.Body, 1<<20))
 }
 

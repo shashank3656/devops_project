@@ -617,7 +617,7 @@ func listSRETimelineFromDB(incidentID int) ([]sreTimelineEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []sreTimelineEntry{}
 	for rows.Next() {
 		var item sreTimelineEntry
@@ -657,7 +657,7 @@ func listSRERunbooksFromDB(incidentID int) ([]sreRunbookLink, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []sreRunbookLink{}
 	for rows.Next() {
 		var item sreRunbookLink
@@ -732,7 +732,7 @@ func listSREFollowUpsFromDB(incidentID int) ([]sreFollowUp, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []sreFollowUp{}
 	for rows.Next() {
 		var item sreFollowUp

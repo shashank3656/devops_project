@@ -215,7 +215,7 @@ func oncallUserNames(ids []int) map[int]string {
 	if err != nil {
 		return names
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var name string
@@ -273,7 +273,7 @@ func listOncallSchedules() ([]oncallSchedule, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type rawSchedule struct {
 		item   oncallSchedule
 		days   string

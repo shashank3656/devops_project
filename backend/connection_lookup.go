@@ -330,7 +330,7 @@ func loadConnectionRecordsFromDB() ([]connectionContract, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []connectionContract{}
 	for rows.Next() {
 		var contract connectionContract

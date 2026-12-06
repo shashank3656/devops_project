@@ -645,8 +645,7 @@ func getPortalTeams() ([]Team, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	var out []Team
 	for rows.Next() {
 		var team Team
@@ -1144,8 +1143,7 @@ func buildProjectAnalytics(projects []ProjectCatalog) (*ProjectAnalytics, error)
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	envCounts := make(map[string]int)
 	cloudCounts := make(map[string]int)
 	serviceCounts := make(map[string]int)
@@ -1410,8 +1408,7 @@ func getProjectCatalogsByFilter(whereClause string, args ...interface{}) ([]Proj
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	projectsByID := map[int]*ProjectCatalog{}
 	var projectIDs []int
 	for rows.Next() {
@@ -1458,7 +1455,7 @@ func getProjectCatalogsByFilter(whereClause string, args ...interface{}) ([]Proj
 			return err
 		}
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var projectID int
 			var value1 string
@@ -1522,7 +1519,7 @@ func getProjectCatalogsByFilter(whereClause string, args ...interface{}) ([]Proj
 		}
 	} else {
 		defer cancel()
-		defer requestRows.Close()
+		defer func() { _ = requestRows.Close() }()
 		for requestRows.Next() {
 			var projectID int
 			var totalCount int
@@ -1556,7 +1553,7 @@ func getProjectCatalogsByFilter(whereClause string, args ...interface{}) ([]Proj
 		}
 	} else {
 		defer cancel()
-		defer requestPreviewRows.Close()
+		defer func() { _ = requestPreviewRows.Close() }()
 		for requestPreviewRows.Next() {
 			var req PRRequest
 			var projectID int
@@ -1625,7 +1622,7 @@ func getProjectCatalogsByFilter(whereClause string, args ...interface{}) ([]Proj
 		}
 	} else {
 		defer cancel()
-		defer accessRows.Close()
+		defer func() { _ = accessRows.Close() }()
 		for accessRows.Next() {
 			var projectID int
 			var access ProjectTeamAccess
@@ -1654,7 +1651,7 @@ func getProjectCatalogsByFilter(whereClause string, args ...interface{}) ([]Proj
 		}
 	} else {
 		defer cancel()
-		defer accessEnvRows.Close()
+		defer func() { _ = accessEnvRows.Close() }()
 		for accessEnvRows.Next() {
 			var projectID int
 			var teamID int
@@ -1723,7 +1720,7 @@ func getVisibleProjectsForUser(userID int) ([]ProjectCatalog, error) {
 			}
 		} else {
 			defer cancel()
-			defer rows.Close()
+			defer func() { _ = rows.Close() }()
 			for rows.Next() {
 				var projectID int
 				var noop1 string

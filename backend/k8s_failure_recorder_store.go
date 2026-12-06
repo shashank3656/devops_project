@@ -268,7 +268,7 @@ func listK8sFailureCollectors(projectID int, environment string) ([]k8sFailureCo
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []k8sFailureCollector{}
 	for rows.Next() {
 		item, err := scanK8sFailureCollector(rows)
@@ -482,7 +482,7 @@ func listK8sFailureRecords(filters map[string]string) ([]k8sFailureRecord, error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []k8sFailureRecord{}
 	for rows.Next() {
 		item, err := scanK8sFailureRecord(rows)
@@ -662,7 +662,7 @@ func listK8sFailureEvidence(failureID int) ([]k8sFailureEvidence, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []k8sFailureEvidence{}
 	for rows.Next() {
 		var item k8sFailureEvidence
@@ -708,7 +708,7 @@ func listK8sFailureCorrelations(failureID int) ([]k8sFailureCorrelation, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []k8sFailureCorrelation{}
 	for rows.Next() {
 		var item k8sFailureCorrelation
@@ -741,7 +741,7 @@ func listK8sFailureActivity(failureID int) ([]k8sFailureActivity, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []k8sFailureActivity{}
 	for rows.Next() {
 		var item k8sFailureActivity
@@ -889,7 +889,7 @@ func listAllK8sFailureCollectors() ([]k8sFailureCollector, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []k8sFailureCollector{}
 	for rows.Next() {
 		item, err := scanK8sFailureCollector(rows)
@@ -956,12 +956,12 @@ func deleteK8sFailureRecordsByQuery(where string, args ...interface{}) (int, err
 	for rows.Next() {
 		var id int
 		if err := rows.Scan(&id); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return 0, err
 		}
 		ids = append(ids, id)
 	}
-	rows.Close()
+	_ = rows.Close()
 	for _, id := range ids {
 		_, _ = DB.Exec(`DELETE FROM k8s_failure_evidence WHERE failure_id = $1`, id)
 		_, _ = DB.Exec(`DELETE FROM k8s_failure_correlations WHERE failure_id = $1`, id)

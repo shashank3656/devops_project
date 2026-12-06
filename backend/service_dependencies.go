@@ -70,7 +70,7 @@ func attachServiceGovernance(items []serviceMapEntry) {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type flags struct {
 		auto, nonprod bool
 		deps          []string

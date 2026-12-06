@@ -714,7 +714,7 @@ func listAlertEpisodesFromDB(projectID int, environment string) ([]alertEpisode,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []alertEpisode{}
 	for rows.Next() {
 		var item alertEpisode
@@ -808,7 +808,7 @@ func listSREProblemsFromDB(projectID int, environment string) ([]sreProblem, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []sreProblem{}
 	for rows.Next() {
 		var item sreProblem
@@ -848,7 +848,7 @@ func listProblemLinksFromDB(problemID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []int{}
 	for rows.Next() {
 		var id int

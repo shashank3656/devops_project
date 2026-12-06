@@ -72,7 +72,7 @@ func activeMaintenanceWindowForAlert(service, environment string, now time.Time)
 		return 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var env string
@@ -127,7 +127,7 @@ func listMaintenanceSuppressions(windowID int) []maintenanceSuppression {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var s maintenanceSuppression
 		if rows.Scan(&s.ID, &s.WindowID, &s.Source, &s.Fingerprint, &s.Service, &s.Environment, &s.Severity, &s.Title,

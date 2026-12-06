@@ -157,7 +157,7 @@ func oncallIncidentCounts(projectID int, memberIDs []int) map[int]int {
 	if err != nil {
 		return counts
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var userID, count int
 		if err := rows.Scan(&userID, &count); err == nil {

@@ -288,7 +288,7 @@ func listCostK8sBindings(userID int) ([]costK8sBinding, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costK8sBinding{}
 	for rows.Next() {
 		var item costK8sBinding

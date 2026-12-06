@@ -340,7 +340,7 @@ func listCloudFindingsFromDB(actor authzSubject, state, result string) ([]cloudF
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []cloudFinding{}
 	for rows.Next() {
 		var item cloudFinding
@@ -379,7 +379,7 @@ func listFindingObservationsFromDB(findingID int) ([]findingObservation, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []findingObservation
 	for rows.Next() {
 		var item findingObservation

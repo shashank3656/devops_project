@@ -478,7 +478,7 @@ func MigrateDatabase() error {
 				teamIDs = append(teamIDs, teamID)
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 		for _, teamID := range teamIDs {
 			groupID, genErr := GenerateTeamApplicationID()
 			if genErr != nil {

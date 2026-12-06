@@ -83,7 +83,7 @@ func loadLinkedInventory(requestID int) []linkedInventoryResource {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var item linkedInventoryResource
 		if rows.Scan(&item.ID, &item.ResourceID, &item.DisplayName, &item.ServiceType, &item.Region) == nil {
@@ -118,7 +118,7 @@ func linkRequestInventory(req *PRRequest) ([]linkedInventoryResource, string) {
 			return out
 		}
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var item linkedInventoryResource
 			if rows.Scan(&item.ID, &item.ResourceID, &item.DisplayName, &item.ServiceType, &item.Region) == nil {

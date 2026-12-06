@@ -133,7 +133,7 @@ func fetchVulnFeed(rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(res.Body, vulnIntelMaxBytes+1))
 	if err != nil {
 		return nil, err
@@ -315,7 +315,7 @@ func invalidateWithdrawnVulnFixes() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type row struct {
 		ID         int
 		Canonical  string
@@ -368,7 +368,7 @@ func fetchVulnFeedPost(rawURL string, payload any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, vulnIntelMaxBytes+1))
 	if err != nil {
 		return nil, err
@@ -634,7 +634,7 @@ func enrichAdvisoriesFromNVD() (int, error) {
 		return 0, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []string{}
 	for rows.Next() {
 		var id string
@@ -721,7 +721,7 @@ func enrichAdvisoriesFromEPSS() (int, error) {
 		return 0, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []string{}
 	for rows.Next() {
 		var id string
@@ -749,8 +749,8 @@ func enrichAdvisoriesFromEPSS() (int, error) {
 	updated := 0
 	for _, row := range doc.Data {
 		var score, pct float64
-		fmt.Sscanf(row.EPSS, "%f", &score)
-		fmt.Sscanf(row.Percentile, "%f", &pct)
+		_, _ = fmt.Sscanf(row.EPSS, "%f", &score)
+		_, _ = fmt.Sscanf(row.Percentile, "%f", &pct)
 		_, _ = execContext(`UPDATE vuln_advisories SET epss=$2, epss_percentile=$3 WHERE canonical_id=$1 OR id IN (SELECT advisory_id FROM vuln_advisory_aliases WHERE alias=$1)`, strings.ToUpper(row.CVE), score, pct)
 		updated++
 	}

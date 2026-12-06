@@ -225,7 +225,7 @@ func listBundledRequestsForNormalization(limit int, requestID int) ([]requestBun
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := make([]requestBundleNormalizationCandidate, 0)
 	for rows.Next() {

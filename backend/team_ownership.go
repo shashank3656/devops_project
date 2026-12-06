@@ -86,8 +86,7 @@ func loadTeamOwnershipMembers() (map[int][]TeamOwnershipMember, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	grouped := make(map[int][]TeamOwnershipMember)
 	for rows.Next() {
 		var teamID int
@@ -113,8 +112,7 @@ func loadTeamOwnershipRequestAggregates() (map[string]teamOwnershipRequestAggreg
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	grouped := make(map[string]teamOwnershipRequestAggregate)
 	for rows.Next() {
 		var teamKey string

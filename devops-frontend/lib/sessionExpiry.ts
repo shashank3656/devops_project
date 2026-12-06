@@ -1,3 +1,4 @@
+import { navigateTo } from './navigate';
 import { rememberReturn } from './returnPath';
 
 const NOTICE_KEY = 'opstrellis-auth-notice';
@@ -15,7 +16,7 @@ export function expireSession(returnTo?: string) {
   if (recoverable) sessionStorage.setItem('opstrellis-auth-draft', '1');
   localStorage.removeItem('devops_token');
   localStorage.removeItem('devops_user');
-  window.location.assign('/login');
+  navigateTo('/login');
 }
 
 /** Soft `/login` redirects leave a stale token/user and bounce back into Loading shells. */

@@ -237,7 +237,7 @@ func loadMappingVersionsFromDB(projectID int, alias string) []int {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	versions := []int{}
 	for rows.Next() {
 		var version int
@@ -257,7 +257,7 @@ func insertMappingVersionToDB(item webhookMapping) (webhookMapping, error) {
 	if err != nil {
 		return webhookMapping{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.Exec(`UPDATE webhook_mappings SET active = FALSE WHERE project_id = $1 AND alias = $2`, item.ProjectID, item.Alias); err != nil {
 		return webhookMapping{}, err
 	}
@@ -314,7 +314,7 @@ func commitReplayToDB(target replayTarget, mapping webhookMapping, actorID int, 
 	if err != nil {
 		return replayResult{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	recordID := target.RecordID
 	if recordID <= 0 {
 		err = tx.QueryRow(`
@@ -381,7 +381,7 @@ func listActivityRowsFromDB(projectID int, state string) ([]webhookActivity, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []webhookActivity{}
 	for rows.Next() {
 		var item webhookActivity

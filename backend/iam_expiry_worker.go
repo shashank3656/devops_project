@@ -75,7 +75,7 @@ func iamExpireDueGrants(now time.Time) ([]iamGrant, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		grant, scanErr := scanIAMGrantRow(rows)
 		if scanErr != nil {
@@ -112,7 +112,7 @@ func iamGrantsAwaitingRevoke() ([]iamGrant, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		grant, scanErr := scanIAMGrantRow(rows)
 		if scanErr != nil {

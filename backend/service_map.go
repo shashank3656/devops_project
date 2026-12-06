@@ -81,7 +81,7 @@ func listServiceMap(projectID int, environment, query string) ([]serviceMapEntry
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []serviceMapEntry{}
 	for rows.Next() {
 		item, err := scanServiceMap(rows)
@@ -216,7 +216,7 @@ func listServiceMapSummary(projectID int, visible []int, restrict, monitored boo
 		return nil, 0, 0, nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	folders := []serviceFolderCount{}
 	total := 0
 	for rows.Next() {
@@ -261,7 +261,7 @@ func listServiceMapSummary(projectID int, visible []int, restrict, monitored boo
 		return nil, 0, 0, nil, err
 	}
 	defer setupCancel()
-	defer setupRows.Close()
+	defer func() { _ = setupRows.Close() }()
 	if !setupRows.Next() {
 		return folders, total, incomplete, nil, nil
 	}
@@ -306,7 +306,7 @@ func listServiceMapPage(projectID int, environment, query, team string, visible 
 		return nil, 0, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []serviceMapEntry{}
 	for rows.Next() {
 		item, err := scanServiceMap(rows)
@@ -372,7 +372,7 @@ func serviceEvalMetaForServices(ids []int) map[int]serviceEvalMeta {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, schedule int
 		var evaluated sql.NullTime
@@ -407,7 +407,7 @@ func attachAvailabilitySLI(out map[int]serviceEvalMeta, ids []int, placeholders 
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, bps int
 		var state string

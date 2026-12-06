@@ -424,12 +424,12 @@ jobs:
   railway-image-updater:
     name: Sync Railway service images
     needs: build-and-push
+    # Feature PR builds must sync Railway too — otherwise prod keeps serving stale images (SHA-34).
     if: |
       needs.build-and-push.result == 'success' &&
       inputs.enable_railway_image_updater &&
       inputs.railway_project_id != '' &&
-      inputs.railway_environment_id != '' &&
-      github.event_name != 'pull_request'
+      inputs.railway_environment_id != ''
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

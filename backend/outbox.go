@@ -278,7 +278,7 @@ func saveOutboxPairToDB(pair outboxPair) (outboxPair, bool, error) {
 	if err != nil {
 		return outboxPair{}, false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	saved, duplicate, err := persistOutboxPair(tx, pair, false)
 	if err != nil {
 		return outboxPair{}, false, err

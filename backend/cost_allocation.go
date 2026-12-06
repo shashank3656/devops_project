@@ -216,7 +216,7 @@ func listCostAllocationRules() ([]costAllocationRule, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costAllocationRule{}
 	for rows.Next() {
 		var rule costAllocationRule

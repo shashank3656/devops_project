@@ -267,7 +267,7 @@ func listPolicyRules(target string, enabledOnly bool) []policyRule {
 		return nil
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []policyRule{}
 	for rows.Next() {
 		var item policyRule

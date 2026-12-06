@@ -346,7 +346,7 @@ func listArtifactComponentsFromDB(sbomID int) ([]artifactComponent, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []artifactComponent
 	for rows.Next() {
 		var item artifactComponent
@@ -380,7 +380,7 @@ func listArtifactExposuresFromDB(projectID int, digest string) ([]artifactExposu
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []artifactExposure
 	for rows.Next() {
 		var item artifactExposure
@@ -429,7 +429,7 @@ func listArtifactFindingsFromDB(projectID int, digest string) ([]artifactFinding
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []artifactFinding
 	for rows.Next() {
 		var item artifactFinding

@@ -62,7 +62,7 @@ func GetRequestTags(requestID int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var tags []string
 	for rows.Next() {
 		var tag string
@@ -273,7 +273,7 @@ func GetTeamComparison(from, to string) ([]map[string]interface{}, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []map[string]interface{}
 	for rows.Next() {
 		var team string
@@ -336,7 +336,7 @@ func GetUserActivity(limit, offset int, userIDFilter int, projectIDFilter int) (
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []map[string]interface{}
 	for rows.Next() {
 		var id int
@@ -436,7 +436,7 @@ func GetRequestsTrend(days int, team string) ([]map[string]interface{}, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []map[string]interface{}
 	for rows.Next() {
 		var day time.Time

@@ -133,8 +133,7 @@ func (dbCloudInventoryProvider) List(_ context.Context, filters CloudInventoryLi
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	items := []cloudResourceRow{}
 	for rows.Next() {
 		var item cloudResourceRow

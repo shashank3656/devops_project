@@ -594,8 +594,7 @@ func listDeploymentGateApprovalsForRequest(requestID int) ([]deploymentGateAppro
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	now := time.Now()
 	out := make([]deploymentGateApprovalRecord, 0)
 	for rows.Next() {
@@ -998,8 +997,7 @@ func listRollbackOperationRecords(projectID, requestID, limit int) ([]rollbackOp
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	out := make([]rollbackOperationRecord, 0)
 	for rows.Next() {
 		var record rollbackOperationRecord

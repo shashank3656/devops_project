@@ -126,7 +126,7 @@ func workspaceHandoverQueue(projectID string, viewerID int) []workspaceQueueItem
 		return items
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, incomingID, outgoingID int
 		var team, state, incomingName, outgoingName string

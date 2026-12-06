@@ -666,7 +666,7 @@ func listChangeRequests(projectID int, environment, status, query string) ([]cha
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []changeRequestRecord{}
 	for rows.Next() {
 		item, err := scanChangeRequest(rows)
@@ -711,7 +711,7 @@ func listChangeRequestsForWorkspace(projectID int, failedOnly bool, limit int) (
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []changeRequestRecord{}
 	for rows.Next() {
 		item, err := scanChangeRequest(rows)

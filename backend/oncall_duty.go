@@ -215,7 +215,7 @@ func listOncallRoster(teamID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int
@@ -336,7 +336,7 @@ func listOncallCovers(projectID, teamID int, start, end time.Time) ([]oncallCove
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []oncallCoverRow{}
 	for rows.Next() {
 		var row oncallCoverRow
@@ -518,7 +518,7 @@ func listStoredOncallTeams(projectID int) ([]oncallProjectTeam, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	teams := []oncallProjectTeam{}
 	for rows.Next() {
 		var id int
@@ -652,7 +652,7 @@ func listImplicitOncallTeams(projectID int) ([]oncallProjectTeam, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var name string
@@ -761,7 +761,7 @@ func oncallFlagHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to load on-call projects", err)
 			return
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		flags := []map[string]any{}
 		for rows.Next() {
 			var projectID int
@@ -1296,7 +1296,7 @@ func listOncallCoverHistory(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "Cover history could not be loaded.", err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type coverHistory struct {
 		ID        int    `json:"id"`
 		ProjectID int    `json:"project_id"`

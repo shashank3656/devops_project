@@ -192,7 +192,7 @@ func buildProjectCostSummary(projectID int, now time.Time) projectCostSummary {
 		return summary
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var (
 			id                   int

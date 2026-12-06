@@ -94,7 +94,7 @@ func listSandboxObservations() []sandboxResource {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []sandboxResource{}
 	for rows.Next() {
 		var item sandboxResource
