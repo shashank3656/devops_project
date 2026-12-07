@@ -1017,6 +1017,7 @@ func main() {
 	http.HandleFunc("/api/devops/iam", iamHandler)
 	http.HandleFunc("/api/devops/iam/", iamHandler)
 	http.HandleFunc("/api/devops/incidents", devopsIncidentsHandler)
+	// Detail routes include GET .../recent-changes and POST .../link-change (SHA-54).
 	http.HandleFunc("/api/devops/incidents/", devopsIncidentDetailHandler)
 	http.HandleFunc("/api/devops/changes", devopsChangesHandler)
 	http.HandleFunc("/api/devops/changes/", devopsChangeDetailHandler)

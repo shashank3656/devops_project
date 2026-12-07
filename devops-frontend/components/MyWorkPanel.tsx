@@ -5,12 +5,16 @@ import { statTileValue } from '../lib/statDisplay';
 import {
   DeskError,
   DeskStateChip,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
   WORK_KINDS,
   WORK_PAGE_SIZES,
+  buildPortalApiUrl,
   errorWorkView,
   hiddenWorkView,
   parseAssignedQueueView,
   parseWorkView,
+  portalFetch,
   unknownWorkView,
   useWorkspaceScope,
   workKind,
@@ -22,6 +26,7 @@ import {
   workspaceQuery,
   workspaceScopeChoice,
   workspaceServiceBlock,
+  type LoadFailure,
   type WorkKind,
   type WorkPageSize,
   type WorkView,
@@ -119,45 +124,69 @@ const PLAIN_KIND: Record<WorkKind, string> = {
 type LoadResult = {
   view: WorkView;
   message: string;
+  failure?: LoadFailure | null;
 };
+
+function toLoadFailure(label: string, err: unknown, url?: string): LoadFailure {
+  const timedOut = err instanceof Error && err.name === 'AbortError';
+  return {
+    label,
+    status: timedOut ? 'timed out' : undefined,
+    url,
+    message: timedOut ? 'timed out' : (err instanceof Error ? err.message : 'request failed'),
+  };
+}
 
 async function loadScopedWorkspace(apiUrl: string, path: string, projectId: string, environment: string, extra: Record<string, string>): Promise<LoadResult> {
   const token = localStorage.getItem(TOKEN_KEY);
-  if (!token) return { view: unknownWorkView(), message: 'workspace request failed' };
-  const response = await fetch(`${apiUrl}${path}?${workspaceQuery(projectId, environment, extra)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const body = await response.json().catch(() => null);
-  if (response.status === 401 || response.status === 403) {
-    expireSession();
-    return { view: unknownWorkView(), message: '' };
+  if (!token) return { view: unknownWorkView(), message: 'workspace request failed', failure: { label: 'my work', message: 'workspace request failed' } };
+  const url = buildPortalApiUrl(apiUrl, `${path}?${workspaceQuery(projectId, environment, extra)}`);
+  try {
+    const response = await portalFetch(url, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 || response.status === 403) {
+      expireSession();
+      return { view: unknownWorkView(), message: '' };
+    }
+    if (!response.ok) {
+      const failure = workspaceFailure(response.status, body);
+      return {
+        view: failure.state === 'error' ? errorWorkView() : hiddenWorkView(),
+        message: failure.message,
+        failure: failure.state === 'error' ? { label: 'my work', status: response.status, url, message: failure.message } : null,
+      };
+    }
+    return { view: parseWorkView(body, projectId, environment), message: '' };
+  } catch (err) {
+    const failure = toLoadFailure('my work', err, url);
+    return { view: errorWorkView(), message: failure.message || 'workspace request failed', failure };
   }
-  if (!response.ok) {
-    const failure = workspaceFailure(response.status, body);
-    return { view: failure.state === 'error' ? errorWorkView() : hiddenWorkView(), message: failure.message };
-  }
-  return { view: parseWorkView(body, projectId, environment), message: '' };
 }
 
 async function loadAssignedQueue(apiUrl: string, projectId: string, environment: string, page: number, pageSize: WorkPageSize): Promise<LoadResult> {
   const token = localStorage.getItem(TOKEN_KEY);
-  if (!token) return { view: unknownWorkView(), message: 'workspace request failed' };
+  if (!token) return { view: unknownWorkView(), message: 'workspace request failed', failure: { label: 'my work', message: 'workspace request failed' } };
   const params = new URLSearchParams();
   if (/^[1-9]\d*$/.test(projectId)) params.set('project_id', projectId);
   if (environment.trim()) params.set('environment', environment.trim());
   const query = params.toString();
-  const response = await fetch(`${apiUrl}/api/devops/workspace${query ? `?${query}` : ''}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const body = await response.json().catch(() => null);
-  if (response.status === 401 || response.status === 403) {
-    expireSession();
-    return { view: unknownWorkView(), message: '' };
+  const path = `/api/devops/workspace${query ? `?${query}` : ''}`;
+  const url = buildPortalApiUrl(apiUrl, path);
+  try {
+    const response = await portalFetch(url, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 || response.status === 403) {
+      expireSession();
+      return { view: unknownWorkView(), message: '' };
+    }
+    if (!response.ok) {
+      return { view: errorWorkView(), message: 'workspace request failed', failure: { label: 'my work', status: response.status, url, message: 'workspace request failed' } };
+    }
+    return { view: parseAssignedQueueView(body, page, pageSize), message: '' };
+  } catch (err) {
+    const failure = toLoadFailure('my work', err, url);
+    return { view: errorWorkView(), message: failure.message || 'workspace request failed', failure };
   }
-  if (!response.ok) {
-    return { view: errorWorkView(), message: 'workspace request failed' };
-  }
-  return { view: parseAssignedQueueView(body, page, pageSize), message: '' };
 }
 
 export function MyWorkSummary() {
@@ -250,8 +279,10 @@ export function MyWorkDesk({
   const [serviceView, setServiceView] = useState<WorkView>(hiddenWorkView());
   const [message, setMessage] = useState('');
   const [serviceMessage, setServiceMessage] = useState('');
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   const [draftService, setDraftService] = useState(service);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const selectedKind = workKind(kind);
   const scrolledHash = useRef('');
 
@@ -264,6 +295,7 @@ export function MyWorkDesk({
     let cancel = false;
     setLoading(true);
     setMessage('');
+    setLoadFailure(null);
     if (!scoped) {
       loadAssignedQueue(apiUrl, chosen.projectId, chosen.environment, page, pageSize)
         .then((result) => {
@@ -285,13 +317,15 @@ export function MyWorkDesk({
           setPageView(result.view.state === 'error' ? errorWorkView() : result.view);
           setWorkView(result.view.state === 'error' ? errorWorkView() : view);
           setMessage(result.message);
+          setLoadFailure(result.failure || null);
           setLoading(false);
         })
-        .catch(() => {
+        .catch((err) => {
           if (cancel) return;
           setPageView(errorWorkView());
           setWorkView(errorWorkView());
           setMessage('workspace request failed');
+          setLoadFailure(toLoadFailure('my work', err));
           setLoading(false);
         });
       return () => {
@@ -311,19 +345,21 @@ export function MyWorkDesk({
         setPageView(failed ? errorWorkView() : pageResult.view);
         setWorkView(failed ? errorWorkView() : workResult.view);
         setMessage(failed ? pageResult.message || workResult.message || 'workspace request failed' : '');
+        setLoadFailure(failed ? (pageResult.failure || workResult.failure || { label: 'my work', message: 'workspace request failed' }) : null);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancel) return;
         setPageView(errorWorkView());
         setWorkView(errorWorkView());
         setMessage('workspace request failed');
+        setLoadFailure(toLoadFailure('my work', err));
         setLoading(false);
       });
     return () => {
       cancel = true;
     };
-  }, [apiUrl, chosen.environment, chosen.projectId, page, pageSize, scoped, selectedKind, service]);
+  }, [apiUrl, chosen.environment, chosen.projectId, page, pageSize, scoped, selectedKind, service, reloadKey]);
 
   useEffect(() => {
     if (!apiUrl) return;
@@ -465,19 +501,20 @@ export function MyWorkDesk({
             <h2>Waiting on you</h2>
             <p>Tickets, changes, and incidents assigned to you in this scope.</p>
           </div>
-          <section className="ops-minis work-waiting-on-you__tiles" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
-            <article className="ops-mini ops-mini--mint">
-              <span>Assigned</span>
-              <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
-              <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
-            </article>
-            <article className="ops-mini ops-mini--lilac">
-              <span>Needs a decision</span>
-              <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
-              <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
-            </article>
-          </section>
         </header>
+        {/* Keep counts glued under the heading (column layout) so they never sink below Linked Jira (SHA-39). */}
+        <section className="ops-minis work-waiting-on-you__tiles" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
+          <article className="ops-mini ops-mini--mint">
+            <span>Assigned</span>
+            <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
+            <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
+          </article>
+          <article className="ops-mini ops-mini--lilac">
+            <span>Needs a decision</span>
+            <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
+            <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
+          </article>
+        </section>
         {!scoped ? (
           <section className="ops-caught work-guide">
             <h3>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h3>
@@ -511,7 +548,7 @@ export function MyWorkDesk({
             ) : null}
           </section>
         ) : null}
-        {!loading && shownWork.items.length === 0 ? (
+        {!loading && !loadFailure && shownWork.items.length === 0 ? (
           <section className="ops-caught">
             <h2>Nothing is waiting on you.</h2>
             <p>
@@ -522,15 +559,19 @@ export function MyWorkDesk({
             <Link href="/service-desk" className="btn btn-primary">Open service desk</Link>
           </section>
         ) : null}
-        <DeskError message={shownMessage} />
-        {loading || shownWork.items.length > 0 ? <section className="work-board" aria-label="Waiting on you list">
+        {loadFailure && !loading ? (
+          <LoadState failure={loadFailure} onRetry={() => setReloadKey((value) => value + 1)} />
+        ) : shownMessage ? (
+          <DeskError message={shownMessage} />
+        ) : null}
+        {loading || (!loadFailure && shownWork.items.length > 0) ? <section className="work-board" aria-label="Waiting on you list">
           <div className="work-toolbar">
             <div className="work-kinds" role="group" aria-label="Filter by type">
               <button type="button" className={selectedKind === '' ? 'is-selected' : ''} onClick={() => onKind('')}>All types</button>
               {WORK_KINDS.map((item) => {
                 const section = shownPage.sections.find((entry) => entry.kind === item);
                 return (
-                  <button type="button" key={item} className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
+                  <button type="button" className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
                     {PLAIN_KIND[item]}
                     {section && section.count > 0 ? <small>{section.count}</small> : null}
                   </button>
@@ -547,7 +588,7 @@ export function MyWorkDesk({
             </label>
           </div>
           {loading ? <p className="work-empty">Loading work…</p> : null}
-          {!loading && shownWork.items.length > 0 ? (
+          {!loading && !loadFailure && shownWork.items.length > 0 ? (
             <ul className="work-list">
               {shownWork.items.map((item) => (
                 <li key={item.key}>

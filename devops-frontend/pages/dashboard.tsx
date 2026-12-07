@@ -6,10 +6,15 @@ import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
   FreshnessIndicator,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
+  buildPortalApiUrl,
+  portalFetch,
   useWorkspaceScope,
   WORKSPACE_SCOPE_EVENT,
   WorkQueue,
   readWorkspaceScope,
+  type LoadFailure,
   type QueueItem,
   type WorkspacePayload,
 } from '@infragate/ui';
@@ -17,6 +22,7 @@ import { environmentMatches } from '../lib/operationalViews';
 import { loadTicketAudience } from '../lib/ticketAudience';
 import { readRecentServices, type RecentService } from '../lib/recentServices';
 import { expireIfUnauthorized, expireSession } from '../lib/sessionExpiry';
+import FreezeBanner from '../components/FreezeBanner';
 import ServiceSetupChecklist from '../components/ServiceSetupChecklist';
 import {
   buildPlatformSetupSteps,
@@ -54,11 +60,13 @@ export default function DevOpsDashboard() {
   const [workspace, setWorkspace] = useState<WorkspacePayload>(emptyWorkspace);
   const [loading, setLoading] = useState(true);
   const [queueLoading, setQueueLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [serviceCount, setServiceCount] = useState<number | null>(null);
   const [setupService, setSetupService] = useState<SetupService | null>(null);
   const [onCallReady, setOnCallReady] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const hasQueueData = useRef(false);
   const [recentServices, setRecentServices] = useState<RecentService[]>([]);
   const [toast, setToast] = useState('');
   const knownActionIds = useRef<Set<string>>(new Set());
@@ -83,51 +91,39 @@ export default function DevOpsDashboard() {
     if (!opts?.silent) {
       setLoading(true);
       setQueueLoading(true);
+      setLoadFailure(null);
     }
-    setError(null);
     const current = readWorkspaceScope();
-    const headers = { Authorization: `Bearer ${token}` };
     const workspaceParams = new URLSearchParams();
     if (current.projectId.trim()) workspaceParams.set('project_id', current.projectId);
     if (current.environment.trim()) workspaceParams.set('environment', current.environment);
     const workspaceQuery = workspaceParams.toString();
-    const workspaceUrl = workspaceQuery
-      ? `${apiUrl}/api/devops/workspace?${workspaceQuery}`
-      : `${apiUrl}/api/devops/workspace`;
-    const serviceUrl = current.projectId.trim()
-      ? `${apiUrl}/api/devops/services?view=summary&project_id=${encodeURIComponent(current.projectId)}`
-      : `${apiUrl}/api/devops/services?view=summary`;
-    const optionalJson = (url: string) => fetch(url, { headers }).then(async (res) => {
+    const workspacePath = workspaceQuery
+      ? `/api/devops/workspace?${workspaceQuery}`
+      : '/api/devops/workspace';
+    const workspaceUrl = buildPortalApiUrl(apiUrl, workspacePath);
+    const servicePath = current.projectId.trim()
+      ? `/api/devops/services?view=summary&project_id=${encodeURIComponent(current.projectId)}`
+      : '/api/devops/services?view=summary';
+    const optionalJson = (path: string) => portalFetch(buildPortalApiUrl(apiUrl, path), {
+      token,
+      timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
+    }).then(async (res) => {
       if (expireIfUnauthorized(res.status)) return null;
       return res.ok ? res.json() : null;
     }).catch(() => null);
-    const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> => (
-      new Promise<T>((resolve, reject) => {
-        const timer = window.setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms);
-        promise.then(
-          (value) => {
-            window.clearTimeout(timer);
-            resolve(value);
-          },
-          (err: unknown) => {
-            window.clearTimeout(timer);
-            reject(err);
-          },
-        );
-      })
-    );
 
     // Platform setup / scorecards load independently so Overview is usable while /workspace catches up.
     const platformLoad = Promise.all([
-      optionalJson(`${apiUrl}/api/devops/projects`),
-      optionalJson(`${apiUrl}/api/devops/cloud/accounts`),
-      optionalJson(`${apiUrl}/api/devops/cost-digest`),
-      optionalJson(`${apiUrl}/api/devops/k8s-connections`),
-      fetch(serviceUrl, { headers }).then(async (res) => {
+      optionalJson('/api/devops/projects'),
+      optionalJson('/api/devops/cloud/accounts'),
+      optionalJson('/api/devops/cost-digest'),
+      optionalJson('/api/devops/k8s-connections'),
+      portalFetch(buildPortalApiUrl(apiUrl, servicePath), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS }).then(async (res) => {
         if (expireIfUnauthorized(res.status)) return null;
         return res.ok ? res.json() : null;
       }).catch(() => null),
-      optionalJson(`${apiUrl}/api/devops/monitor-findings?limit=1`),
+      optionalJson('/api/devops/monitor-findings?limit=1'),
     ]).then(([projectsBody, cloudBody, costBody, k8sBody, servicesBody, findingsBody]) => {
       const incomplete = servicesBody?.setup && typeof servicesBody.setup === 'object' ? servicesBody.setup as ServiceSetupFields : null;
       setServiceCount(typeof servicesBody?.total === 'number' ? servicesBody.total : null);
@@ -153,44 +149,62 @@ export default function DevOpsDashboard() {
       if (!opts?.silent) setLoading(false);
     });
 
-    const queueLoad = withTimeout(
-      fetch(workspaceUrl, { headers }).then(async (res) => {
+    const queueLoad = portalFetch(workspaceUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS })
+      .then(async (res) => {
         if (expireIfUnauthorized(res.status)) return null;
-        if (!res.ok) throw new Error(`Home could not load (${res.status}).`);
-        return res.json();
-      }),
-      12_000,
-      'Action queue',
-    ).then((data) => {
-      if (!data?.workspace) throw new Error('Home response was empty.');
-      return loadTicketAudience(apiUrl).then((audience) => {
-        setUpdatedAt(new Date());
-        const nextWorkspace = audience.scope === 'all' ? data.workspace : { ...data.workspace, activity: [] };
-        const nextIds = [
-          ...(nextWorkspace.needs_you || []),
-          ...(nextWorkspace.failed || []),
-        ].map((item: QueueItem) => item.id);
-        if (knownActionIds.current.size > 0) {
-          const fresh = nextIds.filter((id: string) => !knownActionIds.current.has(id));
-          if (fresh.length) {
-            setToast(fresh.length === 1 ? 'New item in Needs my action' : `${fresh.length} new items in Needs my action`);
-            window.setTimeout(() => setToast(''), 5000);
-          }
+        if (!res.ok) {
+          const err = new Error(`Home could not load (${res.status}).`) as Error & { status?: number };
+          err.status = res.status;
+          throw err;
         }
-        knownActionIds.current = new Set(nextIds);
-        setWorkspace(nextWorkspace);
-        setError(null);
-      });
-    }).catch((err: Error) => {
-      setWorkspace(emptyWorkspace);
-      setOnCallReady(false);
-      setPlatformFlags((prev) => (
-        prev.hasProject || !current.projectId.trim()
-          ? prev
-          : resolvePlatformSetupFlags({ scopedProjectId: current.projectId })
-      ));
-      setError(err?.message || 'Home could not load.');
-    }).finally(() => setQueueLoading(false));
+        return res.json();
+      })
+      .then((data) => {
+        if (!data?.workspace) throw new Error('Home response was empty.');
+        return loadTicketAudience(apiUrl).then((audience) => {
+          setUpdatedAt(new Date());
+          const nextWorkspace = audience.scope === 'all' ? data.workspace : { ...data.workspace, activity: [] };
+          const nextIds = [
+            ...(nextWorkspace.needs_you || []),
+            ...(nextWorkspace.failed || []),
+          ].map((item: QueueItem) => item.id);
+          if (knownActionIds.current.size > 0) {
+            const fresh = nextIds.filter((id: string) => !knownActionIds.current.has(id));
+            if (fresh.length) {
+              setToast(fresh.length === 1 ? 'New item in Needs my action' : `${fresh.length} new items in Needs my action`);
+              window.setTimeout(() => setToast(''), 5000);
+            }
+          }
+          knownActionIds.current = new Set(nextIds);
+          hasQueueData.current = true;
+          setWorkspace(nextWorkspace);
+          setLoadFailure(null);
+          setRefreshFailed(false);
+        });
+      })
+      .catch((err: Error) => {
+        const timedOut = err?.name === 'AbortError';
+        const failure: LoadFailure = {
+          label: 'action queue',
+          status: timedOut ? 'timed out' : (typeof (err as Error & { status?: number }).status === 'number' ? (err as Error & { status: number }).status : undefined),
+          url: workspaceUrl,
+          message: timedOut ? 'timed out' : (err?.message || 'Home could not load.'),
+        };
+        if (opts?.silent && hasQueueData.current) {
+          setRefreshFailed(true);
+          return;
+        }
+        setWorkspace(emptyWorkspace);
+        hasQueueData.current = false;
+        setOnCallReady(false);
+        setPlatformFlags((prev) => (
+          prev.hasProject || !current.projectId.trim()
+            ? prev
+            : resolvePlatformSetupFlags({ scopedProjectId: current.projectId })
+        ));
+        setLoadFailure(failure);
+      })
+      .finally(() => setQueueLoading(false));
 
     void Promise.all([platformLoad, queueLoad]);
   }, [apiUrl]);
@@ -226,7 +240,7 @@ export default function DevOpsDashboard() {
 
   const allProjects = scope.projectId.trim() === '';
   const envLabel = scope.environment || 'all environments';
-  const countText = (value: number) => (error ? 'Unknown' : String(value));
+  const countText = (value: number) => (loadFailure ? 'Unknown' : String(value));
   const scoped = (href: string) => {
     const [path, existing] = href.split('?');
     const params = new URLSearchParams(existing || '');
@@ -308,6 +322,7 @@ export default function DevOpsDashboard() {
       </Head>
       <DevOpsLayout>
         <div className="ops-home desk-landing">
+          <FreezeBanner />
           <header className="ops-home__head">
             <div className="ops-home__intro">
               <p className="ops-home__eyebrow">Your control room</p>
@@ -334,46 +349,42 @@ export default function DevOpsDashboard() {
               <div className="ops-card__head-meta">
                 <FreshnessIndicator
                   updatedAt={updatedAt}
-                  live={!error}
+                  live={!loadFailure && !refreshFailed}
                   loading={queueLoading}
+                  refreshFailed={refreshFailed}
                   onRefresh={() => loadWorkspace()}
                   label="Action list"
                 />
                 <span className="ops-card__head-status" aria-live="polite">
-                  {queueLoading ? 'Loading…' : error ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
+                  {queueLoading ? 'Loading…' : loadFailure ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
                 </span>
               </div>
             </div>
-            <WorkQueue
-              items={actionItems}
-              loading={queueLoading}
-              emptyPresentation="success"
-              error={error || ''}
-              onRetry={() => loadWorkspace()}
-              onPrimaryAction={onPrimaryAction}
-              emptyTitle="You're all caught up"
-              emptyBody="Approvals, assigned incidents, handovers, failed requests, and coverage gaps show up here."
-            />
+            {loadFailure && !queueLoading ? (
+              <LoadState failure={loadFailure} onRetry={() => loadWorkspace()} />
+            ) : (
+              <WorkQueue
+                items={actionItems}
+                loading={queueLoading}
+                emptyPresentation="success"
+                error=""
+                onRetry={() => loadWorkspace()}
+                onPrimaryAction={onPrimaryAction}
+                emptyTitle="You're all caught up"
+                emptyBody="Approvals, assigned incidents, handovers, failed requests, and coverage gaps show up here."
+              />
+            )}
           </section>
-
-          {error ? (
-            <div className="alert alert-error ops-home__error" role="alert">
-              <span>{error}</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => loadWorkspace()}>
-                Try again
-              </button>
-            </div>
-          ) : null}
 
           <div className="ops-scores__meta">
             <span>Current state · {envLabel}</span>
-            <FreshnessIndicator updatedAt={updatedAt} live={!error} loading={loading} />
+            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} />
           </div>
           <section className="ops-scores" aria-label="Operational scorecards" aria-busy={loading}>
             <Link href={scoped('/incidents?mine=1')} className="ops-score ops-score--mint">
               <span>My open incidents</span>
               <strong>{loading ? '—' : countText(incidentCount)}</strong>
-              <small>{loading ? 'Loading…' : error ? 'Could not load' : 'Assigned to you'}</small>
+              <small>{loading ? 'Loading…' : loadFailure ? 'Could not load' : 'Assigned to you'}</small>
             </Link>
             <Link href={`${scoped('/my-work')}#waiting-on-you`} className="ops-score ops-score--lilac">
               <span>Waiting on you</span>
@@ -381,7 +392,7 @@ export default function DevOpsDashboard() {
               <small>
                 {queueLoading
                   ? 'Loading…'
-                  : error
+                  : loadFailure
                     ? 'Could not load'
                     : 'Tickets, changes, and incidents'}
               </small>
@@ -447,7 +458,7 @@ export default function DevOpsDashboard() {
             </Link>
           </section>
 
-          {serviceCount === 0 && !loading && !error ? (
+          {serviceCount === 0 && !loading && !loadFailure ? (
             <section className="ops-card">
               <h2>Onboard a project</h2>
               <p>No production catalogue yet. Create a project, then connect cloud, billing, and clusters from the same workspace.</p>

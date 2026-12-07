@@ -30,14 +30,18 @@ import { readSubmissionResult, type SubmissionResult } from '../lib/submissionRe
 import { buildBreadcrumbs } from '../lib/breadcrumbs';
 import {
   CommandPalette,
+  LoadState,
   MobileTabBar,
+  PORTAL_LOAD_TIMEOUT_MS,
   PortalErrorBoundary,
   ScopeChips,
   SearchTrigger,
   ScopeBar,
   ShortcutSheet,
   ThemeToggle,
+  buildPortalApiUrl,
   normalizeScopeProjects,
+  portalFetch,
   queryToScope,
   readScopeFromLocation,
   readWorkspaceScope,
@@ -125,6 +129,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/cost/kubernetes': 'Kubernetes cost',
   '/cost/configuration': 'Data sources',
   '/operations/webhooks': 'Webhooks',
+  '/operations/freezes': 'Deployment freezes',
   '/integrations': 'Integration health',
   '/integrations/jira': 'Jira',
   '/integrations/jira/onboard': 'Onboard Jira',
@@ -493,35 +498,41 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [clearSessionAndRedirect]);
 
   useEffect(() => {
-    if (!apiUrl) return;
+    if (!apiUrl) {
+      // ApiUrlContext should seed immediately; never leave the chip on Checking session….
+      setSessionReady(true);
+      if (!readStoredUser()) setSessionError('Session expired · Sign in');
+      return;
+    }
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     if (!readStoredUser()) setSessionReady(false);
+    let cancelled = false;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      controller.abort();
-      setSessionReady(true);
-      if (!readStoredUser()) {
-        setSessionError('Session expired · Sign in');
-      }
-    }, 8000);
-    fetch(`${apiUrl}/api/devops/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+    portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/me'), {
+      token,
+      timeoutMs: Math.min(PORTAL_LOAD_TIMEOUT_MS, 8000),
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (cancelled) return null;
         if (response.status === 401 || response.status === 403) {
           clearSessionAndRedirect();
           return null;
         }
         if (!response.ok) {
-          setSessionError(`Session could not be confirmed (${response.status}). The page is still usable with the stored account.`);
+          if (readStoredUser()) {
+            setSessionError(`Session could not be confirmed (${response.status}). The page is still usable with the stored account.`);
+          } else {
+            setSessionError('Session expired · Sign in');
+          }
           return {};
         }
         setSessionError('');
         return response.json().catch(() => null);
       })
       .then((data) => {
+        if (cancelled) return;
         if (data?.user) {
           setUser(data.user);
           localStorage.setItem(DEVOPS_USER_KEY, JSON.stringify(data.user));
@@ -532,13 +543,18 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         setSessionReady(true);
       })
       .catch((error: Error) => {
-        if (error?.name === 'AbortError') return;
+        if (cancelled) return;
         setSessionReady(true);
-        if (!readStoredUser()) setSessionError('Session expired · Sign in');
-      })
-      .finally(() => window.clearTimeout(timer));
+        if (!readStoredUser()) {
+          setSessionError('Session expired · Sign in');
+          return;
+        }
+        if (error?.name === 'AbortError') {
+          setSessionError('Session could not be confirmed (timed out). The page is still usable with the stored account.');
+        }
+      });
     return () => {
-      window.clearTimeout(timer);
+      cancelled = true;
       controller.abort();
     };
   }, [apiUrl, clearSessionAndRedirect]);
@@ -965,6 +981,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/k8s-failures/connect', label: 'Connect cluster' },
         ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
+        { href: '/operations/freezes', label: 'Deployment freezes', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
           { href: '/integrations', label: 'Health' },
@@ -999,6 +1016,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/k8s-failures/connect', label: 'Connect cluster' },
         ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
+        { href: '/operations/freezes', label: 'Deployment freezes', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
           { href: '/integrations', label: 'Health' },
@@ -1680,7 +1698,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               {profileOpen ? (
                 <div className="devops-navbar__profile-menu" id="devops-profile-menu" role="menu" aria-label="Account" ref={profileMenuRef}>
                   <div className="devops-navbar__profile-head" role="presentation">
-                    <strong>{user ? user.username || 'Signed in' : (sessionError ? 'Session expired' : 'Checking session…')}</strong>
+                    <strong>{user ? user.username || 'Signed in' : (sessionError || sessionReady ? 'Session expired' : 'Checking session…')}</strong>
                     <span>{roleLabel || (user ? 'Role loading' : 'Session')}</span>
                   </div>
                   <Link href="/profile" role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
@@ -1764,12 +1782,11 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         </div>
         <main id="main-content" tabIndex={-1} className="devops-main-new ig-page">
           {sessionError ? (
-            <div className="alert alert-error" role="alert">
-              <span>{sessionError}</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.location.reload()}>
-                Retry
-              </button>
-            </div>
+            <LoadState
+              sessionExpired={!user && /session expired/i.test(sessionError)}
+              failure={!user && /session expired/i.test(sessionError) ? null : { label: 'session', message: sessionError }}
+              onRetry={() => window.location.reload()}
+            />
           ) : null}
           <PortalErrorBoundary>{children}</PortalErrorBoundary>
         </main>

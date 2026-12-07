@@ -220,11 +220,13 @@ func sectionForPath(path string) string {
 		return "desk-or-requests"
 	case strings.HasPrefix(path, "/api/devops/integrations/health"):
 		return "integrations-health"
+	case strings.HasPrefix(path, "/api/devops/freezes"):
+		// Banner on Overview/Changes needs GET for daily users; create stays manager-gated in the handler.
+		return "sre"
 	case strings.HasPrefix(path, "/api/oncall/"),
 		strings.HasPrefix(path, "/api/devops/oncall"),
 		strings.HasPrefix(path, "/api/expiry/"),
 		strings.HasPrefix(path, "/api/maintenance/"),
-		strings.HasPrefix(path, "/api/devops/freezes"),
 		strings.HasPrefix(path, "/api/devops/runbooks"),
 		strings.HasPrefix(path, "/api/devops/notification-settings"),
 		strings.HasPrefix(path, "/api/devops/approval-notification-analytics"),

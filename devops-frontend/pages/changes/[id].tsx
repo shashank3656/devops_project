@@ -30,6 +30,7 @@ import {
 } from '@infragate/ui';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import LinkedJiraWork from '../../components/LinkedJiraWork';
+import { changeIsFrozen, type DeploymentFreeze } from '../../lib/deploymentFreezes';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const CHANGE_LIFECYCLE_STEPS = [
@@ -171,6 +172,7 @@ export default function ChangeDetailPage() {
   const [plannedStart, setPlannedStart] = useState('');
   const [plannedEnd, setPlannedEnd] = useState('');
   const [reloadAt, setReloadAt] = useState(0);
+  const [freezes, setFreezes] = useState<DeploymentFreeze[]>([]);
   const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
   const id = Array.isArray(router.query.id) ? router.query.id[0] : router.query.id;
   const resourceId = parsePortalNumericId(id);
@@ -381,6 +383,33 @@ export default function ChangeDetailPage() {
       .catch(() => setScopeProjects([]));
   }, [apiUrl, isManager, item]);
 
+  useEffect(() => {
+    const authToken = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!apiUrl || !authToken) {
+      setFreezes([]);
+      return;
+    }
+    const params = new URLSearchParams();
+    if (item?.project_id) params.set('project_id', String(item.project_id));
+    if (item?.environment) params.set('environment', item.environment);
+    const query = params.toString();
+    let cancelled = false;
+    portalFetch(buildPortalApiUrl(apiUrl, query ? `/api/devops/freezes?${query}` : '/api/devops/freezes'), { token: authToken })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (cancelled) return;
+        setFreezes(Array.isArray(body?.freezes) ? body.freezes : []);
+      })
+      .catch(() => {
+        if (!cancelled) setFreezes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, item?.environment, item?.project_id]);
+
+  const frozen = useMemo(() => (item ? changeIsFrozen(item, freezes) : false), [freezes, item]);
+
   const detailActions = useMemo(() => {
     if (!item) return undefined;
     const base = buildChangeDetailActions(item, {
@@ -454,6 +483,7 @@ export default function ChangeDetailPage() {
                 {item.priority ? <StatusBadge kind="priority" value={item.priority} /> : null}
                 {item.risk_level ? <StatusBadge kind="risk" value={item.risk_level} label={`Risk ${item.risk_level}`} /> : null}
                 {!changeScopeIncomplete(item) && item.environment ? <StatusBadge kind="environment" value={item.environment} /> : null}
+                {frozen ? <StatusBadge kind="status" value="Frozen" tone="danger" /> : null}
               </>
             ) : null
           }

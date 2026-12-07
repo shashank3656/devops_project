@@ -2098,6 +2098,14 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "recent-changes") {
+		handleIncidentRecentChanges(w, r, *current)
+		return
+	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "link-change") {
+		handleIncidentLinkChange(w, r, managerID, id)
+		return
+	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "rollback") {
 		if r.Method != "POST" {
 			writeMethodNotAllowed(w, r)
@@ -2143,22 +2151,23 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		TeamID           *int   `json:"team_id"`
-		Severity         string `json:"severity"`
-		Status           string `json:"status"`
-		EscalationLevel  string `json:"escalation_level"`
-		OwnerUserID      *int   `json:"owner_user_id"`
-		Summary          string `json:"summary"`
-		Notes            string `json:"notes"`
-		Major            *bool  `json:"major"`
-		StatusNote       string `json:"status_note"`
-		SilenceMinutes   int    `json:"silence_minutes"`
-		CallerUserID     int    `json:"caller_user_id"`
-		Category         string `json:"category"`
-		Subcategory      string `json:"subcategory"`
-		ParentIncidentID int    `json:"parent_incident_id"`
-		ConferenceURL    string `json:"conference_url"`
-		ConferenceNotes  string `json:"conference_notes"`
+		TeamID            *int   `json:"team_id"`
+		Severity          string `json:"severity"`
+		Status            string `json:"status"`
+		EscalationLevel   string `json:"escalation_level"`
+		OwnerUserID       *int   `json:"owner_user_id"`
+		Summary           string `json:"summary"`
+		Notes             string `json:"notes"`
+		Major             *bool  `json:"major"`
+		StatusNote        string `json:"status_note"`
+		SilenceMinutes    int    `json:"silence_minutes"`
+		CallerUserID      int    `json:"caller_user_id"`
+		Category          string `json:"category"`
+		Subcategory       string `json:"subcategory"`
+		ParentIncidentID  int    `json:"parent_incident_id"`
+		ConferenceURL     string `json:"conference_url"`
+		ConferenceNotes   string `json:"conference_notes"`
+		SuspectedChangeID *int   `json:"suspected_change_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid payload", err)
@@ -2208,6 +2217,14 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		_, _ = execContext(`UPDATE request_incidents SET silenced_until = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, id, until)
 		if refreshed, err := getRequestIncidentByID(id); err == nil && refreshed != nil {
 			item = refreshed
+		}
+	}
+	if body.SuspectedChangeID != nil && *body.SuspectedChangeID > 0 {
+		if linked, linkErr := linkIncidentSuspectedChange(id, *body.SuspectedChangeID, managerID); linkErr == nil && linked != nil {
+			item = linked
+		} else if linkErr != nil {
+			writeAPIError(w, r, http.StatusBadRequest, linkErr.Error(), linkErr)
+			return
 		}
 	}
 	if body.Major != nil || strings.TrimSpace(body.StatusNote) != "" {

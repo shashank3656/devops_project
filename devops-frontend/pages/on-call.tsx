@@ -21,7 +21,8 @@ import {
   weekdayShort,
 } from '../lib/onCallMonth';
 import { InspectorDrawer, SavedViews, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
-import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, asOperationalView, operationalViewLabels, type OperationalView } from '../lib/operationalViews';
+import OperationalViewToggles from '../components/OperationalViewToggles';
+import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, operationalViewLabels, type OperationalView } from '../lib/operationalViews';
 
 const TOKEN_KEY = 'devops_token';
 const USER_KEY = 'devops_user';
@@ -758,34 +759,7 @@ export default function OnCallPage() {
         ) : null}
         {note ? <div className="alert alert-success">{note}</div> : null}
 
-        <SavedViews<OperationalView>
-          storageKey={OPERATIONS_STORAGE_KEY}
-          current={{ team, environment: scope.environment, mine: mineOnly ? '1' : '', unassigned: unassignedOnly ? '1' : '' }}
-          onApply={(next) => {
-            const view = asOperationalView(next);
-            setTeam(view.team);
-            setMineOnly(view.mine === '1');
-            setUnassignedOnly(view.unassigned === '1');
-            if (view.environment) updateScope({ environment: view.environment });
-          }}
-          presets={OPERATIONS_VIEW_PRESETS}
-          canSave={Boolean(team || mineOnly || unassignedOnly || scope.environment)}
-          serverViews={savedViewsReady ? remoteViews : undefined}
-          onServerSave={saveRemote}
-          onServerDelete={deleteRemote}
-        />
-        <div className="oncall-applied-filters" aria-label="Applied filters">
-          <span className="oncall-applied-filters__label">Applied</span>
-          {appliedFilterLabels.length ? appliedFilterLabels.map((label) => (
-            <span key={label} className="oncall-applied-filters__chip">{label}</span>
-          )) : (
-            <span className="oncall-applied-filters__chip">All teams</span>
-          )}
-          {pageFiltersActive ? (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>Reset filters</button>
-          ) : null}
-        </div>
-
+        {/* Summary counts stay above filters (SHA-52). */}
         <section className="portal-stat-grid portal-stat-grid--three oncall-summary" aria-label="On-call summary">
           <button type="button" className="portal-stat-card" onClick={goToday}>
             <span className="portal-stat-card__label">Teams covered</span>
@@ -803,6 +777,49 @@ export default function OnCallPage() {
             <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Review gaps' : `Review gaps · ${scoreCopy}`}</p>
           </button>
         </section>
+
+        <OperationalViewToggles
+          current={asOperationalView({
+            team,
+            environment: scope.environment,
+            mine: mineOnly ? '1' : '',
+            unassigned: unassignedOnly ? '1' : '',
+          })}
+          onChange={(next) => {
+            setTeam(next.team);
+            setMineOnly(next.mine === '1');
+            setUnassignedOnly(next.unassigned === '1');
+            if (next.environment !== scope.environment) updateScope({ environment: next.environment });
+          }}
+        />
+
+        <SavedViews<OperationalView>
+          storageKey={OPERATIONS_STORAGE_KEY}
+          current={{ team, environment: scope.environment, mine: mineOnly ? '1' : '', unassigned: unassignedOnly ? '1' : '' }}
+          onApply={(next) => {
+            const view = asOperationalView(next);
+            setTeam(view.team);
+            setMineOnly(view.mine === '1');
+            setUnassignedOnly(view.unassigned === '1');
+            if (view.environment !== scope.environment) updateScope({ environment: view.environment });
+          }}
+          presets={[]}
+          canSave={Boolean(team || mineOnly || unassignedOnly || scope.environment)}
+          serverViews={savedViewsReady ? remoteViews : undefined}
+          onServerSave={saveRemote}
+          onServerDelete={deleteRemote}
+        />
+        <div className="oncall-applied-filters" aria-label="Applied filters">
+          <span className="oncall-applied-filters__label">Applied</span>
+          {appliedFilterLabels.length ? appliedFilterLabels.map((label) => (
+            <span key={label} className="oncall-applied-filters__chip">{label}</span>
+          )) : (
+            <span className="oncall-applied-filters__chip">All teams</span>
+          )}
+          {pageFiltersActive ? (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>Reset filters</button>
+          ) : null}
+        </div>
         {pageLoad.length > 0 ? (
           <p className="access-hint" role="status">
             Last 30 days page load:{' '}

@@ -5,12 +5,15 @@ export default function FreshnessIndicator({
   updatedAt,
   live = false,
   loading = false,
+  refreshFailed = false,
   onRefresh,
   label = 'Data',
 }: {
   updatedAt: Date | number | string | null;
   live?: boolean;
   loading?: boolean;
+  /** Keep showing the last good timestamp when a background refresh fails (SHA-51). */
+  refreshFailed?: boolean;
   onRefresh?: () => void;
   label?: string;
 }) {
@@ -28,7 +31,23 @@ export default function FreshnessIndicator({
         ? new Date(updatedAt).toISOString()
         : updatedAt || '';
   const relative = iso ? formatRelativeTime(iso) : '';
-  const text = loading ? 'Refreshing…' : live ? `Live · Updated ${relative || 'just now'}` : relative ? `Updated ${relative}` : 'Not refreshed yet';
+  const clock =
+    updatedAt instanceof Date
+      ? updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : typeof updatedAt === 'number'
+        ? new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : updatedAt
+          ? new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : '';
+  const text = loading
+    ? 'Refreshing…'
+    : refreshFailed && clock
+      ? `Last updated ${clock} · refresh failed`
+      : live
+        ? `Live · Updated ${relative || 'just now'}`
+        : relative
+          ? `Updated ${relative}`
+          : 'Not refreshed yet';
 
   // Only put "·" before Refresh when the text already carries a timestamp (not while "Refreshing…").
   const showRefreshSep = Boolean(onRefresh) && !loading && Boolean(relative || live);

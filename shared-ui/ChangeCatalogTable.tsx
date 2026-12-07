@@ -22,6 +22,10 @@ export interface ChangeCatalogRow {
   cab_status?: string;
   linked_incidents?: number;
   created_at?: string;
+  cab_window_start?: string | null;
+  cab_window_end?: string | null;
+  project_id?: number;
+  frozen?: boolean;
 }
 
 function changeNumber(row: ChangeCatalogRow): string {
@@ -72,7 +76,12 @@ export function buildChangeCatalogColumns(options?: { showRisk?: boolean }): Dat
     {
       id: 'status',
       header: 'Status',
-      cell: (item) => <StatusBadge kind="status" value={item.status || 'Unknown'} />,
+      cell: (item) => (
+        <span className="ig-cell-stack">
+          <StatusBadge kind="status" value={item.status || 'Unknown'} />
+          {item.frozen ? <StatusBadge kind="status" value="Frozen" tone="danger" /> : null}
+        </span>
+      ),
     },
     { id: 'created', header: 'Created', cell: (item) => (item.created_at ? <RelativeTime value={item.created_at} /> : 'Unknown') },
     { id: 'incidents', header: 'Incidents', align: 'right', className: 'ig-col-num', cell: (item) => (typeof item.linked_incidents === 'number' ? String(item.linked_incidents) : 'Unknown') },

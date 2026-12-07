@@ -9,13 +9,18 @@ import { CHANGE_DRAFT_KEY } from '../../lib/returnPath';
 import { ITSM_PRIORITIES } from '../../lib/itsm';
 import { asRecord, getString } from '../../lib/payload';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
-import { readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
+import { buildPortalApiUrl, portalFetch, readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
 import { expireSession } from '../../lib/sessionExpiry';
 import { focusField } from '../../lib/focusField';
 import { saveSubmissionResult } from '../../lib/submissionResult';
 import BlockedAction from '../../components/BlockedAction';
 import { useBrowserTimeZoneLabel } from '../../lib/useBrowserTimeZoneLabel';
 import { inventoryServicesPath } from '../../lib/sreMonitoring';
+import {
+  freezeMatchesScope,
+  formatFreezeUntil,
+  type DeploymentFreeze,
+} from '../../lib/deploymentFreezes';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const DEVOPS_USER_KEY = 'devops_user';
@@ -153,11 +158,20 @@ export default function NewChangeRequestPage() {
   const [error, setError] = useState('');
   const [warnings, setWarnings] = useState<string[]>([]);
   const [pendingScope, setPendingScope] = useState<WorkspaceScope | null>(null);
+  const [freezes, setFreezes] = useState<DeploymentFreeze[]>([]);
 
   const selectedService = useMemo(
     () => services.find((item) => String(item.id) === serviceId) || null,
     [services, serviceId],
   );
+  const matchingFreezes = useMemo(() => {
+    if (!environment.trim() && !selectedService) return [];
+    return freezes.filter((freeze) => freeze.active && freezeMatchesScope(freeze, {
+      projectId,
+      environment,
+      service: selectedService?.service,
+    }));
+  }, [environment, freezes, projectId, selectedService]);
   const draftDirty = Boolean(title.trim() || summary.trim() || impact.trim() || backoutPlan.trim() || serviceId || sha.trim());
   const { allowLeave } = useUnsavedChanges(draftDirty);
   const servicesForProject = projectId
@@ -200,6 +214,31 @@ export default function NewChangeRequestPage() {
       .catch(() => setError('Failed to load change form options'))
       .finally(() => setLoading(false));
   }, [apiUrl]);
+
+  useEffect(() => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!apiUrl || !token) {
+      setFreezes([]);
+      return;
+    }
+    const params = new URLSearchParams();
+    if (projectId) params.set('project_id', projectId);
+    if (environment.trim()) params.set('environment', environment.trim());
+    const query = params.toString();
+    let cancelled = false;
+    portalFetch(buildPortalApiUrl(apiUrl, query ? `/api/devops/freezes?${query}` : '/api/devops/freezes'), { token })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (cancelled) return;
+        setFreezes(Array.isArray(body?.freezes) ? body.freezes : []);
+      })
+      .catch(() => {
+        if (!cancelled) setFreezes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, environment, projectId]);
 
   useEffect(() => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -556,6 +595,16 @@ export default function NewChangeRequestPage() {
                     <p className="form-section__copy">The service list is Service inventory for that project. Choose the target environment so freezes, promotion gates, and clash checks can apply. The title is not used as scope.</p>
                   </details>
                 )}
+                {matchingFreezes.length ? (
+                  <div className="alert alert-warning" role="status">
+                    Deploys are frozen in {matchingFreezes[0].environment || environment || 'this environment'}
+                    {matchingFreezes[0].ends_at ? ` until ${formatFreezeUntil(matchingFreezes[0].ends_at)}` : ''}
+                    {' · '}
+                    Reason: {(matchingFreezes[0].reason || 'Deployment freeze').trim()}
+                    {' · '}
+                    <Link href="/operations/freezes">View freezes</Link>
+                  </div>
+                ) : null}
                 <div className="portal-form-grid">
                   <label className="label">
                     Project<span className="form-req" aria-hidden="true"> *</span>

@@ -106,6 +106,7 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/cost/savings',
   '/cost/kubernetes',
   '/cost/configuration',
+  '/operations/freezes',
   '/operations/webhooks',
   '/operations/webhooks/new',
   '/portal-access',

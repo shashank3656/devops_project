@@ -10,8 +10,11 @@ export type OperationalView = {
   unassigned: string;
 };
 
+/** Separate toggleable presets — not one combined sentence (SHA-52). */
 export const OPERATIONS_VIEW_PRESETS: SavedView<OperationalView>[] = [
-  { name: 'My team · Production · Unassigned', filters: { team: 'mine', environment: 'prod', mine: '', unassigned: '1' } },
+  { name: 'My team', filters: { team: 'mine', environment: '', mine: '', unassigned: '' } },
+  { name: 'Production', filters: { team: '', environment: 'prod', mine: '', unassigned: '' } },
+  { name: 'Unassigned', filters: { team: '', environment: '', mine: '', unassigned: '1' } },
 ];
 
 export function emptyOperationalView(): OperationalView {
@@ -48,4 +51,32 @@ export function operationalViewLabels(view: OperationalView): string[] {
   if (view.mine === '1') labels.push('My shifts');
   if (view.unassigned === '1') labels.push('Unassigned');
   return labels;
+}
+
+/** Whether a single-dimension preset is currently on (SHA-52). */
+export function isOperationalPresetActive(current: OperationalView, preset: OperationalView): boolean {
+  if (preset.team) return current.team === preset.team;
+  if (preset.environment) {
+    const wanted = preset.environment.trim().toLowerCase();
+    const actual = current.environment.trim().toLowerCase();
+    if (wanted === 'prod' || wanted === 'production') return actual === 'prod' || actual === 'production' || actual.startsWith('prod');
+    return actual === wanted;
+  }
+  if (preset.unassigned) return current.unassigned === preset.unassigned;
+  if (preset.mine) return current.mine === preset.mine;
+  return false;
+}
+
+/** Toggle one preset dimension into the current view (SHA-52). */
+export function toggleOperationalPreset(current: OperationalView, preset: OperationalView): OperationalView {
+  const next = { ...current };
+  if (preset.team) next.team = current.team === preset.team ? '' : preset.team;
+  if (preset.environment) {
+    next.environment = isOperationalPresetActive(current, { ...emptyOperationalView(), environment: preset.environment })
+      ? ''
+      : preset.environment;
+  }
+  if (preset.unassigned) next.unassigned = current.unassigned === preset.unassigned ? '' : preset.unassigned;
+  if (preset.mine) next.mine = current.mine === preset.mine ? '' : preset.mine;
+  return next;
 }

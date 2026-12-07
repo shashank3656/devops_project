@@ -30,6 +30,7 @@ export const SECTION_PAGES: { section: SectionKey; key: string; label: string }[
   { section: 'operations', key: 'external-status', label: 'External Status' },
   { section: 'operations', key: 'k8s-failures', label: 'Kubernetes failures' },
   { section: 'operations', key: 'maintenance', label: 'Maintenance' },
+  { section: 'operations', key: 'freezes', label: 'Deployment freezes' },
   { section: 'operations', key: 'reports', label: 'Reports' },
   { section: 'operations', key: 'webhooks', label: 'Webhooks' },
   { section: 'cost', key: 'cost', label: 'Cost overview' },

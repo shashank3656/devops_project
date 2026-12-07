@@ -124,18 +124,24 @@ export type PortalFetchInit = RequestInit & {
  */
 export async function portalFetch(input: string, init: PortalFetchInit = {}): Promise<Response> {
   const safeUrl = assertPortalApiUrl(input);
-  const { token, timeoutMs = 30000, ...rest } = init;
+  const { token, timeoutMs = 12000, ...rest } = init;
   const headers = new Headers(rest.headers);
   if (token && token !== 'undefined') {
     headers.set('Authorization', `Bearer ${token}`);
   }
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (rest.signal) {
+    if (rest.signal.aborted) controller.abort();
+    else rest.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
   const timer =
     typeof window !== 'undefined' ? window.setTimeout(() => controller.abort(), timeoutMs) : undefined;
   try {
-    return await fetch(safeUrl, { ...rest, headers, signal: rest.signal ?? controller.signal });
+    return await fetch(safeUrl, { ...rest, headers, signal: controller.signal });
   } finally {
     if (timer !== undefined) window.clearTimeout(timer);
+    rest.signal?.removeEventListener('abort', onExternalAbort);
   }
 }
 

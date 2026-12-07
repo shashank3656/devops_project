@@ -1,20 +1,25 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ColumnChooser,
   CopyButton,
   DataTable,
   EmptyState,
   FreshnessIndicator,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
   InspectorDrawer,
   PageFilters,
   RelativeTime,
   SavedViews,
   StatusBadge,
+  buildPortalApiUrl,
+  portalFetch,
   useSavedFilterViews,
   type ColumnChooserOption,
   type DataTableColumn,
+  type LoadFailure,
   type SavedView,
   type StatusBadgeTone,
 } from '@infragate/ui';
@@ -27,12 +32,13 @@ import { asRecord, getString } from '../lib/payload';
 import { expireSession } from '../lib/sessionExpiry';
 import { statTileValue } from '../lib/statDisplay';
 import BlockedAction from '../components/BlockedAction';
-import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, environmentMatches } from '../lib/operationalViews';
+import OperationalViewToggles from '../components/OperationalViewToggles';
+import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, environmentMatches } from '../lib/operationalViews';
 
 type IncidentView = { team: string; environment: string; mine: string; unassigned: string; severity: string; status: string };
 
+/** Page-specific saved views only — operational dims use separate toggles (SHA-52). */
 const INCIDENT_VIEW_PRESETS: SavedView<IncidentView>[] = [
-  ...OPERATIONS_VIEW_PRESETS.map((preset) => ({ name: preset.name, filters: { ...preset.filters, severity: '', status: '' } })),
   { name: 'Active & owned', filters: { team: '', environment: '', mine: '1', unassigned: '', severity: '', status: 'in_progress' } },
   { name: 'Assigned to me', filters: { team: '', environment: '', mine: '1', unassigned: '', severity: '', status: '' } },
   { name: 'Open incidents', filters: { team: '', environment: '', mine: '', unassigned: '', severity: '', status: 'new' } },
@@ -283,9 +289,12 @@ export default function DevOpsIncidentsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [notice, setNotice] = useState('');
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const hasLoadedIncidents = useRef(false);
 
   const displayedIncidentNumber =
     currentIncidentNumber || (editingId ? `INC${String(editingId).padStart(7, '0')}` : '');
@@ -662,23 +671,25 @@ export default function DevOpsIncidentsPage() {
       clearSessionAndRedirect();
       return;
     }
-    if (!silent) setLoading(true);
-    setError('');
+    if (!silent) {
+      setLoading(true);
+      setLoadFailure(null);
+    }
+    const params = new URLSearchParams();
+    if (activeStatusFilter) params.set('status', activeStatusFilter);
+    const query = params.toString() ? `?${params}` : '';
+    const listUrl = buildPortalApiUrl(apiUrl, `/api/devops/incidents${query}`);
     try {
-      const params = new URLSearchParams();
-      if (activeStatusFilter) params.set('status', activeStatusFilter);
-      const query = params.toString() ? `?${params}` : '';
-      const response = await fetch(`${apiUrl}/api/devops/incidents${query}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await portalFetch(listUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
       if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
       const data = asRecord(await response.json().catch(() => ({})));
       if (storedIsAdmin()) {
-        const adminResponse = await fetch(`${apiUrl}/api/admin/incidents${query}`, {
-          headers: { Authorization: `Bearer ${token}` },
+        const adminResponse = await portalFetch(buildPortalApiUrl(apiUrl, `/api/admin/incidents${query}`), {
+          token,
+          timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
         });
         if (adminResponse.ok) {
           const adminData = asRecord(await adminResponse.json().catch(() => ({})));
@@ -686,14 +697,39 @@ export default function DevOpsIncidentsPage() {
         }
       }
       if (!response.ok && !Array.isArray(data.incidents)) {
-        throw new Error(getString(data.error, 'Failed to load incidents'));
+        const failure: LoadFailure = {
+          label: 'incidents',
+          status: response.status,
+          url: listUrl,
+          message: getString(data.error, 'Failed to load incidents'),
+        };
+        if (silent && hasLoadedIncidents.current) {
+          setRefreshFailed(true);
+          return;
+        }
+        setLoadFailure(failure);
+        return;
       }
       setTeams(normalizeTeams(data.teams));
       setMembersByTeam(normalizeMembersByTeam(data.team_members_by_team));
       setIncidents(normalizeIncidents(data.incidents));
+      hasLoadedIncidents.current = true;
       setUpdatedAt(new Date());
+      setLoadFailure(null);
+      setRefreshFailed(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load incidents');
+      const timedOut = err instanceof Error && err.name === 'AbortError';
+      const failure: LoadFailure = {
+        label: 'incidents',
+        status: timedOut ? 'timed out' : undefined,
+        url: listUrl,
+        message: timedOut ? 'timed out' : (err instanceof Error ? err.message : 'Failed to load incidents'),
+      };
+      if (silent && hasLoadedIncidents.current) {
+        setRefreshFailed(true);
+        return;
+      }
+      setLoadFailure(failure);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -927,8 +963,10 @@ export default function DevOpsIncidentsPage() {
           </div>
         </div>
 
+        {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadData()} /> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
+        {/* Summary counts stay above filters and the table (SHA-52). */}
         <section className="devops-incident-strip" aria-busy={loading}>
           <div className="devops-incident-pill">
             <span className="devops-incident-pill__label">Visible incidents</span>
@@ -947,6 +985,23 @@ export default function DevOpsIncidentsPage() {
             <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.assigned)}</strong>
           </div>
         </section>
+
+        <OperationalViewToggles
+          current={asOperationalView({
+            team: activeTeamFilter,
+            environment: activeEnvironmentFilter,
+            mine: activeMine ? '1' : '',
+            unassigned: activeUnassigned ? '1' : '',
+          })}
+          onChange={(next) => updateQueueFilters({
+            team: next.team,
+            environment: next.environment,
+            mine: next.mine,
+            unassigned: next.unassigned,
+            severity: activeSeverityFilter,
+            status: activeStatusFilter,
+          })}
+        />
 
         <SavedViews<IncidentView>
           storageKey={OPERATIONS_STORAGE_KEY}
@@ -1082,8 +1137,9 @@ export default function DevOpsIncidentsPage() {
               hidden={hiddenColumns}
               onChange={setHiddenColumns}
             />
-            <FreshnessIndicator updatedAt={updatedAt} live loading={loading} onRefresh={() => void loadData()} label="Incidents" />
+            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} onRefresh={() => void loadData()} label="Incidents" />
           </div>
+          {loadFailure && !loading ? null : (
           <DataTable
             columns={visibleIncidentColumns}
             rows={filteredIncidents}
@@ -1112,6 +1168,7 @@ export default function DevOpsIncidentsPage() {
             }
             onRowOpen={(incident) => setPreview(incident)}
           />
+          )}
         </section>
         <InspectorDrawer
           open={Boolean(preview)}

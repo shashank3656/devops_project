@@ -85,6 +85,7 @@ func devopsGuardedActionContextHandler(w http.ResponseWriter, r *http.Request) {
 	action := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("action")))
 	projectID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("project_id")))
 	requestID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("request_id")))
+	changeID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("change_id")))
 	cloudAccountID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("cloud_account_id")))
 	environment := strings.TrimSpace(r.URL.Query().Get("environment"))
 	image := strings.TrimSpace(r.URL.Query().Get("image"))
@@ -102,7 +103,11 @@ func devopsGuardedActionContextHandler(w http.ResponseWriter, r *http.Request) {
 	case "promote":
 		ctx = buildPromoteGuardedContext(userID, requestID)
 	case "rollback":
-		ctx = buildRollbackGuardedContext(userID, requestID)
+		if changeID > 0 {
+			ctx = buildChangeRollbackGuardedContext(userID, changeID)
+		} else {
+			ctx = buildRollbackGuardedContext(userID, requestID)
+		}
 	case "disable_cloud_account":
 		ctx = buildDisableCloudAccountGuardedContext(userID, cloudAccountID)
 	default:
@@ -231,6 +236,66 @@ func buildPromoteGuardedContext(userID, requestID int) guardedActionContext {
 			ctx.CanAct = false
 			ctx.BlockReason = firstNonEmpty(strings.TrimSpace(gate.ReviewMessage), "Deployment gate approval is required before promotion.")
 		}
+	}
+	return ctx
+}
+
+func buildChangeRollbackGuardedContext(userID, changeID int) guardedActionContext {
+	ctx := guardedActionContext{
+		Action:        "rollback",
+		CanAct:        devopsUserIsManager(userID),
+		OpenIncidents: []guardedIncidentBrief{},
+	}
+	if !ctx.CanAct {
+		ctx.BlockReason = "DevOps manager access is required to prepare rollbacks."
+		return ctx
+	}
+	if changeID <= 0 {
+		ctx.CanAct = false
+		ctx.BlockReason = "Change id is required."
+		return ctx
+	}
+	change, err := getChangeRequestByID(changeID)
+	if err != nil || change == nil {
+		ctx.CanAct = false
+		ctx.BlockReason = "Change not found."
+		return ctx
+	}
+	if change.ProjectID != nil && *change.ProjectID > 0 {
+		if project, err := getProjectCatalogByID(*change.ProjectID); err != nil || project == nil || !devopsUserCanViewProject(userID, *project) {
+			ctx.CanAct = false
+			ctx.BlockReason = "You do not have access to this change."
+			return ctx
+		}
+	}
+	previous := strings.TrimSpace(change.PreviousSHA)
+	if previous == "" {
+		ctx.CanAct = false
+		ctx.BlockReason = "This change has no previous_sha to roll back to."
+		return ctx
+	}
+	ctx.Environment = change.Environment
+	ctx.ResourceLabel = firstNonEmpty(change.ChangeNumber, formatChangeNumber(change.ID)) + " · " + strings.TrimSpace(firstNonEmpty(change.Service, change.Repo))
+	ctx.CommitSHA = previous
+	plan, planErr := planChangeSHARollback(0, changeID)
+	if planErr == nil && plan != nil && !plan.Allowed {
+		ctx.CanAct = false
+		ctx.BlockReason = firstNonEmpty(plan.BlockReason, "Rollback is not allowed for this change.")
+		return ctx
+	}
+	if change.ProjectID != nil && *change.ProjectID > 0 {
+		active, reason, ends := activeDeploymentFreeze(change.ProjectID, change.Environment)
+		if !active && isHighControlEnvironment(change.Environment) {
+			if globalReason := activeFreezeReason(); globalReason != "" {
+				active = true
+				reason = globalReason
+			}
+		}
+		ctx.Freeze = guardedFreezeBrief{Active: active, Reason: reason, EndsAt: ends}
+		if active {
+			ctx.Warnings = append(ctx.Warnings, "Deployment freeze is active for "+change.Environment+": "+reason)
+		}
+		ctx.OpenIncidents = listGuardedOpenIncidents(*change.ProjectID, change.Environment, guardedActionMaxIncidents)
 	}
 	return ctx
 }

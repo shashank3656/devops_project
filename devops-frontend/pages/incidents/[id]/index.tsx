@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import DevOpsLayout from '../../../components/DevOpsLayout';
+import IncidentRecentChanges from '../../../components/IncidentRecentChanges';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import ITSMClock from '../../../components/ITSMClock';
 import { INCIDENT_LIFECYCLE_STEPS, INCIDENT_STATES, ITSM_PRIORITIES, IncidentSLA, incidentLifecycleStep, incidentStateValue, normalizeSLA, severityToPriority } from '../../../lib/itsm';
@@ -285,6 +286,23 @@ export default function IncidentReadPage() {
                 Linked problem: <Link href={`/problems/${item.problem_id}`}>{recordReference('PRB', item.problem_id)}</Link>
               </p>
             ) : null}
+
+            <IncidentRecentChanges
+              incidentId={item.id}
+              linkedChangeId={item.suspected_change_id || undefined}
+              onLinked={(changeId, changeNumber) => {
+                setItem((current) =>
+                  current
+                    ? {
+                        ...current,
+                        suspected_change_id: changeId,
+                        suspected_change_number:
+                          changeNumber || current.suspected_change_number || recordReference('CHG', changeId),
+                      }
+                    : current,
+                );
+              }}
+            />
           </section>
         ) : null}
       </div>

@@ -1,23 +1,30 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ColumnChooser,
   CopyButton,
   DataTable,
   EmptyState,
   FreshnessIndicator,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
   InspectorDrawer,
   PageFilters,
   RelativeTime,
+  buildPortalApiUrl,
+  portalFetch,
+  useWorkspaceScope,
   type ColumnChooserOption,
   type DataTableColumn,
+  type LoadFailure,
 } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { rememberService } from '../../lib/recentServices';
 import { ServiceClassBadge } from '../../components/SreServiceWorkspace';
 import { SERVICE_CLASSES, catalogueSliTone, inventoryServicesPath, scheduleModeCopy, scoreDisplay } from '../../lib/sreMonitoring';
+import { environmentMatches } from '../../lib/operationalViews';
 import { serviceDetailHref, serviceTicketHref } from '../../lib/scopeHref';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
@@ -94,10 +101,13 @@ function readTeams(data: { teams?: unknown; owner_teams?: unknown }): OwnerTeam[
 }
 
 async function loadOwnerTeams(apiUrl: string, token: string): Promise<OwnerTeam[]> {
-  const headers = { Authorization: `Bearer ${token}` };
   const [mine, options] = await Promise.all([
-    fetch(`${apiUrl}/api/devops/my-teams`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
-    fetch(`${apiUrl}/api/devops/project-options`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
+    portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/my-teams'), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS })
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({})),
+    portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/project-options'), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS })
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({})),
   ]);
   const byId = new Map<number, OwnerTeam>();
   [...readTeams(mine), ...readTeams(options)].forEach((team) => byId.set(team.id, team));
@@ -121,10 +131,14 @@ function openFindingCount(item: ServiceRow): number {
 export default function ServiceInventoryPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
+  const { scope } = useWorkspaceScope();
+  const envScope = scope.environment.trim();
   const [items, setItems] = useState<ServiceRow[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [teams, setTeams] = useState<OwnerTeam[]>([]);
   const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [ownerTeamId, setOwnerTeamId] = useState('');
@@ -135,6 +149,7 @@ export default function ServiceInventoryPage() {
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [preview, setPreview] = useState<ServiceRow | null>(null);
+  const hasLoadedInventory = useRef(false);
   const projectFilter = router.isReady ? firstQuery(router.query.project_id) : '';
 
   useEffect(() => {
@@ -173,26 +188,42 @@ export default function ServiceInventoryPage() {
       return Promise.resolve();
     }
     if (!filtersReady) return Promise.resolve();
-    if (!silent) setLoading(true);
-    const headers = { Authorization: `Bearer ${token}` };
+    if (!silent) {
+      setLoading(true);
+      setLoadFailure(null);
+    }
+    const servicesUrl = buildPortalApiUrl(apiUrl, inventoryServicesPath());
     return Promise.all([
-      fetch(`${apiUrl}${inventoryServicesPath()}`, { headers }).then(async (res) => {
+      portalFetch(servicesUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS }).then(async (res) => {
         if (expireIfUnauthorized(res.status)) return null;
-        return res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) };
       }),
-      fetch(`${apiUrl}/api/devops/projects`, { headers }).then(async (res) => {
+      portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/projects'), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS }).then(async (res) => {
         if (expireIfUnauthorized(res.status)) return null;
         return res.json().catch(() => ({}));
       }),
       loadOwnerTeams(apiUrl, token),
     ])
-      .then(([servicesData, projectsData, ownerTeams]) => {
-        if (!servicesData) return;
-        if (servicesData?.error && !Array.isArray(servicesData.services)) {
-          setError(servicesData.error || 'Failed to load service inventory');
+      .then(([servicesResult, projectsData, ownerTeams]) => {
+        if (!servicesResult) return;
+        const servicesData = servicesResult.body;
+        if ((servicesData?.error && !Array.isArray(servicesData.services)) || (!servicesResult.ok && !Array.isArray(servicesData?.services))) {
+          const failure: LoadFailure = {
+            label: 'services',
+            status: servicesResult.status,
+            url: servicesUrl,
+            message: servicesData?.error || 'Failed to load service inventory',
+          };
+          if (silent && hasLoadedInventory.current) {
+            setRefreshFailed(true);
+            return;
+          }
+          setLoadFailure(failure);
           return;
         }
-        setError('');
+        setLoadFailure(null);
+        setRefreshFailed(false);
+        hasLoadedInventory.current = true;
         setItems(Array.isArray(servicesData.services) ? servicesData.services as ServiceRow[] : []);
         const list = Array.isArray(projectsData?.projects) ? projectsData.projects : [];
         setProjects(
@@ -207,7 +238,20 @@ export default function ServiceInventoryPage() {
         setTeams(ownerTeams);
         setUpdatedAt(new Date());
       })
-      .catch(() => setError('Failed to load service inventory'))
+      .catch((err) => {
+        const timedOut = err instanceof Error && err.name === 'AbortError';
+        const failure: LoadFailure = {
+          label: 'services',
+          status: timedOut ? 'timed out' : undefined,
+          url: servicesUrl,
+          message: timedOut ? 'timed out' : 'Failed to load service inventory',
+        };
+        if (silent && hasLoadedInventory.current) {
+          setRefreshFailed(true);
+          return;
+        }
+        setLoadFailure(failure);
+      })
       .finally(() => {
         if (!silent) setLoading(false);
       });
@@ -236,6 +280,7 @@ export default function ServiceInventoryPage() {
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return items.filter((item) => {
+      if (envScope && !environmentMatches(item.environment, envScope)) return false;
       if (projectFilter && String(item.project_id || 0) !== projectFilter) return false;
       if (ownerTeamId && !teamMatches(item.team || '', selectedTeam)) return false;
       if (classFilter && (item.criticality || 'unclassified') !== classFilter) return false;
@@ -245,7 +290,17 @@ export default function ServiceInventoryPage() {
       if (!needle) return true;
       return [item.service, item.repo, item.team, item.project_name].join(' ').toLowerCase().includes(needle);
     });
-  }, [classFilter, findingsFilter, items, ownerTeamId, projectFilter, query, selectedTeam]);
+  }, [classFilter, envScope, findingsFilter, items, ownerTeamId, projectFilter, query, selectedTeam]);
+
+  const scopedServices = useMemo(
+    () => (envScope ? items.filter((item) => environmentMatches(item.environment, envScope)) : items),
+    [envScope, items],
+  );
+  const inventorySubtitle = envScope
+    ? `Services in ${envScope} with observability, findings, and configuration.`
+    : 'Services with observability, findings, and configuration.';
+  const catalogueTitle = envScope ? `${envScope} catalogue` : 'Service catalogue';
+  const inventoryHint = envScope ? `${envScope} inventory` : 'Service inventory';
 
   const selectedProject = projects.find((project) => String(project.id) === projectFilter);
   const filterChips = [
@@ -263,8 +318,8 @@ export default function ServiceInventoryPage() {
     if (key === 'findings') setFindingsFilter('');
   };
   const filtering = Boolean(query.trim() || projectFilter || ownerTeamId || classFilter || findingsFilter);
-  const incompleteCount = items.filter(needsSetup).length;
-  const openFindings = items.reduce((sum, item) => sum + openFindingCount(item), 0);
+  const incompleteCount = scopedServices.filter(needsSetup).length;
+  const openFindings = scopedServices.reduce((sum, item) => sum + openFindingCount(item), 0);
 
   const evaluateService = async (item: ServiceRow) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -410,32 +465,34 @@ export default function ServiceInventoryPage() {
           <div>
             <span className="portal-page__eyebrow">Services</span>
             <h1 className="portal-page__title">Service inventory</h1>
-            <p className="portal-page__subtitle">Production services with observability, findings, and configuration.</p>
+            <p className="portal-page__subtitle">{inventorySubtitle}</p>
           </div>
           <Link href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</Link>
         </div>
+        {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadInventory()} /> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
+        {/* Summary counts stay above filters and the table (SHA-52). */}
         <section className="ops-minis" aria-label="Service inventory summary" aria-busy={loading}>
           <article className="ops-mini ops-mini--mint">
             <span>Registered services</span>
-            <strong>{statTileValue(loading, items.length, { error })}</strong>
-            <small>{loading ? 'Loading…' : 'Production inventory'}</small>
+            <strong>{statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}</strong>
+            <small>{loading ? 'Loading…' : inventoryHint}</small>
           </article>
           <article className="ops-mini ops-mini--lilac">
             <span>Needs setup</span>
-            <strong>{statTileValue(loading, incompleteCount, { error })}</strong>
+            <strong>{statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })}</strong>
             <small>{loading ? 'Loading…' : 'Owner, repository, environment, or monitoring missing'}</small>
           </article>
           <Link href="/security/findings?open=1" className="ops-mini ops-mini--blue">
             <span>Open findings</span>
-            <strong>{statTileValue(loading, openFindings, { error })}</strong>
+            <strong>{statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}</strong>
             <small>{loading ? 'Loading…' : 'Critical and warning on this inventory'}</small>
           </Link>
         </section>
         <section className="portal-surface">
           <div className="portal-surface__header">
             <div>
-              <h2 className="portal-surface__title">Production catalogue</h2>
+              <h2 className="portal-surface__title">{catalogueTitle}</h2>
               <p className="portal-surface__subtitle">Open a row for observability, findings, and configuration.</p>
             </div>
           </div>
@@ -493,7 +550,7 @@ export default function ServiceInventoryPage() {
           <PageFilters chips={filterChips} onRemoveChip={removeChip} onClear={filtering ? clearFilters : undefined} />
           <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 0' }}>
             <span className="ig-table-toolbar__count" role="status">
-              {loading ? 'Loading…' : `Showing ${rows.length} of ${items.length} service${items.length === 1 ? '' : 's'}`}
+              {loading ? 'Loading…' : `Showing ${rows.length} of ${scopedServices.length} service${scopedServices.length === 1 ? '' : 's'}`}
             </span>
             <ColumnChooser
               storageKey={SERVICE_COLUMNS_STORAGE_KEY}
@@ -501,8 +558,9 @@ export default function ServiceInventoryPage() {
               hidden={hiddenColumns}
               onChange={setHiddenColumns}
             />
-            <FreshnessIndicator updatedAt={updatedAt} live loading={loading} onRefresh={() => void loadInventory()} label="Service inventory" />
+            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} onRefresh={() => void loadInventory()} label="Service inventory" />
           </div>
+          {loadFailure && !loading ? null : (
           <div className="ig-legacy-table">
             <DataTable<ServiceRow>
               label="Service inventory"
@@ -531,6 +589,7 @@ export default function ServiceInventoryPage() {
               }
             />
           </div>
+          )}
         </section>
         <InspectorDrawer
           open={Boolean(preview)}

@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BulkBar,
   ChangeCatalogTable,
@@ -9,19 +9,27 @@ import {
   CopyButton,
   EmptyState,
   FreshnessIndicator,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
   InspectorDrawer,
   PageFilters,
   SavedViews,
+  buildPortalApiUrl,
+  portalFetch,
   useSavedFilterViews,
   type ChangeCatalogRow,
   type ColumnChooserOption,
+  type LoadFailure,
   type RowKey,
   type SavedView,
 } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import BlockedAction from '../../components/BlockedAction';
+import FreezeBanner from '../../components/FreezeBanner';
+import OperationalViewToggles from '../../components/OperationalViewToggles';
 import { useApiUrl } from '../../context/ApiUrlContext';
-import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, environmentMatches } from '../../lib/operationalViews';
+import { changeIsFrozen, type DeploymentFreeze } from '../../lib/deploymentFreezes';
+import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, asOperationalView, environmentMatches } from '../../lib/operationalViews';
 import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
 
 type ChangeView = { team: string; environment: string; mine: string; unassigned: string; awaiting: string; query: string; status: string; type: string };
@@ -40,8 +48,8 @@ const CHANGE_COLUMN_OPTIONS: ColumnChooserOption[] = [
   { id: 'incidents', label: 'Incidents' },
 ];
 
+/** Page-specific saved views only — operational dims use separate toggles (SHA-52). */
 const CHANGE_VIEW_PRESETS: SavedView<ChangeView>[] = [
-  ...OPERATIONS_VIEW_PRESETS.map((preset) => ({ name: preset.name, filters: { ...preset.filters, query: '', status: '', type: '', awaiting: '' } })),
   // Assignee + open action states — not status=new alone (that hides implementing changes).
   { name: 'Changes awaiting my approval', filters: { team: '', environment: '', mine: '1', unassigned: '', awaiting: '1', query: '', status: '', type: '' } },
   { name: 'Failed changes', filters: { team: '', environment: '', mine: '', unassigned: '', awaiting: '', query: '', status: 'failed', type: '' } },
@@ -96,6 +104,8 @@ interface ChangeRow {
   priority?: string;
   risk_level?: string;
   created_at: string;
+  cab_window_start?: string | null;
+  cab_window_end?: string | null;
 }
 
 export default function ChangesCatalogPage() {
@@ -105,6 +115,8 @@ export default function ChangesCatalogPage() {
   const [loading, setLoading] = useState(true);
   const [bulkActing, setBulkActing] = useState('');
   const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -118,6 +130,8 @@ export default function ChangesCatalogPage() {
   const [copied, setCopied] = useState(false);
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [freezes, setFreezes] = useState<DeploymentFreeze[]>([]);
+  const hasLoadedItems = useRef(false);
   const webhookUrl = `${apiUrl.replace(/\/$/, '')}/api/webhooks/change`;
   const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
   const { remoteViews, ready: savedViewsReady, saveRemote, deleteRemote } = useSavedFilterViews<ChangeView>({
@@ -135,25 +149,30 @@ export default function ChangesCatalogPage() {
       expireSession();
       return;
     }
-    if (!silent) setLoading(true);
-    setError('');
+    if (!silent) {
+      setLoading(true);
+      setLoadFailure(null);
+    }
+    const params = new URLSearchParams();
+    const projectId = queryValue(router.query.project_id);
+    const environment = queryValue(router.query.environment);
+    if (projectId) params.set('project_id', projectId);
+    if (environment) params.set('environment', environment);
+    if (statusFilter) params.set('status', statusFilter);
+    if (typeFilter) params.set('change_type', typeFilter);
+    if (query.trim()) params.set('q', query.trim());
+    const search = params.toString();
+    const listUrl = buildPortalApiUrl(apiUrl, `/api/devops/changes?${search}`);
     try {
-      const params = new URLSearchParams();
-      const projectId = queryValue(router.query.project_id);
-      const environment = queryValue(router.query.environment);
-      if (projectId) params.set('project_id', projectId);
-      if (environment) params.set('environment', environment);
-      if (statusFilter) params.set('status', statusFilter);
-      if (typeFilter) params.set('change_type', typeFilter);
-      if (query.trim()) params.set('q', query.trim());
-      const search = params.toString();
-      const headers = { Authorization: `Bearer ${token}` };
-      const res = await fetch(`${apiUrl}/api/devops/changes?${search}`, { headers });
+      const res = await portalFetch(listUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
       if (expireIfUnauthorized(res.status)) return;
       const data = await res.json().catch(() => ({}));
       let changes = Array.isArray(data?.changes) ? data.changes : [];
       if (storedIsAdmin()) {
-        const adminRes = await fetch(`${apiUrl}/api/admin/changes?${search}`, { headers });
+        const adminRes = await portalFetch(buildPortalApiUrl(apiUrl, `/api/admin/changes?${search}`), {
+          token,
+          timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
+        });
         if (expireIfUnauthorized(adminRes.status)) return;
         if (adminRes.ok) {
           const adminData = await adminRes.json().catch(() => ({}));
@@ -161,13 +180,37 @@ export default function ChangesCatalogPage() {
         }
       }
       if (!res.ok && changes.length === 0) {
-        setError(data?.error || 'Failed to load changes');
+        const failure: LoadFailure = {
+          label: 'changes',
+          status: res.status,
+          url: listUrl,
+          message: data?.error || 'Failed to load changes',
+        };
+        if (silent && hasLoadedItems.current) {
+          setRefreshFailed(true);
+          return;
+        }
+        setLoadFailure(failure);
         return;
       }
+      hasLoadedItems.current = true;
       setItems(changes);
       setUpdatedAt(new Date());
-    } catch {
-      setError('Failed to load changes');
+      setLoadFailure(null);
+      setRefreshFailed(false);
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === 'AbortError';
+      const failure: LoadFailure = {
+        label: 'changes',
+        status: timedOut ? 'timed out' : undefined,
+        url: listUrl,
+        message: timedOut ? 'timed out' : 'Failed to load changes',
+      };
+      if (silent && hasLoadedItems.current) {
+        setRefreshFailed(true);
+        return;
+      }
+      setLoadFailure(failure);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -176,6 +219,36 @@ export default function ChangesCatalogPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const auth = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!apiUrl || !auth) {
+      setFreezes([]);
+      return;
+    }
+    const params = new URLSearchParams();
+    const projectId = queryValue(router.query.project_id);
+    const environment = queryValue(router.query.environment);
+    if (projectId) params.set('project_id', projectId);
+    if (environment) params.set('environment', environment);
+    const query = params.toString();
+    let cancelled = false;
+    portalFetch(buildPortalApiUrl(apiUrl, query ? `/api/devops/freezes?${query}` : '/api/devops/freezes'), {
+      token: auth,
+      timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
+    })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (cancelled) return;
+        setFreezes(Array.isArray(body?.freezes) ? body.freezes : []);
+      })
+      .catch(() => {
+        if (!cancelled) setFreezes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, router.query.environment, router.query.project_id]);
 
   useEffect(() => {
     try {
@@ -235,20 +308,25 @@ export default function ChangesCatalogPage() {
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const username = currentUsername().toLowerCase();
-    return items.filter((item) => {
-      if (!environmentMatches(item.environment, environmentFilter)) return false;
-      if (mine) {
-        const assignee = (item.assignee_username || '').toLowerCase();
-        if (!username || assignee !== username) return false;
-      }
-      if (unassigned && (item.assignee_username || '').trim()) return false;
-      if (awaiting && !AWAITING_ACTION_STATUSES.has(String(item.status || '').toLowerCase())) return false;
-      if (!needle) return true;
-      return `${item.change_number} ${item.repo} ${item.title} ${item.summary || ''} ${item.service} ${item.sha} ${item.pr_number}`
-        .toLowerCase()
-        .includes(needle);
-    });
-  }, [awaiting, environmentFilter, items, mine, query, unassigned]);
+    return items
+      .filter((item) => {
+        if (!environmentMatches(item.environment, environmentFilter)) return false;
+        if (mine) {
+          const assignee = (item.assignee_username || '').toLowerCase();
+          if (!username || assignee !== username) return false;
+        }
+        if (unassigned && (item.assignee_username || '').trim()) return false;
+        if (awaiting && !AWAITING_ACTION_STATUSES.has(String(item.status || '').toLowerCase())) return false;
+        if (!needle) return true;
+        return `${item.change_number} ${item.repo} ${item.title} ${item.summary || ''} ${item.service} ${item.sha} ${item.pr_number}`
+          .toLowerCase()
+          .includes(needle);
+      })
+      .map((item) => ({
+        ...item,
+        frozen: changeIsFrozen(item, freezes),
+      }));
+  }, [awaiting, environmentFilter, freezes, items, mine, query, unassigned]);
 
   const implementedCount = items.filter((item) => item.status === 'implemented' || item.status === 'monitoring' || item.status === 'resolved' || item.status === 'closed').length;
   const failedCount = items.filter((item) => item.status === 'failed').length;
@@ -346,8 +424,11 @@ export default function ChangesCatalogPage() {
           </div>
         </div>
 
+        <FreezeBanner />
+        {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void load()} /> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
 
+        {/* Summary counts stay above filters and the table (SHA-52). */}
         <section className="changes-facts" aria-label="Change summary" aria-busy={loading}>
           <div><span>Changes</span><strong>{loading ? '—' : items.length}</strong></div>
           <div><span>Awaiting approval</span><strong>{loading ? '—' : pendingApprove}</strong></div>
@@ -355,6 +436,22 @@ export default function ChangesCatalogPage() {
           <div><span>Shipped</span><strong>{loading ? '—' : implementedCount}</strong></div>
           <div><span>Failed</span><strong>{loading ? '—' : failedCount}</strong></div>
         </section>
+
+        <OperationalViewToggles
+          // Changes catalog has no team field — keep Production / Unassigned toggles only.
+          presets={OPERATIONS_VIEW_PRESETS.filter((preset) => !preset.filters.team)}
+          current={asOperationalView({
+            team: '',
+            environment: environmentFilter,
+            mine: mine ? '1' : '',
+            unassigned: unassigned ? '1' : '',
+          })}
+          onChange={(next) => {
+            setEnvironmentFilter(next.environment || '');
+            setMine(next.mine === '1');
+            setUnassigned(next.unassigned === '1');
+          }}
+        />
 
         <SavedViews<ChangeView>
           storageKey={OPERATIONS_STORAGE_KEY}
@@ -451,8 +548,9 @@ export default function ChangesCatalogPage() {
               hidden={hiddenColumns}
               onChange={setHiddenColumns}
             />
-            <FreshnessIndicator updatedAt={updatedAt} live loading={loading} onRefresh={() => void load()} label="Changes" />
+            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} onRefresh={() => void load()} label="Changes" />
           </div>
+          {loadFailure && !loading ? null : (
           <ChangeCatalogTable
             rows={visible}
             loading={loading}
@@ -483,6 +581,7 @@ export default function ChangesCatalogPage() {
             }
             onOpen={(item) => setPreview(item)}
           />
+          )}
         </section>
 
         <section className="portal-surface" aria-label="Webhook setup">
