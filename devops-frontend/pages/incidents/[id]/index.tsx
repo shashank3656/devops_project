@@ -233,6 +233,23 @@ export default function IncidentReadPage() {
               <ITSMClock sla={item.sla} />
             </div>
 
+            <IncidentRecentChanges
+              incidentId={item.id}
+              linkedChangeId={item.suspected_change_id || undefined}
+              onLinked={(changeId, changeNumber) => {
+                setItem((current) =>
+                  current
+                    ? {
+                        ...current,
+                        suspected_change_id: changeId,
+                        suspected_change_number:
+                          changeNumber || current.suspected_change_number || recordReference('CHG', changeId),
+                      }
+                    : current,
+                );
+              }}
+            />
+
             {item.notes ? (
               <section className="portal-surface" style={{ marginTop: 16 }}>
                 <h2 className="portal-surface__title">Notes</h2>
@@ -286,23 +303,6 @@ export default function IncidentReadPage() {
                 Linked problem: <Link href={`/problems/${item.problem_id}`}>{recordReference('PRB', item.problem_id)}</Link>
               </p>
             ) : null}
-
-            <IncidentRecentChanges
-              incidentId={item.id}
-              linkedChangeId={item.suspected_change_id || undefined}
-              onLinked={(changeId, changeNumber) => {
-                setItem((current) =>
-                  current
-                    ? {
-                        ...current,
-                        suspected_change_id: changeId,
-                        suspected_change_number:
-                          changeNumber || current.suspected_change_number || recordReference('CHG', changeId),
-                      }
-                    : current,
-                );
-              }}
-            />
           </section>
         ) : null}
       </div>
