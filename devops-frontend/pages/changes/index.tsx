@@ -31,9 +31,9 @@ import OperationalViewToggles from '../../components/OperationalViewToggles';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { changeIsFrozen, type DeploymentFreeze } from '../../lib/deploymentFreezes';
 import {
+  CHANGE_OPERATION_PRESETS,
   OPERATIONS_SCOPE,
   OPERATIONS_STORAGE_KEY,
-  OPERATIONS_VIEW_PRESETS,
   asOperationalView,
   environmentMatches,
   resolveEnvironmentOptions,
@@ -494,8 +494,7 @@ export default function ChangesCatalogPage() {
         </section>
 
         <OperationalViewToggles
-          // Changes catalog has no team field — keep Mine / prod / Unassigned toggles only.
-          presets={OPERATIONS_VIEW_PRESETS.filter((preset) => !preset.filters.team)}
+          presets={CHANGE_OPERATION_PRESETS}
           current={asOperationalView({
             team: '',
             environment: environmentFilter,

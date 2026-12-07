@@ -36,6 +36,7 @@ import { statTileValue } from '../lib/statDisplay';
 import BlockedAction from '../components/BlockedAction';
 import OperationalViewToggles from '../components/OperationalViewToggles';
 import {
+  INCIDENT_OPERATION_PRESETS,
   OPERATIONS_SCOPE,
   OPERATIONS_STORAGE_KEY,
   asOperationalView,
@@ -1071,6 +1072,7 @@ export default function DevOpsIncidentsPage() {
         </section>
 
         <OperationalViewToggles
+          presets={INCIDENT_OPERATION_PRESETS}
           current={asOperationalView({
             team: activeTeamFilter,
             environment: activeEnvironmentFilter,

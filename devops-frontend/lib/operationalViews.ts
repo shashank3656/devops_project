@@ -16,9 +16,27 @@ export type OperationalView = {
 /** Separate toggleable presets — not one combined sentence (SHA-52 / SHA-58). */
 export const OPERATIONS_VIEW_PRESETS: SavedView<OperationalView>[] = [
   { name: 'My team', filters: { team: 'mine', environment: '', mine: '', unassigned: '' } },
-  { name: 'Mine', filters: { team: '', environment: '', mine: '1', unassigned: '' } },
   { name: 'prod', filters: { team: '', environment: 'prod', mine: '', unassigned: '' } },
   { name: 'Unassigned', filters: { team: '', environment: '', mine: '', unassigned: '1' } },
+];
+
+/** Assignee/owner quick filter used on Incidents and Changes (SHA-58). */
+export const OPERATIONS_MINE_PRESET: SavedView<OperationalView> = {
+  name: 'Mine',
+  filters: { team: '', environment: '', mine: '1', unassigned: '' },
+};
+
+export const INCIDENT_OPERATION_PRESETS: SavedView<OperationalView>[] = [
+  OPERATIONS_VIEW_PRESETS[0],
+  OPERATIONS_MINE_PRESET,
+  OPERATIONS_VIEW_PRESETS[1],
+  OPERATIONS_VIEW_PRESETS[2],
+];
+
+export const CHANGE_OPERATION_PRESETS: SavedView<OperationalView>[] = [
+  OPERATIONS_MINE_PRESET,
+  OPERATIONS_VIEW_PRESETS[1],
+  OPERATIONS_VIEW_PRESETS[2],
 ];
 
 export function emptyOperationalView(): OperationalView {
