@@ -571,7 +571,7 @@ export function MyWorkDesk({
               {WORK_KINDS.map((item) => {
                 const section = shownPage.sections.find((entry) => entry.kind === item);
                 return (
-                  <button type="button" className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
+                  <button key={item} type="button" className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
                     {PLAIN_KIND[item]}
                     {section && section.count > 0 ? <small>{section.count}</small> : null}
                   </button>
