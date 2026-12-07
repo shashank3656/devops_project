@@ -17,6 +17,7 @@ import {
   buildPortalApiUrl,
   portalFetch,
   useSavedFilterViews,
+  useWorkspaceScope,
   type ChangeCatalogRow,
   type ColumnChooserOption,
   type LoadFailure,
@@ -29,7 +30,15 @@ import FreezeBanner from '../../components/FreezeBanner';
 import OperationalViewToggles from '../../components/OperationalViewToggles';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { changeIsFrozen, type DeploymentFreeze } from '../../lib/deploymentFreezes';
-import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, OPERATIONS_VIEW_PRESETS, asOperationalView, environmentMatches } from '../../lib/operationalViews';
+import {
+  OPERATIONS_SCOPE,
+  OPERATIONS_STORAGE_KEY,
+  OPERATIONS_VIEW_PRESETS,
+  asOperationalView,
+  environmentMatches,
+  resolveEnvironmentOptions,
+  shortEnvironmentName,
+} from '../../lib/operationalViews';
 import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
 
 type ChangeView = { team: string; environment: string; mine: string; unassigned: string; awaiting: string; query: string; status: string; type: string };
@@ -40,8 +49,10 @@ const AWAITING_ACTION_STATUSES = new Set(['new', 'scheduled', 'implementing', 'm
 const CHANGE_COLUMNS_STORAGE_KEY = 'opstrellis-change-columns';
 const CHANGE_POLL_MS = 45_000;
 const CHANGE_COLUMN_OPTIONS: ColumnChooserOption[] = [
+  { id: 'service', label: 'Service' },
   { id: 'priority', label: 'Priority' },
   { id: 'environment', label: 'Environment' },
+  { id: 'window', label: 'Window' },
   { id: 'risk', label: 'Risk' },
   { id: 'type', label: 'Type' },
   { id: 'created', label: 'Created' },
@@ -111,6 +122,7 @@ interface ChangeRow {
 export default function ChangesCatalogPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
+  const { scope, updateScope } = useWorkspaceScope();
   const [items, setItems] = useState<ChangeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [bulkActing, setBulkActing] = useState('');
@@ -123,7 +135,7 @@ export default function ChangesCatalogPage() {
   const [mine, setMine] = useState(false);
   const [unassigned, setUnassigned] = useState(false);
   const [awaiting, setAwaiting] = useState(false);
-  const [environmentFilter, setEnvironmentFilter] = useState('');
+  const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
   const [preview, setPreview] = useState<ChangeCatalogRow | null>(null);
   const [filtersReady, setFiltersReady] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<RowKey>>(new Set());
@@ -132,6 +144,7 @@ export default function ChangesCatalogPage() {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [freezes, setFreezes] = useState<DeploymentFreeze[]>([]);
   const hasLoadedItems = useRef(false);
+  const environmentFilter = shortEnvironmentName(scope.environment);
   const webhookUrl = `${apiUrl.replace(/\/$/, '')}/api/webhooks/change`;
   const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
   const { remoteViews, ready: savedViewsReady, saveRemote, deleteRemote } = useSavedFilterViews<ChangeView>({
@@ -154,8 +167,8 @@ export default function ChangesCatalogPage() {
       setLoadFailure(null);
     }
     const params = new URLSearchParams();
-    const projectId = queryValue(router.query.project_id);
-    const environment = queryValue(router.query.environment);
+    const projectId = queryValue(router.query.project_id) || scope.projectId;
+    const environment = environmentFilter;
     if (projectId) params.set('project_id', projectId);
     if (environment) params.set('environment', environment);
     if (statusFilter) params.set('status', statusFilter);
@@ -214,7 +227,7 @@ export default function ChangesCatalogPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [apiUrl, query, router.query.environment, router.query.project_id, statusFilter, typeFilter]);
+  }, [apiUrl, environmentFilter, query, router.query.project_id, scope.projectId, statusFilter, typeFilter]);
 
   useEffect(() => {
     void load();
@@ -274,14 +287,17 @@ export default function ChangesCatalogPage() {
     setMine(router.query.mine === '1');
     setUnassigned(router.query.unassigned === '1');
     setAwaiting(router.query.awaiting === '1');
-    setEnvironmentFilter(queryValue(router.query.environment));
+    const fromQuery = shortEnvironmentName(queryValue(router.query.environment));
+    if (fromQuery && fromQuery !== shortEnvironmentName(scope.environment)) {
+      updateScope({ environment: fromQuery });
+    }
     setFiltersReady(true);
-  }, [filtersReady, router.isReady, router.query]);
+  }, [filtersReady, router.isReady, router.query, scope.environment, updateScope]);
 
   useEffect(() => {
     if (!router.isReady || !filtersReady) return;
     const next: Record<string, string> = {};
-    const projectId = queryValue(router.query.project_id);
+    const projectId = queryValue(router.query.project_id) || scope.projectId;
     if (projectId) next.project_id = projectId;
     if (environmentFilter) next.environment = environmentFilter;
     if (statusFilter) next.status = statusFilter;
@@ -299,16 +315,47 @@ export default function ChangesCatalogPage() {
     });
     if (current.toString() === existing.toString()) return;
     void router.replace({ pathname: '/changes', query: next }, undefined, { shallow: true });
-  }, [awaiting, environmentFilter, filtersReady, mine, query, router, statusFilter, typeFilter, unassigned]);
+  }, [awaiting, environmentFilter, filtersReady, mine, query, router, scope.projectId, statusFilter, typeFilter, unassigned]);
 
-  const environmentOptions = useMemo(() => {
-    return Array.from(new Set(items.map((item) => (item.environment || '').trim()).filter((value) => value && value.toLowerCase() !== 'unspecified'))).sort();
-  }, [items]);
+  useEffect(() => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!apiUrl || !token || !scope.projectId) {
+      setCatalogEnvironments([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`${apiUrl}/api/devops/environment-catalog?project_id=${encodeURIComponent(scope.projectId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const names = Array.isArray(data?.environments)
+          ? data.environments.map((row: { name?: string }) => String(row?.name || '').trim()).filter(Boolean)
+          : [];
+        setCatalogEnvironments(names);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogEnvironments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, scope.projectId]);
+
+  const environmentOptions = useMemo(
+    () => resolveEnvironmentOptions(catalogEnvironments, environmentFilter),
+    [catalogEnvironments, environmentFilter],
+  );
+
+  const setEnvironmentFilter = (value: string) => {
+    updateScope({ environment: shortEnvironmentName(value) });
+  };
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const username = currentUsername().toLowerCase();
-    return items
+    const rows = items
       .filter((item) => {
         if (!environmentMatches(item.environment, environmentFilter)) return false;
         if (mine) {
@@ -326,7 +373,16 @@ export default function ChangesCatalogPage() {
         ...item,
         frozen: changeIsFrozen(item, freezes),
       }));
-  }, [awaiting, environmentFilter, freezes, items, mine, query, unassigned]);
+    if (statusFilter.toLowerCase() !== 'scheduled') return rows;
+    return [...rows].sort((left, right) => {
+      const leftStart = left.cab_window_start || '';
+      const rightStart = right.cab_window_start || '';
+      if (leftStart === rightStart) return (left.cab_window_end || '').localeCompare(right.cab_window_end || '');
+      if (!leftStart) return 1;
+      if (!rightStart) return -1;
+      return leftStart.localeCompare(rightStart);
+    });
+  }, [awaiting, environmentFilter, freezes, items, mine, query, statusFilter, unassigned]);
 
   const implementedCount = items.filter((item) => item.status === 'implemented' || item.status === 'monitoring' || item.status === 'resolved' || item.status === 'closed').length;
   const failedCount = items.filter((item) => item.status === 'failed').length;
@@ -338,7 +394,7 @@ export default function ChangesCatalogPage() {
     statusFilter ? { key: 'status', label: 'Status', value: statusFilter } : null,
     typeFilter ? { key: 'type', label: 'Type', value: typeFilter } : null,
     environmentFilter ? { key: 'environment', label: 'Environment', value: environmentFilter } : null,
-    mine ? { key: 'mine', label: 'Assigned', value: 'Me' } : null,
+    mine ? { key: 'mine', label: 'Assigned', value: 'Mine' } : null,
     awaiting ? { key: 'awaiting', label: 'Action', value: 'Awaiting' } : null,
     unassigned ? { key: 'unassigned', label: 'Assignee', value: 'Unassigned' } : null,
   ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
@@ -438,7 +494,7 @@ export default function ChangesCatalogPage() {
         </section>
 
         <OperationalViewToggles
-          // Changes catalog has no team field — keep Production / Unassigned toggles only.
+          // Changes catalog has no team field — keep Mine / prod / Unassigned toggles only.
           presets={OPERATIONS_VIEW_PRESETS.filter((preset) => !preset.filters.team)}
           current={asOperationalView({
             team: '',
@@ -526,15 +582,12 @@ export default function ChangesCatalogPage() {
                 <option value="flag">Feature flag</option>
               </select>
               <select aria-label="Filter by environment" className="input" value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
-                <option value="">All environments</option>
-                <option value="prod">Production</option>
-                {environmentOptions.filter((environment) => !environment.toLowerCase().startsWith('prod')).map((environment) => (
+                <option value="">All envs</option>
+                {environmentOptions.map((environment) => (
                   <option key={environment} value={environment}>{environment}</option>
                 ))}
               </select>
-              <button type="button" className={`btn btn-sm ${mine ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={mine} onClick={() => setMine((value) => !value)}>Mine</button>
               <button type="button" className={`btn btn-sm ${awaiting ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={awaiting} onClick={() => setAwaiting((value) => !value)} title="New, scheduled, implementing, or monitoring">Awaiting action</button>
-              <button type="button" className={`btn btn-sm ${unassigned ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={unassigned} onClick={() => setUnassigned((value) => !value)}>Unassigned</button>
             </div>
           </div>
           <PageFilters chips={filterChips} onRemoveChip={removeChip} onClear={hasFilters ? clearChangeFilters : undefined} />

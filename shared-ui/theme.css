@@ -7209,7 +7209,10 @@ html[data-theme] .portal-page.desk-landing {
 }
 
 .work-waiting-on-you__head {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
   flex: 0 0 auto;
 }
 
@@ -7219,10 +7222,60 @@ html[data-theme] .portal-page.desk-landing {
 
 .work-waiting-on-you__tiles {
   margin: 0;
-  order: 0;
   flex: 0 0 auto;
   max-width: 520px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: grid;
+}
+
+/* Keep Waiting on you (with tiles) first; later siblings never climb above it. */
+.work-page > .work-page__head {
+  order: 0;
+}
+
+.work-page > .work-waiting-on-you {
+  order: 1;
+}
+
+.work-page > .portal-surface,
+.work-page > section,
+.work-page > div:not(.work-waiting-on-you):not(.work-page__head) {
+  order: 2;
+}
+
+/* Summary counts always above filters/tables on list pages (SHA-52). */
+.portal-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.portal-page > .portal-page__header {
+  order: 0;
+}
+
+.portal-page > .portal-page__summary,
+.portal-page > .ops-minis,
+.portal-page > .devops-incident-strip,
+.portal-page > .changes-facts,
+.portal-page > .devops-project-strip {
+  order: 1;
+  margin: 0 0 16px;
+}
+
+.portal-page > .portal-surface,
+.portal-page > .ig-table-card,
+.portal-page > .devops-incident-filter-surface {
+  order: 3;
+}
+
+.portal-page > .ig-views,
+.portal-page > .ig-saved-views,
+.portal-page > .FreezeBanner,
+.portal-page > .ops-notice,
+.portal-page > .alert,
+.portal-page > [class*='LoadState'],
+.portal-page > .bulk-bar {
+  order: 2;
 }
 
 .work-page__head {

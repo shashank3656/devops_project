@@ -6,7 +6,7 @@ import {
   type OperationalView,
 } from '../lib/operationalViews';
 
-/** Separate toggle chips for My team / Production / Unassigned (SHA-52). */
+/** Separate toggle chips for My team / Mine / prod / Unassigned (SHA-52 / SHA-58). */
 export default function OperationalViewToggles({
   current,
   onChange,

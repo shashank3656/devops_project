@@ -13,6 +13,7 @@ import {
   InspectorDrawer,
   PageFilters,
   RelativeTime,
+  StatusBadge,
   buildPortalApiUrl,
   portalFetch,
   useWorkspaceScope,
@@ -23,7 +24,7 @@ import {
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { rememberService } from '../../lib/recentServices';
 import { ServiceClassBadge } from '../../components/SreServiceWorkspace';
-import { SERVICE_CLASSES, catalogueSliTone, inventoryServicesPath, scheduleModeCopy, scoreDisplay } from '../../lib/sreMonitoring';
+import { SERVICE_CLASSES, catalogueSliTone, inventoryServicesPath, scheduleModeCopy, scoreDisplay, serviceHealthLabel } from '../../lib/sreMonitoring';
 import { environmentMatches } from '../../lib/operationalViews';
 import { serviceDetailHref, serviceTicketHref } from '../../lib/scopeHref';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -38,6 +39,7 @@ const SERVICE_COLUMN_OPTIONS: ColumnChooserOption[] = [
   { id: 'project', label: 'Project' },
   { id: 'owner', label: 'Owner team' },
   { id: 'class', label: 'Class' },
+  { id: 'health', label: 'Health' },
   { id: 'findings', label: 'Findings' },
   { id: 'evaluation', label: 'Last evaluation' },
   { id: 'tickets', label: 'Tickets' },
@@ -379,6 +381,14 @@ export default function ServiceInventoryPage() {
       ),
     },
     {
+      id: 'health',
+      header: 'Health',
+      cell: (item) => {
+        const health = serviceHealthLabel(item);
+        return <StatusBadge kind="status" value={health.label} tone={health.tone} />;
+      },
+    },
+    {
       id: 'project',
       header: 'Project',
       cell: (item) => label(item.project_name || ''),
@@ -472,7 +482,7 @@ export default function ServiceInventoryPage() {
         {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadInventory()} /> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
         {/* Summary counts stay above filters and the table (SHA-52). */}
-        <section className="ops-minis" aria-label="Service inventory summary" aria-busy={loading}>
+        <section className="ops-minis portal-page__summary" aria-label="Service inventory summary" aria-busy={loading}>
           <article className="ops-mini ops-mini--mint">
             <span>Registered services</span>
             <strong>{statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}</strong>

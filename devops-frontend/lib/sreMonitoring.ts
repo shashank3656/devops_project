@@ -68,6 +68,31 @@ export function catalogueSliTone(state?: string): string {
   return 'unknown';
 }
 
+export type ServiceHealthLabel = 'Healthy' | 'Degraded' | 'Down' | 'Unknown';
+
+/** Inventory Health column (SHA-57): Unknown only when monitoring is not configured. */
+export function serviceHealthLabel(item: {
+  last_sli_state?: string;
+  grafana_uid?: string;
+  dashboard_url?: string;
+  metrics_url?: string;
+  promql?: string;
+}): { label: ServiceHealthLabel; tone: 'ok' | 'medium' | 'danger' | 'neutral' } {
+  const monitored = Boolean(
+    (item.grafana_uid || '').trim()
+    || (item.dashboard_url || '').trim()
+    || (item.metrics_url || '').trim()
+    || (item.promql || '').trim(),
+  );
+  if (!monitored) return { label: 'Unknown', tone: 'neutral' };
+  const state = (item.last_sli_state || '').trim().toLowerCase();
+  if (state === 'healthy') return { label: 'Healthy', tone: 'ok' };
+  if (state === 'breached' || state === 'down' || state === 'critical') return { label: 'Down', tone: 'danger' };
+  if (state === 'at_risk' || state === 'degraded' || state === 'warning') return { label: 'Degraded', tone: 'medium' };
+  // Monitoring is configured but SLI is inconclusive — treat as degraded, not Unknown.
+  return { label: 'Degraded', tone: 'medium' };
+}
+
 export function budgetDisplay(measurement?: { state?: string; budget_remaining_bps?: number }): string {
   const state = measurement?.state;
   if (!measurement || state === 'query_failed' || state === 'unknown' || state === 'no_traffic' || state === 'disabled' || state === 'stale') {

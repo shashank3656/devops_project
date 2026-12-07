@@ -496,25 +496,25 @@ export function MyWorkDesk({
         <Link href="/service-desk" className="btn btn-secondary">Open service desk</Link>
       </header>
       <div id="waiting-on-you" className="work-waiting-on-you">
+        {/* Tiles live inside the heading block so they cannot sink below Linked Jira (SHA-39). */}
         <header className="work-waiting-on-you__head">
           <div>
             <h2>Waiting on you</h2>
             <p>Tickets, changes, and incidents assigned to you in this scope.</p>
           </div>
+          <section className="ops-minis work-waiting-on-you__tiles" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
+            <article className="ops-mini ops-mini--mint">
+              <span>Assigned</span>
+              <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
+              <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
+            </article>
+            <article className="ops-mini ops-mini--lilac">
+              <span>Needs a decision</span>
+              <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
+              <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
+            </article>
+          </section>
         </header>
-        {/* Keep counts glued under the heading (column layout) so they never sink below Linked Jira (SHA-39). */}
-        <section className="ops-minis work-waiting-on-you__tiles" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
-          <article className="ops-mini ops-mini--mint">
-            <span>Assigned</span>
-            <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
-            <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
-          </article>
-          <article className="ops-mini ops-mini--lilac">
-            <span>Needs a decision</span>
-            <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
-            <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
-          </article>
-        </section>
         {!scoped ? (
           <section className="ops-caught work-guide">
             <h3>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h3>

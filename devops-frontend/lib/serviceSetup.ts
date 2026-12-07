@@ -221,6 +221,14 @@ export type PlatformSetupFlags = {
   hasBilling: boolean;
   hasCluster: boolean;
   hasScans: boolean;
+  /** Concrete project id when scope already has one (SHA-56). */
+  projectId?: number;
+  /** First existing cloud account id when present. */
+  cloudAccountId?: number;
+  /** First existing k8s connection id when present. */
+  clusterId?: number;
+  /** First existing cluster name when present (preferred detail link). */
+  clusterName?: string;
 };
 
 /**
@@ -287,6 +295,20 @@ export function resolvePlatformSetupFlags(input: {
     findingsBody.scanner_connected === true,
   );
 
+  const firstProjectId =
+    Number(scopedProjectId) ||
+    setupProjectId ||
+    (projects[0] && typeof (projects[0] as { id?: number }).id === 'number' ? Number((projects[0] as { id: number }).id) : 0);
+  const firstCloudId =
+    cloudAccounts[0] && typeof (cloudAccounts[0] as { id?: number }).id === 'number'
+      ? Number((cloudAccounts[0] as { id: number }).id)
+      : 0;
+  const firstCluster = connections[0] ? asRecord(connections[0]) : null;
+  const firstClusterId = firstCluster && typeof firstCluster.id === 'number' ? Number(firstCluster.id) : 0;
+  const firstClusterName = firstCluster
+    ? String(firstCluster.cluster_name || firstCluster.name || '').trim()
+    : '';
+
   return {
     hasProject:
       projects.length > 0 ||
@@ -297,45 +319,66 @@ export function resolvePlatformSetupFlags(input: {
     hasBilling,
     hasCluster: connections.length > 0,
     hasScans,
+    projectId: firstProjectId > 0 ? firstProjectId : undefined,
+    cloudAccountId: firstCloudId > 0 ? firstCloudId : undefined,
+    clusterId: firstClusterId > 0 ? firstClusterId : undefined,
+    clusterName: firstClusterName || undefined,
   };
 }
 
 export function buildPlatformSetupSteps(flags: PlatformSetupFlags & {
   href: (path: string) => string;
 }): PlatformSetupStep[] {
+  const projectHref = flags.hasProject
+    ? flags.projectId
+      ? flags.href(`/projects/${flags.projectId}`)
+      : flags.href('/projects')
+    : '/projects/new';
+  const cloudHref = flags.hasCloud
+    ? flags.cloudAccountId
+      ? flags.href(`/cloud-accounts/${flags.cloudAccountId}`)
+      : flags.href('/cloud-accounts')
+    : '/cloud-accounts/new';
+  const billingHref = flags.hasBilling ? flags.href('/cost') : flags.href('/cost/configuration');
+  const clusterHref = flags.hasCluster
+    ? flags.clusterName
+      ? flags.href(`/k8s/clusters/${encodeURIComponent(flags.clusterName)}`)
+      : flags.href('/k8s')
+    : '/k8s/onboard/new';
+  const scansHref = flags.hasScans ? flags.href('/security/findings') : '/security/cloud-scan';
   return [
     {
       key: 'project',
       label: 'Project',
-      href: flags.hasProject ? flags.href('/projects') : '/projects/new',
+      href: projectHref,
       done: flags.hasProject,
       detail: flags.hasProject ? 'Project is onboarded' : 'Team and environments',
     },
     {
       key: 'cloud',
       label: 'Cloud account',
-      href: flags.href('/cloud-accounts'),
+      href: cloudHref,
       done: flags.hasCloud,
       detail: flags.hasCloud ? 'Cloud account connected' : 'Connect AWS to see your resources.',
     },
     {
       key: 'billing',
       label: 'Billing import',
-      href: flags.href('/cost'),
+      href: billingHref,
       done: flags.hasBilling,
       detail: flags.hasBilling ? 'Billing data imported' : 'Upload an AWS Cost and Usage Report (CUR 2.0) to see spend.',
     },
     {
       key: 'cluster',
       label: 'Cluster',
-      href: flags.href('/k8s'),
+      href: clusterHref,
       done: flags.hasCluster,
       detail: flags.hasCluster ? 'Cluster connected' : 'Connect a Kubernetes cluster',
     },
     {
       key: 'scans',
       label: 'Scans',
-      href: flags.href('/security/findings'),
+      href: scansHref,
       done: flags.hasScans,
       detail: flags.hasScans ? 'Scanner reporting' : 'Connect a scanner to see security findings.',
     },

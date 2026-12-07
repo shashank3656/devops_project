@@ -17,6 +17,7 @@ import {
   buildPortalApiUrl,
   portalFetch,
   useSavedFilterViews,
+  useWorkspaceScope,
   type ColumnChooserOption,
   type DataTableColumn,
   type LoadFailure,
@@ -30,10 +31,18 @@ import { downloadCSV } from '../lib/csv';
 import { INCIDENT_STATES, ITSM_PRIORITIES, IncidentSLA, incidentCanFinish, incidentStateLabel, incidentStateValue, normalizeSLA, priorityLabel, severityToPriority, slaClockLabel, slaClockTone } from '../lib/itsm';
 import { asRecord, getString } from '../lib/payload';
 import { expireSession } from '../lib/sessionExpiry';
+import { catalogueListHref } from '../lib/scopeHref';
 import { statTileValue } from '../lib/statDisplay';
 import BlockedAction from '../components/BlockedAction';
 import OperationalViewToggles from '../components/OperationalViewToggles';
-import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, environmentMatches } from '../lib/operationalViews';
+import {
+  OPERATIONS_SCOPE,
+  OPERATIONS_STORAGE_KEY,
+  asOperationalView,
+  environmentMatches,
+  resolveEnvironmentOptions,
+  shortEnvironmentName,
+} from '../lib/operationalViews';
 
 type IncidentView = { team: string; environment: string; mine: string; unassigned: string; severity: string; status: string };
 
@@ -55,6 +64,9 @@ function slaBadgeClass(tone: ReturnType<typeof slaClockTone>): string | undefine
 const INCIDENT_COLUMNS_STORAGE_KEY = 'incident-columns';
 const INCIDENT_POLL_MS = 45_000;
 const INCIDENT_COLUMN_OPTIONS: ColumnChooserOption[] = [
+  { id: 'service', label: 'Service' },
+  { id: 'owner', label: 'Owner' },
+  { id: 'environment', label: 'Environment' },
   { id: 'priority', label: 'Priority' },
   { id: 'response_sla', label: 'Response SLA' },
   { id: 'resolve_sla', label: 'Resolve SLA' },
@@ -271,6 +283,7 @@ function resolveIncidentReferenceInput(value: string, incidents: Incident[]): nu
 export default function DevOpsIncidentsPage() {
   const router = useRouter();
   const apiUrl = useApiUrl();
+  const { scope, updateScope } = useWorkspaceScope();
   const [activePanel, setActivePanel] = useState<'editor' | null>(null);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [membersByTeam, setMembersByTeam] = useState<Record<number, TeamMemberOption[]>>({});
@@ -294,6 +307,7 @@ export default function DevOpsIncidentsPage() {
   const [notice, setNotice] = useState('');
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
   const hasLoadedIncidents = useRef(false);
 
   const displayedIncidentNumber =
@@ -349,11 +363,16 @@ export default function DevOpsIncidentsPage() {
     );
   };
 
-  const activeProjectID = useMemo(() => parsePositiveIntQuery(router.query.project_id), [router.query.project_id]);
+  const activeProjectID = useMemo(() => {
+    const fromQuery = parsePositiveIntQuery(router.query.project_id);
+    if (fromQuery) return fromQuery;
+    const fromScope = Number(scope.projectId);
+    return Number.isSafeInteger(fromScope) && fromScope > 0 ? fromScope : null;
+  }, [router.query.project_id, scope.projectId]);
   const activeRequestID = useMemo(() => parsePositiveIntQuery(router.query.request_id), [router.query.request_id]);
   const activeSeverityFilter = useMemo(() => normalizeQueryValue(router.query.severity), [router.query.severity]);
   const activeStatusFilter = useMemo(() => normalizeQueryValue(router.query.status), [router.query.status]);
-  const activeEnvironmentFilter = useMemo(() => normalizeQueryValue(router.query.environment), [router.query.environment]);
+  const activeEnvironmentFilter = shortEnvironmentName(scope.environment);
   const activeTeamFilter = typeof router.query.team === 'string' ? router.query.team : '';
   const activeMine = router.query.mine === '1';
   const activeUnassigned = router.query.unassigned === '1';
@@ -376,15 +395,10 @@ export default function DevOpsIncidentsPage() {
     activeUnassigned ? 'unassigned' : '',
   ].filter(Boolean).length;
 
-  const environmentOptions = useMemo(() => {
-    return Array.from(
-      new Set(
-        incidents
-          .map((incident) => incident.request_env?.trim().toLowerCase())
-          .filter((value): value is string => Boolean(value)),
-      ),
-    ).sort();
-  }, [incidents]);
+  const environmentOptions = useMemo(
+    () => resolveEnvironmentOptions(catalogEnvironments, activeEnvironmentFilter),
+    [activeEnvironmentFilter, catalogEnvironments],
+  );
 
   const myTeamNames = useMemo(() => {
     const me = currentUserId();
@@ -429,9 +443,9 @@ export default function DevOpsIncidentsPage() {
     activeRequestID ? { key: 'request', label: 'Request', value: String(activeRequestID) } : null,
     activeSeverityFilter ? { key: 'severity', label: 'Priority', value: activeSeverityFilter.toUpperCase() } : null,
     activeStatusFilter ? { key: 'status', label: 'State', value: incidentStateLabel(activeStatusFilter) } : null,
-    activeEnvironmentFilter ? { key: 'environment', label: 'Environment', value: activeEnvironmentFilter.toUpperCase() } : null,
+    activeEnvironmentFilter ? { key: 'environment', label: 'Environment', value: activeEnvironmentFilter } : null,
     activeTeamFilter ? { key: 'team', label: 'Team', value: activeTeamFilter === 'mine' ? 'My team' : activeTeamFilter } : null,
-    activeMine ? { key: 'mine', label: 'Owner', value: 'Me' } : null,
+    activeMine ? { key: 'mine', label: 'Owner', value: 'Mine' } : null,
     activeUnassigned ? { key: 'unassigned', label: 'Owner', value: 'Unassigned' } : null,
   ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
   const resolvedIncidentRequestId = useMemo(() => resolveIncidentReferenceInput(requestId, incidents), [incidents, requestId]);
@@ -501,10 +515,10 @@ export default function DevOpsIncidentsPage() {
       {
         id: 'reference',
         header: 'Incident',
-        width: '46%',
+        width: '34%',
         className: 'ig-col-title',
         cell: (incident) => {
-          const context = [incident.request_service, incident.project_name, incident.request_env, incident.owner_username || incident.team_name].filter(Boolean).join(' · ');
+          const context = [incident.project_name, incident.team_name || incident.request_team].filter(Boolean).join(' · ');
           return (
             <div className="ig-cell-stack">
               <span className="ig-cell-title">{incident.summary || getIncidentReference(incident)}</span>
@@ -515,6 +529,45 @@ export default function DevOpsIncidentsPage() {
               </span>
             </div>
           );
+        },
+      },
+      {
+        id: 'service',
+        header: 'Service',
+        cell: (incident) => {
+          const name = (incident.request_service || '').trim();
+          if (!name) return '—';
+          return (
+            <Link
+              className="ig-cell-link"
+              href={catalogueListHref({
+                project_id: incident.project_id ? String(incident.project_id) : router.query.project_id,
+                q: name,
+              })}
+              onClick={(event) => event.stopPropagation()}
+            >
+              {name}
+            </Link>
+          );
+        },
+      },
+      {
+        id: 'owner',
+        header: 'Owner',
+        cell: (incident) => {
+          const owner = (incident.owner_username || '').trim();
+          if (!owner) {
+            return <span style={{ color: 'var(--ig-warning)', fontWeight: 650 }}>Unassigned</span>;
+          }
+          return owner;
+        },
+      },
+      {
+        id: 'environment',
+        header: 'Environment',
+        cell: (incident) => {
+          const env = shortEnvironmentName(incident.request_env) || (incident.request_env || '').trim();
+          return env ? <StatusBadge kind="environment" value={env} /> : '—';
         },
       },
       {
@@ -658,7 +711,7 @@ export default function DevOpsIncidentsPage() {
         ),
       },
     ],
-    [router, finishingId, apiUrl],
+    [router.query.project_id, finishingId, apiUrl],
   );
   const visibleIncidentColumns = useMemo(
     () => incidentQueueColumns.filter((column) => !hiddenColumns.includes(column.id)),
@@ -749,6 +802,33 @@ export default function DevOpsIncidentsPage() {
   }, []);
 
   useEffect(() => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    const projectId = activeProjectID ? String(activeProjectID) : scope.projectId;
+    if (!apiUrl || !token || !projectId) {
+      setCatalogEnvironments([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`${apiUrl}/api/devops/environment-catalog?project_id=${encodeURIComponent(projectId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const names = Array.isArray(data?.environments)
+          ? data.environments.map((row: { name?: string }) => String(row?.name || '').trim()).filter(Boolean)
+          : [];
+        setCatalogEnvironments(names);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogEnvironments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjectID, apiUrl, scope.projectId]);
+
+  useEffect(() => {
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') void loadData(true);
     }, INCIDENT_POLL_MS);
@@ -819,7 +899,7 @@ export default function DevOpsIncidentsPage() {
     if (activeRequestID) query.request_id = String(activeRequestID);
     const nextSeverity = next.severity ?? activeSeverityFilter;
     const nextStatus = next.status ?? activeStatusFilter;
-    const nextEnvironment = next.environment ?? activeEnvironmentFilter;
+    const nextEnvironment = shortEnvironmentName(next.environment ?? activeEnvironmentFilter);
     const nextTeam = next.team ?? activeTeamFilter;
     const nextMine = next.mine ?? (activeMine ? '1' : '');
     const nextUnassigned = next.unassigned ?? (activeUnassigned ? '1' : '');
@@ -829,6 +909,9 @@ export default function DevOpsIncidentsPage() {
     if (nextTeam) query.team = nextTeam;
     if (nextMine === '1') query.mine = '1';
     if (nextUnassigned === '1') query.unassigned = '1';
+    if (Object.prototype.hasOwnProperty.call(next, 'environment') && nextEnvironment !== activeEnvironmentFilter) {
+      updateScope({ environment: nextEnvironment });
+    }
     void router.push({ pathname: '/incidents', query }, undefined, { shallow: true });
   };
 
@@ -836,6 +919,7 @@ export default function DevOpsIncidentsPage() {
     const query: Record<string, string> = {};
     if (activeProjectID) query.project_id = String(activeProjectID);
     if (activeRequestID) query.request_id = String(activeRequestID);
+    if (activeEnvironmentFilter) updateScope({ environment: '' });
     void router.push({ pathname: '/incidents', query }, undefined, { shallow: true });
   };
 
@@ -944,7 +1028,7 @@ export default function DevOpsIncidentsPage() {
                 disabled={loading || filteredIncidents.length === 0}
                 title={
                   loading
-                    ? 'Loading incidents…'
+                    ? 'Loading…'
                     : filteredIncidents.length === 0
                       ? 'No incidents match this view, so there is nothing to export.'
                       : 'Export the visible incidents'
@@ -1063,30 +1147,14 @@ export default function DevOpsIncidentsPage() {
                 value={activeEnvironmentFilter}
                 onChange={(event) => updateQueueFilters({ environment: event.target.value })}
               >
-                <option value="">All environments</option>
+                <option value="">All envs</option>
                 {environmentOptions.map((environment) => (
                   <option key={environment} value={environment}>
-                    {environment.toUpperCase()}
+                    {environment}
                   </option>
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              className={`btn btn-sm ${activeMine ? 'btn-primary' : 'btn-secondary'}`}
-              aria-pressed={activeMine}
-              onClick={() => updateQueueFilters({ mine: activeMine ? '' : '1' })}
-            >
-              Mine
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${activeUnassigned ? 'btn-primary' : 'btn-secondary'}`}
-              aria-pressed={activeUnassigned}
-              onClick={() => updateQueueFilters({ unassigned: activeUnassigned ? '' : '1' })}
-            >
-              Unassigned
-            </button>
             <div className="devops-incident-filter-row__actions">
               {activeFilterCount > 0 ? <span className="devops-incident-filter-row__badge">{activeFilterCount} active</span> : null}
               {hasActiveFilters ? (

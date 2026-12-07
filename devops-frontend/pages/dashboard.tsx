@@ -29,6 +29,7 @@ import {
   buildServiceSetupOptional,
   buildServiceSetupSteps,
   resolvePlatformSetupFlags,
+  type PlatformSetupFlags,
   type ServiceSetupFields,
 } from '../lib/serviceSetup';
 
@@ -70,7 +71,7 @@ export default function DevOpsDashboard() {
   const [recentServices, setRecentServices] = useState<RecentService[]>([]);
   const [toast, setToast] = useState('');
   const knownActionIds = useRef<Set<string>>(new Set());
-  const [platformFlags, setPlatformFlags] = useState({
+  const [platformFlags, setPlatformFlags] = useState<PlatformSetupFlags>({
     hasProject: false,
     hasCloud: false,
     hasBilling: false,
@@ -78,6 +79,17 @@ export default function DevOpsDashboard() {
     hasScans: false,
   });
   const { scope } = useWorkspaceScope();
+
+  // Mark Project Done as soon as workspace scope already has a project (SHA-56).
+  useEffect(() => {
+    const scopedId = Number(scope.projectId) || 0;
+    if (scopedId <= 0) return;
+    setPlatformFlags((prev) => (
+      prev.hasProject && prev.projectId === scopedId
+        ? prev
+        : { ...prev, hasProject: true, projectId: scopedId }
+    ));
+  }, [scope.projectId]);
 
   const loadWorkspace = useCallback((opts?: { silent?: boolean }) => {
     if (!apiUrl) return;
@@ -259,7 +271,13 @@ export default function DevOpsDashboard() {
   // Combined tickets + changes + incidents waiting on me (same queue My work uses as the entry point).
   const waitingOnYouCount = needsYouItems.length;
   const setupSteps = setupService ? buildServiceSetupSteps(setupService, onCallReady) : [];
-  const platformSteps = buildPlatformSetupSteps({ ...platformFlags, href: scoped });
+  const scopedProjectId = Number(scope.projectId) || 0;
+  const platformSteps = buildPlatformSetupSteps({
+    ...platformFlags,
+    hasProject: platformFlags.hasProject || scopedProjectId > 0,
+    projectId: platformFlags.projectId || (scopedProjectId > 0 ? scopedProjectId : undefined),
+    href: scoped,
+  });
   const platformDone = platformSteps.filter((step) => step.done).length;
   const setupComplete = platformDone >= platformSteps.length && platformSteps.length > 0;
 
@@ -330,15 +348,6 @@ export default function DevOpsDashboard() {
               <p>{allProjects ? 'Across every project you can access.' : `Work that needs you in this project · ${envLabel}.`}</p>
             </div>
             <div className="ops-home__head-actions">
-              {loading ? (
-                <span className="ig-setup-pill" aria-busy="true" title="Checking platform setup">
-                  Setup …
-                </span>
-              ) : !setupComplete ? (
-                <Link href="/getting-started" className="ig-setup-pill" title="Continue platform setup">
-                  Setup {platformDone}/{platformSteps.length}
-                </Link>
-              ) : null}
               <Link href={scoped('/my-work')} className="ops-home__primary">Open my work</Link>
             </div>
           </header>

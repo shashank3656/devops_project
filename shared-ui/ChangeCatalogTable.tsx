@@ -3,6 +3,7 @@ import CopyButton from './CopyButton';
 import DataTable, { type DataTableColumn, type RowKey } from './DataTable';
 import StatusBadge from './StatusBadge';
 import RelativeTime from './RelativeTime';
+import { formatOperationalTime } from './time';
 
 export interface ChangeCatalogRow {
   id: number;
@@ -32,15 +33,30 @@ function changeNumber(row: ChangeCatalogRow): string {
   return row.change_number || `CHG${String(row.id).padStart(7, '0')}`;
 }
 
+function formatChangeWindow(start?: string | null, end?: string | null): string {
+  const from = start ? formatOperationalTime(start, '') : '';
+  const to = end ? formatOperationalTime(end, '') : '';
+  if (from && to) return `${from} – ${to}`;
+  if (from) return from;
+  if (to) return to;
+  return '—';
+}
+
+function serviceHref(service?: string): string | null {
+  const name = (service || '').trim();
+  if (!name || name.toLowerCase() === 'unknown' || name.toLowerCase() === 'unspecified') return null;
+  return `/services?q=${encodeURIComponent(name)}`;
+}
+
 export function buildChangeCatalogColumns(options?: { showRisk?: boolean }): DataTableColumn<ChangeCatalogRow>[] {
   const cols: DataTableColumn<ChangeCatalogRow>[] = [
     {
       id: 'change',
       header: 'Change',
-      width: '46%',
+      width: '34%',
       className: 'ig-col-title',
       cell: (item) => {
-        const context = [item.service, item.environment && item.environment !== 'unspecified' ? item.environment : '', item.assignee_username].filter(Boolean).join(' · ');
+        const context = [item.environment && item.environment !== 'unspecified' ? item.environment : '', item.assignee_username].filter(Boolean).join(' · ');
         return (
           <div className="ig-cell-stack">
             <span className="ig-cell-title">{item.title || changeNumber(item)}</span>
@@ -55,6 +71,16 @@ export function buildChangeCatalogColumns(options?: { showRisk?: boolean }): Dat
       },
     },
     {
+      id: 'service',
+      header: 'Service',
+      cell: (item) => {
+        const name = (item.service || '').trim();
+        if (!name) return '—';
+        const href = serviceHref(name);
+        return href ? <a className="ig-cell-link" href={href}>{name}</a> : name;
+      },
+    },
+    {
       id: 'priority',
       header: 'Priority',
       cell: (item) => <StatusBadge kind="priority" value={item.priority || 'Unknown'} />,
@@ -66,6 +92,15 @@ export function buildChangeCatalogColumns(options?: { showRisk?: boolean }): Dat
         const env = (item.environment || '').trim();
         return env && env.toLowerCase() !== 'unspecified' ? <StatusBadge kind="environment" value={env} /> : '—';
       },
+    },
+    {
+      id: 'window',
+      header: 'Window',
+      cell: (item) => (
+        <span className="ig-cell-meta" title={formatChangeWindow(item.cab_window_start, item.cab_window_end)}>
+          {formatChangeWindow(item.cab_window_start, item.cab_window_end)}
+        </span>
+      ),
     },
   ];
   if (options?.showRisk) {
