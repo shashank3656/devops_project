@@ -331,7 +331,7 @@ export default function DevOpsK8sLogsPage() {
                   <option value="">All envs</option>
                   {(data?.environments || []).map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

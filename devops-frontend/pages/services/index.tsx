@@ -25,7 +25,8 @@ import DevOpsLayout from '../../components/DevOpsLayout';
 import { rememberService } from '../../lib/recentServices';
 import { ServiceClassBadge } from '../../components/SreServiceWorkspace';
 import { SERVICE_CLASSES, catalogueSliTone, inventoryServicesPath, scheduleModeCopy, scoreDisplay, serviceHealthLabel } from '../../lib/sreMonitoring';
-import { environmentMatches } from '../../lib/operationalViews';
+import { environmentMatches, shortEnvironmentName } from '../../lib/operationalViews';
+import ScopedLink from '../../components/ScopedLink';
 import { serviceDetailHref, serviceTicketHref } from '../../lib/scopeHref';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
@@ -133,7 +134,7 @@ function openFindingCount(item: ServiceRow): number {
 export default function ServiceInventoryPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
-  const { scope } = useWorkspaceScope();
+  const { scope, updateScope } = useWorkspaceScope();
   const envScope = scope.environment.trim();
   const [items, setItems] = useState<ServiceRow[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
@@ -152,7 +153,8 @@ export default function ServiceInventoryPage() {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [preview, setPreview] = useState<ServiceRow | null>(null);
   const hasLoadedInventory = useRef(false);
-  const projectFilter = router.isReady ? firstQuery(router.query.project_id) : '';
+  // Dropdown follows the URL when it sets a project, otherwise the workspace scope chip.
+  const projectFilter = (router.isReady ? firstQuery(router.query.project_id) : '') || scope.projectId;
 
   useEffect(() => {
     if (!router.isReady || filtersReady) return;
@@ -169,18 +171,19 @@ export default function ServiceInventoryPage() {
     if (!router.isReady || !filtersReady) return;
     const next = new URLSearchParams();
     if (projectFilter) next.set('project_id', projectFilter);
+    if (scope.environment) next.set('environment', scope.environment);
     if (query.trim()) next.set('q', query.trim());
     if (ownerTeamId) next.set('team', ownerTeamId);
     if (classFilter) next.set('class', classFilter);
     if (findingsFilter) next.set('findings', findingsFilter);
     const current = new URLSearchParams();
-    ['project_id', 'q', 'team', 'class', 'findings'].forEach((key) => {
+    ['project_id', 'environment', 'q', 'team', 'class', 'findings'].forEach((key) => {
       const value = firstQuery(router.query[key]);
       if (value) current.set(key, value);
     });
     if (next.toString() === current.toString()) return;
     void router.replace({ pathname: '/services', query: Object.fromEntries(next.entries()) }, undefined, { shallow: true });
-  }, [classFilter, filtersReady, findingsFilter, ownerTeamId, projectFilter, query, router]);
+  }, [classFilter, filtersReady, findingsFilter, ownerTeamId, projectFilter, query, router, scope.environment]);
 
   const loadInventory = useCallback((silent = false) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -301,7 +304,12 @@ export default function ServiceInventoryPage() {
   const inventorySubtitle = envScope
     ? `Services in ${envScope} with observability, findings, and configuration.`
     : 'Services with observability, findings, and configuration.';
-  const catalogueTitle = envScope ? `${envScope} catalogue` : 'Service catalogue';
+  const envShort = shortEnvironmentName(envScope);
+  const catalogueTitle = !envShort
+    ? 'Service catalogue'
+    : envShort === 'prod'
+      ? 'Production catalogue'
+      : `${envShort === 'uat' ? 'UAT' : envShort.charAt(0).toUpperCase() + envShort.slice(1)} catalogue`;
   const inventoryHint = envScope ? `${envScope} inventory` : 'Service inventory';
 
   const selectedProject = projects.find((project) => String(project.id) === projectFilter);
@@ -319,7 +327,7 @@ export default function ServiceInventoryPage() {
     if (key === 'team') setOwnerTeamId('');
     if (key === 'findings') setFindingsFilter('');
   };
-  const filtering = Boolean(query.trim() || projectFilter || ownerTeamId || classFilter || findingsFilter);
+  const filtering = Boolean(query.trim() || ownerTeamId || classFilter || findingsFilter);
   const incompleteCount = scopedServices.filter(needsSetup).length;
   const openFindings = scopedServices.reduce((sum, item) => sum + openFindingCount(item), 0);
 
@@ -352,16 +360,18 @@ export default function ServiceInventoryPage() {
   };
 
   const clearFilters = () => {
+    // Keep project_id / environment — those come from the top-bar scope (SHA-63).
     setQuery('');
     setOwnerTeamId('');
     setClassFilter('');
     setFindingsFilter('');
-    if (projectFilter) void router.replace({ pathname: '/services' }, undefined, { shallow: true });
   };
 
   const setProjectFilter = (value: string) => {
+    updateScope({ projectId: value });
     const next = new URLSearchParams();
     if (value) next.set('project_id', value);
+    if (scope.environment) next.set('environment', scope.environment);
     if (query.trim()) next.set('q', query.trim());
     if (ownerTeamId) next.set('team', ownerTeamId);
     if (classFilter) next.set('class', classFilter);
@@ -408,9 +418,9 @@ export default function ServiceInventoryPage() {
       header: 'Findings',
       cell: (item) => (
         openFindingCount(item) ? (
-          <Link className="ig-cell-link" href={`/security/findings?open=1`}>
+          <ScopedLink className="ig-cell-link" href="/security/findings?open=1">
             {item.open_critical || 0} critical / {item.open_warning || 0} warning
-          </Link>
+          </ScopedLink>
         ) : 'No open findings'
       ),
     },
@@ -477,11 +487,9 @@ export default function ServiceInventoryPage() {
             <h1 className="portal-page__title">Service inventory</h1>
             <p className="portal-page__subtitle">{inventorySubtitle}</p>
           </div>
-          <Link href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</Link>
+          <ScopedLink href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</ScopedLink>
         </div>
-        {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadInventory()} /> : null}
-        {error ? <div className="alert alert-error">{error}</div> : null}
-        <section className="ops-minis service-inventory__summary" aria-label="Service inventory summary" aria-busy={loading}>
+        <section className="ops-minis service-inventory__summary" aria-label={`Service inventory summary: Registered services ${statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}, Needs setup ${statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })}, Open findings ${statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}`} aria-busy={loading}>
           <article className="ops-mini ops-mini--mint">
             <span>Registered services</span>
             <strong>{statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}</strong>
@@ -493,13 +501,15 @@ export default function ServiceInventoryPage() {
             <small>{loading ? 'Loading…' : 'Owner, repository, environment, or monitoring missing'}</small>
           </article>
           <article className="ops-mini ops-mini--blue ops-mini--linked">
-            <Link href="/security/findings?open=1" className="ops-mini__link">
+            <ScopedLink href="/security/findings?open=1" className="ops-mini__link">
               <span>Open findings</span>
               <strong>{statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}</strong>
               <small>{loading ? 'Loading…' : 'Critical and warning on this inventory'}</small>
-            </Link>
+            </ScopedLink>
           </article>
         </section>
+        {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadInventory()} /> : null}
+        {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
           <div className="portal-surface__header">
             <div>
@@ -516,6 +526,7 @@ export default function ServiceInventoryPage() {
               Project
               <select className="input" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
                 <option value="">All projects</option>
+                {projectFilter && !selectedProject ? <option value={projectFilter}>Project {projectFilter}</option> : null}
                 {projects.map((project) => (
                   <option key={project.id} value={project.id}>{project.name || project.code}</option>
                 ))}
@@ -558,7 +569,7 @@ export default function ServiceInventoryPage() {
             </label>
             {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : <span />}
           </form>
-          <PageFilters chips={filterChips} onRemoveChip={removeChip} onClear={filtering ? clearFilters : undefined} />
+          <PageFilters chips={filterChips} onRemoveChip={removeChip} />
           <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 0' }}>
             <span className="ig-table-toolbar__count" role="status">
               {loading ? 'Loading…' : `Showing ${rows.length} of ${scopedServices.length} service${scopedServices.length === 1 ? '' : 's'}`}
@@ -590,9 +601,9 @@ export default function ServiceInventoryPage() {
                   action={filtering ? (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>Clear filters</button>
                   ) : (
-                    <Link href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary btn-sm">
+                    <ScopedLink href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary btn-sm">
                       Add service
-                    </Link>
+                    </ScopedLink>
                   )}
                   learnMoreHref="/getting-started"
                   learnMoreLabel="How the service inventory works"
@@ -627,7 +638,7 @@ export default function ServiceInventoryPage() {
               <p>
                 Findings:{' '}
                 {openFindingCount(preview)
-                  ? <Link href="/security/findings?open=1">{preview.open_critical || 0} critical / {preview.open_warning || 0} warning</Link>
+                  ? <ScopedLink href="/security/findings?open=1">{preview.open_critical || 0} critical / {preview.open_warning || 0} warning</ScopedLink>
                   : 'No open findings'}
               </p>
               <p>

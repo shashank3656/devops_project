@@ -99,7 +99,7 @@ export default function ProfileGate({
         {loading ? (
           <section className="portal-surface">
             <div className="portal-empty">
-              <p>Loading profile...</p>
+              <p>Loading profile…</p>
             </div>
           </section>
         ) : user && token ? (

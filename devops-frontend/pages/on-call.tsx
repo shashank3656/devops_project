@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../components/DevOpsLayout';
+import ScopedLink from '../components/ScopedLink';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
   addCalendarDays,
@@ -759,9 +760,9 @@ export default function OnCallPage() {
             <h1 className="portal-page__title">On-call</h1>
           </div>
           <div className="portal-page__actions">
-            <Link href={manageHref} className="btn btn-primary">Manage schedule</Link>
-            <Link href="/on-call/onboard" className="btn btn-secondary">Onboard project</Link>
-            <Link href="/on-call/handovers" className="btn btn-secondary">Handovers</Link>
+            <ScopedLink href={manageHref} className="btn btn-primary">Manage schedule</ScopedLink>
+            <ScopedLink href="/on-call/onboard" className="btn btn-secondary">Onboard project</ScopedLink>
+            <ScopedLink href="/on-call/handovers" className="btn btn-secondary">Handovers</ScopedLink>
           </div>
         </div>
         {error ? (

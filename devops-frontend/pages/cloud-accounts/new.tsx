@@ -1,8 +1,8 @@
 import Head from 'next/head';
-import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import {
   CLOUD_PROVIDER_SEGMENT,
@@ -327,9 +327,9 @@ export default function CloudAccountOnboardPage() {
             <button type="submit" className="btn btn-primary" disabled={saving}>
               {saving ? 'Saving…' : 'Save and test on server'}
             </button>
-            <Link href="/cloud-accounts" className="btn btn-secondary">
+            <ScopedLink href="/cloud-accounts" className="btn btn-secondary">
               Cancel
-            </Link>
+            </ScopedLink>
           </div>
         </form>
       </div>

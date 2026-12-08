@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import CloudHubNav from '../../components/CloudHubNav';
 import CloudStatePanel, { CloudEmptyCatalogAction } from '../../components/CloudStatePanel';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { providerChipTone, providerLabel, normalizeCloudProvider, type CloudProviderId } from '../../lib/cloudProviders';
 import { DataTable, EmptyState, PageHeader, portalFetch, type DataTableColumn } from '@infragate/ui';
@@ -163,9 +164,9 @@ export default function CloudAccountsPage() {
           title="Cloud accounts"
           subtitle="Connect AWS, Azure or GCP. Resources appear under Inventory once connected."
           actions={
-            <Link href="/cloud-accounts/new" className="btn btn-primary">
+            <ScopedLink href="/cloud-accounts/new" className="btn btn-primary">
               Onboard account
-            </Link>
+            </ScopedLink>
           }
         />
 
@@ -280,9 +281,9 @@ export default function CloudAccountsPage() {
                       action={
                         <>
                           <CloudEmptyCatalogAction />
-                          <Link href="/cloud-resources" className="btn btn-secondary btn-sm">
+                          <ScopedLink href="/cloud-resources" className="btn btn-secondary btn-sm">
                             Browse inventory
-                          </Link>
+                          </ScopedLink>
                         </>
                       }
                       learnMoreHref="/getting-started"

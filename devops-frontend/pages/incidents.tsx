@@ -1162,7 +1162,6 @@ export default function DevOpsIncidentsPage() {
               }
               updateQueueFilters({ [key]: '' } as Partial<IncidentView>);
             }}
-            onClear={hasActiveFilters ? clearQueueFilters : undefined}
           />
         </section>
 

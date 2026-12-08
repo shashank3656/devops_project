@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import DevOpsLayout from '../components/DevOpsLayout';
+import ScopedLink from '../components/ScopedLink';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
   FreshnessIndicator,
@@ -437,14 +438,14 @@ export default function DevOpsDashboard() {
             <details className="ops-card ops-card--setup-compact" aria-label="Platform setup">
               <summary>
                 Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
-                <Link href="/getting-started" className="btn btn-secondary btn-sm" onClick={(event) => event.stopPropagation()}>
-                  Continue
-                </Link>
+                <ScopedLink href="/getting-started" className="btn btn-secondary btn-sm" onClick={(event) => event.stopPropagation()}>
+                  Open setup guide
+                </ScopedLink>
               </summary>
               <ol className="ops-setup">
                 {platformSteps.map((step) => (
                   <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>
-                    <Link href={step.href}>{step.label}</Link>
+                    <ScopedLink href={step.href}>{step.label}</ScopedLink>
                     <small>{loading ? 'Checking…' : step.done ? 'Done' : step.detail}</small>
                   </li>
                 ))}
@@ -471,7 +472,7 @@ export default function DevOpsDashboard() {
             <section className="ops-card">
               <h2>Onboard a project</h2>
               <p>No production catalogue yet. Create a project, then connect cloud, billing, and clusters from the same workspace.</p>
-              <Link href="/projects/new" className="btn btn-primary">Onboard a project</Link>
+              <ScopedLink href="/projects/new" className="btn btn-primary">Onboard a project</ScopedLink>
             </section>
           ) : null}
 
@@ -481,7 +482,7 @@ export default function DevOpsDashboard() {
               <ul className="recent-services">
                 {recentServices.map((item) => (
                   <li key={item.id}>
-                    <Link href={`/services/${item.id}`}>{item.name}</Link>
+                    <ScopedLink href={item.environment ? `/services/${item.id}?environment=${encodeURIComponent(item.environment)}` : `/services/${item.id}`}>{item.name}</ScopedLink>
                     <span>{[item.project, item.environment].filter(Boolean).join(' · ') || 'Project unknown'}</span>
                   </li>
                 ))}
@@ -497,7 +498,7 @@ export default function DevOpsDashboard() {
             />
           ) : (
             <p className="ops-scores__meta">
-              Delivery counts appear after a repository is connected. <Link href={scoped('/deploy-intelligence')}>Connect delivery data</Link>
+              Delivery counts appear after a repository is connected. <ScopedLink href="/deploy-intelligence">Connect delivery data</ScopedLink>
             </p>
           )}
         </div>

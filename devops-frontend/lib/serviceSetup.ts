@@ -333,19 +333,19 @@ export function buildPlatformSetupSteps(flags: PlatformSetupFlags & {
     ? flags.projectId
       ? flags.href(`/projects/${flags.projectId}`)
       : flags.href('/projects')
-    : '/projects/new';
+    : flags.href('/projects/new');
   const cloudHref = flags.hasCloud
     ? flags.cloudAccountId
       ? flags.href(`/cloud-accounts/${flags.cloudAccountId}`)
       : flags.href('/cloud-accounts')
-    : '/cloud-accounts/new';
+    : flags.href('/cloud-accounts/new');
   const billingHref = flags.hasBilling ? flags.href('/cost') : flags.href('/cost/configuration');
   const clusterHref = flags.hasCluster
     ? flags.clusterName
       ? flags.href(`/k8s/clusters/${encodeURIComponent(flags.clusterName)}`)
       : flags.href('/k8s')
-    : '/k8s/onboard/new';
-  const scansHref = flags.hasScans ? flags.href('/security/findings') : '/security/cloud-scan';
+    : flags.href('/k8s/onboard/new');
+  const scansHref = flags.href(flags.hasScans ? '/security/findings' : '/security/cloud-scan');
   return [
     {
       key: 'project',

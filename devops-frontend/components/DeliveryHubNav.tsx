@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import ScopedLink from './ScopedLink';
 
 type DeliveryHubTab = 'repos' | 'pulls' | 'pipelines';
 
@@ -12,7 +12,7 @@ export default function DeliveryHubNav({ active }: { active: DeliveryHubTab }) {
     <nav className="delivery-hub" aria-label="Delivery">
       <div className="delivery-hub__tabs" role="tablist" aria-label="Delivery views">
         {tabs.map((tab) => (
-          <Link
+          <ScopedLink
             key={tab.id}
             href={tab.href}
             className={`delivery-hub__tab${active === tab.id ? ' is-active' : ''}`}
@@ -20,7 +20,7 @@ export default function DeliveryHubNav({ active }: { active: DeliveryHubTab }) {
             aria-selected={active === tab.id}
           >
             {tab.label}
-          </Link>
+          </ScopedLink>
         ))}
       </div>
     </nav>

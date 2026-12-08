@@ -245,7 +245,7 @@ export default function DevOpsK8sRolloutsPage() {
                   <option value="">All envs</option>
                   {(overview?.environments || []).map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

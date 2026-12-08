@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useConfirm } from '@infragate/ui';
 import DeliveryHubNav from '../../components/DeliveryHubNav';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import CollectionStatus, { collectionStateFromSync } from '../../components/CollectionStatus';
 import {
@@ -180,9 +181,9 @@ export default function DeployIntelligenceIndexPage() {
               />
             ) : null}
           </div>
-          <Link href="/deploy-intelligence/onboard" className="btn btn-primary">
+          <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">
             Connect repository
-          </Link>
+          </ScopedLink>
         </header>
         <DeliveryHubNav active="repos" />
 
@@ -231,7 +232,7 @@ export default function DeployIntelligenceIndexPage() {
             <div className="delivery-empty-panel">
               <h2>No repositories yet</h2>
               <p>Connect a GitHub repository that already exists. Open PRs can load before merge tracking is configured.</p>
-              <Link href="/deploy-intelligence/onboard" className="btn btn-primary">Connect repository</Link>
+              <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">Connect repository</ScopedLink>
             </div>
           ) : visible.length === 0 ? (
             <p className="delivery-empty">No repositories match this filter.</p>

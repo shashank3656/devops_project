@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import ScopedLink from './ScopedLink';
 import { CLOUD_PROVIDER_SEGMENT, providerLabel, type CloudProviderId } from '../lib/cloudProviders';
 
 type HubTab = 'accounts' | 'inventory';
@@ -22,22 +22,22 @@ export default function CloudHubNav({
     <nav className="cloud-hub-nav portal-surface" aria-label="Cloud workspace">
       <div className="cloud-hub-nav__row">
         <div className="cloud-hub-nav__tabs" role="tablist" aria-label="Cloud views">
-          <Link
+          <ScopedLink
             href="/cloud-accounts"
             className={`cloud-hub-nav__tab${active === 'accounts' ? ' is-active' : ''}`}
             role="tab"
             aria-selected={active === 'accounts'}
           >
             Accounts
-          </Link>
-          <Link
+          </ScopedLink>
+          <ScopedLink
             href={inventoryHref}
             className={`cloud-hub-nav__tab${active === 'inventory' ? ' is-active' : ''}`}
             role="tab"
             aria-selected={active === 'inventory'}
           >
             Inventory
-          </Link>
+          </ScopedLink>
         </div>
         {onProviderChange ? (
           <div className="cloud-hub-nav__providers" role="group" aria-label="Cloud provider">

@@ -3,6 +3,19 @@ import { defaultEnvironmentForProject, type ScopeProject, type WorkspaceScope } 
 
 const FALLBACK_ENVIRONMENTS = ['dev', 'uat', 'prod'];
 
+/** Short catalog names (prod / uat / dev) so Production and prod collapse to one option. */
+function shortEnv(value: unknown): string {
+  const raw = String(value || '').trim();
+  const key = raw.toLowerCase();
+  if (key === 'production' || key === 'prod') return 'prod';
+  if (key === 'development' || key === 'dev') return 'dev';
+  return key === 'uat' ? 'uat' : raw;
+}
+
+function uniqueShort(values: unknown[]): string[] {
+  return Array.from(new Set(values.map(shortEnv).filter(Boolean)));
+}
+
 export default function ScopeBar({
   projects,
   scope,
@@ -21,7 +34,7 @@ export default function ScopeBar({
   showFacts?: boolean;
 }) {
   const projectId = typeof scope?.projectId === 'string' ? scope.projectId : '';
-  const environmentName = typeof scope?.environment === 'string' ? scope.environment : '';
+  const environmentName = shortEnv(typeof scope?.environment === 'string' ? scope.environment : '');
 
   const projectsForSelect = useMemo(() => {
     if (!projectId) return projects;
@@ -42,14 +55,14 @@ export default function ScopeBar({
     [projectsForSelect, projectId],
   );
   const environments = useMemo(() => {
-    const fromCatalog = (catalogEnvironments || []).map((item) => String(item || '').trim()).filter(Boolean);
+    const fromCatalog = uniqueShort(catalogEnvironments || []);
     let base: string[];
     if (projectId && fromCatalog.length) {
-      base = Array.from(new Set(fromCatalog));
+      base = fromCatalog;
     } else {
       const fromProject = selected?.environments?.length ? selected.environments : [];
       const fromAll = projectsForSelect.flatMap((project) => project.environments || []);
-      const unique = Array.from(new Set((fromProject.length ? fromProject : fromAll).map((item) => String(item || '').trim()).filter(Boolean)));
+      const unique = uniqueShort(fromProject.length ? fromProject : fromAll);
       base = unique.length ? unique : FALLBACK_ENVIRONMENTS;
     }
     if (environmentName && !base.includes(environmentName)) {
@@ -58,6 +71,13 @@ export default function ScopeBar({
     return base;
   }, [catalogEnvironments, environmentName, projectId, projectsForSelect, selected]);
   const hasScope = Boolean(projectId || environmentName);
+  // The selected project may be a placeholder until the project catalog hydrates; don't claim "Unknown" meanwhile.
+  const catalogLoading = Boolean(selected) && !projects.some((project) => String(project.id) === String(projectId));
+  const factTeam = typeof selected?.team === 'string' && selected.team ? selected.team : catalogLoading ? '—' : 'Unknown';
+  const factCloud = typeof selected?.cloud === 'string' && selected.cloud ? selected.cloud : catalogLoading ? '—' : 'Unknown';
+  const factEnvironments = catalogLoading
+    ? '—'
+    : selected?.environments?.length ? uniqueShort(selected.environments).join(', ') : 'Unknown';
   const projectLabel = selected
     ? (selected.code ? `${selected.name} (${selected.code})` : selected.name || 'Project')
     : 'All projects';
@@ -118,7 +138,7 @@ export default function ScopeBar({
       ) : null}
       {selected ? (
         <p className={`ig-scope-bar__facts${showFacts ? ' is-visible' : ''}`}>
-          Workspace filter · Team {typeof selected.team === 'string' && selected.team ? selected.team : 'Unknown'} · Cloud {typeof selected.cloud === 'string' && selected.cloud ? selected.cloud : 'Unknown'} · Configured environments {selected.environments?.length ? selected.environments.map((item) => String(item)).join(', ') : 'Unknown'}
+          Workspace filter · Team {factTeam} · Cloud {factCloud} · Configured environments {factEnvironments}
         </p>
       ) : null}
     </div>

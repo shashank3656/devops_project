@@ -210,7 +210,7 @@ export default function DevOpsK8sEventsPage() {
                   <option value="">All envs</option>
                   {(data?.environments || []).map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

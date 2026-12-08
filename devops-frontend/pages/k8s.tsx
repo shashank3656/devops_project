@@ -244,7 +244,7 @@ export default function DevOpsK8sClustersPage() {
                   <option value="">All envs</option>
                   {environmentOptions.map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

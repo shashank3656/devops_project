@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import ScopedLink from './ScopedLink';
 import type { ServiceSetupOptional, ServiceSetupStep } from '../lib/serviceSetup';
 
 export default function ServiceSetupChecklist({
@@ -51,7 +51,7 @@ export default function ServiceSetupChecklist({
               <small>{step.done ? 'Done' : step.detail}</small>
             </span>
             {step.done ? null : (
-              <Link href={step.href} className="ops-ready__action">{step.actionLabel}</Link>
+              <ScopedLink href={step.href} className="ops-ready__action">{step.actionLabel}</ScopedLink>
             )}
           </li>
         ))}
@@ -62,7 +62,7 @@ export default function ServiceSetupChecklist({
           <ul>
             {optional.map((item) => (
               <li key={item.key}>
-                <Link href={item.href}>{item.done ? item.label : `Add ${item.label}`}</Link>
+                <ScopedLink href={item.href}>{item.done ? item.label : `Add ${item.label}`}</ScopedLink>
               </li>
             ))}
           </ul>

@@ -227,7 +227,7 @@ export default function DevOpsK8sPodsPage() {
                   <option value="">All envs</option>
                   {(data?.environments || []).map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

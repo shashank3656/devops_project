@@ -307,7 +307,7 @@ export default function FindingsPage() {
               <button className="btn btn-secondary" type="submit" disabled={!findingId.trim()}>Open finding</button>
             </div>
           </form>
-          {listLoading ? <div className="empty-state">Loading findings...</div> : null}
+          {listLoading ? <div className="empty-state">Loading findings…</div> : null}
           {!listLoading && !visibleMonitor.length && !cloudFindings.length ? (
             <EmptyState
               title="No findings in this view"

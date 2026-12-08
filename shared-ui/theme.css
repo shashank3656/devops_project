@@ -7236,6 +7236,24 @@ html[data-theme] .devops-layout .portal-page.service-inventory-page > * + *,
   margin-top: 18px;
 }
 
+/* Hardening: the .portal-page/.work-page flex rules (and any order) must never sink summary tiles below the list. */
+html[data-theme] .devops-layout .work-page,
+html[data-theme] .devops-layout .service-inventory-page,
+html[data-theme] .devops-layout .portal-page.service-inventory-page {
+  display: block !important;
+}
+
+html[data-theme] .devops-layout .work-page > * + * {
+  margin-top: 16px;
+}
+
+.work-page > *,
+.service-inventory-page > *,
+.work-waiting-on-you > *,
+.work-waiting-on-you__tiles > * {
+  order: 0 !important;
+}
+
 .work-page__head {
   display: flex;
   align-items: flex-start;
@@ -7321,7 +7339,8 @@ html[data-theme] .devops-layout .portal-page.service-inventory-page > * + *,
   font-weight: 700;
 }
 
-.work-size {
+.work-size,
+.work-lookup__field {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -7330,7 +7349,8 @@ html[data-theme] .devops-layout .portal-page.service-inventory-page > * + *,
   font-weight: 650;
 }
 
-.work-size .input {
+.work-size .input,
+.work-lookup__field .input {
   width: auto;
   min-height: 36px;
 }
