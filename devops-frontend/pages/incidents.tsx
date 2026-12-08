@@ -34,12 +34,9 @@ import { expireSession } from '../lib/sessionExpiry';
 import { catalogueListHref } from '../lib/scopeHref';
 import { statTileValue } from '../lib/statDisplay';
 import BlockedAction from '../components/BlockedAction';
-import OperationalViewToggles from '../components/OperationalViewToggles';
 import {
-  INCIDENT_OPERATION_PRESETS,
   OPERATIONS_SCOPE,
   OPERATIONS_STORAGE_KEY,
-  asOperationalView,
   environmentMatches,
   resolveEnvironmentOptions,
   shortEnvironmentName,
@@ -1070,24 +1067,6 @@ export default function DevOpsIncidentsPage() {
             <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.assigned)}</strong>
           </div>
         </section>
-
-        <OperationalViewToggles
-          presets={INCIDENT_OPERATION_PRESETS}
-          current={asOperationalView({
-            team: activeTeamFilter,
-            environment: activeEnvironmentFilter,
-            mine: activeMine ? '1' : '',
-            unassigned: activeUnassigned ? '1' : '',
-          })}
-          onChange={(next) => updateQueueFilters({
-            team: next.team,
-            environment: next.environment,
-            mine: next.mine,
-            unassigned: next.unassigned,
-            severity: activeSeverityFilter,
-            status: activeStatusFilter,
-          })}
-        />
 
         <SavedViews<IncidentView>
           storageKey={OPERATIONS_STORAGE_KEY}

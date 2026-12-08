@@ -248,7 +248,7 @@ export default function DevOpsK8sLogsPage() {
                   setRefreshKey((value) => value + 1);
                 }}
               >
-                {loading ? 'Refreshing...' : 'Refresh'}
+                {loading ? 'Refreshing…' : 'Refresh'}
               </button>
             </div>
           }
@@ -328,7 +328,7 @@ export default function DevOpsK8sLogsPage() {
               <label className="k8s-filterbar__field">
                 <span className="k8s-filterbar__label">Environment</span>
                 <select className="input k8s-filterbar__input" value={environment} onChange={(event) => setEnvironment(event.target.value)}>
-                  <option value="">All environments</option>
+                  <option value="">All envs</option>
                   {(data?.environments || []).map((item) => (
                     <option key={item} value={item}>
                       {item.toUpperCase()}

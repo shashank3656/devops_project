@@ -42,7 +42,7 @@ const SERVICE_COLUMN_OPTIONS: ColumnChooserOption[] = [
   { id: 'health', label: 'Health' },
   { id: 'findings', label: 'Findings' },
   { id: 'evaluation', label: 'Last evaluation' },
-  { id: 'tickets', label: 'Tickets' },
+  { id: 'tickets', label: 'Requests' },
 ];
 
 interface ServiceRow {
@@ -443,7 +443,7 @@ export default function ServiceInventoryPage() {
     },
     {
       id: 'tickets',
-      header: 'Tickets',
+      header: 'Requests',
       width: '10.5rem',
       cell: (item) => (
         <div className="runbooks__action-row">
@@ -470,7 +470,7 @@ export default function ServiceInventoryPage() {
       <Head>
         <title>Service inventory - OpsTrellis</title>
       </Head>
-      <div className="portal-page">
+      <div className="portal-page service-inventory-page">
         <div className="portal-page__header">
           <div>
             <span className="portal-page__eyebrow">Services</span>
@@ -481,8 +481,7 @@ export default function ServiceInventoryPage() {
         </div>
         {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadInventory()} /> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
-        {/* Summary counts stay above filters and the table (SHA-52). */}
-        <section className="ops-minis portal-page__summary" aria-label="Service inventory summary" aria-busy={loading}>
+        <section className="ops-minis service-inventory__summary" aria-label="Service inventory summary" aria-busy={loading}>
           <article className="ops-mini ops-mini--mint">
             <span>Registered services</span>
             <strong>{statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}</strong>
@@ -493,11 +492,13 @@ export default function ServiceInventoryPage() {
             <strong>{statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })}</strong>
             <small>{loading ? 'Loading…' : 'Owner, repository, environment, or monitoring missing'}</small>
           </article>
-          <Link href="/security/findings?open=1" className="ops-mini ops-mini--blue">
-            <span>Open findings</span>
-            <strong>{statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}</strong>
-            <small>{loading ? 'Loading…' : 'Critical and warning on this inventory'}</small>
-          </Link>
+          <article className="ops-mini ops-mini--blue ops-mini--linked">
+            <Link href="/security/findings?open=1" className="ops-mini__link">
+              <span>Open findings</span>
+              <strong>{statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}</strong>
+              <small>{loading ? 'Loading…' : 'Critical and warning on this inventory'}</small>
+            </Link>
+          </article>
         </section>
         <section className="portal-surface">
           <div className="portal-surface__header">

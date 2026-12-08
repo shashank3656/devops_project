@@ -7200,20 +7200,17 @@ html[data-theme] .portal-page.desk-landing {
   width: 100%;
 }
 
-/* Column stack keeps Waiting on you tiles under the heading (SHA-39). */
+/* Block flow makes the DOM order authoritative for the heading, tiles, and work list. */
 .work-waiting-on-you {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
+  display: block;
+}
+
+.work-waiting-on-you > * + * {
+  margin-top: 12px;
 }
 
 .work-waiting-on-you__head {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  flex: 0 0 auto;
+  display: block;
 }
 
 .work-waiting-on-you__head h2 {
@@ -7222,60 +7219,21 @@ html[data-theme] .portal-page.desk-landing {
 
 .work-waiting-on-you__tiles {
   margin: 0;
-  flex: 0 0 auto;
   max-width: 520px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   display: grid;
 }
 
-/* Keep Waiting on you (with tiles) first; later siblings never climb above it. */
-.work-page > .work-page__head {
-  order: 0;
+/* Services use normal block flow so flex/grid order cannot move the summary below the table.
+   Beat html[data-theme] .devops-layout .portal-page { display:flex }. */
+html[data-theme] .devops-layout .portal-page.service-inventory-page,
+.service-inventory-page {
+  display: block;
 }
 
-.work-page > .work-waiting-on-you {
-  order: 1;
-}
-
-.work-page > .portal-surface,
-.work-page > section,
-.work-page > div:not(.work-waiting-on-you):not(.work-page__head) {
-  order: 2;
-}
-
-/* Summary counts always above filters/tables on list pages (SHA-52). */
-.portal-page {
-  display: flex;
-  flex-direction: column;
-}
-
-.portal-page > .portal-page__header {
-  order: 0;
-}
-
-.portal-page > .portal-page__summary,
-.portal-page > .ops-minis,
-.portal-page > .devops-incident-strip,
-.portal-page > .changes-facts,
-.portal-page > .devops-project-strip {
-  order: 1;
-  margin: 0 0 16px;
-}
-
-.portal-page > .portal-surface,
-.portal-page > .ig-table-card,
-.portal-page > .devops-incident-filter-surface {
-  order: 3;
-}
-
-.portal-page > .ig-views,
-.portal-page > .ig-saved-views,
-.portal-page > .FreezeBanner,
-.portal-page > .ops-notice,
-.portal-page > .alert,
-.portal-page > [class*='LoadState'],
-.portal-page > .bulk-bar {
-  order: 2;
+html[data-theme] .devops-layout .portal-page.service-inventory-page > * + *,
+.service-inventory-page > * + * {
+  margin-top: 18px;
 }
 
 .work-page__head {
@@ -8424,6 +8382,14 @@ html[data-theme] .devops-layout .work-board {
 
 .ops-mini {
   border-radius: 16px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ops-mini__link {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   color: inherit;
   text-decoration: none;
 }

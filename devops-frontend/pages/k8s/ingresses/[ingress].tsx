@@ -289,7 +289,7 @@ export default function DevOpsK8sIngressDetailPage() {
                 </Link>
               ) : null}
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-                {loading ? 'Refreshing...' : 'Refresh'}
+                {loading ? 'Refreshing…' : 'Refresh'}
               </button>
             </div>
           }

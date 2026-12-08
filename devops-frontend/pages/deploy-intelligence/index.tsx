@@ -46,7 +46,7 @@ export default function DeployIntelligenceIndexPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
-  const [stateFilter, setStateFilter] = useState<'all' | 'connected' | 'failed' | 'setup'>('all');
+  const [stateFilter, setStateFilter] = useState<'all' | 'connected' | 'failed' | 'setup' | 'open-prs'>('all');
   const [savingKey, setSavingKey] = useState('');
   const [openMenu, setOpenMenu] = useState('');
 
@@ -154,6 +154,7 @@ export default function DeployIntelligenceIndexPage() {
       if (stateFilter === 'connected' && repo.github_access !== 'connected') return false;
       if (stateFilter === 'failed' && repo.github_access !== 'failed') return false;
       if (stateFilter === 'setup' && repo.merge_tracking === 'configured') return false;
+      if (stateFilter === 'open-prs' && repo.open_pr_count <= 0) return false;
       if (!needle) return true;
       return `${repo.owner}/${repo.name} ${repo.base_branch}`.toLowerCase().includes(needle);
     });
@@ -207,6 +208,7 @@ export default function DeployIntelligenceIndexPage() {
                 ['connected', 'Connected', connectedCount, 'succeeded'],
                 ['failed', 'GitHub failed', failedCount, 'failed'],
                 ['setup', 'Needs setup', setupCount, 'stale'],
+                ['open-prs', 'Open PRs', reviewCount, 'running'],
               ] as const
             ).map(([value, label, count, tone]) => (
               <button
@@ -219,10 +221,6 @@ export default function DeployIntelligenceIndexPage() {
                 <strong>{loading ? '—' : count}</strong>
               </button>
             ))}
-            <Link href="/pull-requests" className="delivery-filter delivery-filter--running">
-              Open PRs
-              <strong>{loading ? '—' : reviewCount}</strong>
-            </Link>
           </div>
         </div>
 

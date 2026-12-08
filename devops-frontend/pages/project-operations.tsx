@@ -180,7 +180,7 @@ export default function DevOpsProjectOperationsPage() {
             <Link href="/service-heatmap" className="btn btn-secondary">Service heatmap</Link>
             <Link href="/incidents" className="btn btn-secondary">Incidents</Link>
             <Link href="/runbooks" className="btn btn-secondary">Runbooks</Link>
-            <Link href="/tickets" className="btn btn-secondary">Tickets</Link>
+            <Link href="/tickets" className="btn btn-secondary">Requests</Link>
             <button type="button" className="btn btn-secondary" onClick={() => void exportProjects()} disabled={exporting}>
               {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
@@ -240,7 +240,7 @@ export default function DevOpsProjectOperationsPage() {
                           <td>
                             <div className="project-operations__action-row">
                               <Link href={`/projects/${project.id}`} className="btn btn-secondary btn-sm">Open project</Link>
-                              <Link href={`/tickets?project_id=${project.id}`} className="btn btn-secondary btn-sm">Open tickets</Link>
+                              <Link href={`/tickets?project_id=${project.id}`} className="btn btn-secondary btn-sm">Open requests</Link>
                             </div>
                           </td>
                         </tr>

@@ -174,6 +174,7 @@ export default function CostOverviewPage() {
           visibleAccounts={visibleAccounts}
           totalAccounts={totalAccounts}
           sample={showSample}
+          showScope={false}
         />
         {showSample ? <CostSampleBanner /> : <CostFreshnessStrip detail={data?.freshness_detail} coverage={data?.coverage} />}
         {error ? (

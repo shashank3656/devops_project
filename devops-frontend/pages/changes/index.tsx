@@ -27,14 +27,11 @@ import {
 import DevOpsLayout from '../../components/DevOpsLayout';
 import BlockedAction from '../../components/BlockedAction';
 import FreezeBanner from '../../components/FreezeBanner';
-import OperationalViewToggles from '../../components/OperationalViewToggles';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { changeIsFrozen, type DeploymentFreeze } from '../../lib/deploymentFreezes';
 import {
-  CHANGE_OPERATION_PRESETS,
   OPERATIONS_SCOPE,
   OPERATIONS_STORAGE_KEY,
-  asOperationalView,
   environmentMatches,
   resolveEnvironmentOptions,
   shortEnvironmentName,
@@ -492,21 +489,6 @@ export default function ChangesCatalogPage() {
           <div><span>Shipped</span><strong>{loading ? '—' : implementedCount}</strong></div>
           <div><span>Failed</span><strong>{loading ? '—' : failedCount}</strong></div>
         </section>
-
-        <OperationalViewToggles
-          presets={CHANGE_OPERATION_PRESETS}
-          current={asOperationalView({
-            team: '',
-            environment: environmentFilter,
-            mine: mine ? '1' : '',
-            unassigned: unassigned ? '1' : '',
-          })}
-          onChange={(next) => {
-            setEnvironmentFilter(next.environment || '');
-            setMine(next.mine === '1');
-            setUnassigned(next.unassigned === '1');
-          }}
-        />
 
         <SavedViews<ChangeView>
           storageKey={OPERATIONS_STORAGE_KEY}

@@ -6,7 +6,7 @@ const TABS = [
   { href: '/gate-approvals', label: 'Promotion history' },
   { href: '/gate-policies', label: 'Promotion rules' },
   { href: '/approval-sla', label: 'Approval timing' },
-  { href: '/tickets', label: 'Open tickets' },
+  { href: '/tickets', label: 'Requests' },
 ];
 
 function isActive(pathname: string, href: string) {

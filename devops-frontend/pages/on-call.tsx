@@ -20,9 +20,8 @@ import {
   timezoneCompactLabel,
   weekdayShort,
 } from '../lib/onCallMonth';
-import { InspectorDrawer, SavedViews, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
-import OperationalViewToggles from '../components/OperationalViewToggles';
-import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, operationalViewLabels, type OperationalView } from '../lib/operationalViews';
+import { InspectorDrawer, PageFilters, SavedViews, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
+import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, type OperationalView } from '../lib/operationalViews';
 
 const TOKEN_KEY = 'devops_token';
 const USER_KEY = 'devops_user';
@@ -440,19 +439,32 @@ export default function OnCallPage() {
     return order;
   }, [weekRows]);
 
-  const appliedView = asOperationalView({
-    team,
-    environment: scope.environment,
-    mine: mineOnly ? '1' : '',
-    unassigned: unassignedOnly ? '1' : '',
-  });
-  const appliedFilterLabels = operationalViewLabels(appliedView);
-  const pageFiltersActive = Boolean(team || mineOnly || unassignedOnly);
+  const filterChips = [
+    team ? { key: 'team', label: 'Team', value: team === 'mine' ? 'My team' : team } : null,
+    scope.environment ? { key: 'environment', label: 'Environment', value: scope.environment } : null,
+    mineOnly ? { key: 'mine', label: 'Owner', value: 'My shifts' } : null,
+    unassignedOnly ? { key: 'unassigned', label: 'Coverage', value: 'Unassigned' } : null,
+  ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
+  const pageFiltersActive = filterChips.length > 0;
   const noMatchingTeams = !loading && pageFiltersActive && scheduleTeams.length === 0;
+  const setEnvironmentFilter = (environment: string) => {
+    updateScope({ environment });
+    const query = { ...router.query };
+    if (environment) query.environment = environment;
+    else delete query.environment;
+    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
+  };
   const resetFilters = () => {
     setTeam('');
     setMineOnly(false);
     setUnassignedOnly(false);
+    setEnvironmentFilter('');
+  };
+  const removeFilter = (key: string) => {
+    if (key === 'team') setTeam('');
+    if (key === 'environment') setEnvironmentFilter('');
+    if (key === 'mine') setMineOnly(false);
+    if (key === 'unassigned') setUnassignedOnly(false);
   };
   const chooseTeam = () => {
     const field = document.getElementById('oncall-team-filter');
@@ -748,6 +760,7 @@ export default function OnCallPage() {
           </div>
           <div className="portal-page__actions">
             <Link href={manageHref} className="btn btn-primary">Manage schedule</Link>
+            <Link href="/on-call/onboard" className="btn btn-secondary">Onboard project</Link>
             <Link href="/on-call/handovers" className="btn btn-secondary">Handovers</Link>
           </div>
         </div>
@@ -763,35 +776,20 @@ export default function OnCallPage() {
         <section className="portal-stat-grid portal-stat-grid--three oncall-summary" aria-label="On-call summary">
           <button type="button" className="portal-stat-card" onClick={goToday}>
             <span className="portal-stat-card__label">Teams covered</span>
-            <span className="portal-stat-card__value">{loading ? '…' : noMatchingTeams ? '—' : `${teamsCoveredNow}/${teamsToday.size || 0}`}</span>
+            <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : `${teamsCoveredNow}/${teamsToday.size || 0}`}</span>
             <p className="portal-stat-card__copy">{noMatchingTeams ? 'No teams match these filters—coverage not evaluated' : 'Primary and backup in place today'}</p>
           </button>
-          <button type="button" className="portal-stat-card" onClick={reviewGaps} aria-label="Review gaps. Critical services uncovered">
+          <button type="button" className="portal-stat-card" onClick={reviewGaps} aria-label="Critical services uncovered. Open coverage gaps">
             <span className="portal-stat-card__label">Critical services uncovered</span>
-            <span className="portal-stat-card__value">{loading ? '…' : noMatchingTeams ? '—' : criticalWithoutPrimary.length}</span>
-            <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : 'Review gaps'}</p>
+            <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : criticalWithoutPrimary.length}</span>
+            <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : 'Missing primary coverage today'}</p>
           </button>
-          <button type="button" className="portal-stat-card" onClick={reviewGaps} aria-label={`Review gaps. Upcoming gaps ${loading ? '' : scoreCopy}`}>
+          <button type="button" className="portal-stat-card" onClick={reviewGaps} aria-label={`Upcoming coverage gaps ${loading ? '' : scoreCopy}`}>
             <span className="portal-stat-card__label">Upcoming gaps</span>
-            <span className="portal-stat-card__value">{loading ? '…' : noMatchingTeams ? '—' : affectedDates.size}</span>
-            <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Review gaps' : `Review gaps · ${scoreCopy}`}</p>
+            <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : affectedDates.size}</span>
+            <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Coverage forecast' : scoreCopy}</p>
           </button>
         </section>
-
-        <OperationalViewToggles
-          current={asOperationalView({
-            team,
-            environment: scope.environment,
-            mine: mineOnly ? '1' : '',
-            unassigned: unassignedOnly ? '1' : '',
-          })}
-          onChange={(next) => {
-            setTeam(next.team);
-            setMineOnly(next.mine === '1');
-            setUnassignedOnly(next.unassigned === '1');
-            if (next.environment !== scope.environment) updateScope({ environment: next.environment });
-          }}
-        />
 
         <SavedViews<OperationalView>
           storageKey={OPERATIONS_STORAGE_KEY}
@@ -801,7 +799,7 @@ export default function OnCallPage() {
             setTeam(view.team);
             setMineOnly(view.mine === '1');
             setUnassignedOnly(view.unassigned === '1');
-            if (view.environment !== scope.environment) updateScope({ environment: view.environment });
+            if (view.environment !== scope.environment) setEnvironmentFilter(view.environment);
           }}
           presets={[]}
           canSave={Boolean(team || mineOnly || unassignedOnly || scope.environment)}
@@ -809,17 +807,11 @@ export default function OnCallPage() {
           onServerSave={saveRemote}
           onServerDelete={deleteRemote}
         />
-        <div className="oncall-applied-filters" aria-label="Applied filters">
-          <span className="oncall-applied-filters__label">Applied</span>
-          {appliedFilterLabels.length ? appliedFilterLabels.map((label) => (
-            <span key={label} className="oncall-applied-filters__chip">{label}</span>
-          )) : (
-            <span className="oncall-applied-filters__chip">All teams</span>
-          )}
-          {pageFiltersActive ? (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>Reset filters</button>
-          ) : null}
-        </div>
+        <PageFilters
+          chips={filterChips}
+          onRemoveChip={removeFilter}
+          onClear={pageFiltersActive ? resetFilters : undefined}
+        />
         {pageLoad.length > 0 ? (
           <p className="access-hint" role="status">
             Last 30 days page load:{' '}
@@ -852,24 +844,23 @@ export default function OnCallPage() {
                 {teamNames.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
-            {me > 0 ? (
-              <button
-                type="button"
-                className={`btn btn-sm ${mineOnly ? 'btn-primary' : 'btn-secondary'}`}
-                aria-pressed={mineOnly}
-                onClick={() => setMineOnly((value) => !value)}
+            <label className="oncall-toolbar__field">
+              <span className="ig-sr-only">Coverage</span>
+              <select
+                className="input"
+                aria-label="Coverage"
+                value={mineOnly ? 'mine' : unassignedOnly ? 'unassigned' : ''}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setMineOnly(next === 'mine');
+                  setUnassignedOnly(next === 'unassigned');
+                }}
               >
-                My shifts
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={`btn btn-sm ${unassignedOnly ? 'btn-primary' : 'btn-secondary'}`}
-              aria-pressed={unassignedOnly}
-              onClick={() => setUnassignedOnly((value) => !value)}
-            >
-              Unassigned
-            </button>
+                <option value="">All coverage</option>
+                {me > 0 ? <option value="mine">My shifts</option> : null}
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </label>
             <div className="oncall-toolbar__view" role="group" aria-label="Schedule period">
               <button
                 type="button"
@@ -909,21 +900,7 @@ export default function OnCallPage() {
                 {TIMEZONES.map((zone) => <option key={zone} value={zone}>{timezoneCompactLabel(zone)}</option>)}
               </select>
             </label>
-            <details className="oncall-help">
-              <summary aria-label="On-call help">?</summary>
-              <div className="oncall-help__panel">
-                <p>
-                  {scope.projectId
-                    ? 'The workspace filter at the top limits this page to that project. A day starts at 00:00 in the timezone. Today, week changes, and handover use that boundary.'
-                    : 'The workspace filter at the top limits this page. Project below further filters the roster. A day starts at 00:00 in the timezone. Today, week changes, and handover use that boundary.'}
-                  {' '}Do not page from this page. Assign coverage to enable incident escalation.
-                </p>
-                <div className="oncall-help__links">
-                  <Link href="/on-call/onboard">Onboard project</Link>
-                  <Link href="/on-call/projects">Projects</Link>
-                </div>
-              </div>
-            </details>
+            <p className="access-hint">Days start at 00:00 in the selected timezone.</p>
           </div>
           {mineOnly && me > 0 ? <p className="oncall-mine-hint">{myNextHandover}</p> : null}
 
@@ -950,7 +927,7 @@ export default function OnCallPage() {
             </div>
           ) : null}
 
-          {loading ? <div className="empty-state">Loading on-call...</div> : null}
+          {loading ? <div className="empty-state">Loading on-call…</div> : null}
 
           {!loading && calendarView === 'week' ? (
             <>

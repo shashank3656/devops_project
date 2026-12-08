@@ -375,7 +375,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const [scopeProjects, setScopeProjects] = useState<ScopeProject[]>([]);
   const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
   const { scope, updateScope } = useWorkspaceScope();
-  const scopeHydrated = useRef(false);
   const navStateHydrated = useRef(false);
   const [navTooltip, setNavTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
   const notifyRef = useRef<HTMLDivElement>(null);
@@ -623,21 +622,16 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         delete query.environment;
         void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
       }
-      scopeHydrated.current = true;
       return;
     }
 
-    // No scope in the URL — apply remembered storage into the address bar once.
-    if (scopeHydrated.current) return;
-    scopeHydrated.current = true;
+    // No scope in the URL — restore remembered storage for every page, including
+    // folder landing pages. Explicitly clearing scope writes an empty value, so
+    // it remains the only way to return to All projects.
     const stored = resolveActiveScope(readWorkspaceScope());
     if (!(stored.projectId || stored.environment)) return;
     updateScope(stored);
-    const folderPage = router.pathname === '/environments'
-      || router.pathname === '/services'
-      || router.pathname === '/on-call'
-      || router.pathname.startsWith('/on-call/');
-    if (!folderPage && !recordDetailPage) {
+    if (!recordDetailPage) {
       void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) } }, undefined, { shallow: true });
     }
   }, [router.isReady, router.asPath, router.pathname]);
@@ -883,13 +877,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       if (gPressedAt && Date.now() - gPressedAt < 800) {
         if (e.key === 'd') {
           e.preventDefault();
-          router.push('/dashboard');
+          router.push({ pathname: '/dashboard', query: scopeToQuery(scope) });
         } else if (e.key === 't' && isManager) {
           e.preventDefault();
-          router.push('/tickets');
+          router.push({ pathname: '/tickets', query: scopeToQuery(scope) });
         } else if (e.key === 'a' && isManager) {
           e.preventDefault();
-          router.push('/approval-center');
+          router.push({ pathname: '/approval-center', query: scopeToQuery(scope) });
         }
         gPressedAt = 0;
       } else {
@@ -898,7 +892,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [router, isManager]);
+  }, [router, isManager, scope]);
 
   const handleLogout = () => {
     localStorage.removeItem(DEVOPS_TOKEN_KEY);
@@ -919,7 +913,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const serviceDeskHref = '/service-desk';
 
   const serviceDeskChildren: NavChild[] = [
-    { href: '/service-desk', label: 'All tickets' },
+    { href: '/service-desk', label: 'All requests' },
     { href: '/incidents', label: 'Incidents' },
     { href: '/changes', label: 'Change requests' },
     { href: '/problems', label: 'Problems' },
@@ -1240,6 +1234,17 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
 
   const hideNavTooltip = () => setNavTooltip(null);
 
+  const scopedHref = (href: string) => {
+    if (!href.startsWith('/') || href.startsWith('//')) return href;
+    const [pathAndQuery, hash = ''] = href.split('#', 2);
+    const [path, rawQuery = ''] = pathAndQuery.split('?', 2);
+    const params = new URLSearchParams(rawQuery);
+    if (scope.projectId && !params.has('project_id')) params.set('project_id', scope.projectId);
+    if (scope.environment && !params.has('environment')) params.set('environment', scope.environment);
+    const query = params.toString();
+    return `${path}${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`;
+  };
+
   const renderNavItem = (item: NavItem) => {
     const { href, label, Icon, children } = item;
     const groupActive = itemIsActive(item);
@@ -1251,7 +1256,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       <div key={href} className="devops-sidebar-new__expandable">
         <div className="devops-sidebar-new__group-row">
           <Link
-            href={href.startsWith('/cost') ? costHref(href, router.query) : href}
+            href={scopedHref(href.startsWith('/cost') ? costHref(href, router.query) : href)}
             className={`devops-sidebar-new__link ${!hasChildren && leafIsActive(href) ? 'devops-sidebar-new__link--active' : groupActive ? 'devops-sidebar-new__link--current' : ''}`}
             onClick={() => {
               if (hasChildren) setOpenNavGroups((current) => ({ ...current, [href]: true }));
@@ -1282,7 +1287,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             {children!.map((child) => (
               <Link
                 key={child.href}
-                href={child.href.startsWith('/cost') ? costHref(child.href, router.query) : child.href}
+                href={scopedHref(child.href.startsWith('/cost') ? costHref(child.href, router.query) : child.href)}
                 className={`devops-sidebar-new__sublink ${leafIsActive(child.href) ? 'devops-sidebar-new__sublink--active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={leafIsActive(child.href) ? 'page' : undefined}
@@ -1300,7 +1305,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     { href: '/service-desk', label: 'Service desk', Icon: IconFileText },
     { href: '/services', label: 'Service inventory', Icon: IconProjects },
     { href: '/k8s', label: 'Infra', Icon: IconK8s },
-  ].map((tab) => ({ ...tab, active: isNavActive(tab.href), badge: getSidebarBadge(tab.href) }));
+  ].map((tab) => ({ ...tab, href: scopedHref(tab.href), active: isNavActive(tab.href), badge: getSidebarBadge(tab.href) }));
 
   return (
     <div className="devops-layout devops-layout-sidebar">
@@ -1326,7 +1331,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             <IconMenu />
           </button>
           {!sidebarCollapsed && (
-            <Link href="/dashboard" className="devops-sidebar-new__brand">
+            <Link href={scopedHref('/dashboard')} className="devops-sidebar-new__brand">
               <img className="devops-sidebar-new__brand-mark" src="/brand/opstrellis-mark-dark.svg" alt="" aria-hidden width={28} height={28} />
               <span className="devops-sidebar-new__brand-word devops-sidebar-new__brand-word--primary">OpsTrellis</span>
             </Link>
@@ -1467,9 +1472,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 </button>
                 {newMenuOpen ? (
                   <div className="ig-new-menu__panel" role="menu" aria-label="Create new">
-                    <Link href="/incidents/new" role="menuitem" onClick={() => setNewMenuOpen(false)}>Raise incident</Link>
-                    <Link href="/changes/new" role="menuitem" onClick={() => setNewMenuOpen(false)}>New change</Link>
-                    <Link href="/services/new" role="menuitem" onClick={() => setNewMenuOpen(false)}>Add service</Link>
+                    <Link href={scopedHref('/incidents/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>Raise incident</Link>
+                    <Link href={scopedHref('/changes/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>New change</Link>
+                    <Link href={scopedHref('/services/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>Add service</Link>
                   </div>
                 ) : null}
               </div>
@@ -1646,8 +1651,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                       ) : null}
                     </div>
                     <div className="devops-navbar__notify-links">
-                      <Link href="/tickets" className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
-                        Open tickets
+                      <Link href={scopedHref('/tickets')} className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
+                        Open requests
                       </Link>
                       <Link href="/profile/notifications" className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
                         Signal routing
@@ -1757,7 +1762,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 {breadcrumbs.map((crumb, index) => (
                   <li key={`${crumb.label}-${index}`}>
                     {crumb.href ? (
-                      <Link href={crumb.href}>{crumb.label}</Link>
+                      <Link href={scopedHref(crumb.href)}>{crumb.label}</Link>
                     ) : (
                       <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
                     )}
@@ -1801,6 +1806,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       <CommandPalette
         apiUrl={apiUrl}
         token={typeof window === 'undefined' ? null : localStorage.getItem(DEVOPS_TOKEN_KEY)}
+        scope={scope}
         commands={[
           { id: 'raise-incident', label: 'Raise incident', href: '/incidents/new', hint: 'Action' },
           { id: 'create-change', label: 'New change', href: '/changes/new', hint: 'Action' },
@@ -1843,7 +1849,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'knowledge', label: 'Knowledge', href: '/knowledge', hint: 'Articles' },
           { id: 'delivery', label: 'Delivery', href: '/deploy-intelligence', hint: 'Repositories, pull requests, pipelines' },
           { id: 'pipelines', label: 'Pipelines', href: '/pipelines', hint: 'CI runs posted onto changes' },
-        ].filter((command) => !user || !command.href || pathAllowed(command.href, grants))}
+        ]
+          .filter((command) => !user || !command.href || pathAllowed(command.href, grants))
+          .map((command) => command.href ? { ...command, href: scopedHref(command.href) } : command)}
       />
       <SupportHub
         open={supportOpen}

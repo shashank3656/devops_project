@@ -496,25 +496,24 @@ export function MyWorkDesk({
         <Link href="/service-desk" className="btn btn-secondary">Open service desk</Link>
       </header>
       <div id="waiting-on-you" className="work-waiting-on-you">
-        {/* Tiles live inside the heading block so they cannot sink below Linked Jira (SHA-39). */}
         <header className="work-waiting-on-you__head">
           <div>
             <h2>Waiting on you</h2>
-            <p>Tickets, changes, and incidents assigned to you in this scope.</p>
+            <p>Requests, changes, and incidents assigned to you in this scope.</p>
           </div>
-          <section className="ops-minis work-waiting-on-you__tiles" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
-            <article className="ops-mini ops-mini--mint">
-              <span>Assigned</span>
-              <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
-              <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
-            </article>
-            <article className="ops-mini ops-mini--lilac">
-              <span>Needs a decision</span>
-              <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
-              <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
-            </article>
-          </section>
         </header>
+        <section className="ops-minis work-waiting-on-you__tiles" aria-label="Waiting on you summary" aria-busy={summaryBusy}>
+          <article className="ops-mini ops-mini--mint">
+            <span>Assigned</span>
+            <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
+            <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
+          </article>
+          <article className="ops-mini ops-mini--lilac">
+            <span>Needs a decision</span>
+            <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
+            <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
+          </article>
+        </section>
         {!scoped ? (
           <section className="ops-caught work-guide">
             <h3>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h3>
@@ -553,8 +552,8 @@ export function MyWorkDesk({
             <h2>Nothing is waiting on you.</h2>
             <p>
               {scoped
-                ? 'No items are assigned to you in this environment. Change the environment in the top bar, or open the service desk to see every ticket.'
-                : 'No items are assigned to you in this scope. Open the service desk to see every ticket.'}
+                ? 'No items are assigned to you in this environment. Change the environment in the top bar, or open the service desk to see every request.'
+                : 'No items are assigned to you in this scope. Open the service desk to see every request.'}
             </p>
             <Link href="/service-desk" className="btn btn-primary">Open service desk</Link>
           </section>

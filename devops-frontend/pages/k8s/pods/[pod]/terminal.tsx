@@ -646,7 +646,7 @@ export default function DevOpsK8sPodTerminalPage() {
                 Back to pod
               </Link>
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-                {loading ? 'Refreshing...' : 'Refresh'}
+                {loading ? 'Refreshing…' : 'Refresh'}
               </button>
             </div>
           }

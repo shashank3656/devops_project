@@ -1275,7 +1275,7 @@ export default function DevOpsTickets() {
           ) : (
             <>
               <div className="devops-tickets-summary">
-                <span>Showing {requests.length} of {total} requests</span>
+                <span>{loading ? '—' : `Showing ${requests.length} of ${total} requests`}</span>
                 <div className="devops-tickets-summary__columns">
                   <label className="devops-tickets-filter-checkbox">
                     <input
@@ -1341,7 +1341,9 @@ export default function DevOpsTickets() {
               </p>
               <div className="devops-tickets-pagination">
                   <span className="devops-tickets-pagination-info">
-                    Page {Math.floor(offset / limit) + 1} of {Math.max(1, Math.ceil(total / limit))} ({total} total). Selection is this page only.
+                    {loading
+                      ? 'Loading…'
+                      : `Page ${Math.floor(offset / limit) + 1} of ${Math.max(1, Math.ceil(total / limit))} (${total} total). Selection is this page only.`}
                   </span>
                   <label className="label">
                     Page size
@@ -1433,7 +1435,7 @@ export default function DevOpsTickets() {
                 />
               ) : null}
               {detailLoading && !detailRequest ? (
-                <div className="empty-state">Loading approval workspace...</div>
+                <div className="empty-state">Loading request…</div>
               ) : (
                 <>
                   {detailError && <div className="alert alert-error">{detailError}</div>}

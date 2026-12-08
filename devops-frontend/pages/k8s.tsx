@@ -14,6 +14,7 @@ import {
   K8sClustersData,
   readQueryString,
 } from '../lib/k8sWorkspace';
+import { resolveEnvironmentOptions } from '../lib/operationalViews';
 import { statTileValue } from '../lib/statDisplay';
 
 function cloudPillClass(cloud: string): string {
@@ -120,8 +121,8 @@ export default function DevOpsK8sClustersPage() {
     [clusterCatalog],
   );
   const environmentOptions = useMemo(
-    () => Array.from(new Set(clusterCatalog.map((item) => item.environment).filter(Boolean))).sort(),
-    [clusterCatalog],
+    () => resolveEnvironmentOptions(clusterCatalog.map((item) => item.environment), environment),
+    [clusterCatalog, environment],
   );
   const visibleClusters = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -157,7 +158,7 @@ export default function DevOpsK8sClustersPage() {
           actions={
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-                {loading ? 'Refreshing...' : 'Refresh'}
+                {loading ? 'Refreshing…' : 'Refresh'}
               </button>
               {catalog?.k8s_access === 'write' ? (
                 <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
@@ -240,7 +241,7 @@ export default function DevOpsK8sClustersPage() {
                   value={environment}
                   onChange={(event) => setEnvironment(event.target.value)}
                 >
-                  <option value="">All environments</option>
+                  <option value="">All envs</option>
                   {environmentOptions.map((item) => (
                     <option key={item} value={item}>
                       {item.toUpperCase()}

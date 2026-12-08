@@ -623,7 +623,7 @@ export default function CredentialAuditPage() {
                               <Link
                                 href={`/tickets?id=${entry.request_id}${entry.project_id ? `&project_id=${entry.project_id}` : ''}`}
                                 className="credential-audit-link"
-                                title="View in Tickets"
+                                title="View request"
                               >
                                 #{entry.request_id}
                               </Link>

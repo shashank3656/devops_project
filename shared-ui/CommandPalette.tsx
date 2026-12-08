@@ -3,14 +3,16 @@ import { useRouter } from 'next/router';
 import { buildPortalApiUrl, portalFetch } from './apiRuntime';
 import { OPEN_PALETTE_EVENT } from './theme';
 import type { PaletteCommand, SearchHit } from './types';
+import type { WorkspaceScope } from './useWorkspaceScope';
 
 interface CommandPaletteProps {
   apiUrl: string;
   token: string | null;
   commands: PaletteCommand[];
+  scope?: WorkspaceScope;
 }
 
-export default function CommandPalette({ apiUrl, token, commands }: CommandPaletteProps) {
+export default function CommandPalette({ apiUrl, token, commands, scope }: CommandPaletteProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -104,10 +106,10 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
   }, [commands, hits, query]);
 
   const grouped = useMemo(() => {
-    const order = ['Tickets', 'Service inventory', 'Projects', 'People', 'Pages', 'Other'] as const;
+    const order = ['Requests', 'Service inventory', 'Projects', 'People', 'Pages', 'Other'] as const;
     const bucket = (kind: string) => {
       if (kind === 'action') return 'Actions';
-      if (kind === 'request' || kind === 'incident' || kind === 'change' || kind === 'problem' || kind === 'pr') return 'Tickets';
+      if (kind === 'request' || kind === 'incident' || kind === 'change' || kind === 'problem' || kind === 'pr') return 'Requests';
       if (kind === 'service') return 'Service inventory';
       if (kind === 'project') return 'Projects';
       if (kind === 'person' || kind === 'user') return 'People';
@@ -137,7 +139,15 @@ export default function CommandPalette({ apiUrl, token, commands }: CommandPalet
       void item.onSelect();
       return;
     }
-    if (item.href) void router.push(item.href);
+    if (item.href) {
+      const [pathAndQuery, hash = ''] = item.href.split('#', 2);
+      const [path, rawQuery = ''] = pathAndQuery.split('?', 2);
+      const params = new URLSearchParams(rawQuery);
+      if (scope?.projectId && !params.has('project_id')) params.set('project_id', scope.projectId);
+      if (scope?.environment && !params.has('environment')) params.set('environment', scope.environment);
+      const queryString = params.toString();
+      void router.push(`${path}${queryString ? `?${queryString}` : ''}${hash ? `#${hash}` : ''}`);
+    }
   };
 
   const trimmed = query.trim();

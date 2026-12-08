@@ -17,6 +17,7 @@ export default function CostNav({
   totalAccounts,
   sample,
   explorerOptions,
+  showScope,
 }: {
   current: CostNavId;
   analysis?: CostFilterOptions | null;
@@ -30,6 +31,7 @@ export default function CostNav({
   totalAccounts?: number;
   sample?: boolean;
   explorerOptions?: CostExplorerFilterOptions | null;
+  showScope?: boolean;
 }) {
   const overview = current === 'overview';
   return (
@@ -56,6 +58,7 @@ export default function CostNav({
           exportDisabled={exportDisabled}
           exportDisabledReason={exportDisabledReason}
           sample={sample}
+          showScope={showScope}
           visibleAccounts={sample ? undefined : visibleAccounts}
           totalAccounts={sample ? undefined : totalAccounts}
         />

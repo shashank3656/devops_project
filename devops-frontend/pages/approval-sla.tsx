@@ -120,7 +120,7 @@ export default function DevOpsApprovalSLAPage() {
 
         <ApprovalsSectionNav />
 
-        {loading ? <div className="portal-surface"><div className="empty-state">Loading approval SLA...</div></div> : null}
+        {loading ? <div className="portal-surface"><div className="empty-state">Loading approval times…</div></div> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
 
         {!loading && !error && sla ? (
