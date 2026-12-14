@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { scopeListHref, safeReturnPath } from '../../lib/scopeHref';
 import { CHANGE_DRAFT_KEY } from '../../lib/returnPath';
@@ -569,20 +570,20 @@ export default function NewChangeRequestPage() {
                 Request reference: <strong>{previewNumber || 'Generated on save'}</strong>.
               </p>
             </div>
-            <Link href="/services/new" className="btn btn-secondary">
+            <ScopedLink href="/services/new" className="btn btn-secondary">
               Add service
-            </Link>
+            </ScopedLink>
           </div>
 
           {loading ? (
-            <div className="empty-state">Loading change form...</div>
+            <div className="empty-state">Loading change form…</div>
           ) : (
             <form onSubmit={(event) => void submit(event)}>
               {!services.length ? (
                 <div className="empty-state">
                   Add a service first. The service dropdown is filled from the Service inventory.
                   {' '}
-                  <Link href="/services/new">Create a service</Link>
+                  <ScopedLink href="/services/new">Create a service</ScopedLink>
                 </div>
               ) : null}
               <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>

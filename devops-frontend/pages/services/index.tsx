@@ -153,8 +153,8 @@ export default function ServiceInventoryPage() {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [preview, setPreview] = useState<ServiceRow | null>(null);
   const hasLoadedInventory = useRef(false);
-  // Dropdown follows the URL when it sets a project, otherwise the workspace scope chip.
-  const projectFilter = (router.isReady ? firstQuery(router.query.project_id) : '') || scope.projectId;
+  // Dropdown is driven strictly by the workspace scope (top-bar chip); the URL is kept in sync from it.
+  const projectFilter = scope.projectId;
 
   useEffect(() => {
     if (!router.isReady || filtersReady) return;
@@ -486,6 +486,9 @@ export default function ServiceInventoryPage() {
             <span className="portal-page__eyebrow">Services</span>
             <h1 className="portal-page__title">Service inventory</h1>
             <p className="portal-page__subtitle">{inventorySubtitle}</p>
+            <p className="service-inventory__status" role="status">
+              {`Registered services ${statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })} · Needs setup ${statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })} · Open findings ${statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}`}
+            </p>
           </div>
           <ScopedLink href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</ScopedLink>
         </div>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useWorkspaceScope } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { buildK8sHref, fetchK8sOverview } from '../lib/k8sWorkspace';
 import {
@@ -32,7 +33,16 @@ export default function K8sWorkspaceShell({
 }: K8sWorkspaceShellProps) {
   const apiUrl = useApiUrl();
   const router = useRouter();
-  const scope = queryState;
+  const { scope: workspaceScope } = useWorkspaceScope();
+  // Page query wins; otherwise fall back to the top-bar workspace scope so tabs always carry project_id + environment.
+  const scope = useMemo<K8sScopeQuery>(
+    () => ({
+      ...queryState,
+      project_id: queryState.project_id || workspaceScope.projectId || undefined,
+      environment: queryState.environment || workspaceScope.environment || undefined,
+    }),
+    [queryState.cluster_name, queryState.environment, queryState.namespace, queryState.project_id, workspaceScope.environment, workspaceScope.projectId],
+  );
   const scoped = hasK8sClusterScope(scope);
   const activeView = pathnameToView(router.pathname);
   const [namespaceOptions, setNamespaceOptions] = useState<string[]>([]);

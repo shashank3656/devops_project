@@ -26,6 +26,7 @@ import { accessRequirement, homeFor, pageAllowed, pathAllowed, portalGrants } fr
 import { expireSession, readAccessDenied, rememberAccessDenied } from '../lib/sessionExpiry';
 import { costHref } from '../lib/cost';
 import { isRecordDetailPath } from '../lib/scopeHref';
+import { shortEnvironmentName } from '../lib/operationalViews';
 import { readSubmissionResult, type SubmissionResult } from '../lib/submissionResult';
 import { buildBreadcrumbs } from '../lib/breadcrumbs';
 import {
@@ -586,9 +587,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const names = Array.isArray(data?.environments)
-          ? data.environments.map((row: { name?: string }) => String(row?.name || '').trim()).filter(Boolean)
+          ? data.environments.map((row: { name?: string }) => shortEnvironmentName(String(row?.name || '').trim())).filter(Boolean)
           : [];
-        setCatalogEnvironments(names);
+        setCatalogEnvironments(Array.from(new Set<string>(names)));
       })
       .catch(() => setCatalogEnvironments([]));
   }, [apiUrl, scope.projectId]);
@@ -1365,7 +1366,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           </nav>
           <div className="devops-sidebar-new__footer">
             <Link
-              href="/profile"
+              href={scopedHref('/profile')}
               className={`devops-sidebar-new__link ${leafIsActive('/profile') ? 'devops-sidebar-new__link--active' : ''}`}
               onClick={() => setMobileMenuOpen(false)}
               aria-current={leafIsActive('/profile') ? 'page' : undefined}
@@ -1654,7 +1655,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                       <Link href={scopedHref('/tickets')} className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
                         Open requests
                       </Link>
-                      <Link href="/profile/notifications" className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
+                      <Link href={scopedHref('/profile/notifications')} className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
                         Signal routing
                       </Link>
                       {isManager ? (
@@ -1706,7 +1707,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                     <strong>{user ? user.username || 'Signed in' : (sessionError || sessionReady ? 'Session expired' : 'Checking session…')}</strong>
                     <span>{roleLabel || (user ? 'Role loading' : 'Session')}</span>
                   </div>
-                  <Link href="/profile" role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
+                  <Link href={scopedHref('/profile')} role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
                     Profile settings
                   </Link>
                   <button

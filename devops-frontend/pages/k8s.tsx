@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { EmptyState } from '@infragate/ui';
+import { EmptyState, useWorkspaceScope } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import K8sWorkspaceShell from '../components/K8sWorkspaceShell';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -12,9 +12,8 @@ import {
   formatDateTime,
   K8sClusterListItem,
   K8sClustersData,
-  readQueryString,
 } from '../lib/k8sWorkspace';
-import { resolveEnvironmentOptions } from '../lib/operationalViews';
+import { environmentMatches, resolveEnvironmentOptions, shortEnvironmentName } from '../lib/operationalViews';
 import { statTileValue } from '../lib/statDisplay';
 
 function cloudPillClass(cloud: string): string {
@@ -75,16 +74,18 @@ export default function DevOpsK8sClustersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
-  const [projectId, setProjectId] = useState('');
+  const { scope, updateScope } = useWorkspaceScope();
   const [cloud, setCloud] = useState('');
-  const [environment, setEnvironment] = useState('');
   const [search, setSearch] = useState('');
-
-  useEffect(() => {
-    if (!router.isReady) return;
-    setProjectId(readQueryString(router.query.project_id));
-    setEnvironment(readQueryString(router.query.environment));
-  }, [router.isReady, router.query.environment, router.query.project_id]);
+  // Project/environment filters are driven by the workspace scope (top bar), not only the router query.
+  const projectId = scope.projectId;
+  const environment = shortEnvironmentName(scope.environment);
+  const setProjectId = (value: string) => {
+    updateScope({ projectId: value });
+  };
+  const setEnvironment = (value: string) => {
+    updateScope({ environment: value });
+  };
 
   useEffect(() => {
     if (!router.isReady || !apiUrl) return;
@@ -129,7 +130,7 @@ export default function DevOpsK8sClustersPage() {
     return clusterCatalog.filter((item) => {
       if (projectId && String(item.project_id) !== projectId) return false;
       if (cloud && item.cloud !== cloud) return false;
-      if (environment && item.environment !== environment) return false;
+      if (environment && !environmentMatches(item.environment, environment)) return false;
       return matchesClusterSearch(item, query);
     });
   }, [cloud, clusterCatalog, environment, projectId, search]);
@@ -214,6 +215,9 @@ export default function DevOpsK8sClustersPage() {
                 <span className="k8s-filterbar__label">Project</span>
                 <select className="input k8s-filterbar__input" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
                   <option value="">All projects</option>
+                  {projectId && !projectOptions.some((project) => String(project.id) === projectId) ? (
+                    <option value={projectId}>Project {projectId}</option>
+                  ) : null}
                   {projectOptions.map((project) => (
                     <option key={project.id} value={project.id}>
                       {project.name} ({project.code})

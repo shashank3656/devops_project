@@ -125,11 +125,6 @@ export default function ScopeBar({
           ))}
         </select>
       </label>
-      {isProduction ? (
-        <span className="ig-scope-bar__prod" role="status">
-          Production
-        </span>
-      ) : null}
       <span className="ig-scope-bar__kicker">Workspace filter</span>
       {onClear && hasScope ? (
         <button type="button" className="ig-scope-bar__clear" onClick={onClear}>

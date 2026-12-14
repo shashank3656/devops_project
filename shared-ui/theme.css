@@ -7217,6 +7217,12 @@ html[data-theme] .portal-page.desk-landing {
   margin: 0 0 4px;
 }
 
+.work-waiting-on-you__status,
+.service-inventory__status {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
 .work-waiting-on-you__tiles {
   margin: 0;
   max-width: 520px;
@@ -7245,13 +7251,6 @@ html[data-theme] .devops-layout .portal-page.service-inventory-page {
 
 html[data-theme] .devops-layout .work-page > * + * {
   margin-top: 16px;
-}
-
-.work-page > *,
-.service-inventory-page > *,
-.work-waiting-on-you > *,
-.work-waiting-on-you__tiles > * {
-  order: 0 !important;
 }
 
 .work-page__head {

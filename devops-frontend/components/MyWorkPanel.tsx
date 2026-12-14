@@ -475,6 +475,9 @@ export function MyWorkDesk({
         <header className="work-waiting-on-you__head">
           <div>
             <h2>Waiting on you</h2>
+            <p className="work-waiting-on-you__status" role="status">
+              {`Assigned ${statTileValue(summaryBusy, shownWork.total)} · Needs a decision ${statTileValue(summaryBusy, decisionCount)}`}
+            </p>
             <p>Requests, changes, and incidents assigned to you in this scope.</p>
           </div>
         </header>
