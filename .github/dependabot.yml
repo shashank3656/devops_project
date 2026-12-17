@@ -29,3 +29,8 @@ updates:
       npm_and_yarn:
         patterns:
           - "*"
+    ignore:
+      # eslint-config-next peers typescript >=4.8.4 <6.1.0; 6.1+ / 7.x break npm ci.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
