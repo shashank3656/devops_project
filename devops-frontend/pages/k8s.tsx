@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyState, useWorkspaceScope } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import K8sWorkspaceShell from '../components/K8sWorkspaceShell';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -11,8 +12,9 @@ import {
   formatDateTime,
   K8sClusterListItem,
   K8sClustersData,
-  readQueryString,
 } from '../lib/k8sWorkspace';
+import { environmentMatches, resolveEnvironmentOptions, shortEnvironmentName } from '../lib/operationalViews';
+import { statTileValue } from '../lib/statDisplay';
 
 function cloudPillClass(cloud: string): string {
   const value = cloud.toLowerCase();
@@ -72,19 +74,21 @@ export default function DevOpsK8sClustersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
-  const [projectId, setProjectId] = useState('');
+  const { scope, updateScope } = useWorkspaceScope();
   const [cloud, setCloud] = useState('');
-  const [environment, setEnvironment] = useState('');
   const [search, setSearch] = useState('');
+  // Project/environment filters are driven by the workspace scope (top bar), not only the router query.
+  const projectId = scope.projectId;
+  const environment = shortEnvironmentName(scope.environment);
+  const setProjectId = (value: string) => {
+    updateScope({ projectId: value });
+  };
+  const setEnvironment = (value: string) => {
+    updateScope({ environment: value });
+  };
 
   useEffect(() => {
-    if (!router.isReady) return;
-    setProjectId(readQueryString(router.query.project_id));
-    setEnvironment(readQueryString(router.query.environment));
-  }, [router.isReady, router.query.environment, router.query.project_id]);
-
-  useEffect(() => {
-    if (!router.isReady) return;
+    if (!router.isReady || !apiUrl) return;
     let active = true;
     setLoading(true);
     setError('');
@@ -118,15 +122,15 @@ export default function DevOpsK8sClustersPage() {
     [clusterCatalog],
   );
   const environmentOptions = useMemo(
-    () => Array.from(new Set(clusterCatalog.map((item) => item.environment).filter(Boolean))).sort(),
-    [clusterCatalog],
+    () => resolveEnvironmentOptions(clusterCatalog.map((item) => item.environment), environment),
+    [clusterCatalog, environment],
   );
   const visibleClusters = useMemo(() => {
     const query = search.trim().toLowerCase();
     return clusterCatalog.filter((item) => {
       if (projectId && String(item.project_id) !== projectId) return false;
       if (cloud && item.cloud !== cloud) return false;
-      if (environment && item.environment !== environment) return false;
+      if (environment && !environmentMatches(item.environment, environment)) return false;
       return matchesClusterSearch(item, query);
     });
   }, [cloud, clusterCatalog, environment, projectId, search]);
@@ -150,12 +154,12 @@ export default function DevOpsK8sClustersPage() {
       <DevOpsLayout>
         <K8sWorkspaceShell
           title="K8s Clusters"
-          subtitle="Browse onboarded Kubernetes clusters, filter the list quickly, and move straight into workloads, services, configmaps, or storage."
+          subtitle="Select a cluster to see its workloads, pods and logs."
           queryState={{ project_id: projectId, environment }}
           actions={
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-                {loading ? 'Refreshing...' : 'Refresh'}
+                {loading ? 'Refreshing…' : 'Refresh'}
               </button>
               {catalog?.k8s_access === 'write' ? (
                 <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
@@ -170,32 +174,29 @@ export default function DevOpsK8sClustersPage() {
               <div>
                 <span className="portal-surface__eyebrow">Cluster inventory</span>
                 <h2 className="portal-surface__title">Onboarded K8s clusters</h2>
-                <p className="portal-surface__subtitle">
-                  Select a cluster to open its workload view. Filters stay compact so the cluster table remains the main focus.
-                </p>
               </div>
             </div>
 
-            <div className="k8s-summary-strip">
+            <div className="k8s-summary-strip" aria-busy={loading}>
               <div className="k8s-summary-card is-clusters">
                 <span className="k8s-summary-card__label">Clusters</span>
-                <strong className="k8s-summary-card__value">{summary.clusters}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.clusters)}</strong>
               </div>
               <div className="k8s-summary-card is-namespaces">
                 <span className="k8s-summary-card__label">Namespaces</span>
-                <strong className="k8s-summary-card__value">{summary.namespaces}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.namespaces)}</strong>
               </div>
               <div className="k8s-summary-card is-workloads">
                 <span className="k8s-summary-card__label">Workloads</span>
-                <strong className="k8s-summary-card__value">{summary.workloads}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.workloads)}</strong>
               </div>
               <div className="k8s-summary-card is-services">
                 <span className="k8s-summary-card__label">Services</span>
-                <strong className="k8s-summary-card__value">{summary.services}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.services)}</strong>
               </div>
               <div className="k8s-summary-card is-storage">
                 <span className="k8s-summary-card__label">Storage</span>
-                <strong className="k8s-summary-card__value">{summary.storage}</strong>
+                <strong className="k8s-summary-card__value">{statTileValue(loading, summary.storage)}</strong>
               </div>
             </div>
 
@@ -214,6 +215,9 @@ export default function DevOpsK8sClustersPage() {
                 <span className="k8s-filterbar__label">Project</span>
                 <select className="input k8s-filterbar__input" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
                   <option value="">All projects</option>
+                  {projectId && !projectOptions.some((project) => String(project.id) === projectId) ? (
+                    <option value={projectId}>Project {projectId}</option>
+                  ) : null}
                   {projectOptions.map((project) => (
                     <option key={project.id} value={project.id}>
                       {project.name} ({project.code})
@@ -241,17 +245,17 @@ export default function DevOpsK8sClustersPage() {
                   value={environment}
                   onChange={(event) => setEnvironment(event.target.value)}
                 >
-                  <option value="">All environments</option>
+                  <option value="">All envs</option>
                   {environmentOptions.map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>
               </label>
 
               <div className="k8s-filterbar__actions">
-                <span className="portal-pill">{visibleClusters.length} visible</span>
+                <span className="portal-pill">{loading ? 'Loading…' : `${visibleClusters.length} visible`}</span>
                 {(search || projectId || cloud || environment) ? (
                   <button
                     type="button"
@@ -280,41 +284,46 @@ export default function DevOpsK8sClustersPage() {
                   </button>
                 </div>
               </div>
-            ) : visibleClusters.length === 0 ? (
-              <div className="portal-table-state portal-table-state--empty">
-                <div className="portal-table-state__icon" aria-hidden>⋯</div>
-                <h3 className="portal-table-state__title">
-                  {clusterCatalog.length === 0 ? 'No K8s clusters yet' : 'No K8s clusters match the current filters'}
-                </h3>
-                <p className="portal-table-state__copy">
-                  {clusterCatalog.length === 0
-                    ? 'Connect a cloud account, then onboard a cluster. Kubernetes cost is a breakdown of the cloud bill, never an extra line.'
-                    : 'Clear the current filters or onboard a new cluster to start building this workspace.'}
-                </p>
-                <div className="portal-table-state__actions">
-                  {clusterCatalog.length === 0 ? (
-                    <Link href="/cloud-accounts" className="btn btn-secondary">Connect cloud</Link>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => {
-                        setSearch('');
-                        setProjectId('');
-                        setCloud('');
-                        setEnvironment('');
-                      }}
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                  {catalog?.k8s_access === 'write' ? (
-                    <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
-                      Onboard cluster
-                    </Link>
-                  ) : null}
-                </div>
+            ) : loading ? (
+              <div className="portal-table-state" aria-busy="true">
+                <h3 className="portal-table-state__title">Loading clusters…</h3>
               </div>
+            ) : visibleClusters.length === 0 ? (
+              <EmptyState
+                icon="⋯"
+                title={clusterCatalog.length === 0 ? 'No K8s clusters yet' : 'No K8s clusters match the current filters'}
+                body={clusterCatalog.length === 0
+                  ? 'Connect a cloud account, then onboard a cluster.'
+                  : 'Clear the current filters or onboard a new cluster to start building this workspace.'}
+                blockedHint={catalog && catalog.k8s_access !== 'write' ? 'Your role can view clusters but cannot onboard one. Ask a K8s operator.' : undefined}
+                action={
+                  <>
+                    {clusterCatalog.length === 0 ? (
+                      <Link href="/cloud-accounts" className="btn btn-secondary">Connect cloud</Link>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setSearch('');
+                          setProjectId('');
+                          setCloud('');
+                          setEnvironment('');
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                    {catalog?.k8s_access === 'write' ? (
+                      <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
+                        Onboard cluster
+                      </Link>
+                    ) : null}
+                  </>
+                }
+                learnMoreHref="/k8s/onboard"
+                learnMoreLabel="How cluster onboarding works"
+              />
             ) : (
               <div className="table-scroll">
                 <table className="templates-table k8s-data-table">

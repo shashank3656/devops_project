@@ -84,7 +84,7 @@ func drainExpiryCheckJobs() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type job struct{ id, assetID int }
 	jobs := []job{}
 	for rows.Next() {
@@ -111,7 +111,7 @@ func scheduleExpiryChecks(now time.Time) {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, every int
 		var assetType string

@@ -393,7 +393,7 @@ func probeK8sClusterEndpoint(endpoint string) error {
 	if err != nil {
 		return fmt.Errorf("could not reach cluster endpoint (TLS/DNS): %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	if resp.StatusCode >= 500 {
 		return fmt.Errorf("cluster endpoint returned %d", resp.StatusCode)
@@ -427,7 +427,7 @@ func migrateK8sCredentialsEncryption() {
 	if err != nil {
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var mode, cred string

@@ -26,18 +26,27 @@ import { accessRequirement, homeFor, pageAllowed, pathAllowed, portalGrants } fr
 import { expireSession, readAccessDenied, rememberAccessDenied } from '../lib/sessionExpiry';
 import { costHref } from '../lib/cost';
 import { isRecordDetailPath } from '../lib/scopeHref';
+import { shortEnvironmentName } from '../lib/operationalViews';
 import { readSubmissionResult, type SubmissionResult } from '../lib/submissionResult';
 import { buildBreadcrumbs } from '../lib/breadcrumbs';
 import {
   CommandPalette,
+  LoadState,
   MobileTabBar,
+  PORTAL_LOAD_TIMEOUT_MS,
   PortalErrorBoundary,
+  ScopeChips,
   SearchTrigger,
   ScopeBar,
+  ShortcutSheet,
   ThemeToggle,
+  buildPortalApiUrl,
   normalizeScopeProjects,
+  portalFetch,
   queryToScope,
+  readScopeFromLocation,
   readWorkspaceScope,
+  resolveActiveScope,
   scopeToQuery,
   useWorkspaceScope,
   type MobileTab,
@@ -121,6 +130,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/cost/kubernetes': 'Kubernetes cost',
   '/cost/configuration': 'Data sources',
   '/operations/webhooks': 'Webhooks',
+  '/operations/freezes': 'Deployment freezes',
   '/integrations': 'Integration health',
   '/integrations/jira': 'Jira',
   '/integrations/jira/onboard': 'Onboard Jira',
@@ -159,10 +169,18 @@ const PAGE_TITLES: Record<string, string> = {
   '/k8s/workspace': 'Kubernetes workspace',
   '/runbooks': 'Guides',
   '/incidents': 'Incidents',
+  '/incidents/[id]': 'Incident',
+  '/incidents/[id]/edit': 'Edit incident',
+  '/incidents/new': 'Create incident',
   '/incident-workspace': 'Incident Notes',
   '/promotions': 'Promotions',
   '/changes': 'Changes',
+  '/changes/[id]': 'Change',
   '/changes/new': 'Create change request',
+  '/services/[id]': 'Service',
+  '/problems/[id]': 'Problem',
+  '/projects/[id]': 'Project',
+  '/certificates/[id]': 'Certificate',
   '/change-calendar': 'Change calendar',
   '/release-notes': 'Release notes',
   '/previews': 'Preview environments',
@@ -330,8 +348,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const pathname = router.pathname;
-  const [user, setUser] = useState<DevopsUser | null>(null);
-  const [sessionReady, setSessionReady] = useState(false);
+  // Seed from localStorage on the first client render so SSR / page-readers never stick on
+  // "Confirming session" when a remembered account already exists.
+  const [user, setUser] = useState<DevopsUser | null>(() => (typeof window !== 'undefined' ? readStoredUser() : null));
+  const [sessionReady, setSessionReady] = useState(() => (typeof window !== 'undefined' ? Boolean(readStoredUser()) : false));
   const [sessionError, setSessionError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingCountKnown, setPendingCountKnown] = useState(false);
@@ -356,7 +376,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const [scopeProjects, setScopeProjects] = useState<ScopeProject[]>([]);
   const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
   const { scope, updateScope } = useWorkspaceScope();
-  const scopeHydrated = useRef(false);
   const navStateHydrated = useRef(false);
   const [navTooltip, setNavTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
   const notifyRef = useRef<HTMLDivElement>(null);
@@ -364,12 +383,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const profileRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const [keyboardHelp, setKeyboardHelp] = useState('');
+  const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [accessNotice, setAccessNotice] = useState('');
   const [submission, setSubmission] = useState<SubmissionResult | null>(null);
   const [seenNotifyIds, setSeenNotifyIds] = useState<string[]>([]);
   const [compactRows, setCompactRows] = useState(false);
-  const keyboardHelpTimer = useRef<number | null>(null);
+  const newMenuRef = useRef<HTMLDivElement>(null);
 
   const clearSessionAndRedirect = useCallback(() => {
     expireSession(router.asPath || '');
@@ -462,6 +482,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     } catch (_) {}
   }, [openNavGroups, openSections]);
 
+  // Restore the remembered account immediately — never wait on apiUrl for the chip label (SHA-34).
   useEffect(() => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
@@ -472,32 +493,46 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (stored) {
       setUser(stored);
       setSessionReady(true);
+      setSessionError('');
     }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      controller.abort();
+  }, [clearSessionAndRedirect]);
+
+  useEffect(() => {
+    if (!apiUrl) {
+      // ApiUrlContext should seed immediately; never leave the chip on Checking session….
       setSessionReady(true);
-      if (!readStoredUser()) {
-        setSessionError('Session check timed out. Retry, or sign in again.');
-      }
-    }, 8000);
-    fetch(`${apiUrl}/api/devops/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      if (!readStoredUser()) setSessionError('Session expired · Sign in');
+      return;
+    }
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!token) return;
+    if (!readStoredUser()) setSessionReady(false);
+    let cancelled = false;
+    const controller = new AbortController();
+    portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/me'), {
+      token,
+      timeoutMs: Math.min(PORTAL_LOAD_TIMEOUT_MS, 8000),
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (cancelled) return null;
         if (response.status === 401 || response.status === 403) {
           clearSessionAndRedirect();
           return null;
         }
         if (!response.ok) {
-          setSessionError(`Session could not be confirmed (${response.status}). The page is still usable with the stored account.`);
+          if (readStoredUser()) {
+            setSessionError(`Session could not be confirmed (${response.status}). The page is still usable with the stored account.`);
+          } else {
+            setSessionError('Session expired · Sign in');
+          }
           return {};
         }
         setSessionError('');
         return response.json().catch(() => null);
       })
       .then((data) => {
+        if (cancelled) return;
         if (data?.user) {
           setUser(data.user);
           localStorage.setItem(DEVOPS_USER_KEY, JSON.stringify(data.user));
@@ -508,27 +543,40 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         setSessionReady(true);
       })
       .catch((error: Error) => {
-        if (error?.name === 'AbortError') return;
+        if (cancelled) return;
         setSessionReady(true);
-        if (!readStoredUser()) setSessionError('Session could not be confirmed. Retry, or sign in again.');
-      })
-      .finally(() => window.clearTimeout(timer));
+        if (!readStoredUser()) {
+          setSessionError('Session expired · Sign in');
+          return;
+        }
+        if (error?.name === 'AbortError') {
+          setSessionError('Session could not be confirmed (timed out). The page is still usable with the stored account.');
+        }
+      });
     return () => {
-      window.clearTimeout(timer);
+      cancelled = true;
       controller.abort();
     };
   }, [apiUrl, clearSessionAndRedirect]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (res.status === 401 || res.status === 403) {
+          clearSessionAndRedirect();
+          return null;
+        }
+        return res.ok ? res.json() : null;
+      })
       .then((data) => setScopeProjects(normalizeScopeProjects(data?.projects)))
       .catch(() => setScopeProjects([]));
-  }, [apiUrl]);
+  }, [apiUrl, clearSessionAndRedirect]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token || !scope.projectId) {
       setCatalogEnvironments([]);
@@ -539,21 +587,37 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const names = Array.isArray(data?.environments)
-          ? data.environments.map((row: { name?: string }) => String(row?.name || '').trim()).filter(Boolean)
+          ? data.environments.map((row: { name?: string }) => shortEnvironmentName(String(row?.name || '').trim())).filter(Boolean)
           : [];
-        setCatalogEnvironments(names);
+        setCatalogEnvironments(Array.from(new Set<string>(names)));
       })
       .catch(() => setCatalogEnvironments([]));
   }, [apiUrl, scope.projectId]);
 
   useEffect(() => {
-    if (!router.isReady || scopeHydrated.current) return;
-    scopeHydrated.current = true;
+    if (!router.isReady) return;
     const fromQuery = queryToScope(router.query);
+    const fromLocation = readScopeFromLocation();
+    const urlSetsProject = Object.prototype.hasOwnProperty.call(router.query, 'project_id')
+      || Boolean(fromLocation && Object.prototype.hasOwnProperty.call(fromLocation, 'projectId'));
+    const urlSetsEnvironment = Object.prototype.hasOwnProperty.call(router.query, 'environment')
+      || Boolean(fromLocation && Object.prototype.hasOwnProperty.call(fromLocation, 'environment'));
     const recordDetailPage = isRecordDetailPath(router.pathname);
-    if (fromQuery.projectId || fromQuery.environment) {
-      updateScope(fromQuery);
-      if (recordDetailPage) {
+
+    // Shareable links win over remembered localStorage scope.
+    if (urlSetsProject || urlSetsEnvironment || fromQuery.projectId || fromQuery.environment || fromLocation) {
+      const stored = readWorkspaceScope();
+      const resolved: WorkspaceScope = {
+        projectId: urlSetsProject
+          ? (fromQuery.projectId ?? fromLocation?.projectId ?? '')
+          : stored.projectId,
+        environment: urlSetsEnvironment
+          ? (fromQuery.environment ?? fromLocation?.environment ?? '')
+          : stored.environment,
+      };
+      // Always push into React state — storage may already match while this hook is still empty.
+      updateScope(resolved);
+      if (recordDetailPage && (urlSetsProject || urlSetsEnvironment)) {
         const query = { ...router.query };
         delete query.project_id;
         delete query.environment;
@@ -561,14 +625,17 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       }
       return;
     }
-    const stored = readWorkspaceScope();
+
+    // No scope in the URL — restore remembered storage for every page, including
+    // folder landing pages. Explicitly clearing scope writes an empty value, so
+    // it remains the only way to return to All projects.
+    const stored = resolveActiveScope(readWorkspaceScope());
     if (!(stored.projectId || stored.environment)) return;
     updateScope(stored);
-    const folderPage = router.pathname === '/environments' || router.pathname === '/services' || router.pathname === '/on-call' || router.pathname.startsWith('/on-call/');
-    if (!folderPage && !recordDetailPage) {
+    if (!recordDetailPage) {
       void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) } }, undefined, { shallow: true });
     }
-  }, [router.isReady]);
+  }, [router.isReady, router.asPath, router.pathname]);
 
   const writeScopeQuery = (next: WorkspaceScope) => {
     if (isRecordDetailPath(router.pathname)) return;
@@ -583,6 +650,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     const refreshSession = () => {
@@ -619,7 +687,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const isManager = Boolean(user?.devops_profile?.is_manager) || user?.role === 'admin';
 
   const refreshPendingCount = useCallback(() => {
-    if (!isManager) return;
+    if (!isManager || !apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     fetch(`${apiUrl}/api/devops/notifications`, { headers: { Authorization: `Bearer ${token}` } })
@@ -640,6 +708,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [isManager, apiUrl, clearSessionAndRedirect]);
 
   const refreshInbox = useCallback(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
@@ -714,7 +783,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [isManager, refreshPendingCount]);
 
   const refreshPendingApprovals = useCallback(() => {
-    if (!isManager) return;
+    if (!isManager || !apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     setPendingApprovalsLoading(true);
@@ -799,12 +868,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       const inInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
       if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !inInput) {
         e.preventDefault();
-        const msg = isManager
-          ? 'Shortcuts: ? help, g then d = Home, g then t = Requests, g then a = Approval queue'
-          : 'Shortcuts: ? help, g then d = Home';
-        setKeyboardHelp(msg);
-        if (keyboardHelpTimer.current) window.clearTimeout(keyboardHelpTimer.current);
-        keyboardHelpTimer.current = window.setTimeout(() => setKeyboardHelp(''), 10000);
+        setShortcutSheetOpen(true);
         return;
       }
       if (e.key === 'g' && !e.ctrlKey && !e.metaKey && !e.altKey && !inInput) {
@@ -814,13 +878,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       if (gPressedAt && Date.now() - gPressedAt < 800) {
         if (e.key === 'd') {
           e.preventDefault();
-          router.push('/dashboard');
+          router.push({ pathname: '/dashboard', query: scopeToQuery(scope) });
         } else if (e.key === 't' && isManager) {
           e.preventDefault();
-          router.push('/tickets');
+          router.push({ pathname: '/tickets', query: scopeToQuery(scope) });
         } else if (e.key === 'a' && isManager) {
           e.preventDefault();
-          router.push('/approval-center');
+          router.push({ pathname: '/approval-center', query: scopeToQuery(scope) });
         }
         gPressedAt = 0;
       } else {
@@ -829,7 +893,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [router, isManager]);
+  }, [router, isManager, scope]);
 
   const handleLogout = () => {
     localStorage.removeItem(DEVOPS_TOKEN_KEY);
@@ -850,7 +914,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const serviceDeskHref = '/service-desk';
 
   const serviceDeskChildren: NavChild[] = [
-    { href: '/service-desk', label: 'All tickets' },
+    { href: '/service-desk', label: 'All requests' },
     { href: '/incidents', label: 'Incidents' },
     { href: '/changes', label: 'Change requests' },
     { href: '/problems', label: 'Problems' },
@@ -912,6 +976,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/k8s-failures/connect', label: 'Connect cluster' },
         ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
+        { href: '/operations/freezes', label: 'Deployment freezes', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
           { href: '/integrations', label: 'Health' },
@@ -946,6 +1011,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/k8s-failures/connect', label: 'Connect cluster' },
         ] },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
+        { href: '/operations/freezes', label: 'Deployment freezes', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
           { href: '/integrations', label: 'Health' },
@@ -1107,7 +1173,19 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
 
   const pageTitle = getPageTitle(pathname);
   const crumbProject = scopeProjects.find((item) => String(item.id) === scope.projectId);
-  const breadcrumbs = buildBreadcrumbs(pathname, router.isReady ? router.asPath : pathname, PAGE_TITLES);
+  const crumbAsPath = (() => {
+    if (router.isReady && router.asPath) return router.asPath;
+    // Resolve [id] from query before asPath is ready so crumbs never flash "…".
+    let resolved = pathname;
+    const queryId = typeof router.query.id === 'string' ? router.query.id : '';
+    if (queryId && resolved.includes('[id]')) resolved = resolved.replace('[id]', queryId);
+    const queryOwner = typeof router.query.owner === 'string' ? router.query.owner : '';
+    const queryRepo = typeof router.query.repo === 'string' ? router.query.repo : '';
+    if (queryOwner && resolved.includes('[owner]')) resolved = resolved.replace('[owner]', queryOwner);
+    if (queryRepo && resolved.includes('[repo]')) resolved = resolved.replace('[repo]', queryRepo);
+    return resolved;
+  })();
+  const breadcrumbs = buildBreadcrumbs(pathname, crumbAsPath, PAGE_TITLES);
   const roleLabel = !user
     ? ''
     : grants.portalAccess
@@ -1117,15 +1195,20 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     : grants.daily
     ? 'Operator'
     : 'Requester';
-  const statusLabel = !user
-    ? 'Signing in'
-    : isManager
-    ? !pendingCountKnown
-      ? 'Checking approvals'
-      : pendingCount > 0
-      ? `${pendingCount} pending approvals`
-      : 'No pending approvals'
-    : 'Active session';
+  // One chip label everywhere. Remembered accounts never show "Signing in" / "Confirming session".
+  const statusLabel = user
+    ? (isManager
+      ? (!pendingCountKnown
+        ? 'Checking approvals'
+        : pendingCount > 0
+          ? `${pendingCount} pending approvals`
+          : 'No pending approvals')
+      : (user.username || 'Active session'))
+    : sessionError
+      ? 'Session expired · Sign in'
+      : sessionReady
+        ? 'Sign in required'
+        : 'Checking session…';
   const getSidebarBadge = (href: string): string | null => {
     if ((href === '/service-desk' || href === '/tickets') && isManager && pendingCountKnown && pendingCount > 0) {
       return pendingCount > 99 ? '99+' : String(pendingCount);
@@ -1152,6 +1235,17 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
 
   const hideNavTooltip = () => setNavTooltip(null);
 
+  const scopedHref = (href: string) => {
+    if (!href.startsWith('/') || href.startsWith('//')) return href;
+    const [pathAndQuery, hash = ''] = href.split('#', 2);
+    const [path, rawQuery = ''] = pathAndQuery.split('?', 2);
+    const params = new URLSearchParams(rawQuery);
+    if (scope.projectId && !params.has('project_id')) params.set('project_id', scope.projectId);
+    if (scope.environment && !params.has('environment')) params.set('environment', scope.environment);
+    const query = params.toString();
+    return `${path}${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`;
+  };
+
   const renderNavItem = (item: NavItem) => {
     const { href, label, Icon, children } = item;
     const groupActive = itemIsActive(item);
@@ -1163,7 +1257,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       <div key={href} className="devops-sidebar-new__expandable">
         <div className="devops-sidebar-new__group-row">
           <Link
-            href={href.startsWith('/cost') ? costHref(href, router.query) : href}
+            href={scopedHref(href.startsWith('/cost') ? costHref(href, router.query) : href)}
             className={`devops-sidebar-new__link ${!hasChildren && leafIsActive(href) ? 'devops-sidebar-new__link--active' : groupActive ? 'devops-sidebar-new__link--current' : ''}`}
             onClick={() => {
               if (hasChildren) setOpenNavGroups((current) => ({ ...current, [href]: true }));
@@ -1194,7 +1288,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             {children!.map((child) => (
               <Link
                 key={child.href}
-                href={child.href.startsWith('/cost') ? costHref(child.href, router.query) : child.href}
+                href={scopedHref(child.href.startsWith('/cost') ? costHref(child.href, router.query) : child.href)}
                 className={`devops-sidebar-new__sublink ${leafIsActive(child.href) ? 'devops-sidebar-new__sublink--active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={leafIsActive(child.href) ? 'page' : undefined}
@@ -1212,7 +1306,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     { href: '/service-desk', label: 'Service desk', Icon: IconFileText },
     { href: '/services', label: 'Service inventory', Icon: IconProjects },
     { href: '/k8s', label: 'Infra', Icon: IconK8s },
-  ].map((tab) => ({ ...tab, active: isNavActive(tab.href), badge: getSidebarBadge(tab.href) }));
+  ].map((tab) => ({ ...tab, href: scopedHref(tab.href), active: isNavActive(tab.href), badge: getSidebarBadge(tab.href) }));
 
   return (
     <div className="devops-layout devops-layout-sidebar">
@@ -1238,7 +1332,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             <IconMenu />
           </button>
           {!sidebarCollapsed && (
-            <Link href="/dashboard" className="devops-sidebar-new__brand">
+            <Link href={scopedHref('/dashboard')} className="devops-sidebar-new__brand">
               <img className="devops-sidebar-new__brand-mark" src="/brand/opstrellis-mark-dark.svg" alt="" aria-hidden width={28} height={28} />
               <span className="devops-sidebar-new__brand-word devops-sidebar-new__brand-word--primary">OpsTrellis</span>
             </Link>
@@ -1272,7 +1366,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           </nav>
           <div className="devops-sidebar-new__footer">
             <Link
-              href="/profile"
+              href={scopedHref('/profile')}
               className={`devops-sidebar-new__link ${leafIsActive('/profile') ? 'devops-sidebar-new__link--active' : ''}`}
               onClick={() => setMobileMenuOpen(false)}
               aria-current={leafIsActive('/profile') ? 'page' : undefined}
@@ -1338,7 +1432,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             </button>
             <div className="devops-navbar__title-wrap">
               <span className="devops-navbar__kicker">OpsTrellis</span>
-              <h1 className="devops-navbar__title">{pageTitle}</h1>
+              {/* Shell context only — page content owns the single H1. */}
+              <p className="devops-navbar__title">{pageTitle}</p>
             </div>
             <ScopeBar
               projects={scopeProjects}
@@ -1361,11 +1456,35 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           <div className="devops-navbar__right">
             <SearchTrigger placeholder="Search tickets, services, infrastructure, people…" />
             <div className="devops-navbar__actions">
+              <div className="ig-new-menu" ref={newMenuRef}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  aria-haspopup="menu"
+                  aria-expanded={newMenuOpen}
+                  aria-label="Create new"
+                  onClick={() => {
+                    setNewMenuOpen((open) => !open);
+                    setNotifyOpen(false);
+                    setProfileOpen(false);
+                  }}
+                >
+                  + New
+                </button>
+                {newMenuOpen ? (
+                  <div className="ig-new-menu__panel" role="menu" aria-label="Create new">
+                    <Link href={scopedHref('/incidents/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>Raise incident</Link>
+                    <Link href={scopedHref('/changes/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>New change</Link>
+                    <Link href={scopedHref('/services/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>Add service</Link>
+                  </div>
+                ) : null}
+              </div>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 aria-pressed={compactRows}
-                title={compactRows ? 'Comfortable rows' : 'Compact rows'}
+                aria-label={compactRows ? 'Row density: compact. Switch to comfortable rows.' : 'Row density: comfortable. Switch to compact rows.'}
+                title={compactRows ? 'Comfortable rows — more space between table rows' : 'Compact rows — tighter table spacing'}
                 onClick={() => {
                   const next = !compactRows;
                   setCompactRows(next);
@@ -1533,10 +1652,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                       ) : null}
                     </div>
                     <div className="devops-navbar__notify-links">
-                      <Link href="/tickets" className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
-                        Open tickets
+                      <Link href={scopedHref('/tickets')} className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
+                        Open requests
                       </Link>
-                      <Link href="/profile/notifications" className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
+                      <Link href={scopedHref('/profile/notifications')} className="devops-navbar__notify-link" onClick={() => setNotifyOpen(false)}>
                         Signal routing
                       </Link>
                       {isManager ? (
@@ -1562,8 +1681,14 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 aria-haspopup="menu"
                 aria-expanded={profileOpen}
                 aria-controls="devops-profile-menu"
-                aria-busy={!user || undefined}
-                aria-label={user ? `Account menu for ${user?.username || 'your account'}` : 'Account menu, signing in'}
+                aria-busy={!user && !sessionReady ? true : undefined}
+                aria-label={user
+                  ? `Account menu for ${user?.username || 'your account'}`
+                  : sessionError
+                    ? 'Account menu, session expired'
+                    : sessionReady
+                      ? 'Account menu, sign in required'
+                      : 'Account menu, checking session'}
               >
                 <span className="devops-navbar__avatar" aria-hidden="true">{user ? profileInitials : ''}</span>
                 <span className="devops-navbar__profile-copy">
@@ -1579,10 +1704,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               {profileOpen ? (
                 <div className="devops-navbar__profile-menu" id="devops-profile-menu" role="menu" aria-label="Account" ref={profileMenuRef}>
                   <div className="devops-navbar__profile-head" role="presentation">
-                    <strong>{user ? user.username || 'Signed in' : 'Signing in…'}</strong>
-                    <span>{roleLabel || 'Role loading'}</span>
+                    <strong>{user ? user.username || 'Signed in' : (sessionError || sessionReady ? 'Session expired' : 'Checking session…')}</strong>
+                    <span>{roleLabel || (user ? 'Role loading' : 'Session')}</span>
                   </div>
-                  <Link href="/profile" role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
+                  <Link href={scopedHref('/profile')} role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
                     Profile settings
                   </Link>
                   <button
@@ -1632,40 +1757,42 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         <div className="ops-crumb">
-          <nav aria-label="Breadcrumb">
-            <ol className="ops-crumb__list">
-              {breadcrumbs.map((crumb, index) => (
-                <li key={`${crumb.label}-${index}`}>
-                  {crumb.href ? (
-                    <Link href={crumb.href}>{crumb.label}</Link>
-                  ) : (
-                    <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </nav>
-          <span className="ops-crumb__context">
-            Workspace: {crumbProject ? `${typeof crumbProject.name === 'string' ? crumbProject.name : 'Project'} · ${typeof crumbProject.team === 'string' && crumbProject.team ? crumbProject.team : 'Team unknown'} · ${String(typeof crumbProject.cloud === 'string' && crumbProject.cloud ? crumbProject.cloud : 'cloud unknown').toUpperCase()}` : 'All projects'}
-            {scope.environment ? ` · ${scope.environment}` : ''}
-          </span>
+          <div className="ops-crumb__left">
+            <nav aria-label="Breadcrumb">
+              <ol className="ops-crumb__list">
+                {breadcrumbs.map((crumb, index) => (
+                  <li key={`${crumb.label}-${index}`}>
+                    {crumb.href ? (
+                      <Link href={scopedHref(crumb.href)}>{crumb.label}</Link>
+                    ) : (
+                      <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </nav>
+            <span className="ops-crumb__context">
+              {crumbProject
+                ? `${typeof crumbProject.name === 'string' ? crumbProject.name : 'Project'} · ${typeof crumbProject.team === 'string' && crumbProject.team ? crumbProject.team : 'Team unknown'} · ${String(typeof crumbProject.cloud === 'string' && crumbProject.cloud ? crumbProject.cloud : 'cloud unknown').toUpperCase()}`
+                : scope.projectId
+                  ? `Project ${scope.projectId}`
+                  : 'All projects'}
+              {scope.environment ? ` · ${scope.environment}` : ''}
+            </span>
+          </div>
+          <ScopeChips
+            projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined}
+            onClearProject={() => writeScopeQuery(updateScope({ projectId: '' }))}
+            onClearEnvironment={() => writeScopeQuery(updateScope({ environment: '' }))}
+          />
         </div>
         <main id="main-content" tabIndex={-1} className="devops-main-new ig-page">
           {sessionError ? (
-            <div className="alert alert-error" role="alert">
-              <span>{sessionError}</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.location.reload()}>
-                Retry
-              </button>
-            </div>
-          ) : null}
-          {keyboardHelp ? (
-            <div className="devops-keyboard-hint" role="status">
-              <span>{keyboardHelp}</span>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setKeyboardHelp('')}>
-                Dismiss
-              </button>
-            </div>
+            <LoadState
+              sessionExpired={!user && /session expired/i.test(sessionError)}
+              failure={!user && /session expired/i.test(sessionError) ? null : { label: 'session', message: sessionError }}
+              onRetry={() => window.location.reload()}
+            />
           ) : null}
           <PortalErrorBoundary>{children}</PortalErrorBoundary>
         </main>
@@ -1676,10 +1803,26 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         moreOpen={mobileMenuOpen}
         MoreIcon={IconMenu}
       />
+      <ShortcutSheet open={shortcutSheetOpen} onClose={() => setShortcutSheetOpen(false)} />
       <CommandPalette
         apiUrl={apiUrl}
         token={typeof window === 'undefined' ? null : localStorage.getItem(DEVOPS_TOKEN_KEY)}
+        scope={scope}
         commands={[
+          { id: 'raise-incident', label: 'Raise incident', href: '/incidents/new', hint: 'Action' },
+          { id: 'create-change', label: 'New change', href: '/changes/new', hint: 'Action' },
+          { id: 'ack-incidents', label: 'Ack incidents…', href: '/incidents?mine=1', hint: 'Open your open incidents' },
+          { id: 'approve-changes', label: 'Approve changes…', href: '/changes?mine=1&awaiting=1', hint: 'Changes awaiting approval' },
+          {
+            id: 'switch-scope',
+            label: 'Switch project / environment',
+            hint: 'Focus the workspace scope controls',
+            onSelect: () => {
+              const el = document.querySelector<HTMLElement>('.ig-scope-bar select, .ig-scope-bar__field select, [data-scope-project]');
+              el?.focus();
+            },
+          },
+          { id: 'getting-started', label: 'Getting started', href: '/getting-started', hint: 'Platform setup wizard' },
           { id: 'home', label: 'Home', href: '/dashboard', hint: 'Daily overview' },
           { id: 'requests', label: 'Requests', href: '/tickets', hint: 'Service desk tickets' },
           { id: 'approval-queue', label: 'Approval queue', href: '/approval-center', hint: 'Waiting for a decision' },
@@ -1692,7 +1835,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'gitops', label: 'GitOps', href: '/gitops-projects', hint: 'Git-backed projects' },
           { id: 'gitops-control', label: 'GitOps control', href: '/gitops-control', hint: 'Sync and drift' },
           { id: 'projects', label: 'Projects', href: '/projects', hint: 'Project catalog' },
-          { id: 'create-change', label: 'Create change request', href: '/changes/new', hint: 'Open a change' },
           { id: 'change-calendar', label: 'Change calendar', href: '/change-calendar', hint: 'Scheduled changes' },
           { id: 'release-notes', label: 'Release notes', href: '/release-notes', hint: 'What shipped' },
           { id: 'cost', label: 'Cost', href: '/cost', hint: 'Operating bill and request estimates' },
@@ -1708,7 +1850,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'knowledge', label: 'Knowledge', href: '/knowledge', hint: 'Articles' },
           { id: 'delivery', label: 'Delivery', href: '/deploy-intelligence', hint: 'Repositories, pull requests, pipelines' },
           { id: 'pipelines', label: 'Pipelines', href: '/pipelines', hint: 'CI runs posted onto changes' },
-        ].filter((command) => !user || pathAllowed(command.href, grants))}
+        ]
+          .filter((command) => !user || !command.href || pathAllowed(command.href, grants))
+          .map((command) => command.href ? { ...command, href: scopedHref(command.href) } : command)}
       />
       <SupportHub
         open={supportOpen}

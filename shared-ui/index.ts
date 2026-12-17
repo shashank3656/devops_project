@@ -53,9 +53,12 @@ export {
   normalizeScopeProjects,
   queryString,
   queryToScope,
+  readScopeFromLocation,
   readWorkspaceScope,
+  resolveActiveScope,
   scopeToQuery,
   useWorkspaceScope,
+  WorkspaceScopeProvider,
   writeWorkspaceScope,
   WORKSPACE_SCOPE_EVENT,
   WORKSPACE_SCOPE_KEY,
@@ -103,12 +106,24 @@ export { default as SavedViews, type SavedView } from './SavedViews';
 export { useSavedFilterViews } from './useSavedFilterViews';
 export { default as SegmentedControl, type SegmentedOption } from './SegmentedControl';
 export { default as StatusChip } from './StatusChip';
+export { default as StatusBadge, toneForBadge, type StatusBadgeKind, type StatusBadgeTone } from './StatusBadge';
+export { default as RecordActionHeader } from './RecordActionHeader';
+export { default as StatusStepper, type StatusStepperStep } from './StatusStepper';
+export { default as ActivityTimeline, type ActivityTimelineEntry } from './ActivityTimeline';
+export { default as ScopeChips } from './ScopeChips';
+export { default as ShortcutSheet, type ShortcutRow } from './ShortcutSheet';
+export { default as FreshnessIndicator } from './FreshnessIndicator';
+export { default as LoadState, type LoadFailure } from './LoadState';
+export { usePortalLoad, portalLoadJson, PORTAL_LOAD_TIMEOUT_MS } from './usePortalLoad';
+export { default as ColumnChooser, type ColumnChooserOption } from './ColumnChooser';
+export { default as useListPoll, type UseListPollOptions } from './useListPoll';
 export { DeskEnvironmentForm, DeskError, DeskRecordList, DeskStateChip } from './DeskLanguage';
 export {
   WORK_KINDS,
   WORK_PAGE_SIZES,
   errorWorkView,
   hiddenWorkView,
+  parseAssignedQueueView,
   parseWorkView,
   unknownWorkView,
   workKind,
@@ -116,6 +131,7 @@ export {
   workPageSize,
   workRecordHref,
   workspaceFailure,
+  workspaceFullyScoped,
   workspacePageState,
   workspaceQuery,
   workspaceScopeBlock,
@@ -168,7 +184,7 @@ export {
   type ReportViewModel,
 } from './reportDesk';
 export { default as Stepper, type StepperStep } from './Stepper';
-export { default as WorkQueue } from './WorkQueue';
+export { default as WorkQueue, sortQueueByUrgency } from './WorkQueue';
 export { default as WorkspaceHome } from './WorkspaceHome';
 export type {
   ActivityItem,

@@ -76,7 +76,7 @@ func pullMappedServiceMetrics(service, repo, environment string) *serviceMetrics
 	if err != nil {
 		return nil
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
 		return nil
 	}
@@ -126,7 +126,10 @@ func evaluateChangeWatch(item changeRequestRecord, now time.Time) error {
 		if item.RolloutPercent > 0 && item.RolloutPercent < 100 {
 			haltChangeRollout(item.ID, decision.Reasons)
 		}
-		_, err := openChangeRegressionIncident(item, decision.Reasons, *item.LatestMetrics)
+		opened, err := openChangeRegressionIncident(item, decision.Reasons, *item.LatestMetrics)
+		if err == nil && opened != nil {
+			maybeAutoRollbackAfterRegression(item, opened)
+		}
 		return err
 	}
 	if strings.EqualFold(item.Status, "implemented") && item.Baseline != nil {

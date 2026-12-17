@@ -78,7 +78,7 @@ func runDueScheduledMonitors() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type due struct {
 		id, serviceID, minutes int
 		env                    string

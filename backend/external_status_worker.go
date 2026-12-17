@@ -92,7 +92,7 @@ func deliverExternalStatusNotifications() {
 	if err != nil {
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, subscriptionID, incidentID, projectID int
 		var transition, channel, title, providerName, impact, regionsRaw string
@@ -175,7 +175,7 @@ func externalStatusNotifyRecipients(projectID int) []int {
 	if qerr != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		if rows.Scan(&id) == nil && id > 0 {

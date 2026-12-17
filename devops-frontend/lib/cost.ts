@@ -935,24 +935,34 @@ export function groupCostExplorerLines(lines: CostLine[], groupBy: string, cover
 }
 
 export function formatCostDate(value: Date) {
-  return value.toISOString().slice(0, 10);
+  // Local calendar date — avoid UTC day rollback (e.g. IST evening → previous UTC day).
+  const year = value.getFullYear();
+  const month = value.getMonth() + 1;
+  const day = value.getDate();
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function formatCostDateParts(year: number, monthIndex: number, day: number) {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 export function costThisMonth(now = new Date()) {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth();
+  const year = now.getFullYear();
+  const month = now.getMonth();
   return {
-    from: formatCostDate(new Date(Date.UTC(year, month, 1))),
-    to: formatCostDate(new Date(Date.UTC(year, month, now.getUTCDate()))),
+    from: formatCostDateParts(year, month, 1),
+    to: formatCostDateParts(year, month, now.getDate()),
   };
 }
 
 export function costLastMonth(now = new Date()) {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  // Day 0 of this month = last day of previous month (local calendar).
+  const end = new Date(year, month, 0);
   return {
-    from: formatCostDate(new Date(Date.UTC(year, month - 1, 1))),
-    to: formatCostDate(new Date(Date.UTC(year, month, 0))),
+    from: formatCostDateParts(end.getFullYear(), end.getMonth(), 1),
+    to: formatCostDateParts(end.getFullYear(), end.getMonth(), end.getDate()),
   };
 }
 

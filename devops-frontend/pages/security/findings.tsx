@@ -188,9 +188,11 @@ export default function FindingsPage() {
     setNotice('Owner recorded. Assignment is not acknowledgement and it is not cloud access.');
   }
 
-  async function loadFinding() {
-    await loadFindingFor(findingId);
-  }
+  useEffect(() => {
+    if (!router.isReady) return;
+    const id = typeof router.query.finding_id === 'string' ? router.query.finding_id.replace(/\D/g, '') : '';
+    if (id) void loadFindingFor(id);
+  }, [apiUrl, router.isReady, router.query.finding_id]);
 
   async function recordException() {
     if (!finding || !canWrite) return;
@@ -246,13 +248,13 @@ export default function FindingsPage() {
         <header className="portal-page__header">
           <div>
             <h1 className="portal-page__title">Findings</h1>
-            <p className="portal-page__subtitle">Open monitor and cloud findings. Empty coverage stays Unknown, never Secure. An exception is not cloud access.</p>
+            <p className="portal-page__subtitle">Open findings from your monitors and cloud scans.</p>
             {!listLoading ? (
               <CollectionStatus
                 source="Monitor findings · Cloud scan"
                 lastSuccess={findingsLastSuccess}
                 state={findingsCollection}
-                detail="Empty coverage stays Unknown, never Secure."
+                detail="Open findings from your monitors and cloud scans."
               />
             ) : null}
           </div>
@@ -263,10 +265,28 @@ export default function FindingsPage() {
           <div className="portal-surface__header">
             <div>
               <h2 className="portal-surface__title">Open findings</h2>
-              <p className="portal-surface__subtitle">Filter the inventory. ID lookup stays below for a specific cloud finding.</p>
+              <p className="portal-surface__subtitle">Filter the list, or enter a finding id to open one.</p>
             </div>
           </div>
-          <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
+          <form
+            className="iam-filters"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const id = findingId.trim();
+              if (id) void loadFindingFor(id);
+            }}
+          >
+            <label>
+              Search or finding id
+              <input
+                className="input"
+                value={findingId}
+                onChange={(event) => setFindingId(event.target.value.replace(/[^\d]/g, ''))}
+                inputMode="numeric"
+                placeholder="Finding id"
+                aria-label="Search or finding id"
+              />
+            </label>
             <label>
               Lifecycle
               <select className="input" value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
@@ -283,13 +303,24 @@ export default function FindingsPage() {
                 <option value="warning">Warning</option>
               </select>
             </label>
+            <div className="portal-page__actions" style={{ alignSelf: 'end' }}>
+              <button className="btn btn-secondary" type="submit" disabled={!findingId.trim()}>Open finding</button>
+            </div>
           </form>
-          {listLoading ? <div className="empty-state">Loading findings...</div> : null}
+          {listLoading ? <div className="empty-state">Loading findings…</div> : null}
           {!listLoading && !visibleMonitor.length && !cloudFindings.length ? (
             <EmptyState
               title="No findings in this view"
-              body="Missing telemetry stays Unknown, never Secure. Open a service monitor or run a cloud scan to record findings."
-              action={<Link href="/services" className="btn btn-primary btn-sm">Open service inventory</Link>}
+              body="Open a service monitor or run a cloud scan to record findings."
+              icon="○"
+              action={(
+                <>
+                  <Link href="/security/cloud-scan" className="btn btn-primary btn-sm">Run a cloud scan</Link>
+                  <Link href="/services" className="btn btn-secondary btn-sm">Open service inventory</Link>
+                </>
+              )}
+              learnMoreHref="/getting-started"
+              learnMoreLabel="Platform setup"
             />
           ) : null}
           {visibleMonitor.length ? (
@@ -346,15 +377,6 @@ export default function FindingsPage() {
             </table>
           ) : null}
         </section>
-        <form className="portal-surface" onSubmit={(event) => { event.preventDefault(); void loadFinding(); }}>
-          <label className="label">Finding id
-            <input className="input" value={findingId} onChange={(event) => setFindingId(event.target.value.replace(/\D/g, ''))} inputMode="numeric" />
-          </label>
-          <div className="portal-page__actions">
-            <button className="btn btn-primary" type="submit" disabled={!findingId} title={findingId ? 'Load finding' : 'Enter a finding id to continue.'}>Load finding</button>
-            {!findingId ? <span className="blocked-action__reason">Enter a finding id to continue.</span> : null}
-          </div>
-        </form>
         {finding ? (
           <section className="portal-surface">
             <dl className="security-facts">

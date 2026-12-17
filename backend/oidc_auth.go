@@ -176,7 +176,7 @@ func fetchOIDCDiscovery(issuer string) (oidcDiscovery, error) {
 	if err != nil {
 		return oidcDiscovery{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
 		return oidcDiscovery{}, fmt.Errorf("oidc discovery returned %d", resp.StatusCode)
 	}
@@ -326,7 +326,7 @@ func fetchOIDCUserInfo(endpoint, accessToken string) (map[string]interface{}, er
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("userinfo returned %d", resp.StatusCode)
 	}
@@ -649,7 +649,7 @@ func fetchJWKS(jwksURL string) (jwksDocument, error) {
 	if err != nil {
 		return jwksDocument{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
 		return jwksDocument{}, fmt.Errorf("jwks returned %d", resp.StatusCode)
 	}
@@ -730,7 +730,7 @@ func listIdentityFindings(limit int) []map[string]any {
 		return []map[string]any{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []map[string]any{}
 	for rows.Next() {
 		var kind, name, provider, details string

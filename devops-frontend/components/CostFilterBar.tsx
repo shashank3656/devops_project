@@ -32,6 +32,7 @@ type CostFilterBarProps = {
   sample?: boolean;
   visibleAccounts?: number;
   totalAccounts?: number;
+  showScope?: boolean;
 };
 
 function formatCostEnvironment(value: string): string {
@@ -224,6 +225,7 @@ export default function CostFilterBar({
   sample = false,
   visibleAccounts,
   totalAccounts,
+  showScope = false,
 }: CostFilterBarProps) {
   const apiUrl = useApiUrl();
   const { scope } = useWorkspaceScope();
@@ -281,14 +283,14 @@ export default function CostFilterBar({
   return (
     <div className="cost-toolbar-wrap">
       <section className="cost-toolbar" aria-label="Cost filters">
-        {sample ? (
+        {showScope && sample ? (
           <p className="cost-scope-label">Scope: Sample billed window</p>
-        ) : (
+        ) : showScope ? (
           <p className="cost-scope-label">
             Scope: {projectName} / {environmentName}{' '}
             <button type="button" className="cost-scope-label__change" onClick={focusWorkspaceScope}>Change</button>
           </p>
-        )}
+        ) : null}
         {showPeriod ? (
           <CostWindowPicker
             from={from}

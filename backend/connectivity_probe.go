@@ -329,7 +329,7 @@ func runLocalConnectivityProbeWithPolicy(host string, port int, protocol string,
 			Explanation: "The probe source could not complete a TCP handshake to the tested destination and port.", Limitations: limitations, Status: connRunCompleted,
 		}
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	phases = append(phases, connectivityPhaseObservation{
 		Phase: connPhaseTCP, Mode: connModeLive, State: connPhaseChecked,
 		LatencyMS: &tcpMS, Detail: "TCP handshake completed to " + addr, OccurredAt: time.Now().UTC().Format(time.RFC3339),

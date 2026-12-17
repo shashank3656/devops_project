@@ -145,7 +145,7 @@ func runDueCleanupSchedules() {
 	if err != nil {
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		if err := rows.Scan(&id); err != nil {

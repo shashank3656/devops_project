@@ -9,10 +9,16 @@ function apiOrigin(): string {
   }
 }
 
+/** Always allow the known production API host so connect-src never blocks /me when env is empty. */
+const KNOWN_API_ORIGINS = ['https://backend-api-production-ed.up.railway.app'];
+
 function contentSecurityPolicy(nonce: string): string {
   const connect = ["'self'"];
   const origin = apiOrigin();
   if (origin) connect.push(origin);
+  for (const known of KNOWN_API_ORIGINS) {
+    if (!connect.includes(known)) connect.push(known);
+  }
   if (process.env.NODE_ENV !== 'production') {
     connect.push('http://127.0.0.1:8080', 'http://localhost:8080');
   }
@@ -33,6 +39,13 @@ function contentSecurityPolicy(nonce: string): string {
 }
 
 export function middleware(request: NextRequest) {
+  // Edge redirect for `/` — avoid the client-only "Redirecting…" flash from pages/index.
+  if (request.nextUrl.pathname === '/') {
+    const destination = request.nextUrl.clone();
+    destination.pathname = '/dashboard';
+    return NextResponse.redirect(destination);
+  }
+
   const nonce = btoa(crypto.randomUUID());
   const policy = contentSecurityPolicy(nonce);
   const requestHeaders = new Headers(request.headers);

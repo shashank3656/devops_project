@@ -41,7 +41,7 @@ func resolveInventoryAccountContext(cloud, accountID string, visibleTeams []stri
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var teamSlug, status string
@@ -103,7 +103,7 @@ func catalogLinksForOnboardedAccount(onboardedAccountID int, environment string)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var link cloudInventoryCatalogLink
 		if err := rows.Scan(&link.ProjectID, &link.ProjectName, &link.Environment); err != nil {

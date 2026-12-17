@@ -1,0 +1,142 @@
+# Reference workflow for the GitOps access repo (default: shashank3656/project_infra).
+# Copy this file to `.github/workflows/iam-access.yaml` in that repo (or set
+# IAM_ACCESS_WORKFLOW to your workflow filename).
+#
+# OpsTrellis dispatches this after DevOps approval (grant) and again when a
+# time-limited grant expires (mode=revoke). Grant dispatches omit `mode`, so
+# older workflows that do not declare it still work.
+
+name: iam-access
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Project slug
+        required: true
+        type: string
+      env:
+        description: Environment
+        required: true
+        type: string
+      cloud:
+        description: aws | gcp | azure
+        required: true
+        type: string
+      principal_id:
+        description: Directory principal id
+        required: true
+        type: string
+      account_id:
+        description: Cloud account id
+        required: true
+        type: string
+      member:
+        description: Cloud member / identity to grant
+        required: true
+        type: string
+      role:
+        description: Cloud role or permission set
+        required: true
+        type: string
+      access_number:
+        description: OpsTrellis access number (AR-…)
+        required: true
+        type: string
+      starts_at:
+        description: Access window start (RFC3339)
+        required: true
+        type: string
+      ends_at:
+        description: Access window end (RFC3339)
+        required: true
+        type: string
+      mode:
+        description: grant (default) or revoke
+        required: false
+        type: choice
+        options:
+          - grant
+          - revoke
+        default: grant
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Apply or revoke access file
+        env:
+          MODE: ${{ inputs.mode || 'grant' }}
+          PROJECT: ${{ inputs.project }}
+          ENV_NAME: ${{ inputs.env }}
+          CLOUD: ${{ inputs.cloud }}
+          PRINCIPAL_ID: ${{ inputs.principal_id }}
+          ACCOUNT_ID: ${{ inputs.account_id }}
+          MEMBER: ${{ inputs.member }}
+          ROLE: ${{ inputs.role }}
+          ACCESS_NUMBER: ${{ inputs.access_number }}
+          STARTS_AT: ${{ inputs.starts_at }}
+          ENDS_AT: ${{ inputs.ends_at }}
+          CALLBACK_URL: ${{ secrets.OPSTRELLIS_IAM_CALLBACK_URL }}
+          CALLBACK_SECRET: ${{ secrets.OPSTRELLIS_IAM_CALLBACK_SECRET }}
+        run: |
+          set -euo pipefail
+          FILE="iam/${PROJECT}/${ENV_NAME}/${CLOUD}/${PRINCIPAL_ID}.json"
+          mkdir -p "$(dirname "$FILE")"
+          git config user.name "opstrellis-bot"
+          git config user.email "bot@opstrellis.local"
+          if [ "$MODE" = "revoke" ]; then
+            echo "Revoking access file $FILE for $ACCESS_NUMBER"
+            if [ -f "$FILE" ]; then
+              git rm -f "$FILE" || rm -f "$FILE"
+              git commit -m "revoke ${ACCESS_NUMBER}: ${CLOUD} ${ROLE}" || true
+              git push || true
+            fi
+          else
+            echo "Writing grant file $FILE for $ACCESS_NUMBER"
+            jq -n \
+              --arg access_number "$ACCESS_NUMBER" \
+              --arg project "$PROJECT" \
+              --arg environment "$ENV_NAME" \
+              --arg cloud "$CLOUD" \
+              --arg principal_id "$PRINCIPAL_ID" \
+              --arg account_id "$ACCOUNT_ID" \
+              --arg member "$MEMBER" \
+              --arg role "$ROLE" \
+              --arg starts_at "$STARTS_AT" \
+              --arg ends_at "$ENDS_AT" \
+              '{
+                access_number: $access_number,
+                project: $project,
+                environment: $environment,
+                cloud: $cloud,
+                principal_id: $principal_id,
+                account_id: $account_id,
+                member: $member,
+                role: $role,
+                starts_at: $starts_at,
+                ends_at: $ends_at,
+                mode: "grant"
+              }' > "$FILE"
+            git add "$FILE"
+            git commit -m "grant ${ACCESS_NUMBER}: ${CLOUD} ${ROLE}" || true
+            git push || true
+          fi
+          # Grant mode must callback so OpsTrellis records the grant. Revoke mode
+          # leaves provider_revocation to the expiry worker (no ACTIVE re-callback).
+          if [ "$MODE" != "revoke" ]; then
+            if [ -n "${CALLBACK_URL:-}" ] && [ -n "${CALLBACK_SECRET:-}" ]; then
+              curl -fsS -X POST "$CALLBACK_URL" \
+                -H "Content-Type: application/json" \
+                -H "X-OpsTrellis-Secret: $CALLBACK_SECRET" \
+                -d "{\"accessNumber\":\"${ACCESS_NUMBER}\",\"status\":\"active\"}"
+            else
+              echo "Callback secrets not set; OpsTrellis grant stays PROVISIONING until POST /api/webhooks/iam-access."
+            fi
+          fi

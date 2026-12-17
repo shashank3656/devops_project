@@ -34,6 +34,10 @@ type serviceMapEntry struct {
 	ScheduleMinutes     int     `json:"schedule_minutes,omitempty"`
 	LastAvailabilityBPS *int    `json:"last_availability_bps,omitempty"`
 	LastSLIState        string  `json:"last_sli_state,omitempty"`
+	// Governance (service_dependencies.go). Pointers/nil slice mean "not supplied" on writes.
+	AutoRollback            *bool    `json:"auto_rollback,omitempty"`
+	AutoRollbackNonprodOnly *bool    `json:"auto_rollback_nonprod_only,omitempty"`
+	DependsOn               []string `json:"depends_on,omitempty"`
 }
 
 const serviceMapSelectCols = `s.id, s.project_id, COALESCE(p.name,''), COALESCE(p.code,''), COALESCE(s.service,''), COALESCE(s.repo,''),
@@ -77,7 +81,7 @@ func listServiceMap(projectID int, environment, query string) ([]serviceMapEntry
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []serviceMapEntry{}
 	for rows.Next() {
 		item, err := scanServiceMap(rows)
@@ -88,6 +92,7 @@ func listServiceMap(projectID int, environment, query string) ([]serviceMapEntry
 	}
 	attachServiceFindingCounts(out)
 	attachServiceEvalMeta(out)
+	attachServiceGovernance(out)
 	return out, nil
 }
 
@@ -211,7 +216,7 @@ func listServiceMapSummary(projectID int, visible []int, restrict, monitored boo
 		return nil, 0, 0, nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	folders := []serviceFolderCount{}
 	total := 0
 	for rows.Next() {
@@ -256,7 +261,7 @@ func listServiceMapSummary(projectID int, visible []int, restrict, monitored boo
 		return nil, 0, 0, nil, err
 	}
 	defer setupCancel()
-	defer setupRows.Close()
+	defer func() { _ = setupRows.Close() }()
 	if !setupRows.Next() {
 		return folders, total, incomplete, nil, nil
 	}
@@ -301,7 +306,7 @@ func listServiceMapPage(projectID int, environment, query, team string, visible 
 		return nil, 0, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []serviceMapEntry{}
 	for rows.Next() {
 		item, err := scanServiceMap(rows)
@@ -312,6 +317,7 @@ func listServiceMapPage(projectID int, environment, query, team string, visible 
 	}
 	attachServiceFindingCounts(out)
 	attachServiceEvalMeta(out)
+	attachServiceGovernance(out)
 	return out, total, nil
 }
 
@@ -366,7 +372,7 @@ func serviceEvalMetaForServices(ids []int) map[int]serviceEvalMeta {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, schedule int
 		var evaluated sql.NullTime
@@ -401,7 +407,7 @@ func attachAvailabilitySLI(out map[int]serviceEvalMeta, ids []int, placeholders 
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, bps int
 		var state string
@@ -495,6 +501,9 @@ func upsertServiceMap(item serviceMapEntry) (*serviceMapEntry, error) {
 			normalizeServiceCriticality(item.Criticality), strings.TrimSpace(item.SupportTeam), strings.TrimSpace(item.EscalationRoute), strings.TrimSpace(item.RunbookURL)); err != nil {
 			return nil, err
 		}
+		if err := saveServiceGovernance(existingID, item); err != nil {
+			return nil, err
+		}
 		return getServiceMapByID(existingID)
 	}
 	err = queryRowContext(`
@@ -504,6 +513,9 @@ func upsertServiceMap(item serviceMapEntry) (*serviceMapEntry, error) {
 	`, projectAny, item.Service, item.Repo, item.Environment, item.GrafanaUID, item.PromQL, item.DashboardURL, item.MetricsURL, item.Team,
 		normalizeServiceCriticality(item.Criticality), strings.TrimSpace(item.SupportTeam), strings.TrimSpace(item.EscalationRoute), strings.TrimSpace(item.RunbookURL)).Scan(&existingID)
 	if err != nil {
+		return nil, err
+	}
+	if err := saveServiceGovernance(existingID, item); err != nil {
 		return nil, err
 	}
 	return getServiceMapByID(existingID)
@@ -551,6 +563,9 @@ func updateServiceMapByID(id int, item serviceMapEntry) (*serviceMapEntry, error
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return nil, fmt.Errorf("a service with that name already exists in this environment")
 		}
+		return nil, err
+	}
+	if err := saveServiceGovernance(id, item); err != nil {
 		return nil, err
 	}
 	return getServiceMapByID(id)

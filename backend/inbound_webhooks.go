@@ -173,7 +173,7 @@ func listEnabledInboundCredentials(kind string) []inboundCredential {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []inboundCredential{}
 	for rows.Next() {
 		var secret string
@@ -685,7 +685,7 @@ func parseFlexibleTime(value string) time.Time {
 }
 
 func readWebhookBody(r *http.Request) ([]byte, error) {
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	return io.ReadAll(io.LimitReader(r.Body, 1<<20))
 }
 
@@ -824,6 +824,7 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	resolved := 0
 	skippedResolve := 0
 	silenced := 0
+	maintenanceMuted := 0
 	incidents := make([]requestIncident, 0, len(events))
 	for _, event := range events {
 		item, action, err := upsertAlertIncident(event)
@@ -831,11 +832,17 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to record incident", err)
 			return
 		}
-		if item != nil {
-			attachIncidentExternalRef(item.ID, event.ExternalProvider, event.ExternalID)
-			if refreshed, getErr := getRequestIncidentByID(item.ID); getErr == nil && refreshed != nil {
-				item = refreshed
+		if item == nil {
+			// Suppressed by an active maintenance window (recorded on the window, no INC opened).
+			if action == "silenced" {
+				silenced++
+				maintenanceMuted++
 			}
+			continue
+		}
+		attachIncidentExternalRef(item.ID, event.ExternalProvider, event.ExternalID)
+		if refreshed, getErr := getRequestIncidentByID(item.ID); getErr == nil && refreshed != nil {
+			item = refreshed
 		}
 		incidents = append(incidents, *item)
 		correlateMonitorAlert(event, item)
@@ -864,12 +871,13 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[Alert Webhook] events=%d created=%d updated=%d resolved=%d skipped_sev1=%d silenced=%d", len(events), created, updated, resolved, skippedResolve, silenced)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":          "ok",
-		"created":         created,
-		"updated":         updated,
-		"resolved":        resolved,
-		"resolve_skipped": skippedResolve,
-		"silenced":        silenced,
-		"incidents":       incidents,
+		"status":               "ok",
+		"created":              created,
+		"updated":              updated,
+		"resolved":             resolved,
+		"resolve_skipped":      skippedResolve,
+		"silenced":             silenced,
+		"maintenance_silenced": maintenanceMuted,
+		"incidents":            incidents,
 	})
 }

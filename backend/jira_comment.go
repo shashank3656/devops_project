@@ -64,7 +64,7 @@ func jiraAddCommentHandler(w http.ResponseWriter, r *http.Request, userID int) {
 	}
 	insertJiraAudit(space.ConnectionID, userID, "comment_queued", req.SourceType, req.SourceID, space.CloudID, req.IssueID, "queued", op.OperationID)
 	go processJiraOperation(op.OperationID)
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{
 		"status":    "ok",
 		"operation": op,
 		"preview": map[string]any{

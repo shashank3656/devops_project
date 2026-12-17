@@ -3,13 +3,36 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import DevOpsLayout from '../components/DevOpsLayout';
+import ScopedLink from '../components/ScopedLink';
 import { useApiUrl } from '../context/ApiUrlContext';
-import { useWorkspaceScope, WORKSPACE_SCOPE_EVENT, WorkQueue, readWorkspaceScope, type QueueItem, type WorkspacePayload } from '@infragate/ui';
+import {
+  FreshnessIndicator,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
+  buildPortalApiUrl,
+  portalFetch,
+  useWorkspaceScope,
+  WORKSPACE_SCOPE_EVENT,
+  WorkQueue,
+  readWorkspaceScope,
+  type LoadFailure,
+  type QueueItem,
+  type WorkspacePayload,
+} from '@infragate/ui';
 import { environmentMatches } from '../lib/operationalViews';
 import { loadTicketAudience } from '../lib/ticketAudience';
 import { readRecentServices, type RecentService } from '../lib/recentServices';
+import { expireIfUnauthorized, expireSession } from '../lib/sessionExpiry';
+import FreezeBanner from '../components/FreezeBanner';
 import ServiceSetupChecklist from '../components/ServiceSetupChecklist';
-import { buildServiceSetupOptional, buildServiceSetupSteps, type ServiceSetupFields } from '../lib/serviceSetup';
+import {
+  buildPlatformSetupSteps,
+  buildServiceSetupOptional,
+  buildServiceSetupSteps,
+  resolvePlatformSetupFlags,
+  type PlatformSetupFlags,
+  type ServiceSetupFields,
+} from '../lib/serviceSetup';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const emptyWorkspace: WorkspacePayload = {
@@ -24,6 +47,13 @@ interface SetupService extends ServiceSetupFields {
   name: string;
 }
 
+function queueNumericId(item: QueueItem): number {
+  const fromRef = String(item.ref || '').match(/(\d+)/);
+  if (fromRef) return Number(fromRef[1]) || 0;
+  const fromId = String(item.id || '').match(/(\d+)/);
+  return fromId ? Number(fromId[1]) || 0 : 0;
+}
+
 export default function DevOpsDashboard() {
   const router = useRouter();
   const routerRef = useRef(router);
@@ -31,72 +61,165 @@ export default function DevOpsDashboard() {
   const apiUrl = useApiUrl();
   const [workspace, setWorkspace] = useState<WorkspacePayload>(emptyWorkspace);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [queueLoading, setQueueLoading] = useState(true);
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [serviceCount, setServiceCount] = useState<number | null>(null);
   const [setupService, setSetupService] = useState<SetupService | null>(null);
   const [onCallReady, setOnCallReady] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const hasQueueData = useRef(false);
   const [recentServices, setRecentServices] = useState<RecentService[]>([]);
+  const [toast, setToast] = useState('');
+  const knownActionIds = useRef<Set<string>>(new Set());
+  const [platformFlags, setPlatformFlags] = useState<PlatformSetupFlags>({
+    hasProject: false,
+    hasCloud: false,
+    hasBilling: false,
+    hasCluster: false,
+    hasScans: false,
+  });
   const { scope } = useWorkspaceScope();
 
-  const loadWorkspace = useCallback(() => {
+  // Mark Project Done as soon as workspace scope already has a project (SHA-56).
+  useEffect(() => {
+    const scopedId = Number(scope.projectId) || 0;
+    if (scopedId <= 0) return;
+    setPlatformFlags((prev) => (
+      prev.hasProject && prev.projectId === scopedId
+        ? prev
+        : { ...prev, hasProject: true, projectId: scopedId }
+    ));
+  }, [scope.projectId]);
+
+  const loadWorkspace = useCallback((opts?: { silent?: boolean }) => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
-      routerRef.current.replace('/login');
+      setLoading(false);
+      setQueueLoading(false);
+      expireSession();
       return;
     }
-    setLoading(true);
-    setError(null);
+    if (!opts?.silent) {
+      setLoading(true);
+      setQueueLoading(true);
+      setLoadFailure(null);
+    }
     const current = readWorkspaceScope();
-    const headers = { Authorization: `Bearer ${token}` };
     const workspaceParams = new URLSearchParams();
     if (current.projectId.trim()) workspaceParams.set('project_id', current.projectId);
     if (current.environment.trim()) workspaceParams.set('environment', current.environment);
     const workspaceQuery = workspaceParams.toString();
-    const workspaceUrl = workspaceQuery
-      ? `${apiUrl}/api/devops/workspace?${workspaceQuery}`
-      : `${apiUrl}/api/devops/workspace`;
-    const serviceUrl = current.projectId.trim()
-      ? `${apiUrl}/api/devops/services?view=summary&project_id=${encodeURIComponent(current.projectId)}`
-      : `${apiUrl}/api/devops/services?view=summary`;
-    Promise.all([
-      fetch(workspaceUrl, { headers }).then(async (res) => {
-        if (res.status === 401) {
-          routerRef.current.replace('/login');
-          return null;
+    const workspacePath = workspaceQuery
+      ? `/api/devops/workspace?${workspaceQuery}`
+      : '/api/devops/workspace';
+    const workspaceUrl = buildPortalApiUrl(apiUrl, workspacePath);
+    const servicePath = current.projectId.trim()
+      ? `/api/devops/services?view=summary&project_id=${encodeURIComponent(current.projectId)}`
+      : '/api/devops/services?view=summary';
+    const optionalJson = (path: string) => portalFetch(buildPortalApiUrl(apiUrl, path), {
+      token,
+      timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
+    }).then(async (res) => {
+      if (expireIfUnauthorized(res.status)) return null;
+      return res.ok ? res.json() : null;
+    }).catch(() => null);
+
+    // Platform setup / scorecards load independently so Overview is usable while /workspace catches up.
+    const platformLoad = Promise.all([
+      optionalJson('/api/devops/projects'),
+      optionalJson('/api/devops/cloud/accounts'),
+      optionalJson('/api/devops/cost-digest'),
+      optionalJson('/api/devops/k8s-connections'),
+      portalFetch(buildPortalApiUrl(apiUrl, servicePath), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS }).then(async (res) => {
+        if (expireIfUnauthorized(res.status)) return null;
+        return res.ok ? res.json() : null;
+      }).catch(() => null),
+      optionalJson('/api/devops/monitor-findings?limit=1'),
+    ]).then(([projectsBody, cloudBody, costBody, k8sBody, servicesBody, findingsBody]) => {
+      const incomplete = servicesBody?.setup && typeof servicesBody.setup === 'object' ? servicesBody.setup as ServiceSetupFields : null;
+      setServiceCount(typeof servicesBody?.total === 'number' ? servicesBody.total : null);
+      setSetupService(incomplete && (Number(incomplete.id) || 0) > 0 ? {
+        ...incomplete,
+        id: Number(incomplete.id) || 0,
+        name: String(incomplete.service || 'Service'),
+      } : null);
+      setPlatformFlags(resolvePlatformSetupFlags({
+        projectsBody,
+        cloudBody,
+        costBody,
+        k8sBody,
+        servicesBody,
+        findingsBody,
+        scopedProjectId: current.projectId,
+        setupProjectId: incomplete?.project_id,
+      }));
+    }).catch(() => {
+      setPlatformFlags(resolvePlatformSetupFlags({ scopedProjectId: current.projectId }));
+    }).finally(() => {
+      // Scorecards can render without waiting on the slower action queue.
+      if (!opts?.silent) setLoading(false);
+    });
+
+    const queueLoad = portalFetch(workspaceUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS })
+      .then(async (res) => {
+        if (expireIfUnauthorized(res.status)) return null;
+        if (!res.ok) {
+          const err = new Error(`Home could not load (${res.status}).`) as Error & { status?: number };
+          err.status = res.status;
+          throw err;
         }
-        if (!res.ok) throw new Error(`Home could not load (${res.status}).`);
         return res.json();
-      }),
-      fetch(serviceUrl, { headers }).then(async (res) => (res.ok ? res.json() : null)),
-    ])
-      .then(([data, servicesBody]) => {
+      })
+      .then((data) => {
         if (!data?.workspace) throw new Error('Home response was empty.');
-        const summaryTotal = typeof servicesBody?.total === 'number' ? servicesBody.total : null;
-        setServiceCount(summaryTotal);
-        const incomplete = servicesBody?.setup && typeof servicesBody.setup === 'object' ? servicesBody.setup as ServiceSetupFields : null;
-        setSetupService(incomplete && (Number(incomplete.id) || 0) > 0 ? {
-          ...incomplete,
-          id: Number(incomplete.id) || 0,
-          name: String(incomplete.service || 'Service'),
-        } : null);
         return loadTicketAudience(apiUrl).then((audience) => {
           setUpdatedAt(new Date());
-          if (audience.scope === 'all') {
-            setWorkspace(data.workspace);
-            return;
+          const nextWorkspace = audience.scope === 'all' ? data.workspace : { ...data.workspace, activity: [] };
+          const nextIds = [
+            ...(nextWorkspace.needs_you || []),
+            ...(nextWorkspace.failed || []),
+          ].map((item: QueueItem) => item.id);
+          if (knownActionIds.current.size > 0) {
+            const fresh = nextIds.filter((id: string) => !knownActionIds.current.has(id));
+            if (fresh.length) {
+              setToast(fresh.length === 1 ? 'New item in Needs my action' : `${fresh.length} new items in Needs my action`);
+              window.setTimeout(() => setToast(''), 5000);
+            }
           }
-          setWorkspace({ ...data.workspace, activity: [] });
+          knownActionIds.current = new Set(nextIds);
+          hasQueueData.current = true;
+          setWorkspace(nextWorkspace);
+          setLoadFailure(null);
+          setRefreshFailed(false);
         });
       })
       .catch((err: Error) => {
+        const timedOut = err?.name === 'AbortError';
+        const failure: LoadFailure = {
+          label: 'action queue',
+          status: timedOut ? 'timed out' : (typeof (err as Error & { status?: number }).status === 'number' ? (err as Error & { status: number }).status : undefined),
+          url: workspaceUrl,
+          message: timedOut ? 'timed out' : (err?.message || 'Home could not load.'),
+        };
+        if (opts?.silent && hasQueueData.current) {
+          setRefreshFailed(true);
+          return;
+        }
         setWorkspace(emptyWorkspace);
-        setServiceCount(null);
-        setSetupService(null);
+        hasQueueData.current = false;
         setOnCallReady(false);
-        setError(err?.message || 'Home could not load.');
+        setPlatformFlags((prev) => (
+          prev.hasProject || !current.projectId.trim()
+            ? prev
+            : resolvePlatformSetupFlags({ scopedProjectId: current.projectId })
+        ));
+        setLoadFailure(failure);
       })
-      .finally(() => setLoading(false));
+      .finally(() => setQueueLoading(false));
+
+    void Promise.all([platformLoad, queueLoad]);
   }, [apiUrl]);
 
   useEffect(() => {
@@ -108,6 +231,11 @@ export default function DevOpsDashboard() {
     const onScope = () => loadWorkspace();
     window.addEventListener(WORKSPACE_SCOPE_EVENT, onScope);
     return () => window.removeEventListener(WORKSPACE_SCOPE_EVENT, onScope);
+  }, [loadWorkspace]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => loadWorkspace({ silent: true }), 45_000);
+    return () => window.clearInterval(id);
   }, [loadWorkspace]);
 
   useEffect(() => {
@@ -125,8 +253,7 @@ export default function DevOpsDashboard() {
 
   const allProjects = scope.projectId.trim() === '';
   const envLabel = scope.environment || 'all environments';
-  const freshness = updatedAt ? `Updated ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
-  const countText = (value: number) => (loading || error ? 'Unknown' : String(value));
+  const countText = (value: number) => (loadFailure ? 'Unknown' : String(value));
   const scoped = (href: string) => {
     const [path, existing] = href.split('?');
     const params = new URLSearchParams(existing || '');
@@ -135,16 +262,77 @@ export default function DevOpsDashboard() {
     const query = params.toString();
     return query ? `${path}?${query}` : path;
   };
+  const needsYouItems = (workspace.needs_you || [])
+    .filter((item) => environmentMatches(item.environment, scope.environment));
   const actionItems: QueueItem[] = [
-    ...(workspace.needs_you || []),
-    ...(workspace.failed || []),
-  ]
-    .filter((item) => environmentMatches(item.environment, scope.environment))
-    .map((item) => ({ ...item, href: scoped(item.href) }));
+    ...needsYouItems,
+    ...(workspace.failed || []).filter((item) => environmentMatches(item.environment, scope.environment)),
+  ].map((item) => ({ ...item, href: scoped(item.href) }));
   const incidentCount = actionItems.filter((item) => String(item.kind || '').toLowerCase().includes('incident')).length;
-  const waitingCount = actionItems.length;
-  const setupHref = setupService?.id ? `/services/${setupService.id}` : scoped('/services');
+  // Combined tickets + changes + incidents waiting on me (same queue My work uses as the entry point).
+  const waitingOnYouCount = needsYouItems.length;
   const setupSteps = setupService ? buildServiceSetupSteps(setupService, onCallReady) : [];
+  const scopedProjectId = Number(scope.projectId) || 0;
+  const platformSteps = buildPlatformSetupSteps({
+    ...platformFlags,
+    hasProject: platformFlags.hasProject || scopedProjectId > 0,
+    projectId: platformFlags.projectId || (scopedProjectId > 0 ? scopedProjectId : undefined),
+    href: scoped,
+  });
+  const platformDone = platformSteps.filter((step) => step.done).length;
+  const setupComplete = platformDone >= platformSteps.length && platformSteps.length > 0;
+
+  const onPrimaryAction = async (item: QueueItem) => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!token) {
+      expireSession();
+      return;
+    }
+    const id = queueNumericId(item);
+    const kind = String(item.kind || '').toLowerCase();
+    try {
+      if (kind === 'incident' && id > 0) {
+        const res = await fetch(`${apiUrl}/api/devops/incidents/${id}/acknowledge`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        if (!res.ok) throw new Error('Could not acknowledge');
+        setToast('Incident acknowledged');
+        loadWorkspace({ silent: true });
+        return;
+      }
+      if (kind === 'approval' && id > 0) {
+        const res = await fetch(`${apiUrl}/api/devops/requests/${id}/approve`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error('Could not approve');
+        setToast('Request approved');
+        loadWorkspace({ silent: true });
+        return;
+      }
+      if (kind === 'change' && id > 0) {
+        const res = await fetch(`${apiUrl}/api/devops/changes/${id}/cab-approve`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        if (!res.ok) {
+          await router.push(item.href);
+          return;
+        }
+        setToast('Change approved');
+        loadWorkspace({ silent: true });
+        return;
+      }
+      await router.push(item.href);
+    } catch {
+      await router.push(item.href);
+    } finally {
+      window.setTimeout(() => setToast(''), 4000);
+    }
+  };
 
   return (
     <>
@@ -153,135 +341,140 @@ export default function DevOpsDashboard() {
       </Head>
       <DevOpsLayout>
         <div className="ops-home desk-landing">
+          <FreezeBanner />
           <header className="ops-home__head">
-            <div>
+            <div className="ops-home__intro">
               <p className="ops-home__eyebrow">Your control room</p>
               <h1>Overview</h1>
               <p>{allProjects ? 'Across every project you can access.' : `Work that needs you in this project · ${envLabel}.`}</p>
             </div>
-            <Link href={scoped('/my-work')} className="ops-home__primary">Open my work</Link>
+            <div className="ops-home__head-actions">
+              <Link href={scoped('/my-work')} className="ops-home__primary">Open my work</Link>
+            </div>
           </header>
-
-          {serviceCount === 0 && !loading && !error ? (
-            <section className="ops-card" aria-label="Platform setup">
-              <div className="ops-card__head">
-                <h2>Platform setup</h2>
-                <span>Start here</span>
-              </div>
-              <ol className="ops-setup">
-                <li><Link href="/projects/new">Project</Link> <small>Team and environments</small></li>
-                <li><Link href={scoped('/cloud-accounts')}>Cloud account</Link> <small>Inventory stays empty until connected</small></li>
-                <li><Link href={scoped('/cost')}>Billing import</Link> <small>Manual CUR 2.0. Incomplete is never $0</small></li>
-                <li><Link href={scoped('/k8s')}>Cluster</Link> <small>Kubernetes is a breakdown of the cloud bill</small></li>
-                <li><Link href={scoped('/security/findings')}>Scans</Link> <small>Missing coverage stays Unknown, never Secure</small></li>
-              </ol>
-            </section>
-          ) : (
-            <details className="ops-card" aria-label="Platform setup">
-              <summary>Platform setup · Project → Cloud → Billing → Cluster → Scans</summary>
-              <ol className="ops-setup">
-                <li><Link href="/projects/new">Project</Link></li>
-                <li><Link href={scoped('/cloud-accounts')}>Cloud account</Link></li>
-                <li><Link href={scoped('/cost')}>Billing import</Link></li>
-                <li><Link href={scoped('/k8s')}>Cluster</Link></li>
-                <li><Link href={scoped('/security/findings')}>Scans</Link></li>
-              </ol>
-            </details>
-          )}
 
           <section className="ops-card" aria-label="Needs my action">
             <div className="ops-card__head">
               <h2>Needs my action</h2>
-              <span>
-                {loading ? 'Loading…' : error ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
-              </span>
+              <div className="ops-card__head-meta">
+                <FreshnessIndicator
+                  updatedAt={updatedAt}
+                  live={!loadFailure && !refreshFailed}
+                  loading={queueLoading}
+                  refreshFailed={refreshFailed}
+                  onRefresh={() => loadWorkspace()}
+                  label="Action list"
+                />
+                <span className="ops-card__head-status" aria-live="polite">
+                  {queueLoading ? 'Loading…' : loadFailure ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
+                </span>
+              </div>
             </div>
-            <WorkQueue
-              items={actionItems}
-              loading={loading}
-              emptyPresentation="success"
-              error={error || ''}
-              onRetry={() => loadWorkspace()}
-              emptyTitle="You're all caught up"
-              emptyBody="Approvals, assigned incidents, handovers, failed requests, and coverage gaps show up here. Stale demo breaches stay on the ticket, not in this feed. Scorecard gaps stay on Scorecards."
-            />
-            <details className="access-hint">
-              <summary>How these words are used</summary>
-              <p>A team is the group that owns the work. A person is someone with a portal account. The owner is accountable for the record; the assignee is the person doing the current step. A service is the catalog entry; a resource is one cloud object that belongs to it.</p>
-            </details>
+            {loadFailure && !queueLoading ? (
+              <LoadState failure={loadFailure} onRetry={() => loadWorkspace()} />
+            ) : (
+              <WorkQueue
+                items={actionItems}
+                loading={queueLoading}
+                emptyPresentation="success"
+                error=""
+                onRetry={() => loadWorkspace()}
+                onPrimaryAction={onPrimaryAction}
+                emptyTitle="You're all caught up"
+                emptyBody="Approvals, assigned incidents, handovers, failed requests, and coverage gaps show up here."
+              />
+            )}
           </section>
 
-          <section className="ops-actions" aria-label="Everyday tasks">
-            <Link href={scoped('/changes?status=new&mine=1')} className="ops-action ops-action--lilac">
-              <span>Review a change</span>
-              <small>Changes awaiting your approval</small>
+          <div className="ops-scores__meta">
+            <span>Current state · {envLabel}</span>
+            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} />
+          </div>
+          <section className="ops-scores" aria-label="Operational scorecards" aria-busy={loading}>
+            <Link href={scoped('/incidents?mine=1')} className="ops-score ops-score--mint">
+              <span>My open incidents</span>
+              <strong>{loading ? '—' : countText(incidentCount)}</strong>
+              <small>{loading ? 'Loading…' : loadFailure ? 'Could not load' : 'Assigned to you'}</small>
             </Link>
-            <Link href={scoped('/services')} className="ops-action ops-action--blue">
-              <span>Find a service</span>
-              <small>Open the catalog and search by name</small>
+            <Link href={`${scoped('/my-work')}#waiting-on-you`} className="ops-score ops-score--lilac">
+              <span>Waiting on you</span>
+              <strong>{queueLoading ? '—' : countText(waitingOnYouCount)}</strong>
+              <small>
+                {queueLoading
+                  ? 'Loading…'
+                  : loadFailure
+                    ? 'Could not load'
+                    : 'Tickets, changes, and incidents'}
+              </small>
             </Link>
+            <Link href={scoped('/services')} className="ops-score ops-score--blue">
+              <span>Registered services</span>
+              <strong>{loading ? '—' : serviceCount === null ? 'Unknown' : serviceCount}</strong>
+              <small>
+                {loading
+                  ? 'Loading…'
+                  : serviceCount === null
+                    ? 'Could not load'
+                    : 'Catalog total'}
+              </small>
+            </Link>
+            <Link
+              href={scoped('/security/findings')}
+              className={`ops-score ops-score--peach${loading || platformFlags.hasScans ? '' : ' ops-score--disconnected'}`}
+            >
+              <span>Scan coverage</span>
+              <strong>{loading ? '—' : platformFlags.hasScans ? 'Connected' : 'Not connected'}</strong>
+              <small>
+                {loading
+                  ? 'Loading…'
+                  : platformFlags.hasScans
+                    ? 'Scanner reporting'
+                    : 'Connect a scanner to begin'}
+              </small>
+            </Link>
+          </section>
+
+          {loading || !setupComplete ? (
+            <details className="ops-card ops-card--setup-compact" aria-label="Platform setup">
+              <summary>
+                Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
+                <ScopedLink href="/getting-started" className="btn btn-secondary btn-sm" onClick={(event) => event.stopPropagation()}>
+                  Open setup guide
+                </ScopedLink>
+              </summary>
+              <ol className="ops-setup">
+                {platformSteps.map((step) => (
+                  <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>
+                    <ScopedLink href={step.href}>{step.label}</ScopedLink>
+                    <small>{loading ? 'Checking…' : step.done ? 'Done' : step.detail}</small>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
+
+          <section className="ops-actions" aria-label="Quick actions">
             <Link href={scoped('/incidents/new')} className="ops-action ops-action--mint">
               <span>Raise an incident</span>
-              <small>Describe the impact. A draft stays in this browser</small>
+              <small>Describe the impact</small>
             </Link>
             <Link href={scoped('/changes/new')} className="ops-action ops-action--blue">
               <span>Create a change</span>
-              <small>From a pull request or a planned window</small>
+              <small>From a PR or planned window</small>
+            </Link>
+            <Link href={scoped('/changes?mine=1&awaiting=1')} className="ops-action ops-action--lilac">
+              <span>Review a change</span>
+              <small>Change requests only</small>
             </Link>
           </section>
 
-          {serviceCount === 0 && !loading && !error ? (
+          {serviceCount === 0 && !loading && !loadFailure ? (
             <section className="ops-card">
               <h2>Onboard a project</h2>
               <p>No production catalogue yet. Create a project, then connect cloud, billing, and clusters from the same workspace.</p>
-              <Link href="/projects/new" className="btn btn-primary">Onboard a project</Link>
+              <ScopedLink href="/projects/new" className="btn btn-primary">Onboard a project</ScopedLink>
             </section>
           ) : null}
-              {error ? (
-                <div className="alert alert-error ops-home__error" role="alert">
-                  <span>{error}</span>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={loadWorkspace}>
-                    Try again
-                  </button>
-                </div>
-              ) : null}
-
-              <div className="ops-scores__meta">
-                <span>Current state · {envLabel}</span>
-                <span aria-live="polite">{loading ? 'Refreshing…' : error ? 'Not refreshed' : freshness}</span>
-              </div>
-              <section className="ops-scores" aria-label="Operational scorecards" aria-busy={loading}>
-                <Link href={scoped('/incidents?mine=1')} className="ops-score ops-score--mint">
-                  <span>My open incidents</span>
-                  <strong>{loading ? '…' : countText(incidentCount)}</strong>
-                  <small>{loading ? 'Loading…' : error ? 'Unknown · could not load' : `Assigned to you · ${freshness || 'not refreshed yet'}`}</small>
-                </Link>
-                <Link href={scoped('/tickets?status=pending_devops_approval')} className="ops-score ops-score--lilac">
-                  <span>Awaiting your review</span>
-                  <strong>{loading ? '…' : countText(waitingCount)}</strong>
-                  <small>{loading ? 'Loading…' : error ? 'Unknown · could not load' : `Waiting now · ${freshness || 'not refreshed yet'}`}</small>
-                </Link>
-                <Link href={scoped('/services')} className="ops-score ops-score--blue">
-                  <span>Registered services</span>
-                  <strong>{loading ? '…' : serviceCount === null ? 'Unknown' : serviceCount}</strong>
-                  <small>
-                    {loading
-                      ? 'Loading…'
-                      : serviceCount === null
-                        ? 'Unknown · could not load'
-                        : `Catalog total · ${freshness || 'not refreshed yet'}`}
-                  </small>
-                </Link>
-                <Link href={scoped('/security/findings')} className="ops-score ops-score--peach ops-score--disconnected">
-                  <span>Scan coverage</span>
-                  <strong>Not connected</strong>
-                  <small>No scanner timeframe yet. Connect a scanner to begin.</small>
-                </Link>
-              </section>
-
-              <p className="ops-scores__meta">
-                My open incidents and reviews count stored records. Service readiness on Scorecards uses known checks only. Scan coverage stays Not connected until a scanner reports. Missing telemetry is Unknown.
-              </p>
 
           {recentServices.length ? (
             <section className="ops-card" aria-label="Recently visited services">
@@ -289,7 +482,7 @@ export default function DevOpsDashboard() {
               <ul className="recent-services">
                 {recentServices.map((item) => (
                   <li key={item.id}>
-                    <Link href={`/services/${item.id}`}>{item.name}</Link>
+                    <ScopedLink href={item.environment ? `/services/${item.id}?environment=${encodeURIComponent(item.environment)}` : `/services/${item.id}`}>{item.name}</ScopedLink>
                     <span>{[item.project, item.environment].filter(Boolean).join(' · ') || 'Project unknown'}</span>
                   </li>
                 ))}
@@ -297,19 +490,23 @@ export default function DevOpsDashboard() {
             </section>
           ) : null}
 
-              {setupService ? (
-                <ServiceSetupChecklist
-                  serviceName={setupService.name}
-                  steps={setupSteps}
-                  optional={buildServiceSetupOptional(setupService)}
-                  resumeHref={setupSteps.find((step) => !step.done)?.href || setupHref}
-                />
-              ) : (
-                <p className="ops-scores__meta">
-                  Delivery counts appear after a repository is connected. <Link href={scoped('/deploy-intelligence')}>Connect delivery data</Link>
-                </p>
-              )}
+          {setupService ? (
+            <ServiceSetupChecklist
+              serviceName={setupService.name}
+              steps={setupSteps}
+              optional={buildServiceSetupOptional(setupService)}
+            />
+          ) : (
+            <p className="ops-scores__meta">
+              Delivery counts appear after a repository is connected. <ScopedLink href="/deploy-intelligence">Connect delivery data</ScopedLink>
+            </p>
+          )}
         </div>
+        {toast ? (
+          <div className="ig-toast-host" role="status" aria-live="polite">
+            <div className="ig-toast">{toast}</div>
+          </div>
+        ) : null}
       </DevOpsLayout>
     </>
   );

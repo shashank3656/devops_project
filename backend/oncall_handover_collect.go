@@ -28,7 +28,7 @@ func handoverProjectIDsForTeam(teamID, fallback int, visible map[int]struct{}) [
 	rows, cancel, err := queryRowsWithTimeout(`SELECT project_id FROM project_oncall_teams WHERE team_id = $1`, teamID)
 	if err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var id int
 			if err := rows.Scan(&id); err == nil && id > 0 {
@@ -115,7 +115,7 @@ func collectHandoverIncidents(handoverID int, projects []int, now time.Time, des
 		return err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, projectID int
 		var severity, status, summary, owner string
@@ -169,7 +169,7 @@ func collectHandoverFindings(handoverID int, projects []int, now time.Time, dest
 		return err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, projectID int
 		var canonical, title, severity, pkg, lifecycle string
@@ -222,7 +222,7 @@ func collectHandoverChanges(handoverID int, projects []int, now time.Time, dest 
 		return err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, projectID int
 		var number, title, status, service, owner string
@@ -278,7 +278,7 @@ func collectHandoverMaintenance(handoverID int, projects []int, now time.Time, d
 		return err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, projectID int
 		var service, status, owner string
@@ -335,7 +335,7 @@ func carryForwardHandoverActions(handoverID, teamID int, shiftEnd time.Time) err
 		return err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seen := map[string]bool{}
 	for rows.Next() {
 		var sourceType, sourceRef, title, owner, next string

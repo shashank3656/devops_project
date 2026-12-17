@@ -67,12 +67,11 @@ then update the matching document in `docs/` as part of the same change.
 
 This repo includes:
 
-- `frontend/`
-- `admin-frontend/`
-- `devops-frontend/`
-- `backend/`
+- `devops-frontend/` — the only portal UI
+- `backend/` — Go API
+- `shared-ui/` — shared portal widgets
 
-If you touch shared workflows or API behavior, think through the impact across all portals.
+If you touch shared workflows or API behavior, think through the impact across roles and section grants in the single portal.
 
 ## Pull Request Expectations
 

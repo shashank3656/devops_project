@@ -116,7 +116,7 @@ func jiraConnectionSyncPolicyHandler(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	if r.Method == http.MethodGet {
-		writeJSONResponse(w, http.StatusOK, map[string]any{
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 			"status":     "ok",
 			"policy":     loadJiraSyncPolicy(id),
 			"ownership":  jiraFieldOwnership(),
@@ -138,7 +138,7 @@ func jiraConnectionSyncPolicyHandler(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	insertJiraAudit(id, userID, "sync_policy", "", 0, conn.CloudID, "", "ok", "Field ownership saved")
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":    "ok",
 		"policy":    loadJiraSyncPolicy(id),
 		"ownership": jiraFieldOwnership(),

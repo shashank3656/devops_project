@@ -38,7 +38,7 @@ jobs:
       request_id: ${{ github.event_name == 'workflow_dispatch' && inputs.request_id || '' }}
       application_id: ${{ github.event_name == 'workflow_dispatch' && inputs.application_id || '' }}
       publish_latest: ${{ github.event_name != 'pull_request' }}
-      fail_on_trivy: ${{ github.event_name != 'pull_request' }}
+      fail_on_trivy: true
       pr_number: ${{ github.event.pull_request.number || '' }}
       enable_railway_image_updater: ${{ github.event_name != 'pull_request' }}
       railway_project_id: ${{ vars.RAILWAY_PROJECT_ID_UAT || vars.RAILWAY_PROJECT_ID || '5332b847-9bab-40fc-83b5-7fbf3a1d2ab0' }}

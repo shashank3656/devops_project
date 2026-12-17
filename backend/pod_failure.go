@@ -516,7 +516,7 @@ func listPodFailuresFromDB(projectID int, namespace string) ([]podFailure, error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []podFailure{}
 	for rows.Next() {
 		var item podFailure
@@ -561,7 +561,7 @@ func listFailureEventsFromDB(failureID int) ([]podFailureEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []podFailureEvent{}
 	for rows.Next() {
 		var item podFailureEvent
@@ -601,7 +601,7 @@ func listFailureGapsFromDB(failureID int) ([]podFailureGap, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	list := []podFailureGap{}
 	for rows.Next() {
 		var item podFailureGap

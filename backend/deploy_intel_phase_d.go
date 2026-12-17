@@ -327,7 +327,7 @@ func listProjectRiskPaths(projectID int) []projectRiskPath {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]projectRiskPath, 0, 4)
 	for rows.Next() {
 		var item projectRiskPath

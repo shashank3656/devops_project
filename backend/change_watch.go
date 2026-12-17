@@ -346,7 +346,7 @@ func listWatchSamples(changeID int, since time.Time) ([]serviceMetrics, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []serviceMetrics{}
 	for rows.Next() {
 		var item serviceMetrics
@@ -379,7 +379,7 @@ func listWatchSamplesForService(service, environment string, since time.Time) ([
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []serviceMetrics{}
 	for rows.Next() {
 		var item serviceMetrics

@@ -1,4 +1,5 @@
 import { formatOperationalTime } from '@infragate/ui';
+import { navigateTo } from './navigate';
 import { asRecord, getString } from './payload';
 
 export const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -541,7 +542,7 @@ export function clearDevOpsSessionAndRedirect() {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(DEVOPS_TOKEN_KEY);
   localStorage.removeItem(DEVOPS_USER_KEY);
-  window.location.assign('/login');
+  navigateTo('/login');
 }
 
 export function readQueryString(value: string | string[] | undefined): string {

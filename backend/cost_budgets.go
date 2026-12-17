@@ -169,7 +169,7 @@ func listCostBudgets() ([]costBudget, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costBudget{}
 	for rows.Next() {
 		var item costBudget

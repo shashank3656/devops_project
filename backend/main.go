@@ -38,8 +38,21 @@ func claimRequestCreate(userID int, key string) (memoKey string, replay requestC
 
 type InfraRequest map[string]interface{}
 
+func isLocalDevCORSOrigin(origin string) bool {
+	origin = strings.ToLower(strings.TrimRight(strings.TrimSpace(origin), "/"))
+	if origin == "" {
+		return false
+	}
+	return origin == "http://localhost" ||
+		origin == "http://127.0.0.1" ||
+		strings.HasPrefix(origin, "http://localhost:") ||
+		strings.HasPrefix(origin, "http://127.0.0.1:") ||
+		strings.HasPrefix(origin, "https://localhost:") ||
+		strings.HasPrefix(origin, "https://127.0.0.1:")
+}
+
 func corsAllowedOrigins() []string {
-	origins := []string{
+	raw := []string{
 		strings.TrimRight(strings.TrimSpace(FrontendURL), "/"),
 		strings.TrimRight(strings.TrimSpace(AdminFrontendURL), "/"),
 		strings.TrimRight(strings.TrimSpace(DevOpsFrontendURL), "/"),
@@ -49,10 +62,23 @@ func corsAllowedOrigins() []string {
 		if part == "" || part == "*" {
 			continue
 		}
-		origins = append(origins, part)
+		raw = append(raw, part)
 	}
 	if !isProductionRuntime() {
-		origins = append(origins, "http://localhost:3002", "http://127.0.0.1:3002")
+		raw = append(raw, "http://localhost:3002", "http://127.0.0.1:3002")
+	}
+	seen := map[string]bool{}
+	origins := make([]string, 0, len(raw))
+	for _, origin := range raw {
+		if origin == "" || seen[strings.ToLower(origin)] {
+			continue
+		}
+		// Production never trusts loopback origins, even if mis-set in env.
+		if isProductionRuntime() && isLocalDevCORSOrigin(origin) {
+			continue
+		}
+		seen[strings.ToLower(origin)] = true
+		origins = append(origins, origin)
 	}
 	return origins
 }
@@ -325,6 +351,13 @@ func createPRHandler(w http.ResponseWriter, r *http.Request) {
 		encodeJSON(w, errorResponse)
 		return
 	}
+	if normalizedEnv, envErr := validateSingleEnvironment(env); envErr != nil {
+		writeAPIError(w, r, http.StatusBadRequest, envErr.Error(), envErr)
+		return
+	} else {
+		env = normalizedEnv
+		payload["env"] = env
+	}
 	cloud, ok := payload["cloud"].(string)
 	if !ok {
 		w.Header().Set("Content-Type", "application/json")
@@ -527,6 +560,13 @@ func createRequestHandler(w http.ResponseWriter, r *http.Request) {
 
 	team, _ := payload["team"].(string)
 	env, _ := payload["env"].(string)
+	if normalizedEnv, envErr := validateSingleEnvironment(env); envErr != nil {
+		writeAPIError(w, r, http.StatusBadRequest, envErr.Error(), envErr)
+		return
+	} else {
+		env = normalizedEnv
+		payload["env"] = env
+	}
 	cloud, _ := payload["cloud"].(string)
 	service, _ := payload["service"].(string)
 	projectID := parseProjectIDFromPayload(payload)
@@ -689,6 +729,9 @@ func createRequestHandler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	loadBackendEnvFiles()
 	reloadConfigFromEnv()
+	if err := validateRuntimeEnvironment(); err != nil {
+		log.Fatalf("Refusing to start: %v", err)
+	}
 	if err := validateRuntimeSecrets(); err != nil {
 		log.Fatalf("Refusing to start: %v", err)
 	}
@@ -747,6 +790,9 @@ func main() {
 		startConnectivityWorker()
 		startCleanupWorker()
 		startJiraWorkerScheduler()
+		startIAMExpiryWorker()
+		startPreviewExpiryWorker()
+		startIncidentEscalationWorker()
 	}
 	InitRuntimeResilience()
 
@@ -897,6 +943,7 @@ func main() {
 	http.HandleFunc("/api/oncall/handovers", oncallHandoverHandler)
 	http.HandleFunc("/api/oncall/handovers/", oncallHandoverHandler)
 	http.HandleFunc("/api/oncall/workload", oncallWorkloadHandler)
+	http.HandleFunc("/api/oncall/page-load", oncallPageLoadHandler)
 	http.HandleFunc("/api/cost/collector/", costK8sCollectorHandler)
 	http.HandleFunc("/api/cost/", costAPIHandler)
 	http.HandleFunc("/api/expiry/assets", expiryAssetsHandler)
@@ -970,6 +1017,7 @@ func main() {
 	http.HandleFunc("/api/devops/iam", iamHandler)
 	http.HandleFunc("/api/devops/iam/", iamHandler)
 	http.HandleFunc("/api/devops/incidents", devopsIncidentsHandler)
+	// Detail routes include GET .../recent-changes and POST .../link-change (SHA-54).
 	http.HandleFunc("/api/devops/incidents/", devopsIncidentDetailHandler)
 	http.HandleFunc("/api/devops/changes", devopsChangesHandler)
 	http.HandleFunc("/api/devops/changes/", devopsChangeDetailHandler)

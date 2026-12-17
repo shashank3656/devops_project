@@ -314,7 +314,7 @@ export default function DevOpsK8sOnboardFormPage() {
                   >
                     {(selectedProject?.environments || []).map((item) => (
                       <option key={item} value={item}>
-                        {item.toUpperCase()}
+                        {item.toLowerCase()}
                       </option>
                     ))}
                   </select>

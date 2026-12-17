@@ -666,7 +666,52 @@ func listChangeRequests(projectID int, environment, status, query string) ([]cha
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
+	out := []changeRequestRecord{}
+	for rows.Next() {
+		item, err := scanChangeRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *item)
+	}
+	return out, nil
+}
+
+// listChangeRequestsForWorkspace loads only actionable or failed changes for Overview.
+func listChangeRequestsForWorkspace(projectID int, failedOnly bool, limit int) ([]changeRequestRecord, error) {
+	if DB == nil {
+		return []changeRequestRecord{}, nil
+	}
+	if limit <= 0 {
+		limit = 40
+	}
+	sqlQuery := changeRequestSelect()
+	args := []any{}
+	where := []string{}
+	if projectID > 0 {
+		args = append(args, projectID)
+		where = append(where, fmt.Sprintf("c.project_id = $%d", len(args)))
+	}
+	if failedOnly {
+		where = append(where, "LOWER(COALESCE(c.status, '')) = 'failed'")
+	} else {
+		where = append(where, "LOWER(COALESCE(c.status, '')) IN ('monitoring', 'new', 'implementing')")
+	}
+	if len(where) > 0 {
+		sqlQuery += " WHERE " + strings.Join(where, " AND ")
+	}
+	args = append(args, limit)
+	sqlQuery += fmt.Sprintf(" ORDER BY c.updated_at DESC, c.id DESC LIMIT $%d", len(args))
+	rows, cancel, err := queryRowsWithTimeout(sqlQuery, args...)
+	if err != nil {
+		if strings.Contains(err.Error(), "does not exist") {
+			return []changeRequestRecord{}, nil
+		}
+		return nil, err
+	}
+	defer cancel()
+	defer func() { _ = rows.Close() }()
 	out := []changeRequestRecord{}
 	for rows.Next() {
 		item, err := scanChangeRequest(rows)
@@ -681,6 +726,9 @@ func listChangeRequests(projectID int, environment, status, query string) ([]cha
 func prepareManualChange(payload parsedChangeWebhook, author string) (parsedChangeWebhook, error) {
 	payload.Title = strings.TrimSpace(payload.Title)
 	payload.Environment = normalizeChangeEnvironment(payload.Environment)
+	if _, envErr := validateSingleEnvironment(payload.Environment); envErr != nil && payload.Environment != "unspecified" {
+		return payload, envErr
+	}
 	payload.Repo = strings.TrimSpace(payload.Repo)
 	payload.SHA = strings.TrimSpace(payload.SHA)
 	payload.Service = strings.TrimSpace(payload.Service)
@@ -704,9 +752,10 @@ func prepareManualChange(payload parsedChangeWebhook, author string) (parsedChan
 	if payload.Environment == "" || payload.Environment == "unspecified" {
 		if mapped := lookupServiceMap(payload.Service, payload.Repo, ""); mapped != nil && strings.TrimSpace(mapped.Environment) != "" {
 			payload.Environment = mapped.Environment
-		} else {
-			payload.Environment = "unspecified"
 		}
+	}
+	if changeEnvironmentMissing(payload.Environment) {
+		return payload, fmt.Errorf("environment is required")
 	}
 	if payload.Repo == "" {
 		if mapped := lookupServiceMap(payload.Service, "", payload.Environment); mapped != nil && strings.TrimSpace(mapped.Repo) != "" {
@@ -871,6 +920,14 @@ func devopsChangesHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
 			return
 		}
+		var clashes []changeClash
+		if planStart, planEnd, _ := changeWindowTimes(prepared); planStart != nil || planEnd != nil {
+			clashes = findChangeClashes(prepared.ProjectID, prepared.Service, prepared.Environment, planStart, planEnd, 0)
+			if len(clashes) > 0 && changeClashBlocks(prepared.Environment, prepared.ChangeType) {
+				writeChangeClashConflict(w, clashes)
+				return
+			}
+		}
 		item, created, err := upsertChangeRequest(prepared)
 		if err != nil {
 			writeChangeUpsertError(w, r, "failed to create change", err)
@@ -889,11 +946,16 @@ func devopsChangesHandler(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		resp := map[string]any{
 			"change":  item,
 			"created": created,
 			"status":  "ok",
-		})
+		}
+		if len(clashes) > 0 {
+			resp["warnings"] = changeClashWarnings(clashes)
+			resp["clashes"] = clashes
+		}
+		_ = json.NewEncoder(w).Encode(resp)
 	default:
 		writeMethodNotAllowed(w, r)
 	}
@@ -1153,6 +1215,7 @@ func devopsChangeDetailHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		var item *changeRequestRecord
 		var err error
+		var windowClashes []changeClash
 		if body.ProjectID != nil || strings.TrimSpace(body.Environment) != "" {
 			projectID := 0
 			if body.ProjectID != nil {
@@ -1176,6 +1239,18 @@ func devopsChangeDetailHandler(w http.ResponseWriter, r *http.Request) {
 				writeAPIError(w, r, http.StatusBadRequest, windowErr.Error(), windowErr)
 				return
 			}
+			if current, getErr := getChangeRequestByID(id); getErr == nil && current != nil {
+				projectID := 0
+				if current.ProjectID != nil {
+					projectID = *current.ProjectID
+				}
+				env := firstNonEmpty(strings.TrimSpace(body.Environment), current.Environment)
+				windowClashes = findChangeClashes(projectID, current.Service, env, start, end, id)
+				if len(windowClashes) > 0 && changeClashBlocks(env, current.ChangeType) {
+					writeChangeClashConflict(w, windowClashes)
+					return
+				}
+			}
 			item, err = updateChangeWindow(id, start, end)
 			if err != nil {
 				writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
@@ -1194,7 +1269,12 @@ func devopsChangeDetailHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"change": item, "status": "ok"})
+		resp := map[string]any{"change": item, "status": "ok"}
+		if len(windowClashes) > 0 {
+			resp["warnings"] = changeClashWarnings(windowClashes)
+			resp["clashes"] = windowClashes
+		}
+		_ = json.NewEncoder(w).Encode(resp)
 		return
 	}
 	if len(parts) == 2 && parts[1] == "cab-approve" {
@@ -1232,6 +1312,7 @@ func devopsChangeDetailHandler(w http.ResponseWriter, r *http.Request) {
 		"change_brief":     changeBriefFromChangeRequest(*item),
 		"linked_incidents": listIncidentsForChange(item.ID),
 		"blast_radius":     blastRadiusForChange(*item),
+		"downstream":       downstreamImpactForService(item.Service),
 		"drift":            detectServiceDrift(item.Service, item.Environment, item.SHA, item.ImageDigest),
 		"delivery":         buildChangeDeliveryVisibility(item),
 		"readiness":        buildChangeReleaseReadiness(*item),

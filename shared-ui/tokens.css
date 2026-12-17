@@ -32,8 +32,9 @@ html[data-theme='light'] {
 
   --ig-text: #17233b;
   --ig-text-2: #17233b;
-  --ig-muted: #58677f;
-  --ig-faint: #7d8aa0;
+  /* WCAG AA vs white surface: keep muted ≥ 4.5:1 for helper text */
+  --ig-muted: #4a5870;
+  --ig-faint: #5c6a82;
 
   --ig-accent: #6d4aff;
   --ig-accent-hover: #5835db;

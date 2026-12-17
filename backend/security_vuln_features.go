@@ -125,7 +125,7 @@ func diffVulnScan(scanID int) vulnScanDiffView {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var item vulnScanFinding
 		var score float64
@@ -273,7 +273,7 @@ func sendVulnWeeklyDigests() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	teams, critTotal, highTotal := 0, 0, 0
 	for rows.Next() {
 		var team string

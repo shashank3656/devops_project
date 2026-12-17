@@ -14,13 +14,13 @@ Live stubs: `GET /swagger.json`, `GET /api-docs` (the in-process spec is incompl
 
 | Audience | How |
 | --- | --- |
-| User portal | `Authorization: Bearer <token>` from `POST /api/auth/login`. Browser key: `token`. Tokens are HMAC-signed HS256 JWTs. Legacy `userID:unix` values return 401. |
-| Admin portal | Bearer token with `role=admin`, **or** `X-Admin-Secret: $ADMIN_SECRET` plus `ADMIN_BREAKGLASS_USER_ID`. Browser key: `admin_token`. |
-| DevOps portal | Bearer token. User must be `user_type=devops_user` **or** `role=admin`. Browser key: `devops_token`. |
+| Portal (browser) | `Authorization: Bearer <token>` from `POST /api/auth/login` (email or username). Browser key: `devops_token`. Tokens are HMAC-signed HS256 JWTs. Legacy `userID:unix` values return 401. Section grants decide what each person sees. |
+| Admin capabilities | Same portal token with `role=admin`, **or** `X-Admin-Secret: $ADMIN_SECRET` plus `ADMIN_BREAKGLASS_USER_ID` for break-glass. |
+| DevOps operator | Portal token for `user_type=devops_user` **or** `role=admin`. |
 | DevOps manager | Same as DevOps, plus `devops_profiles.is_manager = true`. Many write routes require this. |
 | Inbound webhooks | `X-CI-Secret` / `X-OpsTrellis-Secret` / `X-Webhook-Secret` matching `CHANGE_WEBHOOK_SECRET`, `ALERT_WEBHOOK_SECRET`, `CI_WEBHOOK_SECRET`, or an Admin inbound source. **Or** `X-Hub-Signature-256: sha256=<hex>` HMAC of the raw body. Unsigned posts return **401**. |
 
-Do not mix portal tokens. A user token on a DevOps route returns 403.
+There is one portal app. People are added through Portal Access; there is no public sign-up screen.
 
 ### Errors
 
@@ -49,8 +49,8 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 
 | Method | Path | Auth | Body / query | What it does |
 | --- | --- | --- | --- | --- |
-| POST | `/api/auth/signup` | none | `{ username, email, password }` | Creates unverified viewer. Password min 6. Conflict if username/email taken. `otp_for_testing` is returned only when `ALLOW_TEST_OTP=true` and `APP_ENV` is not production. |
-| POST | `/api/auth/login` | none | `{ username, password, portal? }` | Returns `{ token, user }`. If email 2FA is enabled (`totp_enabled`), returns `{ requires_otp, pending_2fa_token, email_hint }` and sends the OTP via **SMTP** (synchronous). Blocked when portal SSO is required (except admin). |
+| POST | `/api/auth/signup` | none | `{ username, email, password }` | Legacy route. Prefer Portal Access invites; the portal UI has no Sign up page. `otp_for_testing` is returned only when `ALLOW_TEST_OTP=true` and `APP_ENV` is not production. |
+| POST | `/api/auth/login` | none | `{ username, password, portal? }` | `username` accepts email or username. Returns `{ token, user }`. If email 2FA is enabled (`totp_enabled`), returns `{ requires_otp, pending_2fa_token, email_hint }` and sends the OTP via **SMTP** (synchronous). Blocked when portal SSO is required (except admin). |
 | POST | `/api/auth/resend-2fa` | none | `{ pending_2fa_token }` | Issues a new OTP email for an in-progress login challenge. Returns a new `pending_2fa_token`. |
 | GET | `/api/public/sso/options` | none | `?portal=user\|devops` | `{ enabled, mode, provider, login_url }`. OIDC login_url defaults to `/api/auth/oidc/start`. |
 | GET | `/api/auth/oidc/start` | none | `?portal=` | Redirects to the IdP. |
@@ -393,7 +393,7 @@ Watcher samples also arrive on `POST /api/webhooks/watch-metrics` (below). The s
 
 ### Maintenance windows
 
-`/api/maintenance/notices` is the older preview / approve / publish / cancel notice. The screens use windows.
+`/api/maintenance/notices` is the older preview / approve / publish / cancel notice. Mutating actions require an admin. The screens use `/api/maintenance/windows`.
 
 | Method | Path | Auth | Body | What it does |
 | --- | --- | --- | --- | --- |
@@ -404,7 +404,7 @@ Watcher samples also arrive on `POST /api/webhooks/watch-metrics` (below). The s
 
 ### IAM access
 
-Stored in memory on the API process. A restart clears requests and grants. Numbers look like `AR-…`.
+Stored in Postgres (`iam_access_requests`, `iam_grants`, `iam_audit_events`, `iam_evaluations`). Requests and grants survive an API restart; evaluations are kept until their TTL expires. Numbers look like `AR-…`.
 
 | Method | Path | Auth | What it does |
 | --- | --- | --- | --- |
@@ -427,9 +427,9 @@ Stored in memory on the API process. A restart clears requests and grants. Numbe
 | GET | `/api/devops/deploy-intelligence` | devops | — | Catalog of onboarded repos + open PRs + briefs. |
 | GET/POST | `/api/devops/deploy-intelligence/repos` | devops / manager | `{ owner, repo, … }` | List or onboard a GitHub repo. Open PRs are fetched even if the repo is not a GitOps project. |
 | POST | `/api/devops/deploy-intelligence/suggest-ticket` | manager | PR identity | Suggest an infra ticket from a PR. |
-| POST | `/api/devops/deploy-intelligence/protect-branch` | manager | `{ owner, repo, branch }` | Apply branch protection so the `infragate/deploy-intel` check is required. |
+| POST | `/api/devops/deploy-intelligence/protect-branch` | manager | `{ owner, repo, branch }` | Apply branch protection so the `OpsTrellis/deploy-intel` check is required. |
 
-Check run name stays `infragate/deploy-intel`.
+Check run name stays `OpsTrellis/deploy-intel`.
 
 ---
 
@@ -588,7 +588,7 @@ Infra pipeline events: Terraform plan, Infracost, apply success/fail. Attached t
 
 ### `POST /api/webhooks/github`
 
-GitHub webhook secret. PR opened/synced/closed → Deploy intel change brief + `infragate/deploy-intel` check run.
+GitHub webhook secret. PR opened/synced/closed → Deploy intel change brief + `OpsTrellis/deploy-intel` check run.
 
 ### `POST /api/webhooks/slack` / `POST /api/webhooks/teams`
 

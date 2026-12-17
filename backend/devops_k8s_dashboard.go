@@ -969,8 +969,7 @@ func listK8sConnections() ([]k8sConnectionRecord, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	var out []k8sConnectionRecord
 	for rows.Next() {
 		var item k8sConnectionRecord
@@ -2619,8 +2618,7 @@ func devopsK8sActivityHandler(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": "failed to load K8s activity", "status": "error"})
 		return
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	items := make([]k8sOperatorActivityItem, 0, k8sActivityMaxLimit)
 	for rows.Next() {
 		var (

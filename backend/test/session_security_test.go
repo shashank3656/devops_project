@@ -162,6 +162,7 @@ func TestTestOTPIsGated(t *testing.T) {
 }
 
 func TestCORSAllowListRejectsUnknownOrigin(t *testing.T) {
+	t.Setenv("APP_ENV", "local")
 	t.Setenv("FRONTEND_URL", "http://localhost:3000")
 	t.Setenv("ADMIN_FRONTEND_URL", "http://localhost:3001")
 	t.Setenv("DEVOPS_FRONTEND_URL", "http://localhost:3002")
@@ -192,6 +193,103 @@ func TestCORSAllowListRejectsUnknownOrigin(t *testing.T) {
 	allowedHeaders := strings.ToLower(allowedRec.Header().Get("Access-Control-Allow-Headers"))
 	if !strings.Contains(allowedHeaders, "idempotency-key") {
 		t.Fatalf("Allow-Headers = %q, want Idempotency-Key included", allowedRec.Header().Get("Access-Control-Allow-Headers"))
+	}
+}
+
+func TestProductionCORSStripsLocalhostOrigins(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("FRONTEND_URL", "https://devopsproject-frontend-production.up.railway.app")
+	t.Setenv("ADMIN_FRONTEND_URL", "https://devopsproject-admin-frontend-production.up.railway.app")
+	t.Setenv("DEVOPS_FRONTEND_URL", "https://devopsproject-devops-frontend-production.up.railway.app")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3002,https://evil.example")
+	reloadConfigFromEnv()
+
+	origins := corsAllowedOrigins()
+	for _, origin := range origins {
+		if isLocalDevCORSOrigin(origin) {
+			t.Fatalf("production CORS allowlist must not include loopback origin %q (got %v)", origin, origins)
+		}
+	}
+	want := map[string]bool{
+		"https://devopsproject-frontend-production.up.railway.app":       true,
+		"https://devopsproject-admin-frontend-production.up.railway.app": true,
+		"https://devopsproject-devops-frontend-production.up.railway.app": true,
+		"https://evil.example": true,
+	}
+	if len(origins) != len(want) {
+		t.Fatalf("production origins = %v, want %d entries", origins, len(want))
+	}
+	for _, origin := range origins {
+		if !want[origin] {
+			t.Fatalf("unexpected production origin %q in %v", origin, origins)
+		}
+	}
+
+	local := httptest.NewRequest(http.MethodOptions, "/api/auth/login", nil)
+	local.Header.Set("Origin", "http://localhost:3000")
+	localRec := httptest.NewRecorder()
+	handleOptions(localRec, local)
+	if localRec.Code != http.StatusForbidden {
+		t.Fatalf("localhost origin in production OPTIONS = %d, want 403", localRec.Code)
+	}
+	if got := localRec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("localhost must not receive ACAO in production, got %q", got)
+	}
+
+	railway := httptest.NewRequest(http.MethodOptions, "/api/auth/login", nil)
+	railway.Header.Set("Origin", "https://devopsproject-frontend-production.up.railway.app")
+	railwayRec := httptest.NewRecorder()
+	handleOptions(railwayRec, railway)
+	if railwayRec.Code != http.StatusOK {
+		t.Fatalf("railway origin OPTIONS = %d, want 200", railwayRec.Code)
+	}
+	if got := railwayRec.Header().Get("Access-Control-Allow-Origin"); got != "https://devopsproject-frontend-production.up.railway.app" {
+		t.Fatalf("ACAO = %q, want railway frontend", got)
+	}
+}
+
+func TestProdDatabaseRejectsNonProdAppEnv(t *testing.T) {
+	t.Setenv("APP_ENV", "local")
+	t.Setenv("RAILWAY_ENVIRONMENT", "")
+	t.Setenv("RAILWAY_ENVIRONMENT_NAME", "")
+	t.Setenv("ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB", "")
+	t.Setenv("DATABASE_URL", "postgresql://user:pass@aws-1-ap-south-1.pooler.supabase.com:5432/postgres")
+	t.Setenv("DB_HOST", "")
+	if err := validateRuntimeEnvironment(); err == nil {
+		t.Fatal("expected non-prod APP_ENV with Supabase host to fail startup")
+	}
+
+	t.Setenv("APP_ENV", "production")
+	if err := validateRuntimeEnvironment(); err != nil {
+		t.Fatalf("production APP_ENV with managed DB should be allowed: %v", err)
+	}
+
+	t.Setenv("APP_ENV", "local")
+	t.Setenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/infra_portal")
+	if err := validateRuntimeEnvironment(); err != nil {
+		t.Fatalf("local APP_ENV with localhost DB should be allowed: %v", err)
+	}
+
+	t.Setenv("APP_ENV", "local")
+	t.Setenv("DATABASE_URL", "postgresql://user:pass@aws-1-ap-south-1.pooler.supabase.com:5432/postgres")
+	t.Setenv("ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB", "true")
+	if err := validateRuntimeEnvironment(); err != nil {
+		t.Fatalf("break-glass flag should allow exceptional local+remote DB: %v", err)
+	}
+}
+
+func TestRailwayProductionRejectsLocalAppEnv(t *testing.T) {
+	t.Setenv("APP_ENV", "local")
+	t.Setenv("RAILWAY_ENVIRONMENT", "production")
+	t.Setenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/infra_portal")
+	t.Setenv("ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB", "")
+	if err := validateRuntimeEnvironment(); err == nil {
+		t.Fatal("expected Railway production + APP_ENV=local to fail startup")
+	}
+
+	t.Setenv("APP_ENV", "production")
+	if err := validateRuntimeEnvironment(); err != nil {
+		t.Fatalf("Railway production + APP_ENV=production should be allowed: %v", err)
 	}
 }
 

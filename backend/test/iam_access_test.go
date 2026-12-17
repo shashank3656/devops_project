@@ -188,3 +188,40 @@ func TestCompleteIAMProvisionRecordsTheGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCompleteIAMProvisionIsIdempotentAndSetsExpiry(t *testing.T) {
+	item := &iamRequest{
+		ID: "req-idem", RequesterID: 9, Status: "PROVISIONING", AccessNumber: "AR-2026-2001",
+		Evaluation: iamEvaluation{RoleName: "Viewer", Input: iamEvaluateInput{PrincipalID: "user-9", Provider: "gcp", CloudAccountID: "setuops-dev", DurationMinutes: 60}},
+	}
+	cloudAccess.mu.Lock()
+	cloudAccess.byID[item.ID] = item
+	cloudAccess.mu.Unlock()
+	for i := 0; i < 3; i++ {
+		if err := completeIAMProvision("AR-2026-2001"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grants, err := iamListGrants(9, false, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, grant := range grants {
+		if grant.RequestID == "req-idem" {
+			count++
+			if grant.ExpiresAt.IsZero() || grant.ScheduledStatus != "expiring" {
+				t.Fatalf("grant = %+v", grant)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("webhook retries produced %d grants", count)
+	}
+	later, _ := iamListGrants(9, false, time.Now().UTC().Add(2*time.Hour))
+	for _, grant := range later {
+		if grant.RequestID == "req-idem" && grant.ScheduledStatus != "expired" {
+			t.Fatalf("expected expired, got %+v", grant)
+		}
+	}
+}

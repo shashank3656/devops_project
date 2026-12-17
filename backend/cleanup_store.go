@@ -94,7 +94,7 @@ func listCleanupCandidatesFiltered(projectID int, environment, state string, run
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupCandidate, 0)
 	for rows.Next() {
 		item, scanErr := scanCleanupCandidate(rows)
@@ -288,7 +288,7 @@ func listCleanupDemoCandidates(projectID int, environment string, limit int) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupCandidate, 0)
 	for rows.Next() {
 		item, scanErr := scanCleanupCandidate(rows)
@@ -435,7 +435,7 @@ func listCleanupDependencyChecks(candidateID int) ([]cleanupDependencyCheck, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupDependencyCheck, 0)
 	for rows.Next() {
 		var item cleanupDependencyCheck
@@ -464,7 +464,7 @@ func listCleanupOwnershipDecisions(candidateID int) ([]cleanupOwnershipDecision,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupOwnershipDecision, 0)
 	for rows.Next() {
 		var item cleanupOwnershipDecision
@@ -702,7 +702,7 @@ func listCleanupRetirementPlans(projectID int, environment string, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupRetirementPlan, 0)
 	for rows.Next() {
 		var id int
@@ -894,7 +894,7 @@ func listCleanupExecutionAttempts(planID int) ([]cleanupExecutionAttempt, error)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupExecutionAttempt, 0)
 	for rows.Next() {
 		var id int
@@ -1000,7 +1000,7 @@ func listCleanupActivity(projectID, candidateID, planID, limit int) ([]cleanupAc
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]cleanupActivityItem, 0)
 	for rows.Next() {
 		var item cleanupActivityItem

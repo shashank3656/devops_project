@@ -164,7 +164,7 @@ func listObservabilityConnectors(projectID int) ([]observabilityConnector, error
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []observabilityConnector{}
 	for rows.Next() {
 		var id int
@@ -800,7 +800,7 @@ func listServiceMonitors(serviceID int, environment string) ([]serviceMonitorVie
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int
@@ -1223,7 +1223,7 @@ func getEvalBatch(id int) (*evalBatchView, error) {
 	rows, cancel, err := queryRowsWithTimeout(`SELECT id FROM monitor_evaluation_runs WHERE batch_id = $1 ORDER BY id`, id)
 	if err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var runID int
 			if rows.Scan(&runID) == nil {
@@ -1319,7 +1319,7 @@ func listMonitorFindings(serviceID int, environment, severity, lifecycle string)
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []monitorFindingView{}
 	for rows.Next() {
 		var item monitorFindingView
@@ -1391,7 +1391,7 @@ func listVisibleMonitorFindings(userID int, severity, lifecycle, environment str
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seeAll := callerSeesEveryProject(userID)
 	visible := map[int]bool{}
 	if !seeAll {
@@ -1612,7 +1612,7 @@ func findingCountsForServices(ids []int) map[int][2]int {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, crit, warn int
 		if rows.Scan(&id, &crit, &warn) == nil {
@@ -1663,7 +1663,7 @@ func listMonitorVersions(monitorID int) ([]monitorVersionView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []monitorVersionView{}
 	for rows.Next() {
 		var item monitorVersionView
@@ -1755,7 +1755,7 @@ func listMonitorHistory(monitorID int) ([]evalRunView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []evalRunView{}
 	for rows.Next() {
 		var id int

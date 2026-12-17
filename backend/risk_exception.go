@@ -357,7 +357,7 @@ func listRiskEventsFromDB(exceptionID int) ([]riskExceptionEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []riskExceptionEvent
 	for rows.Next() {
 		var item riskExceptionEvent
@@ -382,7 +382,7 @@ func listRiskExceptionsFromDB(projectID int, findingKey string) ([]riskException
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []riskException
 	for rows.Next() {
 		var item riskException

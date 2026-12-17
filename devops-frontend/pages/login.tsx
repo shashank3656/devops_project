@@ -277,7 +277,7 @@ export default function DevOpsLogin() {
   return (
     <>
       <Head>
-        <title>Login - OpsTrellis</title>
+        <title>Sign in · OpsTrellis</title>
       </Head>
       <div className="login-page">
         <div className="login-page__left">
@@ -364,7 +364,7 @@ export default function DevOpsLogin() {
               </form>
             ) : (
             <form onSubmit={handleSubmit} aria-busy={loading}>
-              {sso.enabled && (
+              {sso.enabled && sso.login_url ? (
                 <>
                   <button type="button" className="btn btn-secondary login-page__submit" onClick={handleSSOLogin} disabled={loading}>
                     Continue with {providerLabel(sso.provider)}
@@ -372,10 +372,14 @@ export default function DevOpsLogin() {
                   <p className="login-page__hint" style={{ marginTop: 12, marginBottom: 12 }}>
                     {sso.mode === 'required'
                       ? `${providerLabel(sso.provider)} is required for this portal. After sign-in you return to the page you opened.`
-                      : `Or sign in with your username and password. ${providerLabel(sso.provider)} is optional.`}
+                      : `Or sign in with your email or username and password. ${providerLabel(sso.provider)} is optional.`}
                   </p>
                 </>
-              )}
+              ) : sso.provider && sso.provider !== 'none' ? (
+                <p className="login-page__hint" style={{ marginBottom: 12 }} role="status">
+                  {providerLabel(sso.provider)} SSO is configured but turned off for this portal. Ask an administrator in Portal Access to enable it, or sign in with email or username below.
+                </p>
+              ) : null}
               {sso.mode === 'required' ? (
                 <div className="alert alert-info" role="status" style={{ marginBottom: 12 }}>
                   Use SSO to continue.
@@ -383,7 +387,7 @@ export default function DevOpsLogin() {
               ) : (
                 <>
                   <div className="form-group">
-                    <label className="label" htmlFor="username">Username</label>
+                    <label className="label" htmlFor="username">Email or username</label>
                     <input
                       id="username"
                       name="username"
@@ -397,7 +401,7 @@ export default function DevOpsLogin() {
                       autoCapitalize="none"
                       spellCheck={false}
                       readOnly={loading}
-                      placeholder="Enter your username"
+                      placeholder="you@company.com or username"
                     />
                   </div>
                   <div className="form-group">
@@ -449,7 +453,7 @@ export default function DevOpsLogin() {
               <div className="login-page__access">
                 <button
                   type="button"
-                  className="login-page__access-toggle"
+                  className="login-page__access-toggle login-page__link"
                   aria-expanded={accessOpen}
                   aria-controls="login-access-help"
                   onClick={() => setAccessOpen((v) => !v)}
@@ -459,7 +463,12 @@ export default function DevOpsLogin() {
                 {accessOpen ? (
                   <div id="login-access-help" className="login-page__access-panel">
                     <p>
-                      This is not a sign-up. An administrator adds people to groups and projects. Send a request so they know what to grant.
+                      This is not a sign-up. An administrator adds people to groups and projects. Use the form below, or email your OpsTrellis admin for help signing in.
+                    </p>
+                    <p>
+                      <a className="login-page__link" href="mailto:admin@opstrellis.local?subject=OpsTrellis%20access%20request">
+                        Contact an administrator
+                      </a>
                     </p>
                     <label className="label">
                       Username

@@ -260,7 +260,7 @@ func listRecordDocuments(kind string, recordID int) ([]recordDocument, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []recordDocument{}
 	for rows.Next() {
 		item, err := scanRecordDocument(rows)
@@ -323,7 +323,7 @@ func uploadRecordDocument(r *http.Request, kind string, recordID, userID int) (*
 	if err != nil {
 		return nil, fmt.Errorf("choose a file to upload")
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	name := sanitizeRecordDocumentName(header.Filename)
 	if !recordDocumentAllowed(name) {
 		return nil, fmt.Errorf("that file type is not allowed")
@@ -410,7 +410,7 @@ func streamRecordDocument(w http.ResponseWriter, r *http.Request, item *recordDo
 	if err != nil {
 		return err
 	}
-	defer out.Body.Close()
+	defer func() { _ = out.Body.Close() }()
 	contentType := strings.TrimSpace(item.ContentType)
 	if contentType == "" {
 		contentType = "application/octet-stream"

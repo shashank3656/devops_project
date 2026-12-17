@@ -2,10 +2,24 @@ import { useEffect, useMemo, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { BulkBar, DataTable, type DataTableColumn, type RowKey } from '@infragate/ui';
+import {
+  BulkBar,
+  DataTable,
+  FreshnessIndicator,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
+  buildPortalApiUrl,
+  portalFetch,
+  type DataTableColumn,
+  type LoadFailure,
+  type RowKey,
+} from '@infragate/ui';
+import BlockedAction from '../components/BlockedAction';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
+import { expireIfUnauthorized, expireSession } from '../lib/sessionExpiry';
+import { statTileValue } from '../lib/statDisplay';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const DEVOPS_USER_KEY = 'devops_user';
@@ -123,6 +137,8 @@ export default function DevOpsProjectsPage() {
   const [bulkResults, setBulkResults] = useState<Array<{ index: number; project?: { id: number; name: string; code: string }; error?: string }>>([]);
   const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [teamOptionsError, setTeamOptionsError] = useState('');
@@ -131,8 +147,7 @@ export default function DevOpsProjectsPage() {
   const clearSessionAndRedirect = () => {
     localStorage.removeItem(DEVOPS_TOKEN_KEY);
     localStorage.removeItem(DEVOPS_USER_KEY);
-    if (typeof window !== 'undefined') return window.location.assign('/login');
-    router.replace('/login');
+    expireSession();
   };
 
   const validateDevOpsSession = async (): Promise<string | null> => {
@@ -142,13 +157,11 @@ export default function DevOpsProjectsPage() {
       return null;
     }
 
-    const response = await fetch(`${apiUrl}/api/devops/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const response = await portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/me'), {
+      token,
+      timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
     });
-    if (response.status === 401 || response.status === 403) {
-      clearSessionAndRedirect();
-      return null;
-    }
+    if (expireIfUnauthorized(response.status)) return null;
     const data = asRecord(await response.json().catch(() => ({})));
     if (!response.ok || !data.user) {
       throw new Error(getString(data.error, 'Failed to validate DevOps session'));
@@ -160,12 +173,12 @@ export default function DevOpsProjectsPage() {
   };
 
   const fetchProjectOptions = (token: string) => {
-    return fetch(`${apiUrl}/api/devops/project-options`, { headers: { Authorization: `Bearer ${token}` } })
+    return portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/project-options'), {
+      token,
+      timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
+    })
       .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
-          clearSessionAndRedirect();
-          return null;
-        }
+        if (expireIfUnauthorized(res.status)) return null;
         const data = asRecord(await res.json().catch(() => ({})));
         if (!res.ok) {
           throw new Error(getString(data.error, 'Failed to load team options'));
@@ -184,6 +197,8 @@ export default function DevOpsProjectsPage() {
   const fetchData = () => {
     setLoading(true);
     setError('');
+    setLoadFailure(null);
+    const projectsUrl = buildPortalApiUrl(apiUrl, '/api/devops/projects');
     void validateDevOpsSession()
       .then((token) => {
         if (!token) {
@@ -191,19 +206,25 @@ export default function DevOpsProjectsPage() {
           return null;
         }
         void fetchProjectOptions(token);
-        return fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } });
+        return portalFetch(projectsUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
       })
       .then(async (res) => {
         if (!res) return null;
-        if (res.status === 401 || res.status === 403) {
-          clearSessionAndRedirect();
-          return null;
-        }
+        if (expireIfUnauthorized(res.status)) return null;
         const data = asRecord(await res.json().catch(() => ({})));
         if (!res.ok) {
-          throw new Error(getString(data.error, 'Failed to load projects'));
+          setLoadFailure({
+            label: 'projects',
+            status: res.status,
+            url: projectsUrl,
+            message: getString(data.error, 'Failed to load projects'),
+          });
+          setProjects([]);
+          return null;
         }
         setProjects(Array.isArray(data.projects) ? (data.projects as ProjectOption[]) : []);
+        setLoadFailure(null);
+        setUpdatedAt(new Date());
         if (!teamOptionsError) {
           setPortalTeams(Array.isArray(data.portal_teams) ? (data.portal_teams as TeamOption[]) : []);
           setOwnerTeams(
@@ -216,7 +237,16 @@ export default function DevOpsProjectsPage() {
         }
         return data;
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) => {
+        const timedOut = err?.name === 'AbortError';
+        setLoadFailure({
+          label: 'projects',
+          status: timedOut ? 'timed out' : undefined,
+          url: projectsUrl,
+          message: timedOut ? 'timed out' : (err.message || 'Failed to load projects'),
+        });
+        setProjects([]);
+      })
       .finally(() => setLoading(false));
   };
 
@@ -680,9 +710,33 @@ export default function DevOpsProjectsPage() {
             </p>
           </div>
           <div className="portal-page__actions">
-            <button type="button" className="btn btn-secondary" onClick={() => void exportProjects()} disabled={exporting}>
-              {exporting ? 'Exporting...' : 'Export CSV'}
-            </button>
+            <FreshnessIndicator
+              updatedAt={updatedAt}
+              live={!loadFailure}
+              loading={loading}
+              onRefresh={() => fetchData()}
+              label="Projects"
+            />
+            <BlockedAction
+              blocked={!loading && projects.length === 0}
+              reason={loading ? 'Projects are still loading.' : 'No projects to export yet.'}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void exportProjects()}
+                disabled={exporting || loading || projects.length === 0}
+                title={
+                  loading
+                    ? 'Loading…'
+                    : projects.length === 0
+                      ? 'No projects to export yet.'
+                      : 'Export projects as CSV'
+                }
+              >
+                {exporting ? 'Exporting...' : 'Export CSV'}
+              </button>
+            </BlockedAction>
             <button type="button" className="btn btn-primary" onClick={() => void router.push('/projects/new')}>
               Onboard project
             </button>
@@ -711,28 +765,30 @@ export default function DevOpsProjectsPage() {
           </div>
         </div>
 
-        <section className="devops-project-strip">
+        <section className="devops-project-strip" aria-busy={loading}>
           <div className="devops-project-pill">
             <span className="devops-project-pill__label">Managed projects</span>
-            <strong className="devops-project-pill__value">{projectSummary.total}</strong>
+            <strong className="devops-project-pill__value">{statTileValue(loading, projectSummary.total, { error: loadFailure ? 'failed' : error })}</strong>
           </div>
           <div className="devops-project-pill">
             <span className="devops-project-pill__label">Active</span>
-            <strong className="devops-project-pill__value">{projectSummary.active}</strong>
+            <strong className="devops-project-pill__value">{statTileValue(loading, projectSummary.active, { error: loadFailure ? 'failed' : error })}</strong>
           </div>
           <div className="devops-project-pill">
             <span className="devops-project-pill__label">Ready for requests</span>
-            <strong className="devops-project-pill__value">{projectSummary.ready}</strong>
+            <strong className="devops-project-pill__value">{statTileValue(loading, projectSummary.ready, { error: loadFailure ? 'failed' : error })}</strong>
           </div>
           <div className="devops-project-pill">
             <span className="devops-project-pill__label">Still onboarding</span>
-            <strong className="devops-project-pill__value">{projectSummary.onboarding}</strong>
+            <strong className="devops-project-pill__value">{statTileValue(loading, projectSummary.onboarding, { error: loadFailure ? 'failed' : error })}</strong>
           </div>
           <div className="devops-project-pill">
             <span className="devops-project-pill__label">Team mappings</span>
-            <strong className="devops-project-pill__value">{projectSummary.mappedTeams}</strong>
+            <strong className="devops-project-pill__value">{statTileValue(loading, projectSummary.mappedTeams, { error: loadFailure ? 'failed' : error })}</strong>
           </div>
         </section>
+
+        {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => fetchData()} /> : null}
 
         {activePanel === 'bulk-import' && (
           <section className="portal-surface">

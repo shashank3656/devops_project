@@ -29,13 +29,13 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # ── Node / React Lint ──
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Install DevOps Frontend Dependencies
         working-directory: ./devops-frontend
@@ -77,24 +77,36 @@ jobs:
           echo "ts_devops_exit=$EXIT_CODE" >> $GITHUB_OUTPUT
           exit 0
 
+      - name: Run axe a11y smoke (DevOps Frontend)
+        id: a11y-devops
+        working-directory: ./devops-frontend
+        run: |
+          set +e
+          npm install --no-save --no-audit --no-fund axe-core@^4.10.3 jsdom@^26.1.0
+          npm run a11y:smoke 2>&1 | tee a11y-devops-output.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          echo "a11y_devops_exit=$EXIT_CODE" >> $GITHUB_OUTPUT
+          exit 0
+
       # ── Go Lint ──
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
-          go-version: "1.25"
+          go-version: "1.27"
           cache-dependency-path: backend/go.sum
 
       - name: Run golangci-lint
         id: golangci
-        uses: golangci/golangci-lint-action@v8
+        uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.6.2
+          # Install with the job's Go 1.27 toolchain so the binary can load go 1.27 modules.
+          version: v2.15.0
+          install-mode: goinstall
           working-directory: ./backend
           # Lint package main only (the trailing `.`). `./...` typechecks backend/test
           # as a second package, which cannot compile until `make test` stages those files.
           args: --timeout=5m --modules-download-mode=mod .
           only-new-issues: false
-        continue-on-error: true
 
       - name: Run go vet
         id: govet
@@ -124,29 +136,32 @@ jobs:
           ESLINT_DEVOPS=${{ steps.eslint-devops.outputs.eslint_devops_exit }}
           PRETTIER=${{ steps.prettier.outputs.prettier_exit }}
           TS_DEVOPS=${{ steps.typescript-devops.outputs.ts_devops_exit }}
+          A11Y_DEVOPS=${{ steps.a11y-devops.outputs.a11y_devops_exit }}
           GOVET=${{ steps.govet.outputs.govet_exit }}
           GOTEST=${{ steps.gotest.outputs.gotest_exit }}
           GOLANGCI=${{ steps.golangci.outcome }}
           PRETTIER_NOTE=""
           [ "$PRETTIER" != "0" ] && PRETTIER_NOTE=" Prettier check failed (non-blocking)."
-          GOLANGCI_NOTE=""
-          [ "$GOLANGCI" != "success" ] && GOLANGCI_NOTE=" golangci-lint failed (non-blocking: full-package lint; only-new-issues cannot fetch this PR's 20k+ line diff)."
+          A11Y_NOTE=""
+          [ "$A11Y_DEVOPS" != "0" ] && A11Y_NOTE=" axe a11y smoke failed."
 
-          if [ "$ESLINT_DEVOPS" = "0" ] && [ "$TS_DEVOPS" = "0" ] && [ "$GOVET" = "0" ] && [ "$GOTEST" = "0" ]; then
+          if [ "$ESLINT_DEVOPS" = "0" ] && [ "$TS_DEVOPS" = "0" ] && [ "$A11Y_DEVOPS" = "0" ] && [ "$GOVET" = "0" ] && [ "$GOTEST" = "0" ] && [ "$GOLANGCI" = "success" ]; then
             echo "status=success" >> $GITHUB_OUTPUT
-            echo "details=All lint checks passed ✅$GOLANGCI_NOTE$PRETTIER_NOTE" >> $GITHUB_OUTPUT
+            echo "details=All lint checks passed ✅$PRETTIER_NOTE" >> $GITHUB_OUTPUT
           else
             echo "status=failure" >> $GITHUB_OUTPUT
             DETAILS=""
             [ "$ESLINT_DEVOPS" != "0" ] && DETAILS="$DETAILS DevOps ESLint failed."
             [ "$TS_DEVOPS" != "0" ] && DETAILS="$DETAILS DevOps TypeScript errors found."
+            [ "$A11Y_DEVOPS" != "0" ] && DETAILS="$DETAILS$A11Y_NOTE"
             [ "$GOVET" != "0" ] && DETAILS="$DETAILS go vet failed."
             [ "$GOTEST" != "0" ] && DETAILS="$DETAILS Go unit tests failed."
-            echo "details=$DETAILS$GOLANGCI_NOTE$PRETTIER_NOTE" >> $GITHUB_OUTPUT
+            [ "$GOLANGCI" != "success" ] && DETAILS="$DETAILS golangci-lint failed."
+            echo "details=$DETAILS$PRETTIER_NOTE" >> $GITHUB_OUTPUT
           fi
 
       - name: Upload Lint Reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         if: always()
         with:
           name: lint-reports
@@ -155,6 +170,7 @@ jobs:
             devops-frontend/eslint-devops-output.txt
             devops-frontend/prettier-output.txt
             devops-frontend/typescript-devops-output.txt
+            devops-frontend/a11y-devops-output.txt
             backend/govet-output.txt
             backend/gotest-output.txt
 
@@ -180,7 +196,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Run Semgrep (React)
         id: semgrep-react
@@ -261,7 +277,7 @@ jobs:
           fi
 
       - name: Upload Semgrep Reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         if: always()
         with:
           name: semgrep-reports
@@ -276,57 +292,13 @@ jobs:
           exit 1
 
   # ─────────────────────────────────────────────
-  # JOB 3: CODEQL
+  # JOB 3: CODEQL removed (SHA-49)
+  # Advanced Security / code scanning is unavailable on this personal repo, so CodeQL
+  # jobs produced only deprecation warnings. Semgrep remains the SAST gate.
   # ─────────────────────────────────────────────
-  codeql:
-    name: 🔬 CodeQL Analysis
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'feature/')
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [javascript, go]
-    outputs:
-      status: ${{ steps.set-status.outputs.status }}
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
-        with:
-          languages: ${{ matrix.language }}
-          queries: security-extended, security-and-quality
-
-      - name: Setup Go (for Go matrix)
-        if: matrix.language == 'go'
-        uses: actions/setup-go@v5
-        with:
-          go-version: "1.25"
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
-
-      - name: Perform CodeQL Analysis
-        id: codeql-analyze
-        uses: github/codeql-action/analyze@v3
-        with:
-          category: "/language:${{ matrix.language }}"
-          output: codeql-results-${{ matrix.language }}
-          upload: ${{ vars.ENABLE_CODE_SCANNING == 'true' }}
-
-      - name: Set CodeQL Status
-        id: set-status
-        run: |
-          echo "status=success" >> $GITHUB_OUTPUT
 
   # ─────────────────────────────────────────────
-  # JOB 4: DOCKER IMAGE BUILD
+  # JOB 3: DOCKER IMAGE BUILD
   # ─────────────────────────────────────────────
   docker-build:
     name: 🐳 Build Images
@@ -348,13 +320,13 @@ jobs:
       status: ${{ steps.set-status.outputs.status }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Build ${{ matrix.service }} image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -373,7 +345,7 @@ jobs:
   notify-slack:
     name: 📣 Slack Notification
     runs-on: ubuntu-latest
-    needs: [lint, semgrep, codeql, docker-build]
+    needs: [lint, semgrep, docker-build]
     if: always() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'feature/'))
 
     steps:
@@ -382,15 +354,14 @@ jobs:
         run: |
           LINT="${{ needs.lint.outputs.status }}"
           SEMGREP="${{ needs.semgrep.outputs.status }}"
-          CODEQL="${{ needs.codeql.result }}"
           IMAGES="${{ needs.docker-build.result }}"
 
-          if [ "$LINT" = "success" ] && [ "$SEMGREP" = "success" ] && { [ "$CODEQL" = "success" ] || [ "$CODEQL" = "skipped" ]; } && { [ "$IMAGES" = "success" ] || [ "$IMAGES" = "skipped" ]; }; then
+          if [ "$LINT" = "success" ] && [ "$SEMGREP" = "success" ] && { [ "$IMAGES" = "success" ] || [ "$IMAGES" = "skipped" ]; }; then
             echo "color=#22c55e" >> $GITHUB_OUTPUT
             echo "emoji=✅" >> $GITHUB_OUTPUT
             echo "title=All PR Checks Passed" >> $GITHUB_OUTPUT
             echo "status=PASSED" >> $GITHUB_OUTPUT
-          elif [ "$LINT" = "failure" ] || [ "$CODEQL" = "failure" ] || [ "$IMAGES" = "failure" ]; then
+          elif [ "$LINT" = "failure" ] || [ "$IMAGES" = "failure" ]; then
             echo "color=#ef4444" >> $GITHUB_OUTPUT
             echo "emoji=❌" >> $GITHUB_OUTPUT
             echo "title=PR Checks Failed" >> $GITHUB_OUTPUT
@@ -404,7 +375,7 @@ jobs:
 
       - name: Send Slack Notification
         # ✅ FIX: webhook must be passed directly under `with:`, NOT via env
-        uses: slackapi/slack-github-action@v2.0.0
+        uses: slackapi/slack-github-action@v3.0.0
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}   # ← correct key
           webhook-type: incoming-webhook
@@ -470,7 +441,7 @@ jobs:
                       "fields": [
                         {
                           "type": "mrkdwn",
-                          "text": "*🔬 CodeQL (JS + Go):*\n${{ needs.codeql.result == 'success' && '✅ No Vulnerabilities' || '❌ Issues Found' }}"
+                          "text": "*🔬 SAST:*\nSemgrep (CodeQL removed — no Advanced Security on this repo)"
                         },
                         {
                           "type": "mrkdwn",

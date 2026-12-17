@@ -7,10 +7,10 @@ import { useApiUrl } from '../../../context/ApiUrlContext';
 import ITSMClock from '../../../components/ITSMClock';
 import ITSMJournal from '../../../components/ITSMJournal';
 import RecordDocuments from '../../../components/RecordDocuments';
-import { FALLBACK_ITSM_CATEGORIES, INCIDENT_STATES, ITSMCategory, ITSMJournalEntry, IncidentSLA, ITSM_PRIORITIES, incidentCanFinish, incidentStateValue, normalizeCategories, normalizeJournal, normalizeSLA, severityToPriority, subcategoriesFor } from '../../../lib/itsm';
+import { FALLBACK_ITSM_CATEGORIES, INCIDENT_STATES, ITSMCategory, ITSMJournalEntry, IncidentSLA, ITSM_PRIORITIES, INCIDENT_LIFECYCLE_STEPS, incidentCanFinish, incidentStateLabel, priorityLabel, incidentLifecycleStep, incidentStateValue, normalizeCategories, normalizeJournal, normalizeSLA, severityToPriority, subcategoriesFor } from '../../../lib/itsm';
 import { asRecord, getString } from '../../../lib/payload';
 import { expireSession } from '../../../lib/sessionExpiry';
-import { CopyButton, formatOperationalTime } from '@infragate/ui';
+import { ActivityTimeline, CopyButton, RecordActionHeader, StatusBadge, StatusStepper, formatOperationalTime } from '@infragate/ui';
 import { recordReference } from '../../../lib/recordRef';
 import LinkedJiraWork from '../../../components/LinkedJiraWork';
 
@@ -223,6 +223,8 @@ export default function EditIncidentPage() {
   const [childIncidents, setChildIncidents] = useState<NonNullable<Incident['child_incidents']>>([]);
   const [sla, setSla] = useState<IncidentSLA | null>(null);
   const [journal, setJournal] = useState<ITSMJournalEntry[]>([]);
+  const [timeline, setTimeline] = useState<{ at?: string; kind?: string; title?: string; detail?: string; actor?: string }[]>([]);
+  const [downstream, setDownstream] = useState<{ service?: string; team?: string }[]>([]);
 
   const incidentId = useMemo(() => parseIncidentId(router.query.id), [router.query.id]);
 
@@ -330,6 +332,12 @@ export default function EditIncidentPage() {
             setMajor(Boolean(detailIncident.major || matched.major));
           }
           setJournal(normalizeJournal(body.journal));
+          setTimeline(Array.isArray(body.timeline)
+            ? body.timeline.filter((entry): entry is { at?: string; kind?: string; title?: string; detail?: string; actor?: string } => Boolean(entry && typeof entry === 'object'))
+            : []);
+          setDownstream(Array.isArray(body.downstream)
+            ? body.downstream.filter((entry): entry is { service?: string; team?: string } => Boolean(entry && typeof entry === 'object'))
+            : []);
         }
       }
     } catch (err) {
@@ -357,7 +365,7 @@ export default function EditIncidentPage() {
     }
   }, [ownerUserId, selectedTeamMembers, teamId]);
 
-  const submit = async () => {
+  const submit = async (nextStatus?: string) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
       clearSessionAndRedirect();
@@ -367,7 +375,8 @@ export default function EditIncidentPage() {
       setError('Invalid incident id');
       return;
     }
-    if ((status === 'resolved' || status === 'closed') && !statusNote.trim()) {
+    const effectiveStatus = nextStatus || status;
+    if ((effectiveStatus === 'resolved' || effectiveStatus === 'closed') && !statusNote.trim()) {
       setError('Resolve needs fresh recovery evidence in the status note.');
       return;
     }
@@ -384,7 +393,7 @@ export default function EditIncidentPage() {
         body: JSON.stringify({
           team_id: teamId ? Number(teamId) : null,
           severity,
-          status,
+          status: effectiveStatus,
           escalation_level: escalationLevel,
           owner_user_id: ownerUserId ? Number(ownerUserId) : null,
           summary,
@@ -410,7 +419,8 @@ export default function EditIncidentPage() {
       const savedIncident = normalizeIncident(data.incident);
       setCurrentIncidentNumber(getIncidentReference(savedIncident));
       setRequestId(savedIncident.request_id > 0 ? String(savedIncident.request_id) : requestId);
-      setNotice('Incident updated.');
+      if (nextStatus) setStatus(nextStatus);
+      setNotice(nextStatus === 'resolved' ? 'Incident resolved.' : 'Incident updated.');
       void loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save incident');
@@ -460,46 +470,125 @@ export default function EditIncidentPage() {
     }
   };
 
+  const acknowledge = () => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!token || !incidentId) return;
+    setFinishing('acknowledge');
+    setError('');
+    fetch(`${apiUrl}/api/devops/incidents/${incidentId}/acknowledge`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+      .then(async (res) => {
+        const data = asRecord(await res.json().catch(() => ({})));
+        if (!res.ok) throw new Error(getString(data.error, 'Could not acknowledge'));
+        setStatus('acknowledged');
+        setNotice('Incident acknowledged. Response SLA is now running.');
+        void loadData();
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not acknowledge'))
+      .finally(() => setFinishing(''));
+  };
+
+  const stateKey = incidentStateValue(status);
+  const canFinish = incidentCanFinish(status);
+
   return (
     <DevOpsLayout>
       <Head>
         <title>Edit Incident - OpsTrellis</title>
       </Head>
       <div className="work-page">
-        <header className="work-page__head">
-          <div>
-            <p className="ops-kicker">
+        <RecordActionHeader
+          idLabel={
+            <>
               {currentIncidentNumber || 'Incident'}
               {currentIncidentNumber ? <CopyButton value={currentIncidentNumber} label="incident number" /> : null}
-            </p>
-            <h1>{summary.trim() || 'Incident'}</h1>
-            <p>{loading ? 'Loading this incident.' : `${status || 'Unknown status'} · ${severity || 'No priority'} · ${ownerUserId ? `Owner #${ownerUserId}` : 'Owner unassigned'}`}</p>
-          </div>
-          <div className="request-actions" style={{ marginTop: 0 }}>
-            {problemId > 0 ? (
-              <Link href={`/problems/${problemId}`} className="btn btn-secondary">
-                Open problem
-              </Link>
-            ) : (
-              <Link
-                href={`/problems/new?incident_id=${incidentId || ''}&title=${encodeURIComponent(summary || currentIncidentNumber)}&priority=${encodeURIComponent(severity)}`}
-                className="btn btn-primary"
-              >
-                Mark recurring
-              </Link>
-            )}
-            {requestService ? (
-              <Link href={`/runbooks/new?service=${encodeURIComponent(requestService)}`} className="btn btn-secondary">
-                Start runbook
-              </Link>
-            ) : (
-              <Link href="/runbooks" className="btn btn-secondary">
-                Start runbook
-              </Link>
-            )}
-            <Link href="/incidents" className="btn btn-secondary">Back to incidents</Link>
-          </div>
-        </header>
+            </>
+          }
+          title={summary.trim() || 'Incident'}
+          badges={
+            loading ? null : (
+              <>
+                <StatusBadge kind="severity" value={severity || 'medium'} label={priorityLabel(severity)} />
+                <StatusBadge kind="status" value={stateKey === 'cancelled' ? 'cancelled' : incidentLifecycleStep(status)} label={incidentStateLabel(status)} />
+              </>
+            )
+          }
+          meta={loading ? 'Loading this incident.' : ownerUserId ? `Owner #${ownerUserId}` : 'Owner unassigned'}
+          actions={
+            loading ? null : (
+              <>
+                {canFinish && stateKey === 'new' ? (
+                  <button type="button" className="btn btn-primary" disabled={Boolean(finishing) || saving} onClick={acknowledge}>
+                    {finishing === 'acknowledge' ? 'Acknowledging…' : 'Acknowledge'}
+                  </button>
+                ) : null}
+                {canFinish && stateKey !== 'resolved' ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={Boolean(finishing) || saving || !summary.trim()}
+                    title="Resolve needs recovery evidence in the status note."
+                    onClick={() => void submit('resolved')}
+                  >
+                    {saving ? 'Saving...' : 'Resolve'}
+                  </button>
+                ) : null}
+                {canFinish ? (
+                  <button type="button" className="btn btn-primary" disabled={Boolean(finishing) || saving || !ownerUserId} title={!ownerUserId ? 'Assign an owner before closing this incident.' : 'Close with recovery notes'} onClick={() => void finish('close')}>
+                    {finishing === 'close' ? 'Closing...' : 'Close'}
+                  </button>
+                ) : null}
+                {incidentId ? <a href="#incident-journal" className="btn btn-secondary">Comment</a> : null}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={saving || !summary.trim() || Boolean(finishing)}
+                  onClick={() => void submit()}
+                >
+                  {saving ? 'Saving...' : 'Save'}
+                </button>
+              </>
+            )
+          }
+        />
+        <div className="request-actions" style={{ marginTop: 0 }}>
+          {problemId > 0 ? (
+            <Link href={`/problems/${problemId}`} className="btn btn-secondary">
+              Open problem
+            </Link>
+          ) : incidentId && !loading ? (
+            <Link
+              href={`/problems/new?incident_id=${incidentId}&title=${encodeURIComponent(summary || currentIncidentNumber)}&priority=${encodeURIComponent(severity)}`}
+              className="btn btn-secondary"
+            >
+              Mark recurring
+            </Link>
+          ) : (
+            <button type="button" className="btn btn-secondary" disabled title="Wait for the incident to finish loading.">
+              Mark recurring
+            </button>
+          )}
+          {requestService ? (
+            <Link href={`/runbooks/new?service=${encodeURIComponent(requestService)}`} className="btn btn-secondary">
+              Start runbook
+            </Link>
+          ) : (
+            <Link href="/runbooks" className="btn btn-secondary">
+              Start runbook
+            </Link>
+          )}
+          <Link href="/incidents" className="btn btn-secondary">Back to incidents</Link>
+        </div>
+        {!loading ? (
+          <StatusStepper
+            steps={INCIDENT_LIFECYCLE_STEPS}
+            current={incidentLifecycleStep(status)}
+            label="Incident lifecycle"
+          />
+        ) : null}
 
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
@@ -651,6 +740,35 @@ export default function EditIncidentPage() {
                   Recurring problem: <Link href={`/problems/${problemId}`}>open problem</Link>
                 </p>
               ) : null}
+              {downstream.length > 0 ? (
+                <p className="portal-surface__subtitle">
+                  Downstream impact:{' '}
+                  {downstream.map((item, index) => (
+                    <span key={`${item.service || 'svc'}-${index}`}>
+                      {index > 0 ? ', ' : ''}
+                      {item.service || 'Unknown'}
+                      {item.team ? ` (${item.team})` : ''}
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+              {timeline.length > 0 ? (
+                <div className="portal-surface" style={{ marginTop: 12 }}>
+                  <h3 className="portal-surface__title">Timeline</h3>
+                  <p className="portal-surface__subtitle">Alert, change, IRM, pages, and notes merged for this incident. Used to pre-fill the review draft.</p>
+                  <ActivityTimeline
+                    label="Incident timeline"
+                    entries={timeline.map((entry, index) => ({
+                      id: `${entry.at || index}-${entry.kind || 'event'}-${index}`,
+                      at: entry.at,
+                      kind: entry.kind,
+                      title: entry.title || entry.kind || 'Event',
+                      detail: entry.detail,
+                      actor: entry.actor,
+                    }))}
+                  />
+                </div>
+              ) : null}
               {silencedUntil ? (
                 <p className="portal-surface__subtitle">Silenced until {formatOperationalTime(silencedUntil)}</p>
               ) : null}
@@ -660,7 +778,7 @@ export default function EditIncidentPage() {
                   {childIncidents.map((child, index) => (
                     <span key={child.id}>
                       {index > 0 ? ', ' : ''}
-                      <Link href={`/incidents/${child.id}/edit`}>{child.incident_number || `INC${String(child.id).padStart(7, '0')}`}</Link>
+                      <Link href={`/incidents/${child.id}`}>{child.incident_number || `INC${String(child.id).padStart(7, '0')}`}</Link>
                     </span>
                   ))}
                 </p>
@@ -785,35 +903,6 @@ export default function EditIncidentPage() {
                 >
                   {silencing ? 'Silencing...' : 'Silence 2 hours'}
                 </button>
-                {incidentCanFinish(status) && incidentStateValue(status) === 'new' ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={Boolean(finishing) || saving}
-                    onClick={() => {
-                      const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-                      if (!token || !incidentId) return;
-                      setFinishing('acknowledge');
-                      setError('');
-                      fetch(`${apiUrl}/api/devops/incidents/${incidentId}/acknowledge`, {
-                        method: 'POST',
-                        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-                        body: '{}',
-                      })
-                        .then(async (res) => {
-                          const data = asRecord(await res.json().catch(() => ({})));
-                          if (!res.ok) throw new Error(getString(data.error, 'Could not acknowledge'));
-                          setStatus('acknowledged');
-                          setNotice('Incident acknowledged. Response SLA is now running.');
-                          void loadData();
-                        })
-                        .catch((err) => setError(err instanceof Error ? err.message : 'Could not acknowledge'))
-                        .finally(() => setFinishing(''));
-                    }}
-                  >
-                    {finishing === 'acknowledge' ? 'Acknowledging…' : 'Acknowledge'}
-                  </button>
-                ) : null}
                 {incidentCanFinish(status) ? (
                   <>
                     <button
@@ -842,9 +931,6 @@ export default function EditIncidentPage() {
                     >
                       {finishing === 'page' ? 'Paging…' : 'Page on-call'}
                     </button>
-                    <button type="button" className="btn btn-primary" disabled={Boolean(finishing) || saving || !ownerUserId} title={!ownerUserId ? 'Assign an owner before closing this incident.' : 'Close with recovery notes'} onClick={() => void finish('close')}>
-                      {finishing === 'close' ? 'Closing...' : 'Close'}
-                    </button>
                     <button type="button" className="btn btn-secondary" disabled={Boolean(finishing) || saving} onClick={() => void finish('cancel')}>
                       {finishing === 'cancel' ? 'Cancelling...' : 'Cancel'}
                     </button>
@@ -871,12 +957,14 @@ export default function EditIncidentPage() {
                     }}
                   />
                   <RecordDocuments apiUrl={apiUrl} kind="incidents" recordId={incidentId} />
-                  <ITSMJournal
-                    apiUrl={apiUrl}
-                    path={`/api/devops/incidents/${incidentId}/journal`}
-                    entries={journal}
-                    onPosted={setJournal}
-                  />
+                  <div id="incident-journal">
+                    <ITSMJournal
+                      apiUrl={apiUrl}
+                      path={`/api/devops/incidents/${incidentId}/journal`}
+                      entries={journal}
+                      onPosted={setJournal}
+                    />
+                  </div>
                 </>
               ) : null}
           </section>

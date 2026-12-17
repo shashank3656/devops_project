@@ -429,11 +429,12 @@ func workspaceUserQueue(viewerID int) []workspaceQueueItem {
 
 func workspaceIncidentQueue(portal, projectID string, viewerID int) []workspaceQueueItem {
 	items := make([]workspaceQueueItem, 0, 4)
-	listed, err := listRequestIncidentsFiltered("", nil, false)
-	if err != nil {
+	if viewerID <= 0 {
 		return items
 	}
-	if viewerID <= 0 {
+	// Bound the scan — Overview only needs a few actionable rows, not the full incident table.
+	listed, err := listRequestIncidentsForWorkspace(workspaceProjectID(projectID), 40)
+	if err != nil {
 		return items
 	}
 	subject := authzSubjectForUser(viewerID)
@@ -474,7 +475,7 @@ func workspaceIncidentQueue(portal, projectID string, viewerID int) []workspaceQ
 
 func workspaceChangeQueue(portal, projectID string, viewerID int, failedOnly bool) []workspaceQueueItem {
 	items := make([]workspaceQueueItem, 0, 3)
-	listed, err := listChangeRequests(workspaceProjectID(projectID), "", "", "")
+	listed, err := listChangeRequestsForWorkspace(workspaceProjectID(projectID), failedOnly, 40)
 	if err != nil {
 		return items
 	}
@@ -704,6 +705,7 @@ func workspacePipeline(portal, projectID string, viewerID int) (string, []worksp
 		envs = []string{"dev", "uat", "prod"}
 	}
 	envs = sortEnvironments(envs)
+	globalFreeze := activeFreezeReason()
 	for _, env := range envs {
 		var latestStatus, service string
 		var requestID int
@@ -732,9 +734,9 @@ func workspacePipeline(portal, projectID string, viewerID int) (string, []worksp
 			} else {
 				summary = "Frozen"
 			}
-		} else if envEqualsProd(env) && activeFreezeReason() != "" {
+		} else if envEqualsProd(env) && globalFreeze != "" {
 			blocked = true
-			summary = "Frozen · " + activeFreezeReason()
+			summary = "Frozen · " + globalFreeze
 		}
 		stages = append(stages, workspacePipelineStage{
 			Env:       env,
@@ -839,13 +841,7 @@ func workspaceRecentActivity(portal string, viewerID int) []workspaceActivity {
 		_ = rows.Close()
 	}
 
-	if portal == "devops" && viewerID > 0 {
-		if opRows, err := listOperatorAuditForDevops(viewerID, 16, 0, 0, "", "", ""); err == nil {
-			for _, op := range opRows {
-				events = append(events, operatorAuditToWorkspaceActivity(op, portal))
-			}
-		}
-	}
+	// Operator audit is available on Activity pages; skip it on Overview to keep /workspace fast.
 
 	return sortWorkspaceActivity(events, 8)
 }
@@ -871,7 +867,8 @@ func workspaceIncidentHref(id int) string {
 	if id <= 0 {
 		return "/incidents"
 	}
-	return fmt.Sprintf("/incidents/%d/edit", id)
+	// Read view — Edit stays an explicit action on the incident page (SHA-14).
+	return fmt.Sprintf("/incidents/%d", id)
 }
 
 func workspaceChangeHref(id int) string {
@@ -1052,11 +1049,11 @@ func portalFreezeHref(portal string) string {
 	return "/promotions"
 }
 
+// activeFreezeReason returns a live freeze banner from deployment_freezes only.
+// SLO burn freezes are written into that table by syncSLOBudgetFreezes — do not
+// recompute every SLO sample series on the Overview hot path (that was 8s+).
 func activeFreezeReason() string {
-	if reason := storedActiveFreezeReason(); reason != "" {
-		return reason
-	}
-	return sloBudgetFreezeReason("")
+	return storedActiveFreezeReason()
 }
 
 func nextEnvironment(env string) string {

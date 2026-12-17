@@ -9,6 +9,21 @@ export function safeReturnPath(value: string | string[] | undefined): string {
   return text;
 }
 
+/**
+ * Append the active project/environment scope to an internal href. Keeps explicit query values,
+ * and leaves external URLs, protocol-relative URLs, and hash-only links untouched.
+ */
+export function withScope(href: string, scope: { projectId?: string; environment?: string }): string {
+  if (!href.startsWith('/') || href.startsWith('//')) return href;
+  const [pathAndQuery, hash = ''] = href.split('#', 2);
+  const [path, rawQuery = ''] = pathAndQuery.split('?', 2);
+  const params = new URLSearchParams(rawQuery);
+  if (scope.projectId && !params.has('project_id')) params.set('project_id', scope.projectId);
+  if (scope.environment && !params.has('environment')) params.set('environment', scope.environment);
+  const query = params.toString();
+  return `${path}${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`;
+}
+
 export function serviceTicketHref(path: string, item: { id: number; project_id?: number; environment?: string; service?: string }): string {
   const params = new URLSearchParams();
   const environment = (item.environment || '').trim();

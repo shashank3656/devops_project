@@ -1,6 +1,7 @@
 import { useRouter } from 'next/router';
 import { useEffect, useRef } from 'react';
 import { queryString, readWorkspaceScope, useWorkspaceScope, workspaceScopeBlock, workspaceScopeChoice, writeWorkspaceScope } from '@infragate/ui';
+import { navigateTo } from '../lib/navigate';
 
 export function useDeskScope() {
   const router = useRouter();
@@ -54,7 +55,7 @@ export function sessionRole(): 'viewer' | 'operator' {
 export async function deskCall(apiUrl: string, path: string, method: 'GET' | 'POST', body?: unknown): Promise<{ status: number; body: unknown }> {
   const token = localStorage.getItem('devops_token');
   if (!token) {
-    window.location.assign('/login');
+    navigateTo('/login');
     return { status: 401, body: null };
   }
   const response = await fetch(`${apiUrl}${path}`, {
@@ -66,6 +67,6 @@ export async function deskCall(apiUrl: string, path: string, method: 'GET' | 'PO
     body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
   });
   const payload = await response.json().catch(() => null);
-  if (response.status === 401) window.location.assign('/login');
+  if (response.status === 401) navigateTo('/login');
   return { status: response.status, body: payload };
 }

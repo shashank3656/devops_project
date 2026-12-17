@@ -366,7 +366,7 @@ func listCostReviews() ([]costRecommendation, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costRecommendation{}
 	for rows.Next() {
 		var rec costRecommendation

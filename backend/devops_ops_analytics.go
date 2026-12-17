@@ -120,7 +120,7 @@ func buildOpsAnalyticsPayload() (*opsAnalyticsPayload, error) {
 		ORDER BY MIN(approved_at)
 	`); err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var label string
 			var count int
@@ -147,7 +147,7 @@ func buildOpsAnalyticsPayload() (*opsAnalyticsPayload, error) {
 		ORDER BY MIN(created_at)
 	`); err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var label string
 			var count int
@@ -180,7 +180,7 @@ func buildOpsAnalyticsPayload() (*opsAnalyticsPayload, error) {
 		ORDER BY COUNT(*) DESC, 1 ASC
 	`); err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var key string
 			var count int
@@ -203,7 +203,7 @@ func buildOpsAnalyticsPayload() (*opsAnalyticsPayload, error) {
 		LIMIT 8
 	`); err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var label string
 			var count int
@@ -225,7 +225,7 @@ func buildOpsAnalyticsPayload() (*opsAnalyticsPayload, error) {
 		ORDER BY COUNT(*) DESC, 1 ASC
 	`); err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var key string
 			var count int
@@ -246,7 +246,7 @@ func buildOpsAnalyticsPayload() (*opsAnalyticsPayload, error) {
 		LIMIT 25
 	`); err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var event opsAnalyticsRecentEvent
 			if scanErr := rows.Scan(&event.ID, &event.EventKey, &event.Category, &event.Target, &event.CreatedAt); scanErr != nil {

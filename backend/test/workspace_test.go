@@ -112,7 +112,7 @@ func TestWorkspaceDeliveryClassification(t *testing.T) {
 }
 
 func TestWorkspaceIncidentHref(t *testing.T) {
-	if got := workspaceIncidentHref(42); got != "/incidents/42/edit" {
+	if got := workspaceIncidentHref(42); got != "/incidents/42" {
 		t.Fatalf("workspaceIncidentHref(42) = %q", got)
 	}
 	if got := workspaceIncidentHref(0); got != "/incidents" {

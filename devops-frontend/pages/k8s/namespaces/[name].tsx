@@ -205,7 +205,7 @@ export default function DevOpsK8sNamespaceDetailPage() {
           actions={
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-                {loading ? 'Refreshing...' : 'Refresh'}
+                {loading ? 'Refreshing…' : 'Refresh'}
               </button>
               <Link href={clusterHref} className="btn btn-secondary">
                 Back to cluster

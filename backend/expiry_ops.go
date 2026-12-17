@@ -161,7 +161,7 @@ func listExpiryDNSProposals(assetID int) ([]expiryDNSProposal, error) {
 		return []expiryDNSProposal{}, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []expiryDNSProposal{}
 	for rows.Next() {
 		var item expiryDNSProposal

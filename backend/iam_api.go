@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -63,6 +64,8 @@ type iamStore struct {
 	audit  []iamAuditEvent
 }
 
+// cloudAccess is the in-memory fallback used only when DB is nil (unit tests, no-database runs).
+// With a database, requests, grants, audit events and evaluations are persisted in Postgres (see iam_store.go).
 var cloudAccess = &iamStore{
 	evals: map[string]iamEvaluation{},
 	byID:  map[string]*iamRequest{},
@@ -78,7 +81,7 @@ func newIAMID() string {
 }
 
 func (s *iamStore) addAudit(actor int, action, requestID, detail string) iamAuditEvent {
-	event := iamAuditEvent{ID: newIAMID(), At: time.Now().UTC(), ActorID: actor, Action: action, RequestID: requestID, Detail: detail}
+	event := newIAMAuditEvent(actor, action, requestID, detail)
 	s.audit = append(s.audit, event)
 	return event
 }
@@ -100,7 +103,7 @@ func iamHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case path == "" || path == "summary":
-		iamSummary(w, userID)
+		iamSummary(w, r, userID)
 	case path == "teams":
 		writeIAM(w, http.StatusOK, map[string]any{"teams": iamCatalogTeams()})
 	case path == "principals":
@@ -126,21 +129,20 @@ func iamHandler(w http.ResponseWriter, r *http.Request) {
 	case path == "policy":
 		writeIAM(w, http.StatusOK, map[string]any{"policyVersion": iamPolicyVersion, "matrix": iamPolicyMatrix()})
 	case path == "access-grants":
-		cloudAccess.mu.Lock()
-		grants := []iamGrant{}
 		seeAll := r.URL.Query().Get("scope") == "desk" && iamDevopsApprover(userID)
-		now := time.Now().UTC()
-		for _, grant := range cloudAccess.grants {
-			if seeAll || grant.RequesterID == userID {
-				grants = append(grants, classifyIAMGrant(grant, now))
-			}
+		grants, err := iamListGrants(userID, seeAll, time.Now().UTC())
+		if err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "could not load access grants", err)
+			return
 		}
-		cloudAccess.mu.Unlock()
+		grants = iamFilterGrants(grants, r.URL.Query().Get("scheduledStatus"), r.URL.Query().Get("status"))
 		writeIAM(w, http.StatusOK, map[string]any{"grants": grants, "provider_revocation_source": "unknown"})
 	case path == "audit-events":
-		cloudAccess.mu.Lock()
-		events := append([]iamAuditEvent(nil), cloudAccess.audit...)
-		cloudAccess.mu.Unlock()
+		events, err := iamListAuditEvents()
+		if err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "could not load audit events", err)
+			return
+		}
 		writeIAM(w, http.StatusOK, map[string]any{"events": events})
 	case len(parts) == 2 && parts[0] == "access-requests" && parts[1] == "evaluate" && r.Method == http.MethodPost:
 		iamEvaluate(w, r, userID)
@@ -149,11 +151,11 @@ func iamHandler(w http.ResponseWriter, r *http.Request) {
 	case len(parts) == 1 && parts[0] == "access-requests" && r.Method == http.MethodGet:
 		iamList(w, r, userID)
 	case len(parts) == 2 && parts[0] == "access-requests" && r.Method == http.MethodGet:
-		iamGet(w, parts[1], userID)
+		iamGet(w, r, parts[1], userID)
 	case len(parts) == 3 && parts[0] == "access-requests" && parts[2] == "cancel" && r.Method == http.MethodPost:
-		iamCancel(w, parts[1], userID)
+		iamCancel(w, r, parts[1], userID)
 	case path == "approvals" && r.Method == http.MethodGet:
-		iamApprovals(w, userID)
+		iamApprovals(w, r, userID)
 	case len(parts) == 3 && parts[0] == "approvals" && parts[2] == "decision" && r.Method == http.MethodPost:
 		iamDecide(w, r, parts[1], userID)
 	case len(parts) == 3 && parts[0] == "access-grants" && parts[2] == "revoke":
@@ -172,23 +174,11 @@ func iamPolicyMatrix() []map[string]string {
 	}
 }
 
-func iamSummary(w http.ResponseWriter, userID int) {
-	cloudAccess.mu.Lock()
-	defer cloudAccess.mu.Unlock()
-	pending, approvals := 0, 0
-	for _, item := range cloudAccess.byID {
-		if strings.HasPrefix(item.Status, "PENDING") || item.Status == "PROVISIONING" || item.Status == "AWAITING_PIM_ACTIVATION" {
-			pending++
-		}
-		if item.RequesterID != userID && item.Status == "PENDING_DEVOPS_APPROVAL" {
-			approvals++
-		}
-	}
-	active := 0
-	for _, grant := range cloudAccess.grants {
-		if grant.Status == "active" {
-			active++
-		}
+func iamSummary(w http.ResponseWriter, r *http.Request, userID int) {
+	pending, approvals, active, err := iamSummaryCounts(userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "could not load the access summary", err)
+		return
 	}
 	writeIAM(w, http.StatusOK, map[string]any{
 		"active": active, "pending": pending, "expiring": 0, "approvals": approvals,
@@ -203,10 +193,11 @@ func iamEvaluate(w http.ResponseWriter, r *http.Request, userID int) {
 		return
 	}
 	result := evaluateIAMAccess(in, time.Now().UTC(), false)
-	cloudAccess.mu.Lock()
-	cloudAccess.evals[result.EvaluationID] = result
-	cloudAccess.addAudit(userID, "evaluated", "", result.Decision+" "+result.Reason)
-	cloudAccess.mu.Unlock()
+	if err := iamStoreEvaluation(result); err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "could not store the evaluation", err)
+		return
+	}
+	iamRecordAudit(userID, "evaluated", "", result.Decision+" "+result.Reason)
 	writeIAM(w, http.StatusOK, result)
 }
 
@@ -232,40 +223,13 @@ func saveIAMRequest(userID int, evalID, key string) (*iamRequest, int, string) {
 	if key == "" || strings.TrimSpace(evalID) == "" {
 		return nil, http.StatusBadRequest, "evaluationId and Idempotency-Key are required"
 	}
-	cloudAccess.mu.Lock()
-	defer cloudAccess.mu.Unlock()
-	if existingID := cloudAccess.byKey[key]; existingID != "" {
-		return cloudAccess.byID[existingID], http.StatusOK, ""
-	}
-	eval, ok := cloudAccess.evals[evalID]
-	if !ok || time.Now().UTC().After(eval.ExpiresAt) {
-		return nil, http.StatusConflict, "evaluation is missing or stale"
-	}
-	if eval.Decision != "ALLOW_WITH_APPROVAL" && eval.Decision != "REQUIRE_ELIGIBILITY" {
-		return nil, http.StatusConflict, "this evaluation cannot be submitted"
-	}
-	statusName := "PENDING_DEVOPS_APPROVAL"
-	now := time.Now().UTC()
 	requesterName := ""
 	if DB != nil {
 		if user, userErr := GetUserByID(userID); userErr == nil && user != nil {
 			requesterName = user.Username
 		}
 	}
-	item := &iamRequest{
-		ID: newIAMID(), RequesterID: userID, RequesterName: requesterName, Status: statusName, Evaluation: eval,
-		VersionHash:    iamVersionHash(eval.Input.PrincipalID, eval.NormalizedScope, eval.RoleID, eval.Input.DurationMinutes, eval.Input.Justification),
-		IdempotencyKey: key, CreatedAt: now, UpdatedAt: now,
-	}
-	item.AccessNumber = strings.TrimSpace(eval.Input.TicketRef)
-	if !strings.HasPrefix(item.AccessNumber, "AR-") {
-		item.AccessNumber = "AR-" + item.ID
-	}
-	event := cloudAccess.addAudit(userID, "access_request_opened", item.ID, item.AccessNumber)
-	item.Timeline = []iamAuditEvent{event}
-	cloudAccess.byID[item.ID] = item
-	cloudAccess.byKey[key] = item.ID
-	return item, http.StatusCreated, ""
+	return iamCreateRequest(userID, evalID, key, requesterName)
 }
 
 func iamList(w http.ResponseWriter, r *http.Request, userID int) {
@@ -282,21 +246,20 @@ func iamList(w http.ResponseWriter, r *http.Request, userID int) {
 			}
 		}
 	}
-	cloudAccess.mu.Lock()
-	defer cloudAccess.mu.Unlock()
-	items := []*iamRequest{}
-	for _, item := range cloudAccess.byID {
-		if all || visible[item.RequesterID] {
-			items = append(items, item)
-		}
+	items, err := iamListRequests(all, visible, "", 0)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "could not load access requests", err)
+		return
 	}
 	writeIAM(w, http.StatusOK, map[string]any{"requests": items})
 }
 
-func iamGet(w http.ResponseWriter, id string, userID int) {
-	cloudAccess.mu.Lock()
-	defer cloudAccess.mu.Unlock()
-	item := cloudAccess.byID[id]
+func iamGet(w http.ResponseWriter, r *http.Request, id string, userID int) {
+	item, err := iamFetchRequest(id)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "could not load the access request", err)
+		return
+	}
 	if item == nil || item.RequesterID != userID {
 		writeAPIError(w, nil, http.StatusNotFound, "request not found", nil)
 		return
@@ -304,35 +267,44 @@ func iamGet(w http.ResponseWriter, id string, userID int) {
 	writeIAM(w, http.StatusOK, item)
 }
 
-func iamCancel(w http.ResponseWriter, id string, userID int) {
-	cloudAccess.mu.Lock()
-	defer cloudAccess.mu.Unlock()
-	item := cloudAccess.byID[id]
-	if item == nil || item.RequesterID != userID {
-		writeAPIError(w, nil, http.StatusNotFound, "request not found", nil)
+// writeIAMMutationError maps errors from iamMutateRequest callbacks to HTTP responses.
+func writeIAMMutationError(w http.ResponseWriter, r *http.Request, err error, fallback string) {
+	var httpErr *iamHTTPError
+	switch {
+	case errors.As(err, &httpErr):
+		writeAPIError(w, r, httpErr.Status, httpErr.Message, nil)
+	case errors.Is(err, errIAMRequestNotFound):
+		writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
+	default:
+		writeAPIError(w, r, http.StatusInternalServerError, fallback, err)
+	}
+}
+
+func iamCancel(w http.ResponseWriter, r *http.Request, id string, userID int) {
+	item, err := iamMutateRequest(id, func(item *iamRequest, _ *iamMutation) error {
+		if item.RequesterID != userID {
+			return newIAMHTTPError(http.StatusNotFound, "request not found")
+		}
+		if item.Status == "ACTIVE" || item.Status == "PROVISIONING" || item.Status == "AWAITING_PIM_ACTIVATION" {
+			return newIAMHTTPError(http.StatusConflict, "activation has started; cancel is no longer available")
+		}
+		item.Status = "CANCELED"
+		item.UpdatedAt = time.Now().UTC()
+		item.Timeline = append(item.Timeline, newIAMAuditEvent(userID, "canceled", item.ID, "canceled before activation"))
+		return nil
+	})
+	if err != nil {
+		writeIAMMutationError(w, r, err, "could not cancel the access request")
 		return
 	}
-	if item.Status == "ACTIVE" || item.Status == "PROVISIONING" || item.Status == "AWAITING_PIM_ACTIVATION" {
-		writeAPIError(w, nil, http.StatusConflict, "activation has started; cancel is no longer available", nil)
-		return
-	}
-	item.Status = "CANCELED"
-	item.UpdatedAt = time.Now().UTC()
-	item.Timeline = append(item.Timeline, cloudAccess.addAudit(userID, "canceled", item.ID, "canceled before activation"))
 	writeIAM(w, http.StatusOK, item)
 }
 
-func iamApprovals(w http.ResponseWriter, userID int) {
-	cloudAccess.mu.Lock()
-	defer cloudAccess.mu.Unlock()
-	items := []*iamRequest{}
-	for _, item := range cloudAccess.byID {
-		if item.RequesterID == userID {
-			continue
-		}
-		if item.Status == "PENDING_DEVOPS_APPROVAL" {
-			items = append(items, item)
-		}
+func iamApprovals(w http.ResponseWriter, r *http.Request, userID int) {
+	items, err := iamListRequests(true, nil, "PENDING_DEVOPS_APPROVAL", userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "could not load approvals", err)
+		return
 	}
 	writeIAM(w, http.StatusOK, map[string]any{"approvals": items})
 }
@@ -351,61 +323,59 @@ func iamDecide(w http.ResponseWriter, r *http.Request, id string, userID int) {
 		writeAPIError(w, r, http.StatusBadRequest, "comment must not include a secret value", nil)
 		return
 	}
-	cloudAccess.mu.Lock()
-	item := cloudAccess.byID[id]
-	if item == nil {
-		cloudAccess.mu.Unlock()
-		writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
-		return
-	}
-	if msg, code := applyIAMDecision(item, userID, body.Decision, body.VersionHash); msg != "" {
-		cloudAccess.mu.Unlock()
-		writeAPIError(w, r, code, msg, nil)
-		return
-	}
-	item.UpdatedAt = time.Now().UTC()
-	if item.Status == "PROVISIONING" {
-		dispatches, prepErr := buildIAMAccessDispatches(item)
-		if prepErr != nil {
-			item.Status = "PENDING_DEVOPS_APPROVAL"
-			cloudAccess.mu.Unlock()
-			writeAPIError(w, r, http.StatusBadRequest, prepErr.Error(), nil)
-			return
+	var dispatches []iamAccessDispatch
+	item, err := iamMutateRequest(id, func(item *iamRequest, m *iamMutation) error {
+		previous := item.Status
+		if msg, code := applyIAMDecision(item, userID, body.Decision, body.VersionHash); msg != "" {
+			return newIAMHTTPError(code, msg)
 		}
-		cloudAccess.mu.Unlock()
+		item.UpdatedAt = time.Now().UTC()
+		switch item.Status {
+		case "PROVISIONING":
+			built, prepErr := buildIAMAccessDispatches(item)
+			if prepErr != nil {
+				item.Status = previous
+				return newIAMHTTPError(http.StatusBadRequest, prepErr.Error())
+			}
+			dispatches = built
+		case "ACTIVE":
+			grant := newIAMGrantForRequest(item, item.UpdatedAt)
+			m.Grant = &grant
+			item.Timeline = append(item.Timeline, newIAMAuditEvent(userID, "provisioned", item.ID, item.Evaluation.RoleName))
+			item.Timeline = append(item.Timeline, newIAMAuditEvent(userID, "access_request_closed", item.ID, item.AccessNumber))
+		case "REJECTED":
+			item.Timeline = append(item.Timeline, newIAMAuditEvent(userID, "rejected", item.ID, item.AccessNumber))
+		}
+		return nil
+	})
+	if err != nil {
+		writeIAMMutationError(w, r, err, "could not record the decision")
+		return
+	}
+	if item.Status == "PROVISIONING" {
 		if err := dispatchIAMAccessWorkflows(dispatches); err != nil {
-			cloudAccess.mu.Lock()
-			item.Status = "PENDING_DEVOPS_APPROVAL"
-			cloudAccess.mu.Unlock()
+			_, _ = iamMutateRequest(id, func(item *iamRequest, _ *iamMutation) error {
+				if item.Status == "PROVISIONING" {
+					item.Status = "PENDING_DEVOPS_APPROVAL"
+					item.UpdatedAt = time.Now().UTC()
+				}
+				return nil
+			})
 			writeAPIError(w, r, http.StatusBadGateway, "the access file workflow could not be started", nil)
 			return
 		}
-		cloudAccess.mu.Lock()
-		item.ProvisionFile = dispatches[0].File
-		item.ProvisionURL = dispatches[0].URL
-		item.Timeline = append(item.Timeline, cloudAccess.addAudit(userID, "access_file_requested", item.ID, item.ProvisionFile))
-		cloudAccess.mu.Unlock()
-		writeIAM(w, http.StatusOK, item)
-		return
-	}
-	if item.Status == "ACTIVE" {
-		grant := iamGrant{
-			ID: newIAMID(), RequestID: item.ID, RequesterID: item.RequesterID,
-			PrincipalID: item.Evaluation.Input.PrincipalID, RoleName: item.Evaluation.RoleName, RoleID: item.Evaluation.RoleID,
-			Scope: item.Evaluation.NormalizedScope, Status: "active", AccessNumber: item.AccessNumber, GrantedAt: item.UpdatedAt,
-			ProviderRevocation: "unknown",
+		item, err = iamMutateRequest(id, func(item *iamRequest, _ *iamMutation) error {
+			item.ProvisionFile = dispatches[0].File
+			item.ProvisionURL = dispatches[0].URL
+			item.UpdatedAt = time.Now().UTC()
+			item.Timeline = append(item.Timeline, newIAMAuditEvent(userID, "access_file_requested", item.ID, item.ProvisionFile))
+			return nil
+		})
+		if err != nil {
+			writeIAMMutationError(w, r, err, "could not record the access file request")
+			return
 		}
-		if item.Evaluation.Input.DurationMinutes > 0 {
-			grant.ExpiresAt = item.UpdatedAt.Add(time.Duration(item.Evaluation.Input.DurationMinutes) * time.Minute)
-		}
-		grant = classifyIAMGrant(grant, time.Now().UTC())
-		cloudAccess.grants = append(cloudAccess.grants, grant)
-		item.Timeline = append(item.Timeline, cloudAccess.addAudit(userID, "provisioned", item.ID, item.Evaluation.RoleName))
-		item.Timeline = append(item.Timeline, cloudAccess.addAudit(userID, "access_request_closed", item.ID, item.AccessNumber))
-	} else if item.Status == "REJECTED" {
-		item.Timeline = append(item.Timeline, cloudAccess.addAudit(userID, "rejected", item.ID, item.AccessNumber))
 	}
-	cloudAccess.mu.Unlock()
 	writeIAM(w, http.StatusOK, item)
 }
 

@@ -270,7 +270,7 @@ func listVulnAdvisories(severity string, kevOnly bool, limit, offset int) ([]vul
 		return nil, 0, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnAdvisoryView{}
 	for rows.Next() {
 		var item vulnAdvisoryView
@@ -336,7 +336,7 @@ func aliasesForAdvisory(id int) []string {
 		return nil
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []string{}
 	for rows.Next() {
 		var alias string
@@ -368,7 +368,7 @@ func loadAdvisoriesForMatch() []vulnAdvisoryRecord {
 		return nil
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnAdvisoryRecord{}
 	for rows.Next() {
 		var item vulnAdvisoryRecord
@@ -760,7 +760,7 @@ func closeVerifiedFindings(repoID int, branch string, matches []vulnMatch, asses
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type row struct {
 		ID, Module, Eco, Pkg, Canonical, Life string
 		Num                                   int
@@ -825,7 +825,7 @@ func reevaluateStoredInventories() (repos, created int) {
 		return 0, 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type snap struct {
 		ID, RepoID, ScanID int
 		SHA                string
@@ -862,7 +862,7 @@ func loadLatestStoredComponents() []vulnComponent {
 		return nil
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnComponent{}
 	for rows.Next() {
 		var id int
@@ -884,7 +884,7 @@ func loadInventoryComponents(inventoryID int) ([]vulnComponent, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnComponent{}
 	for rows.Next() {
 		var item vulnComponent
@@ -1073,7 +1073,7 @@ func listVulnServiceRows(userID, projectID int) ([]vulnServiceRow, error) {
 						techRaw = append(techRaw, eco)
 					}
 				}
-				rows.Close()
+				_ = rows.Close()
 				cancel()
 			}
 			row.Technologies = techRaw
@@ -1164,7 +1164,7 @@ func listVulnFindings(userID, projectID, serviceID int, severity, lifecycle, mat
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnFindingView{}
 	for rows.Next() {
 		var item vulnFindingView
@@ -1215,7 +1215,7 @@ func getVulnFinding(userID, id int) (*vulnFindingView, []map[string]any, error) 
 	rows, cancel, err := queryRowsWithTimeout(`SELECT kind, detail, actor_id, created_at FROM vuln_finding_events WHERE finding_id = $1 ORDER BY id`, id)
 	if err == nil {
 		defer cancel()
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var kind, detail string
 			var actor int
@@ -1251,7 +1251,7 @@ func listVulnScans(userID int) ([]vulnScanView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnScanView{}
 	for rows.Next() {
 		var item vulnScanView
@@ -1302,7 +1302,7 @@ func listVulnScansForRepo(repoID int, repoName string) []vulnScanView {
 		return []vulnScanView{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnScanView{}
 	for rows.Next() {
 		var item vulnScanView
@@ -1363,7 +1363,7 @@ func listVulnScanEvents(scanID int, job *vulnScanView) []vulnScanEvent {
 		`, scanID)
 		if err == nil {
 			defer cancel()
-			defer rows.Close()
+			defer func() { _ = rows.Close() }()
 			for rows.Next() {
 				var item vulnScanEvent
 				var at time.Time
@@ -1413,7 +1413,7 @@ func listFindingsForScan(scanID int) []vulnScanFinding {
 		return []vulnScanFinding{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnScanFinding{}
 	for rows.Next() {
 		var item vulnScanFinding
@@ -1436,7 +1436,7 @@ func listVulnSources() []vulnSourceView {
 		return []vulnSourceView{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnSourceView{}
 	for rows.Next() {
 		var item vulnSourceView
@@ -1471,7 +1471,7 @@ func listVulnPlans(userID int) ([]vulnPlanView, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnPlanView{}
 	for rows.Next() {
 		var item vulnPlanView
@@ -1508,7 +1508,7 @@ func backfillVulnAdvisorySeverity() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type row struct {
 		ID       int
 		Severity string
@@ -1544,7 +1544,7 @@ func countRepoOpenConfirmedSeverity(repoID int) (int, int) {
 		return 0, 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []vulnSeverityRow{}
 	for rows.Next() {
 		var item vulnSeverityRow

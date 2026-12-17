@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
+import { navigateTo } from '../lib/navigate';
 import { asRecord, getString } from '../lib/payload';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -82,7 +83,7 @@ export default function DevOpsProjectOperationsPage() {
   const clearSessionAndRedirect = () => {
     localStorage.removeItem(DEVOPS_TOKEN_KEY);
     localStorage.removeItem(DEVOPS_USER_KEY);
-    window.location.assign('/login');
+    navigateTo('/login');
   };
 
   const exportProjects = async () => {
@@ -179,7 +180,7 @@ export default function DevOpsProjectOperationsPage() {
             <Link href="/service-heatmap" className="btn btn-secondary">Service heatmap</Link>
             <Link href="/incidents" className="btn btn-secondary">Incidents</Link>
             <Link href="/runbooks" className="btn btn-secondary">Runbooks</Link>
-            <Link href="/tickets" className="btn btn-secondary">Tickets</Link>
+            <Link href="/tickets" className="btn btn-secondary">Requests</Link>
             <button type="button" className="btn btn-secondary" onClick={() => void exportProjects()} disabled={exporting}>
               {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
@@ -239,7 +240,7 @@ export default function DevOpsProjectOperationsPage() {
                           <td>
                             <div className="project-operations__action-row">
                               <Link href={`/projects/${project.id}`} className="btn btn-secondary btn-sm">Open project</Link>
-                              <Link href={`/tickets?project_id=${project.id}`} className="btn btn-secondary btn-sm">Open tickets</Link>
+                              <Link href={`/tickets?project_id=${project.id}`} className="btn btn-secondary btn-sm">Open requests</Link>
                             </div>
                           </td>
                         </tr>

@@ -5,9 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import CloudHubNav from '../../components/CloudHubNav';
 import CloudStatePanel, { CloudEmptyCatalogAction } from '../../components/CloudStatePanel';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { providerChipTone, providerLabel, normalizeCloudProvider, type CloudProviderId } from '../../lib/cloudProviders';
-import { DataTable, PageHeader, portalFetch, type DataTableColumn } from '@infragate/ui';
+import { DataTable, EmptyState, PageHeader, portalFetch, type DataTableColumn } from '@infragate/ui';
 
 interface CloudAccount {
   id: number;
@@ -161,11 +162,11 @@ export default function CloudAccountsPage() {
         <PageHeader
           eyebrow="Cloud workspace"
           title="Cloud accounts"
-          subtitle="Onboard AWS, Azure, or GCP for your teams. Trust stays on the API — switch to Inventory when accounts are connected."
+          subtitle="Connect AWS, Azure or GCP. Resources appear under Inventory once connected."
           actions={
-            <Link href="/cloud-accounts/new" className="btn btn-primary">
+            <ScopedLink href="/cloud-accounts/new" className="btn btn-primary">
               Onboard account
-            </Link>
+            </ScopedLink>
           }
         />
 
@@ -273,24 +274,26 @@ export default function CloudAccountsPage() {
                 onRowOpen={(row) => void router.push(`/cloud-accounts/${row.id}`)}
                 empty={
                   showEmptyCatalog ? (
-                    <CloudStatePanel
-                      kind="empty"
+                    <EmptyState
+                      icon="○"
                       title="No cloud accounts yet"
-                      message="Connect AWS, Azure, or GCP. Inventory stays empty until an account is connected."
+                      body="Connect AWS, Azure, or GCP. Inventory stays empty until an account is connected."
                       action={
                         <>
                           <CloudEmptyCatalogAction />
-                          <Link href="/cloud-resources" className="btn btn-secondary btn-sm">
+                          <ScopedLink href="/cloud-resources" className="btn btn-secondary btn-sm">
                             Browse inventory
-                          </Link>
+                          </ScopedLink>
                         </>
                       }
+                      learnMoreHref="/getting-started"
+                      learnMoreLabel="Getting started with cloud accounts"
                     />
                   ) : showEmptyFilter ? (
-                    <CloudStatePanel
-                      kind="info"
+                    <EmptyState
+                      icon="i"
                       title="No accounts match these filters"
-                      message="Try another cloud pill above or clear search and status filters."
+                      body="Try another cloud pill above or clear search and status filters."
                       action={
                         <button
                           type="button"
@@ -306,7 +309,7 @@ export default function CloudAccountsPage() {
                       }
                     />
                   ) : (
-                    <CloudStatePanel kind="info" title="No accounts to show" message="Adjust filters to see more rows." />
+                    <EmptyState icon="i" title="No accounts to show" body="Adjust filters to see more rows." />
                   )
                 }
               />

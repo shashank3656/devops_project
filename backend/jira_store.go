@@ -61,7 +61,7 @@ func listJiraConnections() ([]jiraConnection, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraConnection{}
 	for rows.Next() {
 		conn, err := scanJiraConnection(rows)
@@ -249,7 +249,7 @@ func listJiraSpaces(connectionID int) ([]jiraSpace, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraSpace{}
 	for rows.Next() {
 		space, err := scanJiraSpace(rows)
@@ -316,7 +316,7 @@ func listJiraSpaceAccess(spaceID int) ([]jiraSpaceAccess, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraSpaceAccess{}
 	for rows.Next() {
 		var g jiraSpaceAccess
@@ -336,7 +336,7 @@ func listJiraSpaceTeamNames(spaceID int) []string {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var names []string
 	for rows.Next() {
 		var name string
@@ -379,7 +379,7 @@ func listJiraMappings(spaceID int) ([]jiraMapping, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraMapping{}
 	for rows.Next() {
 		var m jiraMapping
@@ -406,7 +406,7 @@ func listJiraMappingProjectNames(spaceID int) []string {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var names []string
 	for rows.Next() {
 		var name string
@@ -531,7 +531,7 @@ func listJiraIssueLinks(sourceType string, sourceID int, sourceKey string) ([]ji
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraIssueLinkView{}
 	for rows.Next() {
 		var link jiraIssueLinkView
@@ -571,7 +571,7 @@ func listAllJiraIssueLinks(limit int) ([]jiraIssueLinkView, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraIssueLinkView{}
 	for rows.Next() {
 		var link jiraIssueLinkView
@@ -652,7 +652,7 @@ func jiraAccountIDsForUser(userID int) []string {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []string{}
 	for rows.Next() {
 		var id string
@@ -717,7 +717,7 @@ func listJiraOperations(limit int) ([]jiraOperationView, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraOperationView{}
 	for rows.Next() {
 		var op jiraOperationView
@@ -771,7 +771,7 @@ func firstJiraMappingsBySpace() map[int]jiraMapping {
 	if err != nil {
 		return out
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var m jiraMapping
 		if err := rows.Scan(&m.SpaceID, &m.IssueTypeID, &m.IssueTypeName, &m.DefaultRelationship, &m.FieldDefaultsJSON); err != nil {
@@ -810,7 +810,7 @@ func listDueJiraOperations(limit int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var ids []string
 	for rows.Next() {
 		var id string
@@ -869,7 +869,7 @@ func listJiraAudit(limit int) ([]jiraAuditView, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraAuditView{}
 	for rows.Next() {
 		var e jiraAuditView
@@ -896,7 +896,7 @@ func listEnabledJiraConnections() ([]jiraConnection, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []jiraConnection{}
 	for rows.Next() {
 		conn, err := scanJiraConnection(rows)
@@ -917,7 +917,7 @@ func listLinkedJiraIssueIDs(connectionID int) ([]jiraIssueView, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []jiraIssueView
 	for rows.Next() {
 		var v jiraIssueView

@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
+import ScopedLink from './ScopedLink';
 import { cloudLoadErrorHint } from '../lib/cloudPageUtils';
 
 export default function CloudStatePanel({
@@ -40,8 +40,8 @@ export default function CloudStatePanel({
 
 export function CloudEmptyCatalogAction() {
   return (
-    <Link href="/cloud-accounts/new" className="btn btn-primary btn-sm">
+    <ScopedLink href="/cloud-accounts/new" className="btn btn-primary btn-sm">
       Onboard account
-    </Link>
+    </ScopedLink>
   );
 }

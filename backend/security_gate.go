@@ -522,7 +522,7 @@ func listGateFindingsFromDB(decisionID int) ([]securityGateFinding, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []securityGateFinding
 	for rows.Next() {
 		var item securityGateFinding

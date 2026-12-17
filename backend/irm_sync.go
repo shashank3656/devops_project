@@ -95,6 +95,14 @@ func applyInboundIRMStatus(item *requestIncident, status string) (*requestIncide
 	if err != nil {
 		return nil, err
 	}
+	kind := "irm"
+	switch next {
+	case "acknowledged":
+		kind = "ack"
+	case "resolved", "closed":
+		kind = "resolve"
+	}
+	recordIncidentTimelineEvent(item.ID, kind, "IRM status "+item.Status+" → "+next, firstNonEmpty(item.ExternalProvider, "irm")+" "+item.ExternalID, "")
 	return getRequestIncidentByID(item.ID)
 }
 
@@ -394,7 +402,7 @@ func pushPagerDutyIncident(item requestIncident) {
 		log.Printf("[IRM] pagerduty push failed: %v", err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	if resp.StatusCode >= 300 {
 		log.Printf("[IRM] pagerduty push status=%d id=%s", resp.StatusCode, item.ExternalID)
@@ -424,7 +432,7 @@ func pushGrafanaIncident(item requestIncident) {
 		log.Printf("[IRM] grafana push failed: %v", err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 }
 
@@ -454,7 +462,7 @@ func pushOpsgenieIncident(item requestIncident) {
 		log.Printf("[IRM] opsgenie push failed: %v", err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 }
 
@@ -483,7 +491,7 @@ func pushZendutyIncident(item requestIncident) {
 		log.Printf("[IRM] zenduty push failed: %v", err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	if resp.StatusCode >= 300 {
 		log.Printf("[IRM] zenduty push status=%d id=%s", resp.StatusCode, item.ExternalID)

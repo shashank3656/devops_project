@@ -1,9 +1,9 @@
 import Head from 'next/head';
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
+import { navigateTo } from '../lib/navigate';
 import { asRecord, getString } from '../lib/payload';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -72,7 +72,7 @@ export default function DevOpsApprovalSLAPage() {
   const clearSessionAndRedirect = () => {
     localStorage.removeItem(DEVOPS_TOKEN_KEY);
     localStorage.removeItem(DEVOPS_USER_KEY);
-    window.location.assign('/login');
+    navigateTo('/login');
   };
 
   useEffect(() => {
@@ -116,15 +116,11 @@ export default function DevOpsApprovalSLAPage() {
             <h1 className="portal-page__title">Approval timing</h1>
             <p className="portal-page__subtitle">Track approval aging by project, environment, team, and approval owner.</p>
           </div>
-          <div className="portal-page__actions">
-            <Link href="/approval-center" className="btn btn-secondary">Approval queue</Link>
-            <Link href="/tickets" className="btn btn-primary">Open tickets</Link>
-          </div>
         </div>
 
         <ApprovalsSectionNav />
 
-        {loading ? <div className="portal-surface"><div className="empty-state">Loading approval SLA...</div></div> : null}
+        {loading ? <div className="portal-surface"><div className="empty-state">Loading approval times…</div></div> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
 
         {!loading && !error && sla ? (

@@ -1,0 +1,62 @@
+import Link from 'next/link';
+
+export type LoadFailure = {
+  label: string;
+  status?: number | 'timed out';
+  url?: string;
+  message?: string;
+};
+
+/** Shared error + Retry block for timed-out or failed portal loads (SHA-51). */
+export default function LoadState({
+  failure,
+  onRetry,
+  sessionExpired = false,
+}: {
+  failure: LoadFailure | null;
+  onRetry?: () => void;
+  sessionExpired?: boolean;
+}) {
+  if (sessionExpired) {
+    return (
+      <div className="ig-load-state" role="alert">
+        <p>
+          Session expired · <Link href="/login">Sign in</Link>
+        </p>
+      </div>
+    );
+  }
+  if (!failure) return null;
+  const detail =
+    failure.status === 'timed out'
+      ? 'timed out'
+      : typeof failure.status === 'number'
+        ? `HTTP ${failure.status}`
+        : failure.message || 'request failed';
+  return (
+    <div className="ig-load-state" role="alert">
+      <p>
+        Couldn&apos;t load {failure.label} ·{' '}
+        {onRetry ? (
+          <button type="button" className="ig-load-state__retry" onClick={onRetry}>
+            Retry
+          </button>
+        ) : (
+          <span>{detail}</span>
+        )}
+      </p>
+      <p className="ig-load-state__meta">
+        <span>{detail}</span>
+        {failure.url ? (
+          <>
+            {' '}
+            ·{' '}
+            <a className="ig-load-state__details" href={failure.url} target="_blank" rel="noreferrer">
+              Details
+            </a>
+          </>
+        ) : null}
+      </p>
+    </div>
+  );
+}

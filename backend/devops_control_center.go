@@ -195,7 +195,7 @@ func listPortalUsers() ([]simpleUserOption, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []simpleUserOption{}
 	for rows.Next() {
 		var user simpleUserOption
@@ -203,6 +203,47 @@ func listPortalUsers() ([]simpleUserOption, error) {
 			return nil, err
 		}
 		out = append(out, user)
+	}
+	return out, nil
+}
+
+// listPortalUsersForProject limits assignees to members of the project's owner team
+// and any team linked to the project's services.
+func listPortalUsersForProject(projectID int) ([]simpleUserOption, error) {
+	if projectID <= 0 {
+		return listPortalUsers()
+	}
+	rows, cancel, err := queryRowsWithTimeout(`
+		SELECT DISTINCT u.id, u.username, COALESCE(u.email,'')
+		FROM users u
+		INNER JOIN team_members m ON m.user_id = u.id
+		WHERE COALESCE(u.user_type, 'portal_user') = 'portal_user'
+		  AND m.team_id IN (
+			SELECT p.owner_team_id FROM projects p WHERE p.id = $1 AND p.owner_team_id IS NOT NULL
+			UNION
+			SELECT t.id FROM teams t
+			INNER JOIN service_map s ON LOWER(TRIM(s.team)) = LOWER(TRIM(t.name))
+			WHERE s.project_id = $1 AND COALESCE(s.team,'') <> ''
+			UNION
+			SELECT pot.team_id FROM project_oncall_teams pot WHERE pot.project_id = $1
+		)
+		ORDER BY u.username
+	`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	defer func() { _ = rows.Close() }()
+	out := []simpleUserOption{}
+	for rows.Next() {
+		var user simpleUserOption
+		if err := rows.Scan(&user.ID, &user.Username, &user.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, user)
+	}
+	if len(out) == 0 {
+		return listPortalUsers()
 	}
 	return out, nil
 }
@@ -229,7 +270,7 @@ func listProjectRunbooks(projectID int) ([]projectRunbook, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []projectRunbook{}
 	for rows.Next() {
 		var item projectRunbook
@@ -360,7 +401,7 @@ func listRequestIncidentsFiltered(statusFilter string, ownerUserID *int, include
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []requestIncident{}
 	for rows.Next() {
 		var item requestIncident
@@ -391,6 +432,108 @@ func listRequestIncidentsFiltered(statusFilter string, ownerUserID *int, include
 		}
 		if projectID.Valid {
 			value := int(projectID.Int64)
+			item.ProjectID = &value
+		}
+		if incidentTeamID.Valid {
+			value := int(incidentTeamID.Int64)
+			item.TeamID = &value
+		}
+		if incidentOwnerUserID.Valid {
+			value := int(incidentOwnerUserID.Int64)
+			item.OwnerUserID = &value
+		}
+		if createdBy.Valid {
+			value := int(createdBy.Int64)
+			item.CreatedBy = &value
+		}
+		if problemID.Valid {
+			value := int(problemID.Int64)
+			item.ProblemID = &value
+		}
+		if silencedUntil.Valid {
+			item.SilencedUntil = &silencedUntil.Time
+		}
+		if strings.TrimSpace(item.IncidentNumber) == "" {
+			item.IncidentNumber = formatIncidentNumber(item.ID)
+		}
+		out = append(out, item)
+	}
+	return hydrateIncidentsITSM(out), nil
+}
+
+// listRequestIncidentsForWorkspace loads a bounded set of open incidents for Overview.
+// The full listRequestIncidentsFiltered scan is too expensive for /api/devops/workspace.
+func listRequestIncidentsForWorkspace(projectID, limit int) ([]requestIncident, error) {
+	if DB == nil {
+		return []requestIncident{}, nil
+	}
+	if limit <= 0 {
+		limit = 40
+	}
+	query := `
+		SELECT i.id, COALESCE(i.incident_number,''), i.request_id, i.project_id, COALESCE(p.name,''), COALESCE(p.code,''),
+		       COALESCE(r.team,''), COALESCE(NULLIF(i.environment,''), r.env, ''), COALESCE(NULLIF(i.service,''), r.service, ''), COALESCE(r.cloud,''), COALESCE(r.status,''),
+		       i.team_id, COALESCE(t.name,''),
+		       i.severity, i.status, i.escalation_level, i.owner_user_id, COALESCE(u.username,''), COALESCE(i.summary,''), COALESCE(i.notes,''),
+		       COALESCE(i.source,'ticket'), COALESCE(i.fingerprint,''), COALESCE(i.alert_source,''), COALESCE(i.dashboard_url,''),
+		       i.suspected_change_id, COALESCE(chg.change_number,''), COALESCE(i.service,''), COALESCE(i.environment,''), COALESCE(i.occurrence_count,1), i.last_seen_at,
+		       i.created_by, i.created_at, i.updated_at,
+		       COALESCE(i.major, false), COALESCE(i.status_note,''), COALESCE(i.slack_thread,''), i.problem_id, i.silenced_until,
+		       COALESCE(i.external_provider,''), COALESCE(i.external_id,'')
+		FROM request_incidents i
+		LEFT JOIN pr_requests r ON r.id = i.request_id
+		LEFT JOIN projects p ON p.id = i.project_id
+		LEFT JOIN teams t ON t.id = i.team_id
+		LEFT JOIN users u ON u.id = i.owner_user_id
+		LEFT JOIN change_requests chg ON chg.id = i.suspected_change_id
+		WHERE LOWER(COALESCE(i.status, '')) NOT IN ('closed', 'resolved', 'draft')
+	`
+	args := []any{}
+	if projectID > 0 {
+		args = append(args, projectID)
+		query += fmt.Sprintf(" AND i.project_id = $%d", len(args))
+	}
+	args = append(args, limit)
+	query += fmt.Sprintf(" ORDER BY i.updated_at DESC, i.created_at DESC LIMIT $%d", len(args))
+	rows, cancel, err := queryRowsWithTimeout(query, args...)
+	if err != nil {
+		if strings.Contains(err.Error(), "does not exist") {
+			return []requestIncident{}, nil
+		}
+		return nil, err
+	}
+	defer cancel()
+	defer func() { _ = rows.Close() }()
+	out := []requestIncident{}
+	for rows.Next() {
+		var item requestIncident
+		var requestID, rowProjectID, incidentTeamID, incidentOwnerUserID, createdBy, suspectedChangeID, problemID sql.NullInt64
+		var lastSeen, silencedUntil sql.NullTime
+		if err := rows.Scan(
+			&item.ID, &item.IncidentNumber, &requestID, &rowProjectID, &item.ProjectName, &item.ProjectCode,
+			&item.RequestTeam, &item.RequestEnv, &item.RequestService, &item.RequestCloud, &item.RequestStatus,
+			&incidentTeamID, &item.TeamName,
+			&item.Severity, &item.Status, &item.EscalationLevel, &incidentOwnerUserID, &item.OwnerUsername, &item.Summary, &item.Notes,
+			&item.Source, &item.Fingerprint, &item.AlertSource, &item.DashboardURL,
+			&suspectedChangeID, &item.SuspectedChangeNumber, &item.Service, &item.Environment, &item.OccurrenceCount, &lastSeen,
+			&createdBy, &item.CreatedAt, &item.UpdatedAt,
+			&item.Major, &item.StatusNote, &item.SlackThread, &problemID, &silencedUntil,
+			&item.ExternalProvider, &item.ExternalID,
+		); err != nil {
+			return nil, err
+		}
+		if requestID.Valid {
+			item.RequestID = int(requestID.Int64)
+		}
+		if suspectedChangeID.Valid {
+			value := int(suspectedChangeID.Int64)
+			item.SuspectedChangeID = &value
+		}
+		if lastSeen.Valid {
+			item.LastSeenAt = &lastSeen.Time
+		}
+		if rowProjectID.Valid {
+			value := int(rowProjectID.Int64)
 			item.ProjectID = &value
 		}
 		if incidentTeamID.Valid {
@@ -729,6 +872,15 @@ func upsertAlertIncident(event parsedAlertEvent) (*requestIncident, string, erro
 		}
 		return item, "updated", getErr
 	}
+	// Maintenance mute: attach to the active window instead of opening an INC (SEV1/critical excluded).
+	if existing == nil {
+		if windowID := maintenanceShouldSuppress(event, time.Now()); windowID > 0 {
+			if err := recordMaintenanceSuppression(windowID, event); err != nil {
+				return nil, "", err
+			}
+			return nil, "silenced", nil
+		}
+	}
 	var projectID *int
 	if event.BoundProject > 0 {
 		value := event.BoundProject
@@ -988,7 +1140,7 @@ func activeProjectAccessOverridesForUser(userID int) ([]projectAccessOverride, e
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanProjectAccessOverrides(rows)
 }
 
@@ -1043,7 +1195,7 @@ func listProjectAccessOverrides(activeOnly bool) ([]projectAccessOverride, error
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	return scanProjectAccessOverrides(rows)
 }
 
@@ -1117,7 +1269,7 @@ func listPromotionCenterItems() ([]promotionCenterItem, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []promotionCenterItem{}
 	for rows.Next() {
 		var item promotionCenterItem
@@ -1487,7 +1639,7 @@ func listOpsDeliveryFailures(statusFilter string) ([]opsDeliveryFailure, error) 
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []opsDeliveryFailure{}
 	for rows.Next() {
 		var item opsDeliveryFailure
@@ -1946,6 +2098,14 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "recent-changes") {
+		handleIncidentRecentChanges(w, r, *current)
+		return
+	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "link-change") {
+		handleIncidentLinkChange(w, r, managerID, id)
+		return
+	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "rollback") {
 		if r.Method != "POST" {
 			writeMethodNotAllowed(w, r)
@@ -1971,7 +2131,12 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		journal, _ := listITSMJournal("incident", id)
 		actions, _ := listIncidentImprovementActions(id)
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions, "status": "ok"})
+		var linkedRequest *PRRequest
+		if item.RequestID > 0 {
+			linkedRequest, _ = GetPRRequestByID(item.RequestID)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions,
+			"timeline": buildIncidentTimeline(*item, linkedRequest), "downstream": downstreamImpactForService(firstNonEmpty(item.Service, item.RequestService)), "status": "ok"})
 		return
 	}
 	if r.Method != "PATCH" {
@@ -1986,22 +2151,23 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		TeamID           *int   `json:"team_id"`
-		Severity         string `json:"severity"`
-		Status           string `json:"status"`
-		EscalationLevel  string `json:"escalation_level"`
-		OwnerUserID      *int   `json:"owner_user_id"`
-		Summary          string `json:"summary"`
-		Notes            string `json:"notes"`
-		Major            *bool  `json:"major"`
-		StatusNote       string `json:"status_note"`
-		SilenceMinutes   int    `json:"silence_minutes"`
-		CallerUserID     int    `json:"caller_user_id"`
-		Category         string `json:"category"`
-		Subcategory      string `json:"subcategory"`
-		ParentIncidentID int    `json:"parent_incident_id"`
-		ConferenceURL    string `json:"conference_url"`
-		ConferenceNotes  string `json:"conference_notes"`
+		TeamID            *int   `json:"team_id"`
+		Severity          string `json:"severity"`
+		Status            string `json:"status"`
+		EscalationLevel   string `json:"escalation_level"`
+		OwnerUserID       *int   `json:"owner_user_id"`
+		Summary           string `json:"summary"`
+		Notes             string `json:"notes"`
+		Major             *bool  `json:"major"`
+		StatusNote        string `json:"status_note"`
+		SilenceMinutes    int    `json:"silence_minutes"`
+		CallerUserID      int    `json:"caller_user_id"`
+		Category          string `json:"category"`
+		Subcategory       string `json:"subcategory"`
+		ParentIncidentID  int    `json:"parent_incident_id"`
+		ConferenceURL     string `json:"conference_url"`
+		ConferenceNotes   string `json:"conference_notes"`
+		SuspectedChangeID *int   `json:"suspected_change_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid payload", err)
@@ -2051,6 +2217,14 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		_, _ = execContext(`UPDATE request_incidents SET silenced_until = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, id, until)
 		if refreshed, err := getRequestIncidentByID(id); err == nil && refreshed != nil {
 			item = refreshed
+		}
+	}
+	if body.SuspectedChangeID != nil && *body.SuspectedChangeID > 0 {
+		if linked, linkErr := linkIncidentSuspectedChange(id, *body.SuspectedChangeID, managerID); linkErr == nil && linked != nil {
+			item = linked
+		} else if linkErr != nil {
+			writeAPIError(w, r, http.StatusBadRequest, linkErr.Error(), linkErr)
+			return
 		}
 	}
 	if body.Major != nil || strings.TrimSpace(body.StatusNote) != "" {

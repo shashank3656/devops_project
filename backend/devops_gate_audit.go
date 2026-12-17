@@ -205,8 +205,7 @@ func listDeploymentGateApprovalAuditRecords(limit, offset, projectID int, target
 		return nil, summary, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	now := time.Now()
 	for rows.Next() {
 		var record deploymentGateApprovalAuditRecord

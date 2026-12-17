@@ -70,7 +70,7 @@ Sources: `ticket`, `alert`, `manual`, `change_regression`.
 Marking an incident major for the first time does three things:
 
 1. Posts to Slack when Slack is configured.
-2. Pages the on-call roster for that project’s teams for today (Asia/Kolkata). An approved cover wins over the rotation. If no roster person is found, the active on-call user from the older rotation is used.
+2. Pages the on-call roster for that project’s teams for today in each roster’s time zone (UTC when unset). Rotation uses continuous days since a fixed epoch, not day-of-month. An approved cover wins over the rotation. If no roster person is found, the active on-call user from the older rotation is used.
 3. Assigns the owner and runs the existing executive escalation when the incident has no owner yet.
 
 The conference URL is included when it is saved on the same update that turns major on. Later saves do not page again.
@@ -173,13 +173,13 @@ IAM access is a cloud access request. It is not an incident. The number looks li
 1. Submit stores the request as `PENDING_DEVOPS_APPROVAL`.
 2. A DevOps approver (admin, or `user_type = devops_user`) approves or rejects on `/iam/approvals`. The requester cannot approve their own request. A stale version hash is denied.
 3. Reject sets `REJECTED`.
-4. Approve sets `PROVISIONING` and dispatches the GitHub workflow `iam-access.yaml` in `shashank3656/project_infra`.
+4. Approve sets `PROVISIONING` and dispatches the GitHub workflow `iam-access.yaml` in `shashank3656/project_infra` (override with `IAM_ACCESS_*`). The access repo must accept an optional `mode` input (`grant` default, `revoke` for expiry). Use the reference file [workflows/iam-access.yaml](./workflows/iam-access.yaml).
 5. The grant is recorded, and the requester is emailed, only after `POST /api/webhooks/iam-access` confirms the access file was applied. Until that callback, the request stays provisioning. `GITHUB_TOKEN` and `IAM_ACCESS_CALLBACK_SECRET` have to be set or the workflow cannot finish.
 6. A failed apply is **Provision failed**, not New.
 
 The team manager does not approve IAM. DevOps does.
 
-The grant list is an in-memory portal record (`cloudAccess` in `iam_api.go`). It is cleared when the API process restarts. There is no IAM table. The portal does not perform a real cloud IAM grant itself. It records the grant after the workflow callback.
+Requests, grants, audit events, and short-lived evaluations are stored in Postgres (`iam_access_requests`, `iam_grants`, `iam_audit_events`, `iam_evaluations`, created by `migrateIAMSchema()`), so they survive an API restart. The webhook callback is idempotent per request: a retry never inserts a second grant. A grant gets `expires_at` from the requested duration, and `scheduledStatus` (including `expired`) is recomputed whenever grants are listed. Without a database the API falls back to an in-memory store (`cloudAccess`), which is only meant for tests. The portal does not perform a real cloud IAM grant itself. It records the grant after the workflow callback.
 
 Overview status labels:
 
@@ -244,7 +244,7 @@ Someone who is only the assigned manager can open Maintenance even when their gr
 
 ### Notices that are still in the API
 
-`POST /api/maintenance/notices` is the older preview / approve / publish / cancel contract. The Maintenance screens do not call it. A notice still requires a valid timezone and the same public-text rules. It does not run the three-step chain and it does not email.
+`POST /api/maintenance/notices` is the older preview / approve / publish / cancel contract. The Maintenance screens do not call it. Mutating actions are **admin-only** because the path skips the three-step `maintenance_windows` chain. Prefer `/api/maintenance/windows`. A notice still requires a valid timezone and the same public-text rules (credential words only; “recovered” / “healthy” are allowed).
 
 ---
 
@@ -362,3 +362,15 @@ Automatic deletion without flags, bulk destructive execution, inventing quaranti
 | IAM grant recorded | Requester, after the callback | Yes | When SMTP is set |
 
 If mail is not configured, the in-app notice is still written. The screen does not show the address it would have used.
+
+## Governance, deploy safety, incident response, lifecycle
+
+- **IAM expiry:** every 5 minutes active grants past `expires_at` become `expired`. `iam-access.yaml` is dispatched with `mode=revoke`. Failed or pending revokes retry. `GET /api/devops/iam/access-grants?scheduledStatus=expired` lists them.
+- **Maintenance mute:** an alert for a service inside an approved, active maintenance window is stored on the window (`suppressed_alerts`) and the webhook action is `silenced`. SEV1/critical alerts still open an INC.
+- **Change clash:** scheduling a CHG checks approved MNT windows, active freezes and other CHGs on the same service. Production and high-control environments get HTTP 409 with `clashes`. Other environments get `warnings`. Emergency changes only warn.
+- **Auto rollback:** opt-in per service (`auto_rollback`, `auto_rollback_nonprod_only`). After a `change_regression` incident opens, non-prod records the rollback. Prod only prepares it; a manager confirms with the guarded rollback. Unknown telemetry is never acted on.
+- **Blast radius:** `depends_on` on a service lists what it needs. Downstream services and owning teams show on change, incident and rollback views.
+- **Incident timeline:** incident detail returns one `timeline` (alerts, suspected CHG, IRM ack/resolve, pages, notes). An empty postmortem draft is pre-filled from it.
+- **Escalation:** an open SEV1/SEV2 unacknowledged for `INCIDENT_ESCALATION_MINUTES` (default 15) pages primary, then the backup, then the manager. `GET /api/oncall/page-load` shows pages and after-hours load per person.
+- **Cost:** a completed request is linked to Cloud inventory. `cost_check.actual` shows the last 30 days of billed spend next to the estimate.
+- **Preview expiry:** previews expire after `PREVIEW_TTL_HOURS` (default 72). Expired live previews are queued once in Cleanup. `POST /api/cleanup/decommission` queues any resource and returns a GitOps PR stub (nothing is pushed).

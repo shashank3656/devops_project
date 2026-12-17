@@ -434,7 +434,7 @@ func storeJobUpdateToDB(job durableJob, attempt jobAttempt) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var leaseUntil any
 	if !job.LeaseUntil.IsZero() {
 		leaseUntil = job.LeaseUntil.UTC()

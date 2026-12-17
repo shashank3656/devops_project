@@ -221,7 +221,7 @@ func listCloudAccountsForTeams(teamSlugs []string) ([]cloudAccountRecord, error)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []cloudAccountRecord{}
 	for rows.Next() {
 		item, err := scanCloudAccountRow(rows)
@@ -238,7 +238,7 @@ func listAllCloudAccounts() ([]cloudAccountRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []cloudAccountRecord{}
 	for rows.Next() {
 		item, err := scanCloudAccountRow(rows)
@@ -363,7 +363,7 @@ func listConnectedCloudAccountIDsForTeams(provider string, teamSlugs []string) (
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []string{}
 	for rows.Next() {
 		var accountID string

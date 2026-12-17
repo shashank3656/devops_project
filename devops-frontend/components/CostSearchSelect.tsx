@@ -89,6 +89,7 @@ export default function CostSearchSelect({
             <li key={row.value}>
               <button
                 type="button"
+                role="option"
                 aria-selected={row.value === value}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {

@@ -294,7 +294,7 @@ func buildPolicyCheckSummary(requestID int) policyCheckSummary {
 		return summary
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var result policyToolResult
 		var findings string

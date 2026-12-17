@@ -1,14 +1,21 @@
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import LinkedJiraWork from './LinkedJiraWork';
+import ScopedLink from './ScopedLink';
+import { statTileValue } from '../lib/statDisplay';
 import {
   DeskError,
   DeskStateChip,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
   WORK_KINDS,
   WORK_PAGE_SIZES,
+  buildPortalApiUrl,
   errorWorkView,
   hiddenWorkView,
+  parseAssignedQueueView,
   parseWorkView,
+  portalFetch,
   unknownWorkView,
   useWorkspaceScope,
   workKind,
@@ -16,15 +23,17 @@ import {
   workPageSize,
   workRecordHref,
   workspaceFailure,
+  workspaceFullyScoped,
   workspaceQuery,
-  workspaceScopeBlock,
   workspaceScopeChoice,
   workspaceServiceBlock,
+  type LoadFailure,
   type WorkKind,
   type WorkPageSize,
   type WorkView,
 } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
+import { expireSession } from '../lib/sessionExpiry';
 
 const TOKEN_KEY = 'devops_token';
 
@@ -40,11 +49,17 @@ type WaitingHandover = {
 function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
   const [items, setItems] = useState<WaitingHandover[]>([]);
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     let cancel = false;
+    setLoading(true);
     fetch(`${apiUrl}/api/oncall/handovers?waiting=me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
@@ -62,6 +77,9 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
           setMessage('Handovers waiting for you could not be loaded.');
           setItems([]);
         }
+      })
+      .finally(() => {
+        if (!cancel) setLoading(false);
       });
     return () => {
       cancel = true;
@@ -69,16 +87,18 @@ function HandoverWaitingPanel({ apiUrl }: { apiUrl: string }) {
   }, [apiUrl]);
 
   return (
-    <section className="portal-surface" aria-label="Handovers waiting for you">
+    <section className="portal-surface" aria-label="On-call handovers for you" aria-busy={loading}>
       <div className="portal-surface__header">
         <div>
-          <h2 className="portal-surface__title">Waiting for me</h2>
-          <p className="portal-surface__subtitle">On-call handovers that still need you to submit or acknowledge. Acknowledgement can reassign open incidents when that option is on. Status is not changed to Fixed.</p>
+          <h2 className="portal-surface__title">Handovers for me</h2>
+          <p className="portal-surface__subtitle">On-call handovers waiting for you to submit or acknowledge.</p>
         </div>
-        <Link href="/on-call/handovers" className="btn btn-secondary btn-sm">All handovers</Link>
+        <ScopedLink href="/on-call/handovers" className="btn btn-secondary btn-sm">All handovers</ScopedLink>
       </div>
       {message ? <p className="access-hint">{message}</p> : null}
-      {items.length ? (
+      {loading ? (
+        <p>Loading handovers…</p>
+      ) : items.length ? (
         <ul className="handover-cards">
           {items.map((row) => (
             <li key={row.id}>
@@ -105,24 +125,69 @@ const PLAIN_KIND: Record<WorkKind, string> = {
 type LoadResult = {
   view: WorkView;
   message: string;
+  failure?: LoadFailure | null;
 };
 
-async function loadWorkspace(apiUrl: string, path: string, projectId: string, environment: string, extra: Record<string, string>): Promise<LoadResult> {
+function toLoadFailure(label: string, err: unknown, url?: string): LoadFailure {
+  const timedOut = err instanceof Error && err.name === 'AbortError';
+  return {
+    label,
+    status: timedOut ? 'timed out' : undefined,
+    url,
+    message: timedOut ? 'timed out' : (err instanceof Error ? err.message : 'request failed'),
+  };
+}
+
+async function loadScopedWorkspace(apiUrl: string, path: string, projectId: string, environment: string, extra: Record<string, string>): Promise<LoadResult> {
   const token = localStorage.getItem(TOKEN_KEY);
-  if (!token) return { view: unknownWorkView(), message: 'workspace request failed' };
-  const response = await fetch(`${apiUrl}${path}?${workspaceQuery(projectId, environment, extra)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const body = await response.json().catch(() => null);
-  if (response.status === 401) {
-    window.location.assign('/login');
-    return { view: unknownWorkView(), message: '' };
+  if (!token) return { view: unknownWorkView(), message: 'workspace request failed', failure: { label: 'my work', message: 'workspace request failed' } };
+  const url = buildPortalApiUrl(apiUrl, `${path}?${workspaceQuery(projectId, environment, extra)}`);
+  try {
+    const response = await portalFetch(url, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 || response.status === 403) {
+      expireSession();
+      return { view: unknownWorkView(), message: '' };
+    }
+    if (!response.ok) {
+      const failure = workspaceFailure(response.status, body);
+      return {
+        view: failure.state === 'error' ? errorWorkView() : hiddenWorkView(),
+        message: failure.message,
+        failure: failure.state === 'error' ? { label: 'my work', status: response.status, url, message: failure.message } : null,
+      };
+    }
+    return { view: parseWorkView(body, projectId, environment), message: '' };
+  } catch (err) {
+    const failure = toLoadFailure('my work', err, url);
+    return { view: errorWorkView(), message: failure.message || 'workspace request failed', failure };
   }
-  if (!response.ok) {
-    const failure = workspaceFailure(response.status, body);
-    return { view: failure.state === 'error' ? errorWorkView() : hiddenWorkView(), message: failure.message };
+}
+
+async function loadAssignedQueue(apiUrl: string, projectId: string, environment: string, page: number, pageSize: WorkPageSize): Promise<LoadResult> {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) return { view: unknownWorkView(), message: 'workspace request failed', failure: { label: 'my work', message: 'workspace request failed' } };
+  const params = new URLSearchParams();
+  if (/^[1-9]\d*$/.test(projectId)) params.set('project_id', projectId);
+  if (environment.trim()) params.set('environment', environment.trim());
+  const query = params.toString();
+  const path = `/api/devops/workspace${query ? `?${query}` : ''}`;
+  const url = buildPortalApiUrl(apiUrl, path);
+  try {
+    const response = await portalFetch(url, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 || response.status === 403) {
+      expireSession();
+      return { view: unknownWorkView(), message: '' };
+    }
+    if (!response.ok) {
+      return { view: errorWorkView(), message: 'workspace request failed', failure: { label: 'my work', status: response.status, url, message: 'workspace request failed' } };
+    }
+    return { view: parseAssignedQueueView(body, page, pageSize), message: '' };
+  } catch (err) {
+    const failure = toLoadFailure('my work', err, url);
+    return { view: errorWorkView(), message: failure.message || 'workspace request failed', failure };
   }
-  return { view: parseWorkView(body, projectId, environment), message: '' };
 }
 
 export function MyWorkSummary() {
@@ -130,17 +195,16 @@ export function MyWorkSummary() {
   const { scope } = useWorkspaceScope();
   const [view, setView] = useState<WorkView>(hiddenWorkView());
   const [message, setMessage] = useState('');
-  const block = workspaceScopeBlock(scope.projectId, scope.environment);
+  const scoped = workspaceFullyScoped(scope.projectId, scope.environment);
 
   useEffect(() => {
-    if (block) {
-      setView(unknownWorkView());
-      setMessage(block);
-      return;
-    }
+    if (!apiUrl) return;
     let cancel = false;
     setMessage('');
-    loadWorkspace(apiUrl, '/api/workspace', scope.projectId, scope.environment, { page_size: '10' })
+    const load = scoped
+      ? loadScopedWorkspace(apiUrl, '/api/workspace', scope.projectId, scope.environment, { page_size: '10' })
+      : loadAssignedQueue(apiUrl, scope.projectId, scope.environment, 1, 10);
+    load
       .then((result) => {
         if (cancel) return;
         setView(result.view);
@@ -154,23 +218,22 @@ export function MyWorkSummary() {
     return () => {
       cancel = true;
     };
-  }, [apiUrl, block, scope.environment, scope.projectId]);
+  }, [apiUrl, scoped, scope.environment, scope.projectId]);
 
-  const shown = block ? unknownWorkView() : view;
-  const href = block ? '/my-work' : `/my-work?${workspaceQuery(scope.projectId, scope.environment)}`;
+  const href = scoped ? `/my-work?${workspaceQuery(scope.projectId, scope.environment)}` : '/my-work';
 
   return (
     <section className="v3-panel" aria-label="My work and services">
       <div className="v3-panel__head">
         <h2>My work and services</h2>
-        <DeskStateChip value={shown.state} />
+        <DeskStateChip value={view.state} />
         <Link href={href} className="btn btn-secondary">Open</Link>
       </div>
-      <DeskError message={block || message} />
+      <DeskError message={message} />
       <ul className="my-work__sections">
-        {shown.sections.map((section) => (
+        {view.sections.map((section) => (
           <li key={section.kind}>
-            <Link href={block ? href : workRecordHref(scope.projectId, scope.environment, section.kind, '')}>
+            <Link href={workRecordHref(scope.projectId, scope.environment, section.kind, '')}>
               <span>{workKindLabel(section.kind)}</span>
               <DeskStateChip value={section.state} />
             </Link>
@@ -209,42 +272,91 @@ export function MyWorkDesk({
   const apiUrl = useApiUrl();
   const { scope, updateScope } = useWorkspaceScope();
   const chosen = workspaceScopeChoice(projectId, environment, scope.projectId, scope.environment);
+  const scoped = workspaceFullyScoped(chosen.projectId, chosen.environment);
   const [environments, setEnvironments] = useState<string[]>([]);
   const [projects, setProjects] = useState<Array<{ id: number; name: string; code?: string }>>([]);
   const [pageView, setPageView] = useState<WorkView>(hiddenWorkView());
   const [workView, setWorkView] = useState<WorkView>(hiddenWorkView());
-  const [serviceView, setServiceView] = useState<WorkView>(hiddenWorkView());
   const [message, setMessage] = useState('');
   const [serviceMessage, setServiceMessage] = useState('');
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   const [draftService, setDraftService] = useState(service);
   const [loading, setLoading] = useState(true);
-  const block = workspaceScopeBlock(chosen.projectId, chosen.environment);
+  const [reloadKey, setReloadKey] = useState(0);
   const selectedKind = workKind(kind);
+  const scrolledHash = useRef('');
 
   useEffect(() => {
-    setDraftService(service);
+    setDraftService((current) => (current.trim().toLowerCase() === service ? current : service));
   }, [service]);
 
+  // Filter as you type: debounce the draft into the applied service filter.
   useEffect(() => {
-    if (block) {
-      const unknown = unknownWorkView();
-      setPageView(unknown);
-      setWorkView(unknown);
-      setServiceView(hiddenWorkView());
-      setMessage(block);
+    const next = draftService.trim().toLowerCase();
+    if (next === service) {
       setServiceMessage('');
-      setLoading(false);
       return;
     }
+    const timer = window.setTimeout(() => {
+      const serviceBlock = workspaceServiceBlock(next);
+      if (serviceBlock && next !== '') {
+        setServiceMessage(serviceBlock);
+        return;
+      }
+      setServiceMessage('');
+      onService(next);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [draftService, onService, service]);
+
+  useEffect(() => {
+    if (!apiUrl) return;
     let cancel = false;
     setLoading(true);
+    setMessage('');
+    setLoadFailure(null);
+    if (!scoped) {
+      loadAssignedQueue(apiUrl, chosen.projectId, chosen.environment, page, pageSize)
+        .then((result) => {
+          if (cancel) return;
+          let view = result.view;
+          if (selectedKind) {
+            const filtered = view.items.filter((item) => item.kind === selectedKind);
+            view = {
+              ...view,
+              items: filtered,
+              total: filtered.length,
+              sections: view.sections.map((section) => (
+                section.kind === selectedKind
+                  ? section
+                  : { ...section, count: 0, state: section.state === 'error' ? section.state : 'empty' }
+              )),
+            };
+          }
+          setPageView(result.view.state === 'error' ? errorWorkView() : result.view);
+          setWorkView(result.view.state === 'error' ? errorWorkView() : view);
+          setMessage(result.message);
+          setLoadFailure(result.failure || null);
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (cancel) return;
+          setPageView(errorWorkView());
+          setWorkView(errorWorkView());
+          setMessage('workspace request failed');
+          setLoadFailure(toLoadFailure('my work', err));
+          setLoading(false);
+        });
+      return () => {
+        cancel = true;
+      };
+    }
     const extra: Record<string, string> = { page: String(page), page_size: String(pageSize) };
     if (selectedKind) extra.kind = selectedKind;
     if (!workspaceServiceBlock(service)) extra.service = service.trim().toLowerCase();
-    setMessage('');
     Promise.all([
-      loadWorkspace(apiUrl, '/api/workspace', chosen.projectId, chosen.environment, { page_size: String(pageSize) }),
-      loadWorkspace(apiUrl, '/api/workspace/work', chosen.projectId, chosen.environment, extra),
+      loadScopedWorkspace(apiUrl, '/api/workspace', chosen.projectId, chosen.environment, { page_size: String(pageSize) }),
+      loadScopedWorkspace(apiUrl, '/api/workspace/work', chosen.projectId, chosen.environment, extra),
     ])
       .then(([pageResult, workResult]) => {
         if (cancel) return;
@@ -252,59 +364,24 @@ export function MyWorkDesk({
         setPageView(failed ? errorWorkView() : pageResult.view);
         setWorkView(failed ? errorWorkView() : workResult.view);
         setMessage(failed ? pageResult.message || workResult.message || 'workspace request failed' : '');
+        setLoadFailure(failed ? (pageResult.failure || workResult.failure || { label: 'my work', message: 'workspace request failed' }) : null);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancel) return;
         setPageView(errorWorkView());
         setWorkView(errorWorkView());
         setMessage('workspace request failed');
+        setLoadFailure(toLoadFailure('my work', err));
         setLoading(false);
       });
     return () => {
       cancel = true;
     };
-  }, [apiUrl, block, chosen.environment, chosen.projectId, page, pageSize, selectedKind, service]);
+  }, [apiUrl, chosen.environment, chosen.projectId, page, pageSize, scoped, selectedKind, service, reloadKey]);
 
   useEffect(() => {
-    const serviceBlock = service ? workspaceServiceBlock(service) : 'One service is required.';
-    if (block || serviceBlock) {
-      setServiceView(hiddenWorkView());
-      setServiceMessage(service && serviceBlock !== 'One service is required.' ? serviceBlock : '');
-      return;
-    }
-    let cancel = false;
-    loadWorkspace(apiUrl, '/api/workspace/services', chosen.projectId, chosen.environment, {
-      service: service.trim().toLowerCase(),
-      page: String(page),
-      page_size: String(pageSize),
-    })
-      .then((result) => {
-        if (cancel) return;
-        setServiceView(result.view);
-        setServiceMessage(result.message);
-      })
-      .catch(() => {
-        if (cancel) return;
-        setServiceView(errorWorkView());
-        setServiceMessage('workspace request failed');
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [apiUrl, block, chosen.environment, chosen.projectId, page, pageSize, service]);
-
-  function applyService() {
-    const next = draftService.trim().toLowerCase();
-    const serviceBlock = workspaceServiceBlock(next);
-    if (serviceBlock && next !== '') {
-      setServiceMessage(serviceBlock);
-      return;
-    }
-    onService(next);
-  }
-
-  useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     let cancel = false;
@@ -328,6 +405,7 @@ export function MyWorkDesk({
   }, [apiUrl]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     if (!/^[1-9]\d*$/.test(chosen.projectId)) {
       setEnvironments([]);
       return;
@@ -355,15 +433,33 @@ export function MyWorkDesk({
   }, [apiUrl, chosen.projectId]);
 
   const focused = sourceId && workView.items.some((item) => item.key.endsWith(`:${sourceId}`));
-  const lastPage = Math.max(1, Math.ceil((block ? 0 : workView.total) / pageSize));
-  const shownPage = block ? unknownWorkView() : pageView;
-  const shownWork = block ? unknownWorkView() : workView;
-  const shownMessage = block ? block : shownPage.state === 'error' ? message : '';
+  const lastPage = Math.max(1, Math.ceil(workView.total / pageSize));
+  const shownPage = pageView;
+  const shownWork = workView;
+  const shownMessage = shownPage.state === 'error' ? message : '';
+  const serviceActive = scoped && Boolean(service);
+  const allProjects = !/^[1-9]\d*$/.test(chosen.projectId);
+  // Use the work request loading flag only — pageView can stay non-ready while the assigned list is already usable.
+  const summaryBusy = loading;
+  const decisionCount = shownWork.items.filter((item) => /review|approv/i.test(item.state) || /review|approv/i.test(item.label)).length;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || loading) return;
+    const hash = window.location.hash.replace(/^#/, '');
+    if (hash !== 'waiting-on-you') {
+      scrolledHash.current = '';
+      return;
+    }
+    if (scrolledHash.current === hash) return;
+    scrolledHash.current = hash;
+    const target = document.getElementById('waiting-on-you');
+    if (!target) return;
+    window.requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }, [loading, shownWork.total]);
 
   const meta = (item: { owner: string; service: string }) => [item.service, item.owner].map((value) => value.trim()).filter(Boolean).join(' · ');
-
-  const missingProject = !/^[1-9]\d*$/.test(chosen.projectId);
-  const missingEnvironment = !missingProject && !chosen.environment;
 
   return (
     <div className="work-page">
@@ -371,172 +467,150 @@ export function MyWorkDesk({
         <div>
           <p className="ops-kicker">My work</p>
           <h1>Your personal work list</h1>
-          <p>
-            This page shows only the work assigned to you. Open an item to review it.
-            The service desk is the full ticket list, including work that is not yours.
-          </p>
+          <p>Work assigned to you. Use the top bar to filter by project or environment.</p>
         </div>
-        <Link href="/service-desk" className="btn btn-secondary">Open service desk</Link>
+        <ScopedLink href="/service-desk" className="btn btn-secondary">Open service desk</ScopedLink>
       </header>
+      <div id="waiting-on-you" className="work-waiting-on-you">
+        <header className="work-waiting-on-you__head">
+          <div>
+            <h2>Waiting on you</h2>
+            <p className="work-waiting-on-you__status" role="status">
+              {`Assigned ${statTileValue(summaryBusy, shownWork.total)} · Needs a decision ${statTileValue(summaryBusy, decisionCount)}`}
+            </p>
+            <p>Requests, changes, and incidents assigned to you in this scope.</p>
+          </div>
+        </header>
+        <section className="ops-minis work-waiting-on-you__tiles" aria-label={`Waiting on you summary: Assigned ${statTileValue(summaryBusy, shownWork.total)}, Needs a decision ${statTileValue(summaryBusy, decisionCount)}`} aria-busy={summaryBusy}>
+          <article className="ops-mini ops-mini--mint">
+            <span>Assigned</span>
+            <strong>{statTileValue(summaryBusy, shownWork.total)}</strong>
+            <small>{loading ? 'Loading…' : shownWork.total ? (scoped ? 'In this environment' : 'In this scope') : 'Nothing assigned here'}</small>
+          </article>
+          <article className="ops-mini ops-mini--lilac">
+            <span>Needs a decision</span>
+            <strong>{statTileValue(summaryBusy, decisionCount)}</strong>
+            <small>{loading ? 'Loading…' : 'Reviews and approvals'}</small>
+          </article>
+        </section>
+        {!scoped ? (
+          <section className="ops-caught work-guide">
+            <h3>{allProjects ? 'Showing work across all projects' : 'Showing every environment in this project'}</h3>
+            <p>
+              {allProjects
+                ? 'Choose a project and environment in the top bar to narrow this list.'
+                : 'Choose an environment in the top bar to narrow further, or leave it open for the whole project.'}
+            </p>
+            {allProjects && projects.length > 0 ? (
+              <div className="work-kinds" role="group" aria-label="Optional project filter">
+                {projects.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => updateScope({ projectId: String(project.id) })}
+                  >
+                    Filter to {project.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {!allProjects && environments.length > 0 ? (
+              <div className="work-kinds" role="group" aria-label="Optional environment filter">
+                {environments.map((name) => (
+                  <button key={name} type="button" className="btn btn-secondary" onClick={() => updateScope({ environment: name })}>
+                    Focus {name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+        {!loading && !loadFailure && !serviceActive && shownWork.items.length === 0 ? (
+          <section className="ops-caught">
+            <h2>Nothing is waiting on you.</h2>
+            <p>
+              {scoped
+                ? 'No items are assigned to you in this environment. Change the environment in the top bar, or open the service desk to see every request.'
+                : 'No items are assigned to you in this scope. Open the service desk to see every request.'}
+            </p>
+            <ScopedLink href="/service-desk" className="btn btn-primary">Open service desk</ScopedLink>
+          </section>
+        ) : null}
+        {loadFailure && !loading ? (
+          <LoadState failure={loadFailure} onRetry={() => setReloadKey((value) => value + 1)} />
+        ) : shownMessage ? (
+          <DeskError message={shownMessage} />
+        ) : null}
+        {loading || (!loadFailure && (serviceActive || shownWork.items.length > 0)) ? <section className="work-board" aria-label="Waiting on you list">
+          <div className="work-toolbar">
+            <div className="work-kinds" role="group" aria-label="Filter by type">
+              <button type="button" className={selectedKind === '' ? 'is-selected' : ''} onClick={() => onKind('')}>All types</button>
+              {WORK_KINDS.map((item) => {
+                const section = shownPage.sections.find((entry) => entry.kind === item);
+                return (
+                  <button key={item} type="button" className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
+                    {PLAIN_KIND[item]}
+                    {section && section.count > 0 ? <small>{section.count}</small> : null}
+                  </button>
+                );
+              })}
+            </div>
+            {scoped ? (
+              <label className="work-lookup__field">
+                Find one service
+                <input
+                  id="work-service"
+                  className="input"
+                  type="search"
+                  name="service"
+                  aria-label="Find one service"
+                  value={draftService}
+                  autoComplete="off"
+                  placeholder="Example: payments-api"
+                  onChange={(event) => setDraftService(event.target.value)}
+                />
+              </label>
+            ) : null}
+            <label className="work-size">
+              Items per page
+              <select className="input" value={pageSize} onChange={(event) => onPageSize(workPageSize(event.target.value))} aria-label="Rows per page">
+                {WORK_PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <DeskError message={serviceMessage} />
+          {loading ? <p className="work-empty">Loading work…</p> : null}
+          {!loading && !loadFailure && serviceActive && !serviceMessage && shownWork.items.length === 0 ? <p className="work-empty">No work was found for this service.</p> : null}
+          {!loading && !loadFailure && shownWork.items.length > 0 ? (
+            <ul className="work-list">
+              {shownWork.items.map((item) => (
+                <li key={item.key}>
+                  <Link href={item.href} aria-current={focused && item.key.endsWith(`:${sourceId}`) ? 'true' : undefined}>
+                    <span className="work-kind">{PLAIN_KIND[item.kind]}</span>
+                    <span>
+                      <strong>{item.label}</strong>
+                      {meta(item) ? <small>{meta(item)}</small> : null}
+                    </span>
+                    <DeskStateChip value={item.state} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {!loading && shownWork.items.length > 0 && lastPage > 1 ? (
+            <div className="work-pager">
+              <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
+              <span>Page {page} of {lastPage}</span>
+              <button type="button" className="btn btn-secondary" disabled={page >= lastPage} onClick={() => onPage(page + 1)}>Next</button>
+            </div>
+          ) : null}
+        </section> : null}
+      </div>
       <HandoverWaitingPanel apiUrl={apiUrl} />
-      <section className="ops-actions-3" aria-label="What this page is for">
-        <article className="ops-jump ops-jump--mint">
-          <strong>See what is waiting</strong>
-          <small>Releases, incidents, security items, cloud resources, and ownership changes assigned to you.</small>
-        </article>
-        <article className="ops-jump ops-jump--lilac">
-          <strong>Review one item</strong>
-          <small>Open it, then approve or leave it. The list itself does not release anything.</small>
-        </article>
-        <article className="ops-jump ops-jump--blue">
-          <strong>Look up one service</strong>
-          <small>After you choose an environment, search a service name to see only that service.</small>
-        </article>
-      </section>
-      {block ? (
-        <section className="ops-caught work-guide">
-          <h2>{missingProject ? 'Choose a project to start' : 'Choose one environment to see your work'}</h2>
-          <p>
-            {missingProject
-              ? 'All projects in the top bar is valid for Overview and the service desk. My work still needs one project, then one environment, because it lists only items assigned to you.'
-              : 'All environments is too broad for a personal list. Pick the environment you are working in, then your assigned items appear here.'}
-          </p>
-          {missingProject && projects.length > 0 ? (
-            <div className="work-kinds" role="group" aria-label="Choose a project">
-              {projects.map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => updateScope({ projectId: String(project.id) })}
-                >
-                  Select {project.name}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {missingProject && projects.length === 0 ? (
-            <Link href="/projects/new" className="btn btn-primary">Onboard a project</Link>
-          ) : null}
-          {missingEnvironment && environments.length > 0 ? (
-            <div className="work-kinds" role="group" aria-label="Choose an environment">
-              {environments.map((name) => (
-                <button key={name} type="button" className="btn btn-secondary" onClick={() => updateScope({ environment: name })}>
-                  Show {name}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-      {!block ? <section className="ops-minis" aria-label="Work summary">
-        <article className="ops-mini ops-mini--mint">
-          <span>Waiting on you</span>
-          <strong>{loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale') ? 'Unknown' : shownWork.total}</strong>
-          <small>{shownWork.total ? 'Assigned items in this environment' : 'Nothing is assigned to you here'}</small>
-        </article>
-        <article className="ops-mini ops-mini--lilac">
-          <span>Needs a decision</span>
-          <strong>{loading || (shownPage.state !== 'ready' && shownPage.state !== 'empty' && shownPage.state !== 'stale') ? 'Unknown' : shownWork.items.filter((item) => /review|approv/i.test(item.state)).length}</strong>
-          <small>Reviews and approvals on this page</small>
-        </article>
-        <Link href="/service-desk" className="ops-mini ops-mini--blue">
-          <span>All tickets</span>
-          <strong>Service desk</strong>
-          <small>See tickets beyond your own queue</small>
-        </Link>
-      </section> : null}
-      {!loading && !block && shownWork.items.length === 0 ? (
-        <section className="ops-caught">
-          <h2>Nothing is waiting on you.</h2>
-          <p>No items are assigned to you in this environment. Change the environment in the top bar, or open the service desk to see every ticket.</p>
-          <Link href="/service-desk" className="btn btn-primary">Open service desk</Link>
-        </section>
-      ) : null}
-      {!block ? <DeskError message={shownMessage} /> : null}
-      {!block && (loading || shownWork.items.length > 0) ? <section className="work-board" aria-label="Work list">
-        <div className="work-toolbar">
-          <div className="work-kinds" role="group" aria-label="Filter by type">
-            <button type="button" className={selectedKind === '' ? 'is-selected' : ''} onClick={() => onKind('')}>All types</button>
-            {WORK_KINDS.map((item) => {
-              const section = shownPage.sections.find((entry) => entry.kind === item);
-              return (
-                <button type="button" key={item} className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
-                  {PLAIN_KIND[item]}
-                  {section && section.count > 0 ? <small>{section.count}</small> : null}
-                </button>
-              );
-            })}
-          </div>
-          <label className="work-size">
-            Items per page
-            <select className="input" value={pageSize} onChange={(event) => onPageSize(workPageSize(event.target.value))} aria-label="Rows per page">
-              {WORK_PAGE_SIZES.map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {loading ? <p className="work-empty">Loading work…</p> : null}
-        {!loading && shownWork.items.length > 0 ? (
-          <ul className="work-list">
-            {shownWork.items.map((item) => (
-              <li key={item.key}>
-                <Link href={item.href} aria-current={focused && item.key.endsWith(`:${sourceId}`) ? 'true' : undefined}>
-                  <span className="work-kind">{PLAIN_KIND[item.kind]}</span>
-                  <span>
-                    <strong>{item.label}</strong>
-                    {meta(item) ? <small>{meta(item)}</small> : null}
-                  </span>
-                  <DeskStateChip value={item.state} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {!loading && !block && shownWork.items.length > 0 && lastPage > 1 ? (
-          <div className="work-pager">
-            <button type="button" className="btn btn-secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-            <span>Page {page} of {lastPage}</span>
-            <button type="button" className="btn btn-secondary" disabled={page >= lastPage} onClick={() => onPage(page + 1)}>Next</button>
-          </div>
-        ) : null}
-      </section> : null}
-      {!block ? <section className="work-lookup" aria-label="Find one service">
-        <h2>Find one service</h2>
-        <p>Type a service name to see only the work for that service. Leave it blank and choose Show to return to your full list.</p>
-        <form
-          className="work-lookup__row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyService();
-          }}
-        >
-          <input id="work-service" className="input" name="service" aria-label="Service name" value={draftService} autoComplete="off" placeholder="Example: payments-api" onChange={(event) => setDraftService(event.target.value)} />
-          <button type="submit" className="btn btn-primary">Show this service</button>
-        </form>
-        <DeskError message={serviceMessage} />
-        {serviceView.state === 'error' ? <p className="work-empty">This service could not be loaded.</p> : null}
-        {!service || block || serviceMessage || serviceView.state === 'error' ? null : serviceView.items.length === 0 ? (
-          <p className="work-empty">No work was found for this service.</p>
-        ) : (
-          <ul className="work-list">
-            {serviceView.items.map((item) => (
-              <li key={item.key}>
-                <Link href={item.href}>
-                  <span className="work-kind">{PLAIN_KIND[item.kind]}</span>
-                  <span>
-                    <strong>{item.label}</strong>
-                    {meta(item) ? <small>{meta(item)}</small> : null}
-                  </span>
-                  <DeskStateChip value={item.state} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section> : null}
-      {!block ? <LinkedJiraWork apiUrl={apiUrl} browseAll allowActions={false} /> : null}
+      <LinkedJiraWork apiUrl={apiUrl} browseAll allowActions={false} />
     </div>
   );
 }

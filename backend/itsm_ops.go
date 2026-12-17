@@ -234,7 +234,7 @@ func hydrateIncidentsITSM(items []requestIncident) []requestIncident {
 		return items
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var incidentID int
 		var callerID, parentID sql.NullInt64
@@ -352,7 +352,7 @@ func listITSMCallers() ([]simpleUserOption, error) {
 		return []simpleUserOption{}, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []simpleUserOption{}
 	for rows.Next() {
 		var user simpleUserOption
@@ -444,7 +444,7 @@ func listIncidentChildren(parentIDs []int) map[int][]incidentChildRef {
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var parentID int
 		var child incidentChildRef
@@ -503,7 +503,7 @@ func listITSMJournal(recordType string, recordID int) ([]itsmJournalEntry, error
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []itsmJournalEntry{}
 	for rows.Next() {
 		var item itsmJournalEntry
@@ -587,7 +587,7 @@ func listKnowledgeArticles() ([]knowledgeArticle, error) {
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []knowledgeArticle{}
 	for rows.Next() {
 		var item knowledgeArticle

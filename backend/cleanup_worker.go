@@ -73,7 +73,7 @@ func runCleanupWorkerPass() {
 	if err != nil {
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var resourceID, status string

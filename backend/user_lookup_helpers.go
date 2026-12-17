@@ -76,8 +76,7 @@ func GetPortalManagerUserIDsByTeamNameOrSlug(teamNameOrSlug string) ([]int, erro
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	out := make([]int, 0)
 	for rows.Next() {
 		var userID int

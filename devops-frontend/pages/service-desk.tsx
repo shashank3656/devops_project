@@ -835,14 +835,16 @@ export default function ServiceDeskPage() {
         <header className="sd-hero">
           <div>
             <p className="ops-kicker">Service management</p>
-            <h1 className="sd-hero__title">Great service starts here.</h1>
-            <p className="sd-hero__subtitle">
+            <h1 className="sd-hero__title">Service desk</h1>
+            <p className="sd-hero__subtitle" aria-live="polite">
+              {loading || error
+                ? 'All — · Assigned to me — · Needs approval —'
+                : `All ${scopedItems.length} · Assigned to me ${scopedItems.filter((i) => username && i.owner !== 'Unassigned' && i.owner.toLowerCase().includes(username.toLowerCase())).length} · Needs approval ${stats.awaiting}`}
               {scopeEnvironment || scopeProject
-                ? `Showing ${scopeEnvironment || 'every environment'}${scopeProject ? ' in the selected project' : ''}.`
-                : 'Resolve incidents, plan changes and keep every request moving.'}
+                ? ` · ${scopeEnvironment || 'every environment'}${scopeProject ? ' in the selected project' : ''}`
+                : ''}
             </p>
           </div>
-          <Link href="/changes/new" className="btn btn-primary">Create change</Link>
         </header>
 
         {error ? (
@@ -857,11 +859,11 @@ export default function ServiceDeskPage() {
         <section className="ops-actions-4" aria-label="Start a request">
           <Link href="/incidents/new" className="ops-jump ops-jump--peach">
             <span>Restore a service</span>
-            <small>Something broken? Start here. {loading || error ? 'Critical count unknown.' : `${stats.critical} critical.`}</small>
+            <small>Something broken? Start here. {loading ? 'Critical count —.' : error ? 'Critical count unknown.' : `${stats.critical} critical.`}</small>
           </Link>
-          <Link href="/changes/new" className="ops-jump ops-jump--lilac">
+          <Link href="/changes/new?planned=1" className="ops-jump ops-jump--lilac">
             <span>Plan a change</span>
-            <small>Assess risk before you deploy.</small>
+            <small>Assess risk and set a planned window.</small>
           </Link>
           <Link href="/problems/new" className="ops-jump ops-jump--blue">
             <span>Find the root cause</span>

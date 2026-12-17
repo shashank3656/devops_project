@@ -1,4 +1,14 @@
-import { useEffect, useState } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 
 export const WORKSPACE_SCOPE_KEY = 'opstrellis-workspace-scope';
 export const WORKSPACE_SCOPE_EVENT = 'opstrellis-scope';
@@ -10,8 +20,22 @@ export type WorkspaceScope = {
 
 const EMPTY_SCOPE: WorkspaceScope = { projectId: '', environment: '' };
 
+type WorkspaceScopeContextValue = {
+  scope: WorkspaceScope;
+  updateScope: (partial: Partial<WorkspaceScope>) => WorkspaceScope;
+};
+
+const WorkspaceScopeContext = createContext<WorkspaceScopeContextValue | null>(null);
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function asQueryValue(raw: string | string[] | undefined): string | undefined {
+  if (Array.isArray(raw)) return typeof raw[0] === 'string' ? raw[0] : raw[0] != null ? String(raw[0]) : undefined;
+  if (typeof raw === 'string') return raw;
+  if (raw == null) return undefined;
+  return String(raw);
 }
 
 export function readWorkspaceScope(): WorkspaceScope {
@@ -40,6 +64,32 @@ export function clearWorkspaceScope(): WorkspaceScope {
   return EMPTY_SCOPE;
 }
 
+/** Read shareable scope from the current browser URL. Null when the URL sets neither key. */
+export function readScopeFromLocation(): Partial<WorkspaceScope> | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const hasProject = params.has('project_id');
+  const hasEnvironment = params.has('environment');
+  if (!hasProject && !hasEnvironment) return null;
+  const next: Partial<WorkspaceScope> = {};
+  if (hasProject) next.projectId = (params.get('project_id') || '').trim();
+  if (hasEnvironment) next.environment = (params.get('environment') || '').trim();
+  return next;
+}
+
+/**
+ * Active scope for this page load: URL wins over localStorage for any key the URL sets.
+ * Shared links like `/dashboard?project_id=12&environment=prod` must open in that scope.
+ */
+export function resolveActiveScope(stored: WorkspaceScope = readWorkspaceScope()): WorkspaceScope {
+  const fromUrl = readScopeFromLocation();
+  if (!fromUrl) return stored;
+  return {
+    projectId: fromUrl.projectId !== undefined ? fromUrl.projectId : stored.projectId,
+    environment: fromUrl.environment !== undefined ? fromUrl.environment : stored.environment,
+  };
+}
+
 export function mergeScopeQuery(
   query: Record<string, string | string[] | undefined>,
   scope: WorkspaceScope,
@@ -66,28 +116,71 @@ export function defaultEnvironmentForProject(projects: ScopeProject[], projectId
   return environments[0] || current || '';
 }
 
-export function useWorkspaceScope() {
-  const [scope, setScope] = useState<WorkspaceScope>(EMPTY_SCOPE);
+function initialScope(ssrScope?: Partial<WorkspaceScope> | null): WorkspaceScope {
+  if (typeof window !== 'undefined') {
+    return resolveActiveScope();
+  }
+  return {
+    projectId: typeof ssrScope?.projectId === 'string' ? ssrScope.projectId : '',
+    environment: typeof ssrScope?.environment === 'string' ? ssrScope.environment : '',
+  };
+}
+
+function useWorkspaceScopeState(ssrScope?: Partial<WorkspaceScope> | null): WorkspaceScopeContextValue {
+  const [scope, setScope] = useState<WorkspaceScope>(() => initialScope(ssrScope));
+
+  useLayoutEffect(() => {
+    const active = resolveActiveScope();
+    writeWorkspaceScope(active);
+    setScope(active);
+  }, []);
 
   useEffect(() => {
-    setScope(readWorkspaceScope());
+    const syncFromUrl = () => {
+      const active = resolveActiveScope();
+      writeWorkspaceScope(active);
+      setScope(active);
+    };
     const refresh = () => setScope(readWorkspaceScope());
     window.addEventListener('storage', refresh);
     window.addEventListener(WORKSPACE_SCOPE_EVENT, refresh);
+    window.addEventListener('popstate', syncFromUrl);
     return () => {
       window.removeEventListener('storage', refresh);
       window.removeEventListener(WORKSPACE_SCOPE_EVENT, refresh);
+      window.removeEventListener('popstate', syncFromUrl);
     };
   }, []);
 
-  const updateScope = (partial: Partial<WorkspaceScope>) => {
-    const next = { ...readWorkspaceScope(), ...partial };
+  const updateScope = useCallback((partial: Partial<WorkspaceScope>) => {
+    const baseline = resolveActiveScope(readWorkspaceScope());
+    const next = { ...baseline, ...partial };
     writeWorkspaceScope(next);
     setScope(next);
     return next;
-  };
+  }, []);
 
-  return { scope, updateScope };
+  return useMemo(() => ({ scope, updateScope }), [scope, updateScope]);
+}
+
+/** One shared scope for the whole portal so SSR query params and the top bar stay in sync. */
+export function WorkspaceScopeProvider({
+  children,
+  ssrScope = null,
+}: {
+  children: ReactNode;
+  ssrScope?: Partial<WorkspaceScope> | null;
+}) {
+  const value = useWorkspaceScopeState(ssrScope);
+  return createElement(WorkspaceScopeContext.Provider, { value }, children);
+}
+
+export function useWorkspaceScope() {
+  const ctx = useContext(WorkspaceScopeContext);
+  if (!ctx) {
+    throw new Error('useWorkspaceScope requires WorkspaceScopeProvider');
+  }
+  return ctx;
 }
 
 export type ScopeProject = {
@@ -107,13 +200,13 @@ export function scopeToQuery(scope: WorkspaceScope): Record<string, string> {
 }
 
 export function queryToScope(query: Record<string, string | string[] | undefined>): Partial<WorkspaceScope> {
-  const projectRaw = query.project_id;
-  const envRaw = query.environment;
-  const projectId = Array.isArray(projectRaw) ? projectRaw[0] : projectRaw;
-  const environment = Array.isArray(envRaw) ? envRaw[0] : envRaw;
   const next: Partial<WorkspaceScope> = {};
-  if (typeof projectId === 'string') next.projectId = projectId;
-  if (typeof environment === 'string') next.environment = environment;
+  if (Object.prototype.hasOwnProperty.call(query, 'project_id')) {
+    next.projectId = (asQueryValue(query.project_id) || '').trim();
+  }
+  if (Object.prototype.hasOwnProperty.call(query, 'environment')) {
+    next.environment = (asQueryValue(query.environment) || '').trim();
+  }
   return next;
 }
 

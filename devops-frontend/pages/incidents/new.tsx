@@ -700,7 +700,7 @@ export default function NewIncidentPage() {
           </div>
 
           {loading ? (
-            <div className="empty-state">Loading incident options...</div>
+            <div className="empty-state">Loading incident options…</div>
           ) : (
             <>
               <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>

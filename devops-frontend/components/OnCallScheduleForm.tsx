@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from './DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
-import { currentMonth, formatLongDay, shiftMonth, timezoneCompactLabel, weekdayLong } from '../lib/onCallMonth';
+import { currentMonth, formatLongDay, preferredOnCallTimezone, shiftMonth, timezoneCompactLabel, weekdayLong } from '../lib/onCallMonth';
 import { previewGapHeading, previewKindLabel, previewRotation, previewSummary, rotationCanPublish, summarizePreviewGaps, weekdayCoverageHint, type OccupiedShift } from '../lib/onCallPreview';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -58,7 +58,7 @@ export default function OnCallScheduleForm({ scheduleId }: { scheduleId: number 
   const [membersReady, setMembersReady] = useState(false);
   const [teamId, setTeamId] = useState('');
   const [projectId, setProjectId] = useState('');
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
+  const [timezone, setTimezone] = useState(() => preferredOnCallTimezone(TIMEZONES));
   const [remindMinutes, setRemindMinutes] = useState('30');
   const [escalateMinutes, setEscalateMinutes] = useState('15');
   const [reassignIncidents, setReassignIncidents] = useState(false);
@@ -141,7 +141,7 @@ export default function OnCallScheduleForm({ scheduleId }: { scheduleId: number 
         setTeamId(schedule.team_id ? String(schedule.team_id) : '');
         setProjectId(schedule.project_id ? String(schedule.project_id) : '');
         const zone = typeof router.query.timezone === 'string' && router.query.timezone ? router.query.timezone : schedule.timezone;
-        setTimezone(zone || 'Asia/Kolkata');
+        setTimezone(zone || preferredOnCallTimezone(timezones.length ? timezones : TIMEZONES));
         setRemindMinutes(String(schedule.handover_remind_minutes || 30));
         setEscalateMinutes(String(schedule.handover_escalate_minutes || 15));
         setReassignIncidents(Boolean(schedule.reassign_incidents_on_ack));

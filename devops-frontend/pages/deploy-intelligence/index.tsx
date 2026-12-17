@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useConfirm } from '@infragate/ui';
 import DeliveryHubNav from '../../components/DeliveryHubNav';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import CollectionStatus, { collectionStateFromSync } from '../../components/CollectionStatus';
 import {
@@ -46,7 +47,7 @@ export default function DeployIntelligenceIndexPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
-  const [stateFilter, setStateFilter] = useState<'all' | 'connected' | 'failed' | 'setup'>('all');
+  const [stateFilter, setStateFilter] = useState<'all' | 'connected' | 'failed' | 'setup' | 'open-prs'>('all');
   const [savingKey, setSavingKey] = useState('');
   const [openMenu, setOpenMenu] = useState('');
 
@@ -154,6 +155,7 @@ export default function DeployIntelligenceIndexPage() {
       if (stateFilter === 'connected' && repo.github_access !== 'connected') return false;
       if (stateFilter === 'failed' && repo.github_access !== 'failed') return false;
       if (stateFilter === 'setup' && repo.merge_tracking === 'configured') return false;
+      if (stateFilter === 'open-prs' && repo.open_pr_count <= 0) return false;
       if (!needle) return true;
       return `${repo.owner}/${repo.name} ${repo.base_branch}`.toLowerCase().includes(needle);
     });
@@ -179,9 +181,9 @@ export default function DeployIntelligenceIndexPage() {
               />
             ) : null}
           </div>
-          <Link href="/deploy-intelligence/onboard" className="btn btn-primary">
+          <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">
             Connect repository
-          </Link>
+          </ScopedLink>
         </header>
         <DeliveryHubNav active="repos" />
 
@@ -207,6 +209,7 @@ export default function DeployIntelligenceIndexPage() {
                 ['connected', 'Connected', connectedCount, 'succeeded'],
                 ['failed', 'GitHub failed', failedCount, 'failed'],
                 ['setup', 'Needs setup', setupCount, 'stale'],
+                ['open-prs', 'Open PRs', reviewCount, 'running'],
               ] as const
             ).map(([value, label, count, tone]) => (
               <button
@@ -219,10 +222,6 @@ export default function DeployIntelligenceIndexPage() {
                 <strong>{loading ? '—' : count}</strong>
               </button>
             ))}
-            <Link href="/pull-requests" className="delivery-filter delivery-filter--running">
-              Open PRs
-              <strong>{loading ? '—' : reviewCount}</strong>
-            </Link>
           </div>
         </div>
 
@@ -233,7 +232,7 @@ export default function DeployIntelligenceIndexPage() {
             <div className="delivery-empty-panel">
               <h2>No repositories yet</h2>
               <p>Connect a GitHub repository that already exists. Open PRs can load before merge tracking is configured.</p>
-              <Link href="/deploy-intelligence/onboard" className="btn btn-primary">Connect repository</Link>
+              <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">Connect repository</ScopedLink>
             </div>
           ) : visible.length === 0 ? (
             <p className="delivery-empty">No repositories match this filter.</p>

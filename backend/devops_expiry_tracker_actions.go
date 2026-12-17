@@ -95,8 +95,7 @@ func listExpiryTrackerActions(itemKeys []string) (map[string]expiryTrackerAction
 		return nil, err
 	}
 	defer cancel()
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var record expiryTrackerActionRecord
 		var updatedBy sql.NullInt64

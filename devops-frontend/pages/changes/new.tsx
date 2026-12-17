@@ -3,19 +3,25 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { scopeListHref, safeReturnPath } from '../../lib/scopeHref';
 import { CHANGE_DRAFT_KEY } from '../../lib/returnPath';
 import { ITSM_PRIORITIES } from '../../lib/itsm';
 import { asRecord, getString } from '../../lib/payload';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
-import { readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
+import { buildPortalApiUrl, portalFetch, readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
 import { expireSession } from '../../lib/sessionExpiry';
 import { focusField } from '../../lib/focusField';
 import { saveSubmissionResult } from '../../lib/submissionResult';
 import BlockedAction from '../../components/BlockedAction';
 import { useBrowserTimeZoneLabel } from '../../lib/useBrowserTimeZoneLabel';
 import { inventoryServicesPath } from '../../lib/sreMonitoring';
+import {
+  freezeMatchesScope,
+  formatFreezeUntil,
+  type DeploymentFreeze,
+} from '../../lib/deploymentFreezes';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const DEVOPS_USER_KEY = 'devops_user';
@@ -135,6 +141,7 @@ export default function NewChangeRequestPage() {
   const [prNumber, setPrNumber] = useState('');
   const [prUrl, setPrUrl] = useState('');
   const [assigneeUserId, setAssigneeUserId] = useState('');
+  const [environment, setEnvironment] = useState('');
   const [priority, setPriority] = useState('p3');
   const [riskLevel, setRiskLevel] = useState('medium');
   const [plannedStart, setPlannedStart] = useState('');
@@ -150,12 +157,22 @@ export default function NewChangeRequestPage() {
   const submitLock = useRef(false);
   const urlScopeApplied = useRef(false);
   const [error, setError] = useState('');
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [pendingScope, setPendingScope] = useState<WorkspaceScope | null>(null);
+  const [freezes, setFreezes] = useState<DeploymentFreeze[]>([]);
 
   const selectedService = useMemo(
     () => services.find((item) => String(item.id) === serviceId) || null,
     [services, serviceId],
   );
+  const matchingFreezes = useMemo(() => {
+    if (!environment.trim() && !selectedService) return [];
+    return freezes.filter((freeze) => freeze.active && freezeMatchesScope(freeze, {
+      projectId,
+      environment,
+      service: selectedService?.service,
+    }));
+  }, [environment, freezes, projectId, selectedService]);
   const draftDirty = Boolean(title.trim() || summary.trim() || impact.trim() || backoutPlan.trim() || serviceId || sha.trim());
   const { allowLeave } = useUnsavedChanges(draftDirty);
   const servicesForProject = projectId
@@ -180,27 +197,71 @@ export default function NewChangeRequestPage() {
     Promise.all([
       fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } }),
       fetch(`${apiUrl}${inventoryServicesPath()}`, { headers: { Authorization: `Bearer ${token}` } }),
-      fetch(`${apiUrl}/api/devops/users?audience=portal`, { headers: { Authorization: `Bearer ${token}` } }),
       fetch(`${apiUrl}/api/devops/changes?mode=preview`, { headers: { Authorization: `Bearer ${token}` } }),
     ])
-      .then(async ([projectRes, serviceRes, userRes, previewRes]) => {
-        if ([projectRes, serviceRes, userRes, previewRes].some((res) => res.status === 401 || res.status === 403)) {
+      .then(async ([projectRes, serviceRes, previewRes]) => {
+        if ([projectRes, serviceRes, previewRes].some((res) => res.status === 401 || res.status === 403)) {
           clearSessionAndRedirect();
           return;
         }
         const projectData = asRecord(await projectRes.json().catch(() => ({})));
         const serviceData = asRecord(await serviceRes.json().catch(() => ({})));
-        const userData = asRecord(await userRes.json().catch(() => ({})));
         const previewData = asRecord(await previewRes.json().catch(() => ({})));
         setProjects(parseProjectList(projectData.projects));
         setServices(parseServiceList(serviceData.services));
-        setUsers(withSignedInAssignee(parsePortalUsers(userData.users)));
         const number = getString(previewData.change_number);
         if (number) setPreviewNumber(number);
       })
       .catch(() => setError('Failed to load change form options'))
       .finally(() => setLoading(false));
   }, [apiUrl]);
+
+  useEffect(() => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!apiUrl || !token) {
+      setFreezes([]);
+      return;
+    }
+    const params = new URLSearchParams();
+    if (projectId) params.set('project_id', projectId);
+    if (environment.trim()) params.set('environment', environment.trim());
+    const query = params.toString();
+    let cancelled = false;
+    portalFetch(buildPortalApiUrl(apiUrl, query ? `/api/devops/freezes?${query}` : '/api/devops/freezes'), { token })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (cancelled) return;
+        setFreezes(Array.isArray(body?.freezes) ? body.freezes : []);
+      })
+      .catch(() => {
+        if (!cancelled) setFreezes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, environment, projectId]);
+
+  useEffect(() => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!token || !projectId) {
+      setUsers([]);
+      return;
+    }
+    fetch(`${apiUrl}/api/devops/users?audience=portal&project_id=${encodeURIComponent(projectId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (userRes) => {
+        if (userRes.status === 401 || userRes.status === 403) {
+          clearSessionAndRedirect();
+          return;
+        }
+        const userData = asRecord(await userRes.json().catch(() => ({})));
+        const next = withSignedInAssignee(parsePortalUsers(userData.users));
+        setUsers(next);
+        setAssigneeUserId((current) => (current && next.some((user) => String(user.id) === current) ? current : ''));
+      })
+      .catch(() => setUsers([]));
+  }, [apiUrl, projectId]);
 
   useEffect(() => {
     const problemNumber = typeof router.query.problem === 'string' ? router.query.problem : '';
@@ -210,6 +271,17 @@ export default function NewChangeRequestPage() {
     if (problemNumber) setSummary((current) => current || `Fix for ${problemNumber}`);
     if (linkedIncident) setIncidentNumber((current) => current || linkedIncident);
   }, [router.query.incident, router.query.problem, router.query.title]);
+
+  useEffect(() => {
+    if (!router.isReady || loading) return;
+    const planned = String(router.query.planned || '') === '1';
+    if (!planned) return;
+    const target = document.getElementById('change-risk') || document.getElementById('change-window');
+    if (!target) return;
+    window.requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  }, [loading, router.isReady, router.query.planned]);
 
   useEffect(() => {
     const raw = sessionStorage.getItem(CHANGE_DRAFT_KEY);
@@ -283,6 +355,18 @@ export default function NewChangeRequestPage() {
     return () => window.removeEventListener(WORKSPACE_SCOPE_EVENT, onScope);
   }, [draftDirty, projectId]);
 
+  const environmentOptions = useMemo(() => {
+    const values = new Set<string>();
+    (selectedProject?.environments || []).forEach((item) => {
+      const value = item.trim().toLowerCase();
+      if (value) values.add(value);
+    });
+    const serviceEnv = (selectedService?.environment || '').trim().toLowerCase();
+    if (serviceEnv) values.add(serviceEnv);
+    if (environment.trim()) values.add(environment.trim().toLowerCase());
+    return Array.from(values).sort();
+  }, [environment, selectedProject?.environments, selectedService?.environment]);
+
   const applyService = (id: string) => {
     setServiceId(id);
     const mapped = services.find((item) => String(item.id) === id);
@@ -291,6 +375,7 @@ export default function NewChangeRequestPage() {
     }
     if (mapped.repo) setRepo(mapped.repo);
     if (mapped.project_id) setProjectId(String(mapped.project_id));
+    if (mapped.environment) setEnvironment(mapped.environment);
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -313,6 +398,11 @@ export default function NewChangeRequestPage() {
     if (!selectedService) {
       focusField('change-service', 'Select a service from the Service inventory');
       setError('Select a service from the Service inventory');
+      return;
+    }
+    if (!environment.trim()) {
+      focusField('change-environment', 'Environment is required');
+      setError('Environment is required');
       return;
     }
     if (!assigneeUserId) {
@@ -350,6 +440,7 @@ export default function NewChangeRequestPage() {
     sessionStorage.setItem('opstrellis-change-idempotency', idempotencyKey);
     setSaving(true);
     setError('');
+    setWarnings([]);
     try {
       const response = await fetch(`${apiUrl}/api/devops/changes`, {
         method: 'POST',
@@ -363,6 +454,7 @@ export default function NewChangeRequestPage() {
           change_type: changeType,
           project_id: projectId ? Number(projectId) : selectedService.project_id || 0,
           service: selectedService.service,
+          environment: environment.trim().toLowerCase(),
           repo: repo.trim() || selectedService.repo,
           sha: sha.trim(),
           pr_number: prNumber ? Number(prNumber) : 0,
@@ -385,11 +477,16 @@ export default function NewChangeRequestPage() {
         return;
       }
       const data = asRecord(await response.json().catch(() => ({})));
+      const clashWarnings = Array.isArray(data.warnings)
+        ? data.warnings.filter((entry): entry is string => typeof entry === 'string' && Boolean(entry.trim()))
+        : [];
       if (!response.ok) {
+        if (clashWarnings.length) setWarnings(clashWarnings);
         const base = getString(data.error, 'Failed to create change request');
         const cause = getString(data.cause, '');
         throw new Error(cause ? `${base} (${cause})` : base);
       }
+      if (clashWarnings.length) setWarnings(clashWarnings);
       const change = data.change && typeof data.change === 'object' ? (data.change as Record<string, unknown>) : {};
       const id = typeof change.id === 'number' ? change.id : 0;
       sessionStorage.removeItem(CHANGE_DRAFT_KEY);
@@ -426,10 +523,6 @@ export default function NewChangeRequestPage() {
                 ? 'Project and service are filled from the service you opened. Change either of them if this change belongs somewhere else.'
                 : 'Name the project, the service, and the window.'}
             </p>
-            <details className="onboard-advanced">
-              <summary>How a change moves</summary>
-              <p className="form-section__copy">Saving a request is not a deployment. Approval is not execution.</p>
-            </details>
           </div>
           <Link href={exitHref} className="btn btn-secondary">
             {exitLabel}
@@ -437,6 +530,16 @@ export default function NewChangeRequestPage() {
         </div>
 
         {error ? <div className="alert alert-error">{error}</div> : null}
+        {warnings.length > 0 ? (
+          <div className="alert alert-info" role="status">
+            <p>Calendar clash check:</p>
+            <ul>
+              {warnings.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {pendingScope ? (
           <div className="alert" role="dialog" aria-labelledby="scope-switch-title">
             <strong id="scope-switch-title">This draft is for another project.</strong>
@@ -464,23 +567,23 @@ export default function NewChangeRequestPage() {
               <span className="portal-surface__eyebrow">New change</span>
               <h2 className="portal-surface__title">Change details</h2>
               <p className="portal-surface__subtitle">
-                Request reference: <strong>{previewNumber || 'Generated on save'}</strong>. A commit SHA is entered separately and is never generated here.
+                Request reference: <strong>{previewNumber || 'Generated on save'}</strong>.
               </p>
             </div>
-            <Link href="/services/new" className="btn btn-secondary">
+            <ScopedLink href="/services/new" className="btn btn-secondary">
               Add service
-            </Link>
+            </ScopedLink>
           </div>
 
           {loading ? (
-            <div className="empty-state">Loading change form...</div>
+            <div className="empty-state">Loading change form…</div>
           ) : (
             <form onSubmit={(event) => void submit(event)}>
               {!services.length ? (
                 <div className="empty-state">
                   Add a service first. The service dropdown is filled from the Service inventory.
                   {' '}
-                  <Link href="/services/new">Create a service</Link>
+                  <ScopedLink href="/services/new">Create a service</ScopedLink>
                 </div>
               ) : null}
               <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
@@ -490,15 +593,27 @@ export default function NewChangeRequestPage() {
                 {returnPath ? null : (
                   <details className="onboard-advanced">
                     <summary>Where the service list comes from</summary>
-                    <p className="form-section__copy">The service list is Service inventory for that project. Environment stays the service’s recorded environment; the title is not used as scope.</p>
+                    <p className="form-section__copy">The service list is Service inventory for that project. Choose the target environment so freezes, promotion gates, and clash checks can apply. The title is not used as scope.</p>
                   </details>
                 )}
+                {matchingFreezes.length ? (
+                  <div className="alert alert-warning" role="status">
+                    Deploys are frozen in {matchingFreezes[0].environment || environment || 'this environment'}
+                    {matchingFreezes[0].ends_at ? ` until ${formatFreezeUntil(matchingFreezes[0].ends_at)}` : ''}
+                    {' · '}
+                    Reason: {(matchingFreezes[0].reason || 'Deployment freeze').trim()}
+                    {' · '}
+                    <Link href="/operations/freezes">View freezes</Link>
+                  </div>
+                ) : null}
                 <div className="portal-form-grid">
                   <label className="label">
                     Project<span className="form-req" aria-hidden="true"> *</span>
                     <select id="change-project" className="input" required value={projectId} onChange={(event) => {
                       setProjectId(event.target.value);
                       setServiceId('');
+                      setEnvironment('');
+                      setAssigneeUserId('');
                     }}>
                       <option value="">Select one project</option>
                       {projects.map((project) => (
@@ -522,9 +637,25 @@ export default function NewChangeRequestPage() {
                     </select>
                   </label>
                   <label className="label">
+                    Environment<span className="form-req" aria-hidden="true"> *</span>
+                    <select
+                      id="change-environment"
+                      className="input"
+                      value={environment}
+                      onChange={(event) => setEnvironment(event.target.value)}
+                      required
+                      disabled={!projectId}
+                    >
+                      <option value="">{projectId ? 'Select an environment' : 'Select a project first'}</option>
+                      {environmentOptions.map((item) => (
+                        <option key={item} value={item}>{item}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="label">
                     Assigned person<span className="form-req" aria-hidden="true"> *</span>
-                    <select id="change-assignee" className="input" value={assigneeUserId} onChange={(event) => setAssigneeUserId(event.target.value)} required>
-                      <option value="">Select a portal user</option>
+                    <select id="change-assignee" className="input" value={assigneeUserId} onChange={(event) => setAssigneeUserId(event.target.value)} required disabled={!projectId}>
+                      <option value="">{projectId ? 'Select a project team member' : 'Select a project first'}</option>
                       {users.map((user) => (
                         <option key={user.id} value={user.id}>
                           {user.username}
@@ -543,7 +674,7 @@ export default function NewChangeRequestPage() {
                   <dt>Cloud</dt>
                   <dd>{selectedProject?.cloud || 'Unknown'}</dd>
                   <dt>Environment</dt>
-                  <dd>{selectedService ? 'Production' : 'Unknown until a service is selected'}</dd>
+                  <dd>{environment || 'Unknown until an environment is selected'}</dd>
                 </dl>
               </fieldset>
               <fieldset className="form-section">
@@ -551,7 +682,7 @@ export default function NewChangeRequestPage() {
                 <p className="form-section__copy">Repo is filled from the selected service.</p>
                 <details className="onboard-advanced">
                   <summary>How this relates to a deploy</summary>
-                  <p className="form-section__copy">A commit SHA is entered separately and is never generated here. Submitting still creates a change request, not a deploy.</p>
+                  <p className="form-section__copy">Submitting still creates a change request, not a deploy.</p>
                 </details>
                 <div className="portal-form-grid">
                   <label className="label">
@@ -581,7 +712,7 @@ export default function NewChangeRequestPage() {
                   </label>
                 </div>
               </fieldset>
-              <fieldset className="form-section">
+              <fieldset id="change-risk" className="form-section">
                 <legend className="form-section__title">Change</legend>
                 <div className="portal-form-grid">
                   <label className="label">
@@ -640,9 +771,13 @@ export default function NewChangeRequestPage() {
                   <textarea className="input" rows={3} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder="What is changing and why this window is safe." />
                 </label>
               </fieldset>
-              <fieldset className="form-section">
-                <legend className="form-section__title">Window <span className="onboard-optional">Optional</span></legend>
-                <p className="access-hint">Planned start and end use {zoneLabel || 'this browser’s timezone'}.</p>
+              <fieldset id="change-window" className="form-section">
+                <legend className="form-section__title">Window {String(router.query.planned || '') === '1' ? null : <span className="onboard-optional">Optional</span>}</legend>
+                <p className="access-hint">
+                  {String(router.query.planned || '') === '1'
+                    ? `Set the planned window and risk before you submit. Times use ${zoneLabel || 'this browser’s timezone'}.`
+                    : `Planned start and end use ${zoneLabel || 'this browser’s timezone'}.`}
+                </p>
                 <div className="portal-form-grid">
                   <label className="label">
                     Planned start
@@ -662,10 +797,10 @@ export default function NewChangeRequestPage() {
               <p className="form-section__meta">Submitting saves the request. It does not deploy. The window uses {zoneLabel || 'this browser’s timezone'}. A later material edit invalidates an existing approval. Approval is not execution.</p>
               <div className="portal-form-actions">
                 <BlockedAction
-                  blocked={!saving && (!title.trim() || !projectId || !serviceId || !assigneeUserId || !services.length)}
-                  reason={!services.length ? 'Add a service to this project before you can request a change.' : !projectId ? 'Choose a project to continue.' : !serviceId ? 'Choose a service to continue.' : !assigneeUserId ? 'Choose an assigned person to continue.' : !title.trim() ? 'Add a title to continue.' : ''}
+                  blocked={!saving && (!title.trim() || !projectId || !serviceId || !environment.trim() || !assigneeUserId || !services.length)}
+                  reason={!services.length ? 'Add a service to this project before you can request a change.' : !projectId ? 'Choose a project to continue.' : !serviceId ? 'Choose a service to continue.' : !environment.trim() ? 'Choose an environment to continue.' : !assigneeUserId ? 'Choose an assigned person to continue.' : !title.trim() ? 'Add a title to continue.' : ''}
                 >
-                <button type="submit" className="btn btn-primary" disabled={saving || !title.trim() || !projectId || !serviceId || !assigneeUserId || !services.length} title={!services.length ? 'Add a service to this project before you can request a change.' : !projectId ? 'Choose a project to continue.' : undefined}>
+                <button type="submit" className="btn btn-primary" disabled={saving || !title.trim() || !projectId || !serviceId || !environment.trim() || !assigneeUserId || !services.length} title={!services.length ? 'Add a service to this project before you can request a change.' : !projectId ? 'Choose a project to continue.' : undefined}>
                   {saving ? 'Creating...' : 'Create change request'}
                 </button>
                 </BlockedAction>

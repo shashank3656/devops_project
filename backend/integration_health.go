@@ -159,7 +159,7 @@ func integrationHealthHandler(w http.ResponseWriter, r *http.Request) {
 	grants := sectionGrantsForUser(user)
 	projectID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("project_id")))
 	families := collectIntegrationFamilies(userID, grants, projectID)
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":     "ok",
 		"families":   families,
 		"project_id": projectID,
@@ -457,7 +457,7 @@ func serviceNamesForGitHubRepo(owner, name string) []string {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seen := map[string]bool{}
 	out := []string{}
 	for rows.Next() {

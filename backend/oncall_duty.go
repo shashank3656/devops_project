@@ -74,6 +74,13 @@ func migrateOncallDutySchema() {
 	`)
 	_, _ = DB.Exec(`ALTER TABLE oncall_cover_requests ADD COLUMN IF NOT EXISTS cover_end_date DATE`)
 	_, _ = DB.Exec(`UPDATE oncall_cover_requests SET cover_end_date = cover_date WHERE cover_end_date IS NULL`)
+	_, _ = DB.Exec(`
+		CREATE TABLE IF NOT EXISTS oncall_team_settings (
+			team_id INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+			timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',
+			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)
+	`)
 }
 
 func setProjectOncall(projectID int, enabled bool) {
@@ -87,23 +94,83 @@ func setProjectOncall(projectID int, enabled bool) {
 	`, projectID, enabled)
 }
 
-func oncallRosterUser(roster []int, day int) int {
-	if len(roster) == 0 || day < 1 {
-		return 0
+// oncallRotationEpoch is the fixed start date for continuous day indexing so
+// the roster does not restart on the 1st of each month.
+var oncallRotationEpoch = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func oncallRotationDayIndex(day time.Time) int {
+	loc := day.Location()
+	if loc == nil {
+		loc = time.UTC
 	}
-	return roster[(day-1)%len(roster)]
+	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
+	epoch := time.Date(oncallRotationEpoch.Year(), oncallRotationEpoch.Month(), oncallRotationEpoch.Day(), 0, 0, 0, 0, loc)
+	days := int(start.Sub(epoch).Hours() / 24)
+	if days < 0 {
+		days = 0
+	}
+	return days + 1
 }
 
-func oncallRosterBackup(roster []int, day int) int {
-	if len(roster) < 2 || day < 1 {
+func oncallRosterUser(roster []int, dayIndex int) int {
+	if len(roster) == 0 || dayIndex < 1 {
 		return 0
 	}
-	primary := oncallRosterUser(roster, day)
-	backup := oncallRosterUser(roster, day+1)
+	return roster[(dayIndex-1)%len(roster)]
+}
+
+func oncallRosterBackup(roster []int, dayIndex int) int {
+	if len(roster) < 2 || dayIndex < 1 {
+		return 0
+	}
+	primary := oncallRosterUser(roster, dayIndex)
+	backup := oncallRosterUser(roster, dayIndex+1)
 	if backup == primary {
 		return 0
 	}
 	return backup
+}
+
+func resolveOncallTimezone(projectID, teamID int, requested string) string {
+	requested = strings.TrimSpace(requested)
+	if oncallTimezoneAllowed(requested) {
+		return requested
+	}
+	if teamID > 0 {
+		if tz := loadOncallTeamTimezone(teamID); oncallTimezoneAllowed(tz) {
+			return tz
+		}
+		if projectID > 0 {
+			if sched := lookupOncallSchedule(teamID, projectID); sched != nil && oncallTimezoneAllowed(sched.Timezone) {
+				return sched.Timezone
+			}
+		}
+	}
+	return "UTC"
+}
+
+func loadOncallTeamTimezone(teamID int) string {
+	if DB == nil || teamID <= 0 {
+		return ""
+	}
+	var tz string
+	err := DB.QueryRow(`SELECT COALESCE(timezone, '') FROM oncall_team_settings WHERE team_id = $1`, teamID).Scan(&tz)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(tz)
+}
+
+func saveOncallTeamTimezone(teamID int, timezone string) error {
+	if DB == nil || teamID <= 0 || !oncallTimezoneAllowed(timezone) {
+		return errOncallInvalid
+	}
+	_, err := DB.Exec(`
+		INSERT INTO oncall_team_settings (team_id, timezone, updated_at)
+		VALUES ($1, $2, CURRENT_TIMESTAMP)
+		ON CONFLICT (team_id) DO UPDATE SET timezone = EXCLUDED.timezone, updated_at = CURRENT_TIMESTAMP
+	`, teamID, timezone)
+	return err
 }
 
 func teamHasMissionCriticalService(teamID, projectID int) bool {
@@ -148,7 +215,7 @@ func listOncallRoster(teamID int) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int
@@ -269,7 +336,7 @@ func listOncallCovers(projectID, teamID int, start, end time.Time) ([]oncallCove
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []oncallCoverRow{}
 	for rows.Next() {
 		var row oncallCoverRow
@@ -285,6 +352,7 @@ func listOncallCovers(projectID, teamID int, start, end time.Time) ([]oncallCove
 }
 
 func buildOncallDays(projectID, teamID int, monthValue, timezone string) ([]oncallDutyDay, []oncallDutyPerson, string, error) {
+	timezone = resolveOncallTimezone(projectID, teamID, timezone)
 	if !oncallTimezoneAllowed(timezone) {
 		return nil, nil, "", errOncallInvalid
 	}
@@ -340,8 +408,9 @@ func buildOncallDays(projectID, teamID int, monthValue, timezone string) ([]onca
 	days := []oncallDutyDay{}
 	for cursor := start; cursor.Before(end); cursor = cursor.AddDate(0, 0, 1) {
 		key := cursor.Format("2006-01-02")
-		userID := oncallRosterUser(roster, cursor.Day())
-		backupID := oncallRosterBackup(roster, cursor.Day())
+		dayIndex := oncallRotationDayIndex(cursor)
+		userID := oncallRosterUser(roster, dayIndex)
+		backupID := oncallRosterBackup(roster, dayIndex)
 		if useWeekly {
 			userID, backupID = oncallScheduleAssignment(weekly, cursor.Weekday())
 		}
@@ -449,7 +518,7 @@ func listStoredOncallTeams(projectID int) ([]oncallProjectTeam, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	teams := []oncallProjectTeam{}
 	for rows.Next() {
 		var id int
@@ -583,7 +652,7 @@ func listImplicitOncallTeams(projectID int) ([]oncallProjectTeam, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var name string
@@ -692,7 +761,7 @@ func oncallFlagHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to load on-call projects", err)
 			return
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		flags := []map[string]any{}
 		for rows.Next() {
 			var projectID int
@@ -753,13 +822,16 @@ func oncallRosterHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"team_id":          teamID,
 			"users":            people,
+			"timezone":         resolveOncallTimezone(0, teamID, ""),
+			"timezones":        oncallTimezones,
 			"mission_critical": teamHasMissionCriticalService(teamID, 0),
 			"status":           "ok",
 		})
 	case "PUT":
 		var body struct {
-			TeamID  int   `json:"team_id"`
-			UserIDs []int `json:"user_ids"`
+			TeamID   int    `json:"team_id"`
+			UserIDs  []int  `json:"user_ids"`
+			Timezone string `json:"timezone"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
@@ -785,6 +857,18 @@ func oncallRosterHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "The on-call set could not be saved.", err)
 			return
 		}
+		timezone := resolveOncallTimezone(0, body.TeamID, body.Timezone)
+		if strings.TrimSpace(body.Timezone) != "" {
+			if !oncallTimezoneAllowed(body.Timezone) {
+				writeAPIError(w, r, http.StatusBadRequest, "Choose a supported time zone for this roster.", nil)
+				return
+			}
+			if err := saveOncallTeamTimezone(body.TeamID, body.Timezone); err != nil {
+				writeAPIError(w, r, http.StatusBadRequest, "Choose a supported time zone for this roster.", err)
+				return
+			}
+			timezone = body.Timezone
+		}
 		names := oncallUserNames(saved)
 		people := make([]oncallDutyPerson, 0, len(saved))
 		for _, id := range saved {
@@ -793,6 +877,8 @@ func oncallRosterHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"team_id":          body.TeamID,
 			"users":            people,
+			"timezone":         timezone,
+			"timezones":        oncallTimezones,
 			"mission_critical": teamHasMissionCriticalService(body.TeamID, 0),
 			"status":           "ok",
 		})
@@ -898,10 +984,7 @@ func oncallDaysHandler(w http.ResponseWriter, r *http.Request) {
 	projectID, _ := strconv.Atoi(r.URL.Query().Get("project_id"))
 	teamID, _ := strconv.Atoi(r.URL.Query().Get("team_id"))
 	monthValue := strings.TrimSpace(r.URL.Query().Get("month"))
-	timezone := strings.TrimSpace(r.URL.Query().Get("timezone"))
-	if timezone == "" {
-		timezone = "Asia/Kolkata"
-	}
+	timezone := resolveOncallTimezone(projectID, teamID, r.URL.Query().Get("timezone"))
 	if projectID <= 0 || monthValue == "" {
 		writeAPIError(w, r, http.StatusBadRequest, "project and month are required", nil)
 		return
@@ -966,9 +1049,7 @@ func oncallCoverHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 		return
 	}
-	if body.Timezone == "" {
-		body.Timezone = "Asia/Kolkata"
-	}
+	body.Timezone = resolveOncallTimezone(body.ProjectID, body.TeamID, body.Timezone)
 	if body.ProjectID <= 0 || body.TeamID <= 0 || body.CoverUserID <= 0 || !oncallTimezoneAllowed(body.Timezone) {
 		writeAPIError(w, r, http.StatusBadRequest, "Choose the day and the person who can cover.", nil)
 		return
@@ -1215,7 +1296,7 @@ func listOncallCoverHistory(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "Cover history could not be loaded.", err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type coverHistory struct {
 		ID        int    `json:"id"`
 		ProjectID int    `json:"project_id"`
@@ -1256,11 +1337,6 @@ func oncallUsersToPage(item *requestIncident) []int {
 	if item == nil {
 		return nil
 	}
-	loc, err := time.LoadLocation("Asia/Kolkata")
-	if err != nil {
-		loc = time.UTC
-	}
-	now := time.Now().In(loc)
 	seen := map[int]struct{}{}
 	ids := []int{}
 	add := func(id int) {
@@ -1287,8 +1363,14 @@ func oncallUsersToPage(item *requestIncident) []int {
 		teams = []oncallProjectTeam{{ID: *item.TeamID, Name: item.TeamName}}
 	}
 	for _, team := range teams {
+		timezone := resolveOncallTimezone(projectID, team.ID, "")
+		loc, err := time.LoadLocation(timezone)
+		if err != nil {
+			loc = time.UTC
+		}
+		now := time.Now().In(loc)
 		if projectID > 0 {
-			days, _, today, dayErr := buildOncallDays(projectID, team.ID, now.Format("2006-01"), "Asia/Kolkata")
+			days, _, today, dayErr := buildOncallDays(projectID, team.ID, now.Format("2006-01"), timezone)
 			if dayErr == nil {
 				for _, day := range days {
 					if day.Date == today {
@@ -1300,7 +1382,7 @@ func oncallUsersToPage(item *requestIncident) []int {
 		}
 		roster, rosterErr := listOncallRoster(team.ID)
 		if rosterErr == nil {
-			add(oncallRosterUser(roster, now.Day()))
+			add(oncallRosterUser(roster, oncallRotationDayIndex(now)))
 		}
 	}
 	if len(ids) == 0 {
@@ -1327,5 +1409,6 @@ func pageMajorIncidentOncall(item *requestIncident, note, conferenceURL string) 
 	}
 	for _, userID := range oncallUsersToPage(item) {
 		notifyOncallUser(userID, projectID, "major_incident", "Major incident "+number, message)
+		recordIncidentPage(item.ID, userID, "major", "Major incident declared.", time.Now())
 	}
 }

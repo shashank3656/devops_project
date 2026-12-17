@@ -122,13 +122,13 @@ jobs:
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -148,7 +148,7 @@ jobs:
           echo "primary=${uri}:${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Build local image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -159,7 +159,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=worker-${{ matrix.name }}
 
       - name: Trivy container scan
-        uses: aquasecurity/trivy-action@0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: ${{ steps.refs.outputs.primary }}
           format: json
@@ -170,6 +170,7 @@ jobs:
           severity: "CRITICAL,HIGH,MEDIUM,LOW"
           scanners: "vuln"
           timeout: "10m"
+          trivyignores: .trivyignore
 
       - name: Evaluate Trivy results
         shell: bash
@@ -193,8 +194,9 @@ jobs:
             echo "| CRITICAL | ${CRITICAL} |"
             echo "| HIGH | ${HIGH} |"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "${FAIL_ON_CRITICAL}" = "true" ] && [ "${CRITICAL}" -gt 0 ]; then
-            echo "::error::Trivy found ${CRITICAL} CRITICAL issue(s) in ${IMAGE_REF}"
+          # Mirror deploy-reusable: fail on fixable CRITICAL/HIGH when gating is enabled.
+          if [ "${FAIL_ON_CRITICAL}" = "true" ] && { [ "${CRITICAL}" -gt 0 ] || [ "${HIGH}" -gt 0 ]; }; then
+            echo "::error::Trivy found fixable CRITICAL=${CRITICAL} HIGH=${HIGH} in ${IMAGE_REF}"
             exit 1
           fi
 
@@ -229,7 +231,7 @@ jobs:
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Require API URL
         shell: bash

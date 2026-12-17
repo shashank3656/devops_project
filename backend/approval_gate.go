@@ -385,7 +385,7 @@ func listPromotionExceptionsFromDB(approvalID int) ([]promotionException, error)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []promotionException
 	for rows.Next() {
 		var item promotionException

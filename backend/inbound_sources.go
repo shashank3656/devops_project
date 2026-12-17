@@ -77,7 +77,7 @@ func listEnabledInboundWebhookSecrets(kind string) []string {
 		log.Printf("list inbound webhook secrets: %v", err)
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []string{}
 	for rows.Next() {
 		var secret string
@@ -106,7 +106,7 @@ func listInboundWebhookSources() ([]inboundWebhookSource, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []inboundWebhookSource{}
 	for rows.Next() {
 		var item inboundWebhookSource

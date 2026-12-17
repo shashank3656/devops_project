@@ -64,22 +64,22 @@ func jiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		eventID = payload.WebhookEvent + ":" + cloudID + ":" + payload.Issue.ID + ":" + strings.TrimSpace(r.Header.Get("X-Atlassian-Webhook-Retry"))
 	}
 	if jiraEventAlreadyProcessed(eventID) {
-		writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "duplicate": true})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "duplicate": true})
 		return
 	}
 	if !jiraIssueIsLinked(cloudID, payload.Issue.ID) {
-		writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "ignored": true, "note": "Unlinked issues are not imported."})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "ignored": true, "note": "Unlinked issues are not imported."})
 		return
 	}
 	if jiraWebhookIsStale(payload.Timestamp, jiraIssueRemoteUpdated(cloudID, payload.Issue.ID)) {
 		_ = markJiraEventProcessed(eventID)
-		writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "ignored": true, "note": "Older Jira event was skipped."})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "ignored": true, "note": "Older Jira event was skipped."})
 		return
 	}
 	_ = markJiraEventProcessed(eventID)
 	_, _ = enqueueJiraIssueRefresh(conn.ID, 0, cloudID, payload.Issue.ID, "jira_webhook")
 	insertJiraAudit(conn.ID, 0, "webhook", "", 0, cloudID, payload.Issue.ID, "queued", payload.WebhookEvent)
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok"})
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok"})
 }
 
 func jiraWebhookIsStale(eventUnixMilli int64, remoteUpdated time.Time) bool {

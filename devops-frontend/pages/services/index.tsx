@@ -1,17 +1,50 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { DataTable, EmptyState, formatOperationalTime, type DataTableColumn } from '@infragate/ui';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ColumnChooser,
+  CopyButton,
+  DataTable,
+  EmptyState,
+  FreshnessIndicator,
+  LoadState,
+  PORTAL_LOAD_TIMEOUT_MS,
+  InspectorDrawer,
+  PageFilters,
+  RelativeTime,
+  StatusBadge,
+  buildPortalApiUrl,
+  portalFetch,
+  useWorkspaceScope,
+  type ColumnChooserOption,
+  type DataTableColumn,
+  type LoadFailure,
+} from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { rememberService } from '../../lib/recentServices';
 import { ServiceClassBadge } from '../../components/SreServiceWorkspace';
-import { SERVICE_CLASSES, catalogueSliTone, inventoryServicesPath, scheduleModeCopy, scoreDisplay } from '../../lib/sreMonitoring';
+import { SERVICE_CLASSES, catalogueSliTone, inventoryServicesPath, scheduleModeCopy, scoreDisplay, serviceHealthLabel } from '../../lib/sreMonitoring';
+import { environmentMatches, shortEnvironmentName } from '../../lib/operationalViews';
+import ScopedLink from '../../components/ScopedLink';
 import { serviceDetailHref, serviceTicketHref } from '../../lib/scopeHref';
 import { useApiUrl } from '../../context/ApiUrlContext';
+import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
 import { serviceNeedsSetup } from '../../lib/serviceSetup';
+import { statTileValue } from '../../lib/statDisplay';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
+const SERVICE_COLUMNS_STORAGE_KEY = 'service-columns';
+const SERVICE_POLL_MS = 45_000;
+const SERVICE_COLUMN_OPTIONS: ColumnChooserOption[] = [
+  { id: 'project', label: 'Project' },
+  { id: 'owner', label: 'Owner team' },
+  { id: 'class', label: 'Class' },
+  { id: 'health', label: 'Health' },
+  { id: 'findings', label: 'Findings' },
+  { id: 'evaluation', label: 'Last evaluation' },
+  { id: 'tickets', label: 'Requests' },
+];
 
 interface ServiceRow {
   id: number;
@@ -71,10 +104,13 @@ function readTeams(data: { teams?: unknown; owner_teams?: unknown }): OwnerTeam[
 }
 
 async function loadOwnerTeams(apiUrl: string, token: string): Promise<OwnerTeam[]> {
-  const headers = { Authorization: `Bearer ${token}` };
   const [mine, options] = await Promise.all([
-    fetch(`${apiUrl}/api/devops/my-teams`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
-    fetch(`${apiUrl}/api/devops/project-options`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
+    portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/my-teams'), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS })
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({})),
+    portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/project-options'), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS })
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({})),
   ]);
   const byId = new Map<number, OwnerTeam>();
   [...readTeams(mine), ...readTeams(options)].forEach((team) => byId.set(team.id, team));
@@ -98,10 +134,14 @@ function openFindingCount(item: ServiceRow): number {
 export default function ServiceInventoryPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
+  const { scope, updateScope } = useWorkspaceScope();
+  const envScope = scope.environment.trim();
   const [items, setItems] = useState<ServiceRow[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [teams, setTeams] = useState<OwnerTeam[]>([]);
   const [error, setError] = useState('');
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [ownerTeamId, setOwnerTeamId] = useState('');
@@ -109,7 +149,12 @@ export default function ServiceInventoryPage() {
   const [findingsFilter, setFindingsFilter] = useState('');
   const [evaluatingId, setEvaluatingId] = useState<number | null>(null);
   const [filtersReady, setFiltersReady] = useState(false);
-  const projectFilter = router.isReady ? firstQuery(router.query.project_id) : '';
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [preview, setPreview] = useState<ServiceRow | null>(null);
+  const hasLoadedInventory = useRef(false);
+  // Dropdown is driven strictly by the workspace scope (top-bar chip); the URL is kept in sync from it.
+  const projectFilter = scope.projectId;
 
   useEffect(() => {
     if (!router.isReady || filtersReady) return;
@@ -126,34 +171,64 @@ export default function ServiceInventoryPage() {
     if (!router.isReady || !filtersReady) return;
     const next = new URLSearchParams();
     if (projectFilter) next.set('project_id', projectFilter);
+    if (scope.environment) next.set('environment', scope.environment);
     if (query.trim()) next.set('q', query.trim());
     if (ownerTeamId) next.set('team', ownerTeamId);
     if (classFilter) next.set('class', classFilter);
     if (findingsFilter) next.set('findings', findingsFilter);
     const current = new URLSearchParams();
-    ['project_id', 'q', 'team', 'class', 'findings'].forEach((key) => {
+    ['project_id', 'environment', 'q', 'team', 'class', 'findings'].forEach((key) => {
       const value = firstQuery(router.query[key]);
       if (value) current.set(key, value);
     });
     if (next.toString() === current.toString()) return;
     void router.replace({ pathname: '/services', query: Object.fromEntries(next.entries()) }, undefined, { shallow: true });
-  }, [classFilter, filtersReady, findingsFilter, ownerTeamId, projectFilter, query, router]);
+  }, [classFilter, filtersReady, findingsFilter, ownerTeamId, projectFilter, query, router, scope.environment]);
 
-  useEffect(() => {
+  const loadInventory = useCallback((silent = false) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-    if (!token || !filtersReady) return;
-    setLoading(true);
-    const headers = { Authorization: `Bearer ${token}` };
-    Promise.all([
-      fetch(`${apiUrl}${inventoryServicesPath()}`, { headers }).then((res) => res.json().catch(() => ({}))),
-      fetch(`${apiUrl}/api/devops/projects`, { headers }).then((res) => res.json().catch(() => ({}))),
+    if (!token) {
+      if (!silent) setLoading(false);
+      expireSession();
+      return Promise.resolve();
+    }
+    if (!filtersReady) return Promise.resolve();
+    if (!silent) {
+      setLoading(true);
+      setLoadFailure(null);
+    }
+    const servicesUrl = buildPortalApiUrl(apiUrl, inventoryServicesPath());
+    return Promise.all([
+      portalFetch(servicesUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS }).then(async (res) => {
+        if (expireIfUnauthorized(res.status)) return null;
+        return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) };
+      }),
+      portalFetch(buildPortalApiUrl(apiUrl, '/api/devops/projects'), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS }).then(async (res) => {
+        if (expireIfUnauthorized(res.status)) return null;
+        return res.json().catch(() => ({}));
+      }),
       loadOwnerTeams(apiUrl, token),
     ])
-      .then(([servicesData, projectsData, ownerTeams]) => {
-        if (servicesData?.error && !Array.isArray(servicesData.services)) {
-          setError(servicesData.error || 'Failed to load service inventory');
+      .then(([servicesResult, projectsData, ownerTeams]) => {
+        if (!servicesResult) return;
+        const servicesData = servicesResult.body;
+        if ((servicesData?.error && !Array.isArray(servicesData.services)) || (!servicesResult.ok && !Array.isArray(servicesData?.services))) {
+          const failure: LoadFailure = {
+            label: 'services',
+            status: servicesResult.status,
+            url: servicesUrl,
+            message: servicesData?.error || 'Failed to load service inventory',
+          };
+          if (silent && hasLoadedInventory.current) {
+            setRefreshFailed(true);
+            return;
+          }
+          setLoadFailure(failure);
           return;
         }
+        setLoadFailure(null);
+        setRefreshFailed(false);
+        hasLoadedInventory.current = true;
         setItems(Array.isArray(servicesData.services) ? servicesData.services as ServiceRow[] : []);
         const list = Array.isArray(projectsData?.projects) ? projectsData.projects : [];
         setProjects(
@@ -166,14 +241,51 @@ export default function ServiceInventoryPage() {
             .filter((item: ProjectOption) => item.id > 0),
         );
         setTeams(ownerTeams);
+        setUpdatedAt(new Date());
       })
-      .catch(() => setError('Failed to load service inventory'))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        const timedOut = err instanceof Error && err.name === 'AbortError';
+        const failure: LoadFailure = {
+          label: 'services',
+          status: timedOut ? 'timed out' : undefined,
+          url: servicesUrl,
+          message: timedOut ? 'timed out' : 'Failed to load service inventory',
+        };
+        if (silent && hasLoadedInventory.current) {
+          setRefreshFailed(true);
+          return;
+        }
+        setLoadFailure(failure);
+      })
+      .finally(() => {
+        if (!silent) setLoading(false);
+      });
   }, [apiUrl, filtersReady]);
+
+  useEffect(() => {
+    void loadInventory();
+  }, [loadInventory]);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(SERVICE_COLUMNS_STORAGE_KEY);
+      if (stored) setHiddenColumns(stored.split(',').map((id) => id.trim()).filter(Boolean));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadInventory(true);
+    }, SERVICE_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [loadInventory]);
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return items.filter((item) => {
+      if (envScope && !environmentMatches(item.environment, envScope)) return false;
       if (projectFilter && String(item.project_id || 0) !== projectFilter) return false;
       if (ownerTeamId && !teamMatches(item.team || '', selectedTeam)) return false;
       if (classFilter && (item.criticality || 'unclassified') !== classFilter) return false;
@@ -183,11 +295,41 @@ export default function ServiceInventoryPage() {
       if (!needle) return true;
       return [item.service, item.repo, item.team, item.project_name].join(' ').toLowerCase().includes(needle);
     });
-  }, [classFilter, findingsFilter, items, ownerTeamId, projectFilter, query, selectedTeam]);
+  }, [classFilter, envScope, findingsFilter, items, ownerTeamId, projectFilter, query, selectedTeam]);
 
-  const filtering = Boolean(query.trim() || projectFilter || ownerTeamId || classFilter || findingsFilter);
-  const incompleteCount = items.filter(needsSetup).length;
-  const openFindings = items.reduce((sum, item) => sum + openFindingCount(item), 0);
+  const scopedServices = useMemo(
+    () => (envScope ? items.filter((item) => environmentMatches(item.environment, envScope)) : items),
+    [envScope, items],
+  );
+  const inventorySubtitle = envScope
+    ? `Services in ${envScope} with observability, findings, and configuration.`
+    : 'Services with observability, findings, and configuration.';
+  const envShort = shortEnvironmentName(envScope);
+  const catalogueTitle = !envShort
+    ? 'Service catalogue'
+    : envShort === 'prod'
+      ? 'Production catalogue'
+      : `${envShort === 'uat' ? 'UAT' : envShort.charAt(0).toUpperCase() + envShort.slice(1)} catalogue`;
+  const inventoryHint = envScope ? `${envScope} inventory` : 'Service inventory';
+
+  const selectedProject = projects.find((project) => String(project.id) === projectFilter);
+  const filterChips = [
+    query.trim() ? { key: 'q', label: 'Search', value: query.trim() } : null,
+    projectFilter ? { key: 'project', label: 'Project', value: selectedProject?.name || selectedProject?.code || projectFilter } : null,
+    classFilter ? { key: 'class', label: 'Class', value: SERVICE_CLASSES.find((entry) => entry.value === classFilter)?.label || classFilter } : null,
+    ownerTeamId ? { key: 'team', label: 'Owner team', value: selectedTeam?.name || ownerTeamId } : null,
+    findingsFilter ? { key: 'findings', label: 'Findings', value: findingsFilter === 'open' ? 'Has open' : findingsFilter === 'critical' ? 'Has critical' : 'None open' } : null,
+  ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
+  const removeChip = (key: string) => {
+    if (key === 'q') setQuery('');
+    if (key === 'project') setProjectFilter('');
+    if (key === 'class') setClassFilter('');
+    if (key === 'team') setOwnerTeamId('');
+    if (key === 'findings') setFindingsFilter('');
+  };
+  const filtering = Boolean(query.trim() || ownerTeamId || classFilter || findingsFilter);
+  const incompleteCount = scopedServices.filter(needsSetup).length;
+  const openFindings = scopedServices.reduce((sum, item) => sum + openFindingCount(item), 0);
 
   const evaluateService = async (item: ServiceRow) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -218,16 +360,18 @@ export default function ServiceInventoryPage() {
   };
 
   const clearFilters = () => {
+    // Keep project_id / environment — those come from the top-bar scope (SHA-63).
     setQuery('');
     setOwnerTeamId('');
     setClassFilter('');
     setFindingsFilter('');
-    if (projectFilter) void router.replace({ pathname: '/services' }, undefined, { shallow: true });
   };
 
   const setProjectFilter = (value: string) => {
+    updateScope({ projectId: value });
     const next = new URLSearchParams();
     if (value) next.set('project_id', value);
+    if (scope.environment) next.set('environment', scope.environment);
     if (query.trim()) next.set('q', query.trim());
     if (ownerTeamId) next.set('team', ownerTeamId);
     if (classFilter) next.set('class', classFilter);
@@ -245,6 +389,14 @@ export default function ServiceInventoryPage() {
           <span className="ig-cell-meta">{needsSetup(item) ? 'Setup incomplete — resume from the service' : ((item.repo || '').trim() || 'Repository not connected')}</span>
         </Link>
       ),
+    },
+    {
+      id: 'health',
+      header: 'Health',
+      cell: (item) => {
+        const health = serviceHealthLabel(item);
+        return <StatusBadge kind="status" value={health.label} tone={health.tone} />;
+      },
     },
     {
       id: 'project',
@@ -266,10 +418,10 @@ export default function ServiceInventoryPage() {
       header: 'Findings',
       cell: (item) => (
         openFindingCount(item) ? (
-          <Link className="ig-cell-link" href={`/security/findings?open=1`}>
+          <ScopedLink className="ig-cell-link" href="/security/findings?open=1">
             {item.open_critical || 0} critical / {item.open_warning || 0} warning
-          </Link>
-        ) : 'None recorded'
+          </ScopedLink>
+        ) : 'No open findings'
       ),
     },
     {
@@ -278,11 +430,11 @@ export default function ServiceInventoryPage() {
       width: '11rem',
       cell: (item) => {
         const score = scoreDisplay({ state: item.last_sli_state, availability_bps: item.last_availability_bps });
-        const when = item.last_evaluated_at ? formatOperationalTime(item.last_evaluated_at) : '';
+        const when = item.last_evaluated_at || '';
         return (
           <div className="svc-eval">
             <span className={`sre-sli sre-sli--${catalogueSliTone(item.last_sli_state)}`}>{score}</span>
-            {when ? <span className="ig-cell-meta">{when}</span> : null}
+            {when ? <span className="ig-cell-meta"><RelativeTime value={when} /></span> : null}
             <button
               type="button"
               className="svc-eval__run"
@@ -301,7 +453,7 @@ export default function ServiceInventoryPage() {
     },
     {
       id: 'tickets',
-      header: 'Tickets',
+      header: 'Requests',
       width: '10.5rem',
       cell: (item) => (
         <div className="runbooks__action-row">
@@ -311,44 +463,61 @@ export default function ServiceInventoryPage() {
       ),
     },
   ], [evaluatingId, router.query]);
+  const visibleColumns = useMemo(() => columns.filter((column) => !hiddenColumns.includes(column.id)), [columns, hiddenColumns]);
+
+  const openPreview = (item: ServiceRow) => {
+    rememberService({
+      id: item.id,
+      name: item.service,
+      project: item.project_name,
+      environment: item.environment,
+    });
+    setPreview(item);
+  };
 
   return (
     <DevOpsLayout>
       <Head>
         <title>Service inventory - OpsTrellis</title>
       </Head>
-      <div className="portal-page">
+      <div className="portal-page service-inventory-page">
         <div className="portal-page__header">
           <div>
             <span className="portal-page__eyebrow">Services</span>
             <h1 className="portal-page__title">Service inventory</h1>
-            <p className="portal-page__subtitle">Production services. Observability and findings stay on the service. Change and incident forms use this same list.</p>
+            <p className="portal-page__subtitle">{inventorySubtitle}</p>
+            <p className="service-inventory__status" role="status">
+              {`Registered services ${statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })} · Needs setup ${statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })} · Open findings ${statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}`}
+            </p>
           </div>
-          <Link href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</Link>
+          <ScopedLink href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</ScopedLink>
         </div>
-        {error ? <div className="alert alert-error">{error}</div> : null}
-        <section className="ops-minis" aria-label="Service inventory summary">
+        <section className="ops-minis service-inventory__summary" aria-label={`Service inventory summary: Registered services ${statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}, Needs setup ${statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })}, Open findings ${statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}`} aria-busy={loading}>
           <article className="ops-mini ops-mini--mint">
             <span>Registered services</span>
-            <strong>{loading || error ? 'Unknown' : items.length}</strong>
-            <small>Production inventory</small>
+            <strong>{statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}</strong>
+            <small>{loading ? 'Loading…' : inventoryHint}</small>
           </article>
           <article className="ops-mini ops-mini--lilac">
             <span>Needs setup</span>
-            <strong>{loading || error ? 'Unknown' : incompleteCount}</strong>
-            <small>Owner, repository, environment, or monitoring missing</small>
+            <strong>{statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })}</strong>
+            <small>{loading ? 'Loading…' : 'Owner, repository, environment, or monitoring missing'}</small>
           </article>
-          <Link href="/security/findings?open=1" className="ops-mini ops-mini--blue">
-            <span>Open findings</span>
-            <strong>{loading || error ? 'Unknown' : openFindings}</strong>
-            <small>Critical and warning on this inventory</small>
-          </Link>
+          <article className="ops-mini ops-mini--blue ops-mini--linked">
+            <ScopedLink href="/security/findings?open=1" className="ops-mini__link">
+              <span>Open findings</span>
+              <strong>{statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}</strong>
+              <small>{loading ? 'Loading…' : 'Critical and warning on this inventory'}</small>
+            </ScopedLink>
+          </article>
         </section>
+        {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadInventory()} /> : null}
+        {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
           <div className="portal-surface__header">
             <div>
-              <h2 className="portal-surface__title">Production catalogue</h2>
-              <p className="portal-surface__subtitle">Open a row for observability, findings, and configuration. Change and incident forms use this same list.</p>
+              <h2 className="portal-surface__title">{catalogueTitle}</h2>
+              <p className="portal-surface__subtitle">Open a row for observability, findings, and configuration.</p>
             </div>
           </div>
           <form className="svc-filters svc-filters--inventory" onSubmit={search}>
@@ -360,6 +529,7 @@ export default function ServiceInventoryPage() {
               Project
               <select className="input" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
                 <option value="">All projects</option>
+                {projectFilter && !selectedProject ? <option value={projectFilter}>Project {projectFilter}</option> : null}
                 {projects.map((project) => (
                   <option key={project.id} value={project.id}>{project.name || project.code}</option>
                 ))}
@@ -376,8 +546,16 @@ export default function ServiceInventoryPage() {
             </label>
             <label>
               Owner team
-              <select className="input" value={ownerTeamId} onChange={(event) => setOwnerTeamId(event.target.value)}>
-                <option value="">{teams.length ? 'All teams' : 'No teams'}</option>
+              <select
+                className="input"
+                value={ownerTeamId}
+                onChange={(event) => setOwnerTeamId(event.target.value)}
+                disabled={loading || (!teams.length && !ownerTeamId)}
+                aria-busy={loading}
+              >
+                <option value="">
+                  {loading ? 'Loading teams…' : teams.length ? 'All owner teams' : 'No owner teams available'}
+                </option>
                 {teams.map((team) => (
                   <option key={team.id} value={team.id}>{team.name}</option>
                 ))}
@@ -386,44 +564,96 @@ export default function ServiceInventoryPage() {
             <label>
               Findings
               <select className="input" value={findingsFilter} onChange={(event) => setFindingsFilter(event.target.value)}>
-                <option value="">All</option>
-                <option value="open">Open findings</option>
-                <option value="critical">Critical</option>
-                <option value="none">None recorded</option>
+                <option value="">Any findings</option>
+                <option value="open">Has open findings</option>
+                <option value="critical">Has critical findings</option>
+                <option value="none">No open findings</option>
               </select>
             </label>
             {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : <span />}
           </form>
+          <PageFilters chips={filterChips} onRemoveChip={removeChip} />
+          <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 0' }}>
+            <span className="ig-table-toolbar__count" role="status">
+              {loading ? 'Loading…' : `Showing ${rows.length} of ${scopedServices.length} service${scopedServices.length === 1 ? '' : 's'}`}
+            </span>
+            <ColumnChooser
+              storageKey={SERVICE_COLUMNS_STORAGE_KEY}
+              options={SERVICE_COLUMN_OPTIONS}
+              hidden={hiddenColumns}
+              onChange={setHiddenColumns}
+            />
+            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} onRefresh={() => void loadInventory()} label="Service inventory" />
+          </div>
+          {loadFailure && !loading ? null : (
           <div className="ig-legacy-table">
             <DataTable<ServiceRow>
               label="Service inventory"
-              columns={columns}
+              columns={visibleColumns}
               rows={rows}
               rowKey={(item) => item.id}
               loading={loading}
-              onRowOpen={(item) => {
-                rememberService({
-                  id: item.id,
-                  name: item.service,
-                  project: item.project_name,
-                  environment: item.environment,
-                });
-                void router.push(serviceDetailHref(item.id, router.query));
-              }}
+              activeKey={preview?.id ?? null}
+              rowVersion={(item) => `${item.last_sli_state || ''}:${item.open_critical || 0}:${item.open_warning || 0}:${item.last_evaluated_at || ''}`}
+              onRowOpen={openPreview}
               empty={
                 <EmptyState
+                  icon="◇"
                   title={filtering ? 'No services match these filters' : 'No production services yet'}
-                  body={filtering ? 'Clear filters to see the full inventory.' : 'Add a service to this inventory. Change and incident requests pick from this list.'}
-                  action={filtering ? undefined : (
-                    <Link href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary btn-sm">
+                  body={filtering ? 'Clear filters to see the full inventory.' : 'Add a service to this inventory.'}
+                  action={filtering ? (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>Clear filters</button>
+                  ) : (
+                    <ScopedLink href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary btn-sm">
                       Add service
-                    </Link>
+                    </ScopedLink>
                   )}
+                  learnMoreHref="/getting-started"
+                  learnMoreLabel="How the service inventory works"
                 />
               }
             />
           </div>
+          )}
         </section>
+        <InspectorDrawer
+          open={Boolean(preview)}
+          onClose={() => setPreview(null)}
+          resetKey={preview?.id}
+          label="Service preview"
+          eyebrow="Service"
+          title={preview?.service || 'Service'}
+          subtitle={preview ? [preview.project_name || 'Project unknown', preview.environment || 'Environment unknown', preview.team || 'Owner not assigned'].join(' · ') : undefined}
+          headerActions={preview ? <CopyButton value={preview.service} label="service name" /> : null}
+          footer={preview ? (
+            <div className="portal-page__actions">
+              <Link className="btn btn-secondary" href={serviceTicketHref('/changes/new', preview)}>New change</Link>
+              <Link className="btn btn-secondary" href={serviceTicketHref('/incidents/new', preview)}>New incident</Link>
+              <Link className="btn btn-primary" href={serviceDetailHref(preview.id, router.query)}>Open full page</Link>
+            </div>
+          ) : null}
+        >
+          {preview ? (
+            <div className="portal-stack">
+              {needsSetup(preview) ? <p>Setup incomplete. Resume from the service page.</p> : null}
+              <p>Repository: {(preview.repo || '').trim() || 'Not connected'}</p>
+              <p>Class: <ServiceClassBadge value={preview.criticality} /></p>
+              <p>
+                Findings:{' '}
+                {openFindingCount(preview)
+                  ? <ScopedLink href="/security/findings?open=1">{preview.open_critical || 0} critical / {preview.open_warning || 0} warning</ScopedLink>
+                  : 'No open findings'}
+              </p>
+              <p>
+                Last evaluation:{' '}
+                {preview.last_evaluated_at ? <RelativeTime value={preview.last_evaluated_at} /> : 'Not evaluated yet'}
+                {' · '}
+                {scoreDisplay({ state: preview.last_sli_state, availability_bps: preview.last_availability_bps })}
+              </p>
+              <p>{scheduleModeCopy(preview.schedule_minutes)}</p>
+            </div>
+          ) : null}
+        </InspectorDrawer>
       </div>
     </DevOpsLayout>
   );

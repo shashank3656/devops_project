@@ -45,7 +45,7 @@ func sendTeamsNotificationToWebhook(webhookURL, text string) {
 		log.Printf("[Teams] POST: %v", err)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
 		log.Printf("[Teams] status %d", resp.StatusCode)
 	}

@@ -199,6 +199,38 @@ export function incidentStateValue(value: string): string {
   }
 }
 
+export const INCIDENT_LIFECYCLE_STEPS = [
+  { id: 'new', label: 'New' },
+  { id: 'acknowledged', label: 'Acknowledged' },
+  { id: 'investigating', label: 'Investigating' },
+  { id: 'monitoring', label: 'Monitoring' },
+  { id: 'resolved', label: 'Resolved' },
+  { id: 'closed', label: 'Closed' },
+];
+
+export function incidentLifecycleStep(value: string): string {
+  switch (String(value || '').toLowerCase()) {
+    case 'acknowledged':
+      return 'acknowledged';
+    case 'investigating':
+    case 'mitigating':
+    case 'in_progress':
+    case 'on_hold':
+    case 'hold':
+      return 'investigating';
+    case 'monitoring':
+      return 'monitoring';
+    case 'resolved':
+      return 'resolved';
+    case 'closed':
+    case 'cancelled':
+    case 'canceled':
+      return 'closed';
+    default:
+      return 'new';
+  }
+}
+
 export function incidentCanFinish(value: string): boolean {
   const key = incidentStateValue(value);
   return key !== 'closed' && key !== 'cancelled';

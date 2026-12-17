@@ -62,6 +62,34 @@ export default function NewCertificateAssetPage() {
   }, [router.isReady, router.query]);
 
   useEffect(() => {
+    if (!router.isReady) return;
+    const raw = router.query.service_id;
+    const serviceId = Array.isArray(raw) ? raw[0] : raw;
+    if (!serviceId || !/^\d+$/.test(serviceId)) return;
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token) return;
+    let cancel = false;
+    fetch(`${apiUrl}/api/devops/services/${serviceId}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (cancel || !body) return;
+        const row = body.service && typeof body.service === 'object' ? body.service : body;
+        const name = typeof row.service === 'string' ? row.service.trim() : '';
+        if (name) setService(name);
+        if (!projectId && typeof row.project_id === 'number' && row.project_id > 0) {
+          setProjectId(String(row.project_id));
+        }
+        if (!environment && typeof row.environment === 'string' && row.environment.trim()) {
+          setEnvironment(row.environment.trim());
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [apiUrl, environment, projectId, router.isReady, router.query.service_id]);
+
+  useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } })

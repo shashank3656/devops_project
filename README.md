@@ -7,7 +7,7 @@
 
 OpsTrellis is the control plane for **infrastructure requests**, **approvals**, **application deploys**, **on-call**, **IAM access**, **maintenance windows**, and **post-release health**.
 
-One portal (`devops-frontend`). One Go API. One Postgres record for a request, a Change Request (`CHG…`), an Incident (`INC…`), a Problem, or a Maintenance window (`MNT…`). IAM access requests (`AR-…`) stay in memory until the API restarts.
+One portal (`devops-frontend`). One Go API. One Postgres record for a request, a Change Request (`CHG…`), an Incident (`INC…`), a Problem, a Maintenance window (`MNT…`), or an IAM access request (`AR-…`, with timeline and audit events).
 
 The display name is **OpsTrellis**. GitHub check IDs still use `OpsTrellis/*`.
 
@@ -94,7 +94,7 @@ Requesters, operators, managers, and admins share this shell. Grants hide the se
 
 | Feature | How it works |
 | --- | --- |
-| Login / signup / verify / 2FA / reset | Account lives in Postgres. Token stored as `token`. Must be on a team to use the app. |
+| Login / verify / 2FA / reset | No public Sign up page. Admins create accounts under Portal Access. Token stored as `token`. Must be on a team to use the app. |
 | New request | Catalog of golden paths first. Form is a separate page. `POST /api/request`. Cost estimate + guardrail before submit. |
 | My requests | Status: pending manager → pending DevOps → in progress → done. Team leads see a manager-approval badge. |
 | Projects / teams | Only projects the user can see. Team leads can add members. |
@@ -218,12 +218,10 @@ Auth: User / Admin / DevOps send `Authorization: Bearer …`. Admin may send `X-
 
 ```text
 devops_project/
-├── frontend/             User portal
-├── admin-frontend/       Admin portal
-├── devops-frontend/      DevOps portal
+├── devops-frontend/      OpsTrellis portal (Next.js, :3002)
 ├── shared-ui/            Shared ScopeBar, theme, widgets
 ├── backend/              Go API  (tests in backend/test/, run: make test)
-├── config/               .env  (do not commit secrets)
+├── config/               .env (+ prod-ca-2021.crt for managed Postgres TLS)
 ├── docs/
 │   ├── FEATURES.md       All features and how they work
 │   ├── API.md            Full API reference
@@ -231,6 +229,8 @@ devops_project/
 ├── helm/
 └── docker-compose.yml
 ```
+
+There is a single portal app: `devops-frontend/`. The older `frontend/` and `admin-frontend/` trees are not in this repo.
 
 ---
 
@@ -242,9 +242,7 @@ make env-sync
 docker-compose --profile dev up -d --build
 ```
 
-- User — http://localhost:3000
-- Admin — http://localhost:3001
-- DevOps — http://localhost:3002
+- Portal — http://localhost:3002
 - API — http://localhost:8080
 
 ```bash
@@ -255,8 +253,10 @@ make compose-down
 
 From `backend/`: `make test`. Rebuild or redeploy after UI/API changes.
 
+For managed Postgres TLS, point `DB_SSLROOTCERT` at `config/prod-ca-2021.crt` (public Supabase Root 2021 CA). Compose mounts it into the API container at `/app/certs/prod-ca-2021.crt`.
+
 ---
 
 ## License
 
-This repository does not currently include a published license file.
+MIT — see [LICENSE](./LICENSE).

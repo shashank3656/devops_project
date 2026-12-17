@@ -239,7 +239,7 @@ func listSecurityFindingsFromDB(reportID int) ([]securityReportFinding, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var items []securityReportFinding
 	for rows.Next() {
 		var item securityReportFinding
@@ -265,7 +265,7 @@ func listSecurityReportsFromDB(projectID int) ([]securityReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := make([]securityReport, 0)
 	for rows.Next() {
 		var item securityReport

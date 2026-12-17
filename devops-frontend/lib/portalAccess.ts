@@ -81,6 +81,7 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/cloud-resources', key: 'cloud-inventory' },
   { prefix: '/promotions', key: 'releases' },
   { prefix: '/dashboard', key: 'overview' },
+  { prefix: '/getting-started', key: 'overview' },
   { prefix: '/my-work', key: 'my-work' },
   { prefix: '/service-desk', key: 'service-desk' },
   { prefix: '/incidents', key: 'incidents' },
@@ -107,6 +108,7 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/connectivity', key: 'connectivity' },
   { prefix: '/cleanup', key: 'cleanup' },
   { prefix: '/cost', key: 'cost' },
+  { prefix: '/operations/freezes', key: 'freezes' },
   { prefix: '/operations/webhooks', key: 'webhooks' },
   { prefix: '/integrations/jira', key: 'jira' },
   { prefix: '/integrations', key: 'integrations' },
@@ -184,7 +186,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'my-teams', true)) prefixes.push('/my-teams');
   }
   if (grants.daily) {
-    if (pageOn(grants, 'overview', true)) prefixes.push('/dashboard');
+    if (pageOn(grants, 'overview', true)) prefixes.push('/dashboard', '/getting-started');
     if (pageOn(grants, 'my-work', true)) prefixes.push('/my-work');
     if (pageOn(grants, 'service-desk', true)) prefixes.push('/service-desk');
     if (pageOn(grants, 'incidents', true)) prefixes.push('/incidents');
@@ -204,6 +206,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'external-status', true)) prefixes.push('/external-status');
     if (pageOn(grants, 'k8s-failures', true)) prefixes.push('/k8s-failures');
     if (pageOn(grants, 'maintenance', true)) prefixes.push('/maintenance');
+    if (pageOn(grants, 'freezes', true)) prefixes.push('/operations/freezes');
     if (pageOn(grants, 'reports', true)) prefixes.push('/reports-automation');
     if (pageOn(grants, 'webhooks', true)) prefixes.push('/operations/webhooks');
     if (pageOn(grants, 'jira', true)) prefixes.push('/integrations/jira');

@@ -1074,8 +1074,7 @@ func deprovisionMissingSSOUsers(provider string, externalIDs map[string]struct{}
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	type candidate struct {
 		UserID     int
 		ExternalID string
@@ -1379,8 +1378,7 @@ func loadSSOAuditEntries(limit int) ([]ssoAuditEntry, error) {
 		}
 		return nil, err
 	}
-	defer rows.Close()
-
+	defer func() { _ = rows.Close() }()
 	entries := []ssoAuditEntry{}
 	for rows.Next() {
 		var item ssoAuditEntry

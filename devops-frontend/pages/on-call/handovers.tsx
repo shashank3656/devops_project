@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
+import { preferredOnCallTimezone } from '../../lib/onCallMonth';
+import { statTileValue } from '../../lib/statDisplay';
 
 const TOKEN_KEY = 'devops_token';
 const TIMEZONES = ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Kolkata', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney'];
@@ -53,7 +55,7 @@ export default function OnCallHandoversPage() {
   const [teamId, setTeamId] = useState('');
   const [state, setState] = useState('');
   const [waiting, setWaiting] = useState(false);
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
+  const [timezone, setTimezone] = useState(() => preferredOnCallTimezone(TIMEZONES));
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
@@ -61,6 +63,7 @@ export default function OnCallHandoversPage() {
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
@@ -71,6 +74,7 @@ export default function OnCallHandoversPage() {
   }, [apiUrl]);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     setLoading(true);
@@ -118,7 +122,7 @@ export default function OnCallHandoversPage() {
         setError(typeof data.error === 'string' ? data.error : 'The draft could not be generated.');
         return;
       }
-      setNote('Draft generated from the current roster, including approved covers. Missing sources stay Partial.');
+      setNote('Draft generated from the current roster, including approved covers.');
       setRefresh((value) => value + 1);
     } catch {
       setError('The draft could not be generated.');
@@ -135,7 +139,7 @@ export default function OnCallHandoversPage() {
           <div>
             <span className="portal-page__eyebrow">Operations</span>
             <h1 className="portal-page__title">Handovers</h1>
-            <p className="portal-page__subtitle">Incoming responders get a reviewed snapshot of open work. Acknowledgement can reassign open incidents when that option is on. Empty collection is Partial, never “nothing to hand over.”</p>
+            <p className="portal-page__subtitle">Incoming responders get a reviewed snapshot of open work. Acknowledgement can reassign open incidents when that option is on.</p>
           </div>
           <div className="portal-page__actions">
             <Link href="/on-call" className="btn btn-secondary">Roster</Link>
@@ -149,12 +153,12 @@ export default function OnCallHandoversPage() {
         ) : null}
         {note ? <div className="alert alert-success">{note}</div> : null}
 
-        <section className="portal-surface">
+        <section className="portal-surface" aria-busy={loading}>
           <div className="portal-pill-row">
-            <span className="portal-pill">Awaiting acknowledgement {summary.awaiting_acknowledgement}</span>
-            <span className="portal-pill">Overdue {summary.overdue}</span>
-            <span className="portal-pill">Critical open items {summary.critical_open_items}</span>
-            <span className="portal-pill">Missing owners {summary.missing_owners}</span>
+            <span className="portal-pill">Awaiting acknowledgement {statTileValue(loading, summary.awaiting_acknowledgement)}</span>
+            <span className="portal-pill">Overdue {statTileValue(loading, summary.overdue)}</span>
+            <span className="portal-pill">Critical open items {statTileValue(loading, summary.critical_open_items)}</span>
+            <span className="portal-pill">Missing owners {statTileValue(loading, summary.missing_owners)}</span>
           </div>
         </section>
 
@@ -193,7 +197,7 @@ export default function OnCallHandoversPage() {
               <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>
             </div>
           </form>
-          <p className="access-hint">A shift ends at 00:00 in the selected timezone. Generate uses the roster and approved covers. Manual notes stay separate from collected facts.</p>
+          <p className="access-hint">A shift ends at 00:00 in the selected timezone. Generate uses the roster and approved covers.</p>
         </section>
 
         <section className="portal-surface portal-surface--table">

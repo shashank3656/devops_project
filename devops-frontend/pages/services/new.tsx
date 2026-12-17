@@ -59,6 +59,8 @@ export default function NewServiceMapPage() {
   const [escalationRoute, setEscalationRoute] = useState('');
   const [runbookURL, setRunbookURL] = useState('');
   const [teams, setTeams] = useState<OwnerTeam[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [teamsLoading, setTeamsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const submitLock = useRef(false);
   const saveIntent = useRef<'draft' | 'active'>('active');
@@ -67,9 +69,16 @@ export default function NewServiceMapPage() {
   const { allowLeave } = useUnsavedChanges(dirty);
 
   useEffect(() => {
+    if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-    if (!token) return;
+    if (!token) {
+      setProjectsLoading(false);
+      setTeamsLoading(false);
+      return;
+    }
     const headers = { Authorization: `Bearer ${token}` };
+    setTeamsLoading(true);
+    setProjectsLoading(true);
     Promise.all([
       fetch(`${apiUrl}/api/devops/my-teams`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
       fetch(`${apiUrl}/api/devops/project-options`, { headers }).then((res) => (res.ok ? res.json() : {})).catch(() => ({})),
@@ -79,7 +88,8 @@ export default function NewServiceMapPage() {
         [...readTeams(mine), ...readTeams(options)].forEach((item) => byId.set(item.id, item));
         setTeams([...byId.values()].sort((left, right) => left.name.localeCompare(right.name)));
       })
-      .catch(() => setTeams([]));
+      .catch(() => setTeams([]))
+      .finally(() => setTeamsLoading(false));
     fetch(`${apiUrl}/api/devops/projects`, { headers })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
@@ -95,7 +105,8 @@ export default function NewServiceMapPage() {
             .filter((item: ProjectOption) => item.id > 0),
         );
       })
-      .catch(() => undefined);
+      .catch(() => setProjects([]))
+      .finally(() => setProjectsLoading(false));
   }, [apiUrl]);
 
   useEffect(() => {
@@ -189,7 +200,7 @@ export default function NewServiceMapPage() {
         kind: 'Service',
         id: saved.service || service.trim(),
         status: saveIntent.current === 'draft' ? 'incomplete draft' : 'active',
-        next: saved.id ? `Open service #${saved.id} to confirm owner, support, findings, and monitoring. Health stays Unknown until monitors are evaluated.` : 'Confirm the owner and monitoring links. Health stays Unknown until those links exist.',
+        next: saved.id ? `Open service #${saved.id} to confirm owner, support, findings, and monitoring.` : 'Confirm the owner and monitoring links.',
         href: saved.id ? `/services/${saved.id}?tab=configuration` : scopeListHref('/services', router.query),
       });
       await router.push(saved.id ? `/services/${saved.id}?tab=configuration` : scopeListHref('/services', router.query));
@@ -213,7 +224,7 @@ export default function NewServiceMapPage() {
             <span className="portal-page__eyebrow">Service inventory</span>
             <h1 className="portal-page__title">Add service</h1>
             <p className="portal-page__subtitle">
-              Required setup is owner, repository, environment, monitoring, then on-call. Optional integrations stay on the service after save.
+              Required setup is service name, project, environment, owner team, repository, monitoring, then on-call. Optional integrations stay on the service after save.
             </p>
           </div>
           <Link href={scopeListHref('/services', router.query)} className="btn btn-secondary">Back to inventory</Link>
@@ -223,9 +234,11 @@ export default function NewServiceMapPage() {
           <form onSubmit={(event) => void submit(event)} onChange={() => setDirty(true)}>
             <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
             <ol className="ops-ready__steps form-section__copy">
+              <li>Service name</li>
+              <li>Project</li>
+              <li>Environment</li>
               <li>Owner / team</li>
               <li>Repository</li>
-              <li>Environment</li>
               <li>Monitoring</li>
               <li>On-call, after save</li>
             </ol>
@@ -239,8 +252,16 @@ export default function NewServiceMapPage() {
                 </label>
                 <label className="label">
                   Project
-                  <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                    <option value="">No project</option>
+                  <select
+                    className="input"
+                    value={projectId}
+                    onChange={(e) => setProjectId(e.target.value)}
+                    disabled={projectsLoading}
+                    aria-busy={projectsLoading}
+                  >
+                    <option value="">
+                      {projectsLoading ? 'Loading projects…' : projects.length ? 'Select a project' : 'No projects yet'}
+                    </option>
                     {projects.map((project) => (
                       <option key={project.id} value={project.id}>
                         {project.name} ({project.code})
@@ -248,6 +269,9 @@ export default function NewServiceMapPage() {
                     ))}
                   </select>
                 </label>
+                {!projectsLoading && !projects.length ? (
+                  <p className="access-hint">No projects yet · <Link href="/projects/new">Create one</Link></p>
+                ) : null}
                 <label className="label">
                   Monitored environment
                   <input className="input" value="Production" readOnly />
@@ -262,8 +286,16 @@ export default function NewServiceMapPage() {
                 </label>
                 <label className="label">
                   Service owner team
-                  <select className="input" value={team} onChange={(e) => setTeam(e.target.value)} disabled={teams.length === 0}>
-                    <option value="">{teams.length ? 'Select an owner team' : 'No teams'}</option>
+                  <select
+                    className="input"
+                    value={team}
+                    onChange={(e) => setTeam(e.target.value)}
+                    disabled={teamsLoading || teams.length === 0}
+                    aria-busy={teamsLoading}
+                  >
+                    <option value="">
+                      {teamsLoading ? 'Loading teams…' : teams.length ? 'Select an owner team' : 'No teams'}
+                    </option>
                     {teams.map((item) => (
                       <option key={item.id} value={item.name}>{item.name}</option>
                     ))}
@@ -277,7 +309,7 @@ export default function NewServiceMapPage() {
             </fieldset>
             <fieldset className="form-section">
               <legend className="form-section__title">Monitoring</legend>
-              <p className="form-section__copy">Required to finish setup. Health stays Unknown until a dashboard or metrics endpoint is evaluated.</p>
+              <p className="form-section__copy">Add a dashboard or metrics endpoint so we can check health.</p>
               <div className="portal-form-grid">
                 <label className="label">
                   Grafana UID
@@ -299,7 +331,7 @@ export default function NewServiceMapPage() {
             </fieldset>
             <details className="onboard-advanced" open={Boolean(supportTeam || escalationRoute || runbookURL) || undefined}>
               <summary>Optional integrations</summary>
-              <p className="form-section__copy">Support, escalation, and runbook stay on the service. They are not required to finish setup and are not a health signal.</p>
+              <p className="form-section__copy">Optional. You can add these later.</p>
               <div className="portal-form-grid">
                 <label className="label">
                   Support team

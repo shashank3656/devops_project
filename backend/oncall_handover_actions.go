@@ -357,7 +357,7 @@ func remindDueHandoverDrafts(now time.Time) int {
 		return 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seen := map[int]bool{}
 	count := 0
 	for rows.Next() {
@@ -398,7 +398,7 @@ func escalateOverdueHandovers(now time.Time) int {
 		return 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	seen := map[int]bool{}
 	count := 0
 	for rows.Next() {
@@ -428,18 +428,20 @@ func generateDueHandoverDrafts(now time.Time) int {
 		return 0
 	}
 	rows, cancel, err := queryRowsWithTimeout(`
-		SELECT DISTINCT t.id, COALESCE(p.project_id, 0), COALESCE(s.timezone, 'Asia/Kolkata'),
+		SELECT DISTINCT t.id, COALESCE(p.project_id, 0),
+		       COALESCE(NULLIF(settings.timezone, ''), NULLIF(s.timezone, ''), 'UTC'),
 		       COALESCE(s.handover_remind_minutes, 30), COALESCE(s.handover_escalate_minutes, 15)
 		FROM oncall_roster r
 		INNER JOIN teams t ON t.id = r.team_id
 		LEFT JOIN project_oncall_teams p ON p.team_id = t.id
 		LEFT JOIN oncall_schedules s ON s.team_id = t.id AND s.project_id = p.project_id
+		LEFT JOIN oncall_team_settings settings ON settings.team_id = t.id
 	`)
 	if err != nil {
 		return 0
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	count := 0
 	seen := map[string]bool{}
 	for rows.Next() {
@@ -448,9 +450,7 @@ func generateDueHandoverDrafts(now time.Time) int {
 		if err := rows.Scan(&teamID, &projectID, &timezone, &remind, &escalate); err != nil {
 			continue
 		}
-		if !oncallTimezoneAllowed(timezone) {
-			timezone = "Asia/Kolkata"
-		}
+		timezone = resolveOncallTimezone(projectID, teamID, timezone)
 		loc := handoverLocation(timezone)
 		local := now.In(loc)
 		boundary := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, 1)

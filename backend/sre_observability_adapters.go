@@ -78,7 +78,7 @@ func defaultMonitoringHTTPGet(rawURL, authorization string, extra http.Header) (
 	if err != nil {
 		return monitoringHTTPResponse{}, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	return monitoringHTTPResponse{Status: res.StatusCode, Body: body}, nil
 }

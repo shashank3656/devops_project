@@ -88,7 +88,7 @@ func expireVulnExceptions() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	type row struct{ ID, FindingID int }
 	items := []row{}
 	for rows.Next() {
@@ -117,7 +117,7 @@ func notifyDueVulnFindings() {
 		return
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	now := time.Now().UTC()
 	for rows.Next() {
 		var id int

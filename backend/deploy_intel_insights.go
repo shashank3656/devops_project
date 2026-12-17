@@ -156,7 +156,7 @@ func listDeployFrequencyBuckets(owner, name string, weeks int) ([]deployFrequenc
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]deployFrequencyBucket, 0)
 	for rows.Next() {
 		var bucket deployFrequencyBucket

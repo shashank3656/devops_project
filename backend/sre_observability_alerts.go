@@ -163,7 +163,7 @@ func listMonitorAlertEpisodes(serviceID int, environment string) []map[string]an
 		return out
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id, seq, incidentID int
 		var fingerprint, status, severity, title string

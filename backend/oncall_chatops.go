@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,14 +23,19 @@ type oncallRotation struct {
 }
 
 type deploymentFreeze struct {
-	ID          int       `json:"id"`
-	ProjectID   *int      `json:"project_id,omitempty"`
-	ProjectName string    `json:"project_name,omitempty"`
-	Environment string    `json:"environment"`
-	Reason      string    `json:"reason"`
-	StartsAt    time.Time `json:"starts_at"`
-	EndsAt      time.Time `json:"ends_at"`
-	Active      bool      `json:"active"`
+	ID            int       `json:"id"`
+	ProjectID     *int      `json:"project_id,omitempty"`
+	ProjectName   string    `json:"project_name,omitempty"`
+	Environment   string    `json:"environment"`
+	Reason        string    `json:"reason"`
+	StartsAt      time.Time `json:"starts_at"`
+	EndsAt        time.Time `json:"ends_at"`
+	Active        bool      `json:"active"`
+	Upcoming      bool      `json:"upcoming,omitempty"`
+	Past          bool      `json:"past,omitempty"`
+	CreatedBy     *int      `json:"created_by,omitempty"`
+	CreatedByName string    `json:"created_by_name,omitempty"`
+	Services      string    `json:"services,omitempty"`
 }
 
 func devopsOncallHandler(w http.ResponseWriter, r *http.Request) {
@@ -78,15 +84,30 @@ func devopsFreezesHandler(w http.ResponseWriter, r *http.Request) {
 		handleOptions(w, r)
 		return
 	}
-	userID, ok := requireDevopsManager(w, r)
-	if !ok {
-		return
-	}
 	switch r.Method {
 	case http.MethodGet:
+		// Any signed-in devops user can see freezes (banner/list); create stays manager-only (SHA-53).
+		if _, ok := requireDevopsUser(w, r); !ok {
+			return
+		}
+		projectID := 0
+		if raw := strings.TrimSpace(r.URL.Query().Get("project_id")); raw != "" {
+			if n, err := strconv.Atoi(raw); err == nil {
+				projectID = n
+			}
+		}
+		env := strings.TrimSpace(r.URL.Query().Get("environment"))
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "freezes": listDeploymentFreezes(), "active_reason": activeFreezeReason()})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":        "ok",
+			"freezes":       listDeploymentFreezesFiltered(projectID, env),
+			"active_reason": activeFreezeReason(),
+		})
 	case http.MethodPost:
+		userID, ok := requireDevopsManager(w, r)
+		if !ok {
+			return
+		}
 		var body struct {
 			ProjectID   *int   `json:"project_id"`
 			Environment string `json:"environment"`
@@ -360,31 +381,72 @@ func listOncallRotations() []oncallRotation {
 	return out
 }
 
+func freezeServiceCoverage(reason string) string {
+	trimmed := strings.TrimSpace(reason)
+	if !isSLOFreezeReason(trimmed) {
+		return "All services"
+	}
+	identity := sloFreezeIdentityFromReason(trimmed)
+	rest := strings.TrimSpace(strings.TrimPrefix(strings.ToLower(identity), sloFreezeReasonPrefix))
+	if rest == "" {
+		return "All services"
+	}
+	service := rest
+	if i := strings.Index(rest, "/"); i >= 0 {
+		service = strings.TrimSpace(rest[:i])
+	}
+	if service == "" {
+		return "All services"
+	}
+	return service
+}
+
 func listDeploymentFreezes() []deploymentFreeze {
+	return listDeploymentFreezesFiltered(0, "")
+}
+
+func listDeploymentFreezesFiltered(projectID int, environment string) []deploymentFreeze {
 	out := []deploymentFreeze{}
 	if DB == nil {
 		return out
 	}
 	rows, err := DB.Query(`
-		SELECT f.id, f.project_id, COALESCE(p.name, ''), f.environment, f.reason, f.starts_at, f.ends_at
+		SELECT f.id, f.project_id, COALESCE(p.name, ''), f.environment, f.reason, f.starts_at, f.ends_at,
+		       f.created_by, COALESCE(u.username, '')
 		FROM deployment_freezes f
 		LEFT JOIN projects p ON p.id = f.project_id
+		LEFT JOIN users u ON u.id = f.created_by
 		ORDER BY f.starts_at DESC
-		LIMIT 20
+		LIMIT 100
 	`)
 	if err != nil {
 		return out
 	}
 	defer func() { _ = rows.Close() }()
 	now := time.Now()
+	envFilter := strings.ToLower(strings.TrimSpace(environment))
 	for rows.Next() {
 		var item deploymentFreeze
-		var projectID *int
-		if err := rows.Scan(&item.ID, &projectID, &item.ProjectName, &item.Environment, &item.Reason, &item.StartsAt, &item.EndsAt); err != nil {
+		var projectIDVal *int
+		var createdBy *int
+		if err := rows.Scan(&item.ID, &projectIDVal, &item.ProjectName, &item.Environment, &item.Reason, &item.StartsAt, &item.EndsAt, &createdBy, &item.CreatedByName); err != nil {
 			continue
 		}
-		item.ProjectID = projectID
+		item.ProjectID = projectIDVal
+		item.CreatedBy = createdBy
+		item.Services = freezeServiceCoverage(item.Reason)
 		item.Active = !now.Before(item.StartsAt) && !now.After(item.EndsAt)
+		item.Upcoming = now.Before(item.StartsAt)
+		item.Past = now.After(item.EndsAt)
+		if projectID > 0 && item.ProjectID != nil && *item.ProjectID != projectID {
+			continue
+		}
+		if envFilter != "" {
+			itemEnv := strings.ToLower(strings.TrimSpace(item.Environment))
+			if itemEnv != "" && itemEnv != envFilter && !(strings.HasPrefix(envFilter, "prod") && strings.HasPrefix(itemEnv, "prod")) {
+				continue
+			}
+		}
 		out = append(out, item)
 	}
 	return out

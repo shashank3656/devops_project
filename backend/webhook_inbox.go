@@ -337,7 +337,7 @@ func saveInboxReceiptToDB(receipt inboxReceipt) (inboxAcceptView, error) {
 	if err != nil {
 		return inboxAcceptView{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var inboxID int
 	err = tx.QueryRow(`
 		INSERT INTO webhook_inbox (

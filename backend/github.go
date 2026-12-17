@@ -177,15 +177,22 @@ func createGitHubPROn(identity gitHubRepoIdentity, branchName, filePath string, 
 }
 
 func buildInfrastructurePRTitleAndBody(branchName, filePath, applicationID string) (string, string) {
+	team := extractTeamFromBranch(branchName)
+	env := extractEnvFromBranch(branchName)
+	service := extractServiceFromBranch(branchName)
+	cloud := extractCloudFromBranch(branchName)
+	subject := firstNonEmpty(service, cloud, "infrastructure")
+	envLabel := firstNonEmpty(env, "unknown")
 	bodyStr := fmt.Sprintf("Auto-generated infrastructure request\n\n**Team:** %s\n**Environment:** %s\n**File:** %s",
-		extractTeamFromBranch(branchName), extractEnvFromBranch(branchName), filePath)
+		team, envLabel, filePath)
 	if applicationID != "" {
 		bodyStr = fmt.Sprintf("Auto-generated infrastructure request\n\n**Application ID:** %s\n**Team:** %s\n**Environment:** %s\n**File:** %s",
-			applicationID, extractTeamFromBranch(branchName), extractEnvFromBranch(branchName), filePath)
+			applicationID, team, envLabel, filePath)
 	}
-	title := fmt.Sprintf("Infrastructure: %s", branchName)
+	// Human title: service + single env. Application ID stays in the body, not as the subject.
+	title := fmt.Sprintf("Onboard %s in %s", subject, envLabel)
 	if applicationID != "" {
-		title = fmt.Sprintf("Infrastructure: %s [%s]", branchName, applicationID)
+		title = fmt.Sprintf("Onboard %s in %s [%s]", subject, envLabel, applicationID)
 	}
 	return title, bodyStr
 }
@@ -816,13 +823,33 @@ func extractTeamFromBranch(branchName string) string {
 	return branchName
 }
 
+func extractCloudFromBranch(branchName string) string {
+	parts := strings.Split(branchName, "/")
+	// project/{project}/{team}/{cloud}/{env}/{service}/{request}
+	if len(parts) >= 7 && strings.EqualFold(parts[0], "project") {
+		return parts[3]
+	}
+	return ""
+}
+
 func extractEnvFromBranch(branchName string) string {
 	parts := strings.Split(branchName, "/")
+	if len(parts) >= 7 && strings.EqualFold(parts[0], "project") {
+		return parts[4]
+	}
 	if len(parts) >= 6 && strings.EqualFold(parts[0], "project") {
 		return parts[4]
 	}
 	if len(parts) > 1 {
 		return parts[1]
+	}
+	return ""
+}
+
+func extractServiceFromBranch(branchName string) string {
+	parts := strings.Split(branchName, "/")
+	if len(parts) >= 7 && strings.EqualFold(parts[0], "project") {
+		return parts[5]
 	}
 	return ""
 }

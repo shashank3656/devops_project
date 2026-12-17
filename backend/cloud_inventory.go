@@ -33,6 +33,10 @@ func seedCloudResourceInventoryDemo() {
 	if DB == nil {
 		return
 	}
+	// Demo inventory belongs in non-production only — never seed into a production runtime.
+	if isProductionRuntime() {
+		return
+	}
 	var count int
 	if err := DB.QueryRow(`SELECT COUNT(*) FROM cloud_resources`).Scan(&count); err != nil || count > 0 {
 		return

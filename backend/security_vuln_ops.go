@@ -259,7 +259,7 @@ func listVulnPolicyEvents(repoID int) []vulnPolicyEvent {
 		return []vulnPolicyEvent{}
 	}
 	defer cancel()
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []vulnPolicyEvent{}
 	for rows.Next() {
 		var item vulnPolicyEvent

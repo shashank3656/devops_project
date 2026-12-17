@@ -68,5 +68,13 @@ func blastRadiusForService(service, repo, environment string, projectID *int) []
 }
 
 func blastRadiusForChange(item changeRequestRecord) []string {
-	return blastRadiusForService(item.Service, item.Repo, item.Environment, item.ProjectID)
+	out := blastRadiusForService(item.Service, item.Repo, item.Environment, item.ProjectID)
+	// Declared depends_on edges: services (and owning teams) downstream of this one.
+	return append(out, formatDownstreamBlastRadius(downstreamServices(item.Service, 3))...)
+}
+
+// downstreamImpactForService returns structured downstream services plus the owning teams to notify.
+func downstreamImpactForService(service string) map[string]any {
+	items := downstreamServices(service, 3)
+	return map[string]any{"services": items, "owning_teams": downstreamOwningTeams(items)}
 }

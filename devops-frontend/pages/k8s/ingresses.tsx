@@ -155,7 +155,7 @@ export default function DevOpsK8sIngressesPage() {
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
           actions={
             <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-              {loading ? 'Refreshing...' : 'Refresh'}
+              {loading ? 'Refreshing…' : 'Refresh'}
             </button>
           }
         >
@@ -244,10 +244,10 @@ export default function DevOpsK8sIngressesPage() {
                   value={environment}
                   onChange={(event) => setEnvironment(event.target.value)}
                 >
-                  <option value="">All environments</option>
+                  <option value="">All envs</option>
                   {(overview?.environments || []).map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

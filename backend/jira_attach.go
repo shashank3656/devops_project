@@ -42,7 +42,7 @@ func jiraAttachHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		writeAPIError(w, r, http.StatusBadRequest, "a file is required", err)
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	if header.Size > jiraAttachMaxBytes {
 		writeAPIError(w, r, http.StatusBadRequest, "attachments are limited to 10 MB", nil)
 		return
@@ -90,7 +90,7 @@ func jiraAttachHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		return
 	}
 	insertJiraAudit(space.ConnectionID, userID, "attach", "", 0, cloudID, issueID, "ok", name)
-	writeJSONResponse(w, http.StatusOK, map[string]any{
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
 		"status":        "ok",
 		"attachment_id": id,
 		"filename":      name,

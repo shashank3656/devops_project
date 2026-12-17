@@ -41,7 +41,7 @@ export default function DevOpsForgotPassword() {
   return (
     <>
       <Head>
-        <title>Forgot Password - OpsTrellis</title>
+        <title>Forgot password · OpsTrellis</title>
       </Head>
       <div className="login-page">
         <div className="login-page__left">

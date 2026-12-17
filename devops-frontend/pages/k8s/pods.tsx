@@ -146,7 +146,7 @@ export default function DevOpsK8sPodsPage() {
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
           actions={
             <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-              {loading ? 'Refreshing...' : 'Refresh'}
+              {loading ? 'Refreshing…' : 'Refresh'}
             </button>
           }
         >
@@ -224,10 +224,10 @@ export default function DevOpsK8sPodsPage() {
               <label className="k8s-filterbar__field">
                 <span className="k8s-filterbar__label">Environment</span>
                 <select className="input k8s-filterbar__input" value={environment} onChange={(event) => setEnvironment(event.target.value)}>
-                  <option value="">All environments</option>
+                  <option value="">All envs</option>
                   {(data?.environments || []).map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

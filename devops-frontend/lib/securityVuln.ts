@@ -1,4 +1,5 @@
 import { buildPortalApiUrl, portalFetch } from '@infragate/ui';
+import { navigateTo } from './navigate';
 
 export type VulnTab = 'services' | 'advisories' | 'findings' | 'remediation' | 'campaigns' | 'history' | 'sources' | 'configuration' | 'comparisons' | 'new-deps';
 
@@ -202,7 +203,7 @@ export function lifecycleLabel(value: string): string {
 export async function vulnRequest(apiUrl: string, path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' = 'GET', body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('devops_token') : '';
   if (!token) {
-    if (typeof window !== 'undefined') window.location.assign('/login');
+    if (typeof window !== 'undefined') navigateTo('/login');
     return { status: 401, body: {} };
   }
   const response = await portalFetch(buildPortalApiUrl(apiUrl, path), {
@@ -214,7 +215,7 @@ export async function vulnRequest(apiUrl: string, path: string, method: 'GET' | 
     body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
   });
   const payload = await response.json().catch(() => ({}));
-  if (response.status === 401 && typeof window !== 'undefined') window.location.assign('/login');
+  if (response.status === 401 && typeof window !== 'undefined') navigateTo('/login');
   return { status: response.status, body: payload && typeof payload === 'object' ? payload as Record<string, unknown> : {} };
 }
 

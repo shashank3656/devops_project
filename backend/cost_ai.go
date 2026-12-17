@@ -255,7 +255,7 @@ func listCostAIProofs(userID int) []costAIProof {
 	if err != nil {
 		return []costAIProof{}
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []costAIProof{}
 	for rows.Next() {
 		var item costAIProof

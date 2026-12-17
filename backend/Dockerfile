@@ -1,6 +1,6 @@
 # Build from repository root:
 #   docker build -f backend/Dockerfile .
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 WORKDIR /app
 
@@ -22,12 +22,18 @@ RUN addgroup -S app && adduser -S -G app app
 
 WORKDIR /app
 
+# Default to production so a missing Railway APP_ENV cannot fall back to local
+# via a baked config/.env. Compose/local can still override via env_file.
 ENV PORT=8080 \
-    DB_SSLROOTCERT=/app/certs/prod-ca-2021.crt
+    DB_SSLROOTCERT=/app/certs/prod-ca-2021.crt \
+    APP_ENV=production
 
 COPY --from=builder --chown=app:app /app/backend .
-COPY --chown=app:app config/ /app/config/
-COPY --chown=app:app prod-ca-2021.crt /app/certs/prod-ca-2021.crt
+# Never bake config/.env (secrets + APP_ENV=local) into the image. Supply runtime
+# env via Railway / K8s / compose env_file instead.
+COPY --chown=app:app config/.env.example /app/config/.env.example
+COPY --chown=app:app config/README.md /app/config/README.md
+COPY --chown=app:app config/prod-ca-2021.crt /app/certs/prod-ca-2021.crt
 
 USER app
 EXPOSE 8080

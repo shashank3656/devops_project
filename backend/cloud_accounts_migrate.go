@@ -48,7 +48,7 @@ func sealStoredCloudAccountSecrets() {
 		logSchemaMigrationWarning("cloud_accounts", err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id int
 		var roleARN, externalID, secretRef string

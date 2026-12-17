@@ -127,7 +127,7 @@ func maintenanceWindowDetailHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusNotFound, "That maintenance record was not found.", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"window": item, "status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]any{"window": item, "suppressed_alerts": listMaintenanceSuppressions(item.ID), "status": "ok"})
 }
 
 func createMaintenanceWindow(w http.ResponseWriter, r *http.Request, userID int) {
@@ -167,12 +167,19 @@ func createMaintenanceWindow(w http.ResponseWriter, r *http.Request, userID int)
 		return
 	}
 	creator, err := GetUserByID(userID)
-	if err != nil || creator == nil || creator.ManagerID == nil || *creator.ManagerID <= 0 {
+	if err != nil || creator == nil {
 		writeAPIError(w, r, http.StatusBadRequest, "A manager is not set for this person.", err)
 		return
 	}
-	if *creator.ManagerID == userID {
-		writeAPIError(w, r, http.StatusBadRequest, "A manager is not set for this person.", nil)
+	managerID := 0
+	if creator.ManagerID != nil && *creator.ManagerID > 0 && *creator.ManagerID != userID {
+		managerID = *creator.ManagerID
+	}
+	if managerID == 0 {
+		managerID = maintenanceFallbackApproverID(userID)
+	}
+	if managerID == 0 {
+		writeAPIError(w, r, http.StatusBadRequest, "A manager is not set for this person, and no DevOps manager or admin is available to approve.", nil)
 		return
 	}
 	var teamName string
@@ -184,14 +191,14 @@ func createMaintenanceWindow(w http.ResponseWriter, r *http.Request, userID int)
 			impact, description, starts_at, ends_at, status, created_by, manager_user_id
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending_manager',$13,$14)
 		RETURNING id
-	`, body.ProjectID, environment, service, body.TeamID, strings.TrimSpace(teamName), owner, changeNumber, strings.TrimSpace(body.IncidentNumber), impact, description, start.UTC(), end.UTC(), userID, *creator.ManagerID).Scan(&id)
+	`, body.ProjectID, environment, service, body.TeamID, strings.TrimSpace(teamName), owner, changeNumber, strings.TrimSpace(body.IncidentNumber), impact, description, start.UTC(), end.UTC(), userID, managerID).Scan(&id)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Maintenance could not be created.", err)
 		return
 	}
 	number := maintenanceWindowNumber(id)
 	notifyMaintenanceUser(userID, body.ProjectID, "Maintenance "+number+" created", "Your maintenance "+number+" for "+service+" was created. It is waiting for your manager.")
-	notifyMaintenanceUser(*creator.ManagerID, body.ProjectID, "Maintenance "+number+" needs your approval", "Maintenance "+number+" for "+service+" is waiting for you. Open Maintenance to approve or reject it.")
+	notifyMaintenanceUser(managerID, body.ProjectID, "Maintenance "+number+" needs your approval", "Maintenance "+number+" for "+service+" is waiting for you. Open Maintenance to approve or reject it.")
 	item, err := getMaintenanceWindow(id, userID)
 	if err != nil || item == nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Maintenance could not be created.", err)
@@ -291,7 +298,7 @@ func listMaintenanceWindows(userID int) ([]maintenanceWindowRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []maintenanceWindowRecord{}
 	for rows.Next() {
 		item, scanErr := scanMaintenanceWindow(rows)
@@ -358,16 +365,46 @@ func maintenanceCanDecide(userID int, item *maintenanceWindowRecord) bool {
 	}
 	switch item.Status {
 	case "pending_manager":
-		return userID == item.ManagerUserID
+		if userID == item.ManagerUserID {
+			return true
+		}
+		// Fallback when the assigned manager is missing: a DevOps manager or admin can unblock.
+		if item.ManagerUserID <= 0 {
+			return maintenanceIsDevopsManager(userID) || maintenanceIsAdmin(userID)
+		}
+		return false
 	case "pending_devops":
-		prof, err := GetDevopsProfile(userID)
-		return err == nil && prof != nil && prof.IsManager
+		// Admins can take the DevOps manager step so windows do not stick when none exist.
+		return maintenanceIsDevopsManager(userID) || maintenanceIsAdmin(userID)
 	case "pending_admin":
-		user, err := GetUserByID(userID)
-		return err == nil && user != nil && user.Role == "admin"
+		return maintenanceIsAdmin(userID)
 	default:
 		return false
 	}
+}
+
+func maintenanceIsAdmin(userID int) bool {
+	user, err := GetUserByID(userID)
+	return err == nil && user != nil && user.Role == "admin"
+}
+
+func maintenanceIsDevopsManager(userID int) bool {
+	prof, err := GetDevopsProfile(userID)
+	return err == nil && prof != nil && prof.IsManager
+}
+
+func maintenanceFallbackApproverID(excludeUserID int) int {
+	for _, id := range maintenanceDevopsManagerIDs() {
+		if id > 0 && id != excludeUserID {
+			return id
+		}
+	}
+	for _, id := range maintenanceAdminIDs() {
+		if id > 0 && id != excludeUserID {
+			return id
+		}
+	}
+	return 0
 }
 
 func maintenanceDevopsManagerIDs() []int {
@@ -375,7 +412,7 @@ func maintenanceDevopsManagerIDs() []int {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int
@@ -391,7 +428,7 @@ func maintenanceAdminIDs() []int {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int{}
 	for rows.Next() {
 		var id int

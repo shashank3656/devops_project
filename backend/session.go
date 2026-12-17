@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -40,6 +42,101 @@ var revokedSessions = struct {
 func isProductionRuntime() bool {
 	env := strings.ToLower(strings.TrimSpace(firstNonEmptyEnv("APP_ENV", "OPSTRELLIS_ENV", "SETUOPS_ENV", "GO_ENV")))
 	return env == "production" || env == "prod"
+}
+
+func declaredAppEnv() string {
+	env := strings.TrimSpace(firstNonEmptyEnv("APP_ENV", "OPSTRELLIS_ENV", "SETUOPS_ENV", "GO_ENV"))
+	if env == "" {
+		return "(unset)"
+	}
+	return env
+}
+
+func runningOnRailwayProduction() bool {
+	env := strings.ToLower(strings.TrimSpace(firstNonEmptyEnv("RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME")))
+	return env == "production" || env == "prod"
+}
+
+func configuredDatabaseHost() string {
+	if dsn := strings.TrimSpace(os.Getenv("DATABASE_URL")); dsn != "" {
+		if strings.Contains(dsn, "://") {
+			if u, err := url.Parse(dsn); err == nil {
+				if host := strings.TrimSpace(u.Hostname()); host != "" {
+					return host
+				}
+			}
+		}
+		for _, field := range strings.Fields(dsn) {
+			if strings.HasPrefix(strings.ToLower(field), "host=") {
+				return strings.TrimSpace(field[len("host="):])
+			}
+		}
+	}
+	for _, key := range []string{"DB_HOST", "POSTGRES_HOST"} {
+		if host := strings.TrimSpace(os.Getenv(key)); host != "" {
+			return host
+		}
+	}
+	return ""
+}
+
+func isLoopbackOrComposeDatabaseHost(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	switch host {
+	case "", "localhost", "127.0.0.1", "::1", "postgres", "db", "database", "host.docker.internal":
+		return true
+	}
+	return strings.HasSuffix(host, ".local")
+}
+
+func looksLikeProductionDatabaseHost(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" || isLoopbackOrComposeDatabaseHost(host) {
+		return false
+	}
+	tier := strings.ToLower(strings.TrimSpace(firstNonEmptyEnv("DATABASE_ENV", "DB_ENV", "DATABASE_TIER")))
+	if tier == "production" || tier == "prod" {
+		return true
+	}
+	markers := []string{
+		"supabase.com",
+		"supabase.co",
+		"railway.app",
+		"railway.internal",
+		"neon.tech",
+		"rds.amazonaws.com",
+		"amazonaws.com",
+		"azure.com",
+		"cloudsql",
+		"production",
+		"pooler",
+	}
+	for _, marker := range markers {
+		if strings.Contains(host, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// validateRuntimeEnvironment refuses unsafe APP_ENV mismatches (SHA-8).
+// Production Railway / managed databases must not run with APP_ENV=local.
+func validateRuntimeEnvironment() error {
+	if runningOnRailwayProduction() && !isProductionRuntime() {
+		return fmt.Errorf("RAILWAY_ENVIRONMENT is production but APP_ENV=%s; set APP_ENV=production on the Railway service", declaredAppEnv())
+	}
+	if isProductionRuntime() {
+		return nil
+	}
+	host := configuredDatabaseHost()
+	if !looksLikeProductionDatabaseHost(host) {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB")), "true") {
+		log.Printf("WARNING: ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true with production-like database host %q and APP_ENV=%s", host, declaredAppEnv())
+		return nil
+	}
+	return fmt.Errorf("database host %q looks like a production/managed database but APP_ENV=%s; set APP_ENV=production, use a local database for non-prod, or set ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true only for exceptional break-glass", host, declaredAppEnv())
 }
 
 func firstNonEmptyEnv(keys ...string) string {
@@ -226,7 +323,7 @@ func loadRevokedSessions() {
 		logSessionRevocation(err)
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	revokedSessions.Lock()
 	defer revokedSessions.Unlock()
 	for rows.Next() {

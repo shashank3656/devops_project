@@ -77,7 +77,7 @@ func jiraBulkHandler(w http.ResponseWriter, r *http.Request, userID int) {
 		results = append(results, result)
 		go processJiraOperation(op.OperationID)
 	}
-	writeJSONResponse(w, http.StatusAccepted, map[string]any{
+	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{
 		"status":  "ok",
 		"results": results,
 		"note":    "Each item is processed separately. One failure does not roll back the others.",

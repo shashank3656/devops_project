@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -47,6 +48,18 @@ func iamAccessCallbackSecret() string {
 }
 
 func buildIAMAccessDispatches(item *iamRequest) ([]iamAccessDispatch, error) {
+	return buildIAMAccessDispatchesMode(item, "grant")
+}
+
+// buildIAMRevokeDispatches builds the same access-file dispatches with mode=revoke so the
+// iam-access.yaml workflow removes the binding (used by the expiry worker).
+// The access repo workflow must declare optional input `mode` (default grant); see
+// docs/workflows/iam-access.yaml.
+func buildIAMRevokeDispatches(item *iamRequest) ([]iamAccessDispatch, error) {
+	return buildIAMAccessDispatchesMode(item, "revoke")
+}
+
+func buildIAMAccessDispatchesMode(item *iamRequest, mode string) ([]iamAccessDispatch, error) {
 	if item == nil {
 		return nil, fmt.Errorf("access request is missing")
 	}
@@ -95,22 +108,23 @@ func buildIAMAccessDispatches(item *iamRequest) ([]iamAccessDispatch, error) {
 				return nil, fmt.Errorf("access number cannot cover more than one role")
 			}
 		}
-		out = append(out, iamAccessDispatch{
-			File: file,
-			URL:  url,
-			Inputs: map[string]string{
-				"project":       project,
-				"env":           env,
-				"cloud":         cloud,
-				"principal_id":  principal,
-				"account_id":    account,
-				"member":        member,
-				"role":          mapped,
-				"access_number": number,
-				"starts_at":     starts,
-				"ends_at":       ends,
-			},
-		})
+		inputs := map[string]string{
+			"project":       project,
+			"env":           env,
+			"cloud":         cloud,
+			"principal_id":  principal,
+			"account_id":    account,
+			"member":        member,
+			"role":          mapped,
+			"access_number": number,
+			"starts_at":     starts,
+			"ends_at":       ends,
+		}
+		// Grant dispatches omit `mode` so the existing workflow contract is unchanged.
+		if mode == "revoke" {
+			inputs["mode"] = "revoke"
+		}
+		out = append(out, iamAccessDispatch{File: file, URL: url, Inputs: inputs})
 	}
 	return out, nil
 }
@@ -262,7 +276,7 @@ func dispatchIAMAccessWorkflows(dispatches []iamAccessDispatch) error {
 		if err != nil {
 			return err
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusNoContent {
 			return fmt.Errorf("access file workflow returned %d", resp.StatusCode)
 		}
@@ -270,42 +284,67 @@ func dispatchIAMAccessWorkflows(dispatches []iamAccessDispatch) error {
 	return nil
 }
 
+// completeIAMProvision marks the request ACTIVE and records one grant. It is idempotent on the
+// access number: a retried webhook finds the request already ACTIVE and inserts nothing.
 func completeIAMProvision(accessNumber string) error {
 	accessNumber = strings.TrimSpace(accessNumber)
-	cloudAccess.mu.Lock()
-	defer cloudAccess.mu.Unlock()
-	var item *iamRequest
-	for _, candidate := range cloudAccess.byID {
-		if candidate.AccessNumber == accessNumber {
-			item = candidate
-			break
-		}
+	id, found, err := iamFindRequestID(accessNumber)
+	if err != nil {
+		return err
 	}
-	if item == nil {
+	if !found {
 		return fmt.Errorf("request not found")
 	}
-	if item.Status == "ACTIVE" {
+	var activated *iamRequest
+	_, err = iamMutateRequest(id, func(item *iamRequest, m *iamMutation) error {
+		if item.Status == "ACTIVE" {
+			return nil
+		}
+		if item.Status != "PROVISIONING" {
+			return fmt.Errorf("request is not waiting for the access file")
+		}
+		item.Status = "ACTIVE"
+		item.UpdatedAt = time.Now().UTC()
+		grant := newIAMGrantForRequest(item, item.UpdatedAt)
+		m.Grant = &grant
+		item.Timeline = append(item.Timeline, newIAMAuditEvent(0, "provisioned", item.ID, item.Evaluation.RoleName))
+		item.Timeline = append(item.Timeline, newIAMAuditEvent(0, "access_request_closed", item.ID, item.AccessNumber))
+		activated = item
 		return nil
+	})
+	if errors.Is(err, errIAMRequestNotFound) {
+		return fmt.Errorf("request not found")
 	}
-	if item.Status != "PROVISIONING" {
-		return fmt.Errorf("request is not waiting for the access file")
+	if err != nil {
+		return err
 	}
-	item.Status = "ACTIVE"
-	item.UpdatedAt = time.Now().UTC()
-	grant := iamGrant{
-		ID: newIAMID(), RequestID: item.ID, RequesterID: item.RequesterID,
-		PrincipalID: item.Evaluation.Input.PrincipalID, RoleName: item.Evaluation.RoleName, RoleID: item.Evaluation.RoleID,
-		Scope: item.Evaluation.NormalizedScope, Status: "active", AccessNumber: item.AccessNumber, GrantedAt: item.UpdatedAt,
-	}
-	cloudAccess.grants = append(cloudAccess.grants, grant)
-	item.Timeline = append(item.Timeline, cloudAccess.addAudit(0, "provisioned", item.ID, item.Evaluation.RoleName))
-	item.Timeline = append(item.Timeline, cloudAccess.addAudit(0, "access_request_closed", item.ID, item.AccessNumber))
-	if DB != nil && item.RequesterID > 0 {
-		ends := strings.TrimSpace(item.Evaluation.Input.EndsAt)
-		message := fmt.Sprintf("Access %s is active on %s account %s until %s.", item.AccessNumber, strings.ToUpper(item.Evaluation.Input.Provider), item.Evaluation.Input.CloudAccountID, ends)
-		sendNotificationEmailIfConfigured(item.RequesterID, "approved", "Cloud access is active", message)
+	if activated != nil && DB != nil && activated.RequesterID > 0 {
+		ends := strings.TrimSpace(activated.Evaluation.Input.EndsAt)
+		message := fmt.Sprintf("Access %s is active on %s account %s until %s.", activated.AccessNumber, strings.ToUpper(activated.Evaluation.Input.Provider), activated.Evaluation.Input.CloudAccountID, ends)
+		sendNotificationEmailIfConfigured(activated.RequesterID, "approved", "Cloud access is active", message)
 	}
 	return nil
+}
+
+// failIAMProvision moves a PROVISIONING request to PROVISION_FAILED. Retries are no-ops.
+func failIAMProvision(accessNumber string) error {
+	id, found, err := iamFindRequestID(accessNumber)
+	if err != nil || !found {
+		return err
+	}
+	_, err = iamMutateRequest(id, func(item *iamRequest, _ *iamMutation) error {
+		if item.Status != "PROVISIONING" {
+			return nil
+		}
+		item.Status = "PROVISION_FAILED"
+		item.UpdatedAt = time.Now().UTC()
+		item.Timeline = append(item.Timeline, newIAMAuditEvent(0, "provision_failed", item.ID, item.AccessNumber))
+		return nil
+	})
+	if errors.Is(err, errIAMRequestNotFound) {
+		return nil
+	}
+	return err
 }
 
 func iamAccessWebhookHandler(w http.ResponseWriter, r *http.Request) {
@@ -336,14 +375,10 @@ func iamAccessWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.EqualFold(strings.TrimSpace(body.Status), "failed") {
-		cloudAccess.mu.Lock()
-		for _, item := range cloudAccess.byID {
-			if item.AccessNumber == strings.TrimSpace(body.AccessNumber) && item.Status == "PROVISIONING" {
-				item.Status = "PROVISION_FAILED"
-				item.UpdatedAt = time.Now().UTC()
-			}
+		if err := failIAMProvision(body.AccessNumber); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "could not record the failed access file", err)
+			return
 		}
-		cloudAccess.mu.Unlock()
 		writeIAM(w, http.StatusOK, map[string]string{"status": "failed"})
 		return
 	}

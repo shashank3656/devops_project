@@ -2,11 +2,10 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { useWorkspaceScope } from '@infragate/ui';
+import { EmptyState, useWorkspaceScope } from '@infragate/ui';
 import CostAskButton from '../../components/CostAskButton';
 import CostAttention from '../../components/CostAttention';
 import CostDailyChart from '../../components/CostDailyChart';
-import CostFirstRun from '../../components/CostFirstRun';
 import { CostPeriodControls } from '../../components/CostFilterBar';
 import CostFreshnessStrip from '../../components/CostFreshnessStrip';
 import CostNav from '../../components/CostNav';
@@ -175,6 +174,7 @@ export default function CostOverviewPage() {
           visibleAccounts={visibleAccounts}
           totalAccounts={totalAccounts}
           sample={showSample}
+          showScope={false}
         />
         {showSample ? <CostSampleBanner /> : <CostFreshnessStrip detail={data?.freshness_detail} coverage={data?.coverage} />}
         {error ? (
@@ -246,7 +246,14 @@ export default function CostOverviewPage() {
               ]}
             />
             {filteredEmpty ? (
-              <CostFirstRun canOperate={canOperate} title="No accounts match these filters" primaryLabel="Clear filters" primaryHref={costHref('/cost', { basis, currency, from, to })} />
+              <EmptyState
+                icon="○"
+                title="No accounts match these filters"
+                body="Spend stays Unknown for accounts outside this view. Clear filters to see the full operating bill."
+                action={<Link href={costHref('/cost', { basis, currency, from, to })} className="btn btn-primary btn-sm">Clear filters</Link>}
+                learnMoreHref="/cost/configuration"
+                learnMoreLabel="Cost configuration"
+              />
             ) : !showSample ? (
               <CostProjectList projects={projects} query={router.query} />
             ) : null}

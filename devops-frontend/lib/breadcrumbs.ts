@@ -31,6 +31,7 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/gate-approvals',
   '/gate-policies',
   '/gate-policies/[id]',
+  '/getting-started',
   '/gitops-control',
   '/gitops-control/[id]/edit',
   '/gitops-control/new',
@@ -44,6 +45,7 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/iam/requests',
   '/incident-workspace',
   '/incidents',
+  '/incidents/[id]',
   '/incidents/[id]/edit',
   '/incidents/new',
   '/k8s',
@@ -104,6 +106,7 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/cost/savings',
   '/cost/kubernetes',
   '/cost/configuration',
+  '/operations/freezes',
   '/operations/webhooks',
   '/operations/webhooks/new',
   '/portal-access',
@@ -173,11 +176,22 @@ function canonicalRecord(pattern: string, value: string): string | null {
   if (!/^\d+$/.test(value)) return null;
   const id = Number(value);
   let prefix: RecordPrefix | null = null;
-  if (pattern === '/requests/[id]') prefix = 'REQ';
+  if (pattern === '/requests/[id]' || pattern.startsWith('/requests/[id]/')) prefix = 'REQ';
   else if (pattern.startsWith('/incidents/')) prefix = 'INC';
   else if (pattern.startsWith('/changes/') && pattern.includes('[')) prefix = 'CHG';
   else if (pattern.startsWith('/problems/') && pattern.includes('[')) prefix = 'PRB';
   return prefix ? recordReference(prefix, id) : null;
+}
+
+function dynamicFallbackLabel(pattern: string, value: string, titles: Record<string, string>): string {
+  if (value.startsWith('[')) {
+    // Router not ready yet — never show "…"; use the route title or a neutral label.
+    return titles[pattern] || 'Details';
+  }
+  const canonical = canonicalRecord(pattern, value);
+  if (canonical) return canonical;
+  if (/^\d+$/.test(value)) return `#${value}`;
+  return humanize(value);
 }
 
 function humanize(segment: string): string {
@@ -197,24 +211,30 @@ function humanize(segment: string): string {
  */
 export function buildBreadcrumbs(pathname: string, asPath: string, titles: Record<string, string>): Crumb[] {
   const patternParts = pathname.split('/').filter(Boolean);
-  const realParts = asPath.split(/[?#]/)[0].split('/').filter(Boolean);
+  const pathOnly = asPath.split(/[?#]/)[0];
+  const realParts = pathOnly.split('/').filter(Boolean);
   const crumbs: Crumb[] = [{ label: 'Home', href: '/dashboard' }];
   if (pathname === '/dashboard') return [{ label: 'Home' }];
   for (let index = 0; index < patternParts.length; index += 1) {
     const pattern = `/${patternParts.slice(0, index + 1).join('/')}`;
     const real = `/${realParts.slice(0, index + 1).join('/')}`;
     const part = patternParts[index];
-    const value = realParts[index] || part;
+    // Prefer the concrete URL segment; fall back to the pattern token only when asPath is not ready.
+    const value = realParts[index] && !realParts[index].startsWith('[') ? realParts[index] : (realParts[index] || part);
     const dynamic = part.startsWith('[');
-    let label = titles[pattern] || '';
-    const canonical = dynamic ? canonicalRecord(pattern, value) : null;
-    if (canonical) label = canonical;
-    else if (!label) {
-      if (dynamic) label = value.startsWith('[') ? '…' : /^\d+$/.test(value) ? `#${value}` : humanize(value);
-      else label = humanize(part);
+    let label = '';
+    if (dynamic) {
+      label = dynamicFallbackLabel(pattern, value, titles);
+    } else {
+      label = titles[pattern] || humanize(part);
+    }
+    // Skip non-id structural segments on detail routes (e.g. "edit" after INC…)
+    if (!dynamic && part === 'edit' && index === patternParts.length - 1) {
+      label = titles[pattern] || 'Edit';
     }
     const isLast = index === patternParts.length - 1;
-    crumbs.push({ label, href: !isLast && KNOWN_PAGES.has(pattern) ? real : undefined });
+    const hrefTarget = realParts[index] && !String(realParts[index]).startsWith('[') ? real : undefined;
+    crumbs.push({ label, href: !isLast && KNOWN_PAGES.has(pattern) && hrefTarget ? hrefTarget : undefined });
   }
   return crumbs;
 }

@@ -110,7 +110,7 @@ export default function DevOpsK8sOnboardCatalogPage() {
           actions={
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
-                {loading ? 'Refreshing...' : 'Refresh'}
+                {loading ? 'Refreshing…' : 'Refresh'}
               </button>
               {data.k8s_access === 'write' ? (
                 <Link href={formHref} className="btn btn-primary">
@@ -178,10 +178,10 @@ export default function DevOpsK8sOnboardCatalogPage() {
                   value={environment}
                   onChange={(event) => setEnvironment(event.target.value)}
                 >
-                  <option value="">All environments</option>
+                  <option value="">All envs</option>
                   {environmentOptions.map((item) => (
                     <option key={item} value={item}>
-                      {item.toUpperCase()}
+                      {item.toLowerCase()}
                     </option>
                   ))}
                 </select>

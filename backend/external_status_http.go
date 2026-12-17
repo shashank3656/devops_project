@@ -705,7 +705,7 @@ func inboundWebhookSecretValid(secret string) bool {
 	if err != nil {
 		return false
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var stored string
 		if err := rows.Scan(&stored); err != nil {
