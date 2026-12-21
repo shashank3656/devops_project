@@ -96,7 +96,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/golden-paths` | user | — | Suggested request paths. |
 | GET | `/api/cost-guardrail` | user | query | Whether the filled form exceeds policy. |
 | POST | `/api/cost-estimate` | user | request-shaped body | Estimated monthly cost. |
-| POST | `/api/copilot` | signed-in | `{ query, path, title, portal, context }` | Grounded reply with `citations[]` and optional `rollback`. Refuses apply. |
+| POST | `/api/copilot` | signed-in | `{ query, path, title, portal, context }` | Grounded reply with `citations[]` and optional `rollback`. Refuses apply. Cost questions and the Cost analysis assistant add `cost_calculation` citations for stored `CALC-COST` IDs. The assistant sends `context.cost_analysis` and `context.cost_context`. Context is sanitized before a model call. |
 | GET | `/api/templates` | user | — | Published templates. |
 | GET | `/api/templates/:id` | user | — | Template detail / schema. |
 | GET | `/api/logs/cloud` | user | `?cloud=` | Cloud activity for the user's work. |
@@ -677,6 +677,57 @@ Infrastructure section. UI: `/cleanup`. Aliased under `/api/devops/cleanup/*`. D
 | POST | `/api/cleanup/plans/:id/execute` | devops (write) | Requires `CLEANUP_EXECUTION_ENABLED` + `confirm_phrase=DELETE`. Mode `simulate` default (no inventory retire); live needs `CLEANUP_LIVE_DELETE`. Optional `Idempotency-Key`. Partial re-execute skips already succeeded / `simulation_completed` candidates. |
 | POST | `/api/cleanup/plans/:id/verify-savings` | devops (write) | Bill-verified savings after live provider-verified completion (not after simulate-only drills). |
 | GET/POST | `/api/cleanup/schedules` | devops (POST = write) | Discovery schedule UI always available; worker runs only when auto-scheduling is enabled in configuration. |
+
+---
+
+## DevOps — Cost analysis
+
+UI: `/cost` and its subpages. Routes under `/api/cost/` require a DevOps user. Reads follow the projects the user can see. Writes that change connections, imports, allocation rules, budgets, recommendation decisions, or Kubernetes bindings require **Cost operate** on the project. Common query parameters are `basis`, `currency`, `from`, and `to`.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/cost/overview` | devops | Operating bill, forecast, budget remaining, savings, trend, and attention items. |
+| GET | `/api/cost/tree` | devops | Project and cloud-account tree. |
+| GET | `/api/cost/projects` | devops | Same project tree. |
+| GET | `/api/cost/projects/:id` | devops | Dashboard for one project. |
+| GET | `/api/cost/cloud-accounts/:id/dashboard` | devops | Dashboard for one cloud account. |
+| GET | `/api/cost/explorer` | devops | Billed lines. Optional filters: `service`, `region`, `account`, `team`, `family`, `portal_service`. |
+| GET | `/api/cost/export` | devops | CSV export of billed lines. |
+| GET | `/api/cost/service` | devops | Spend for one service. |
+| GET/POST | `/api/cost/allocation-rules` | devops (POST = Cost operate) | List or create allocation rules. |
+| DELETE | `/api/cost/allocation-rules/:id` | Cost operate | Delete an allocation rule. |
+| GET/POST | `/api/cost/budgets` | devops (POST = Cost operate) | List or create budgets. |
+| DELETE | `/api/cost/budgets/:id` | Cost operate | Delete a budget. |
+| GET | `/api/cost/anomalies` | devops | Spend anomalies. |
+| GET | `/api/cost/recommendations` | devops | Recommendations and non-overlapping savings. `?calc=` filters to one `CALC-COST` ID. |
+| POST | `/api/cost/recommendations/:calc_id` | Cost operate | Recommendation action such as `review`, `accept`, `dismiss`, or `link`. Acceptance does not execute a change. |
+| GET | `/api/cost/savings` | devops | Savings summary. |
+| GET | `/api/cost/calculations/:calc_id` | devops | One stored calculation. The assistant may cite stored calculation IDs only. |
+| GET | `/api/cost/configuration` | devops | Data sources, connections, ingest history, allocation rules, the AI sharing policy (`ai`), and the redaction summary (`ai_proof`). |
+| GET/POST | `/api/cost/connections` | devops (POST = Cost operate) | List connections or enable cost collection for a cloud account. |
+| GET | `/api/cost/connections/:id` | devops | One connection. |
+| GET | `/api/cost/connections/:id/dashboard` | devops | Connection dashboard. |
+| GET | `/api/cost/connections/:id/export` | devops | CSV export for that account. |
+| GET | `/api/cost/connections/:id/batches` | devops | Ingest history for the connection. |
+| POST | `/api/cost/connections/:id/import` | Cost operate | Import billed lines. |
+| POST | `/api/cost/connections/:id/fixture` | Cost operate | Import sample billing data. |
+| POST | `/api/cost/connections/:id/test` | Cost operate | Test collection without ingesting. |
+| GET | `/api/cost/kubernetes` | devops | Kubernetes cost bindings. |
+| GET/POST | `/api/cost/kubernetes/clusters` | devops (POST = Cost operate) | List bindings or bind a Kubernetes connection to a cost connection. |
+| GET | `/api/cost/kubernetes/clusters/:id` | devops | One cluster binding. |
+| GET/POST | `/api/cost/kubernetes/clusters/:id/snapshots` | devops (POST = Cost operate) | List or upload collector snapshots. |
+| GET | `/api/cost/kubernetes/clusters/:id/workloads` | devops | Workload allocation. `/allocations` returns the same view. |
+| GET | `/api/cost/kubernetes/clusters/:id/optimization` | devops | Kubernetes optimization findings. |
+| GET | `/api/cost/kubernetes/clusters/:id/reconciliation` | devops | Compare allocated Kubernetes cost with the cloud bill. |
+| GET | `/api/cost/kubernetes/clusters/:id/collection-health` | devops | Collector health. |
+| POST | `/api/cost/kubernetes/clusters/:id/validate` | devops | Readiness check. Does not install OpenCost or edit workloads. |
+| POST | `/api/cost/kubernetes/clusters/:id/sync` | devops | Accepted request. Data arrives by snapshot upload or the private collector. |
+| POST | `/api/cost/kubernetes/clusters/:id/fixture` | Cost operate | Issue a least-privilege collector token, shown once. |
+| POST | `/api/cost/kubernetes/clusters/:id/restart`, `/scale`, `/resume`, `/drain`, `/delete` | devops | Always refused with 403. The cost worker cannot edit workloads. |
+| POST | `/api/cost/collector/snapshots` | collector bearer token | Private collector uploads a snapshot. |
+| GET | `/api/cost/ai-proof` | devops | Latest 20 redaction proofs for the signed-in user’s cost-related `POST /api/copilot` requests. Returns `safe`, `blocked`, `dropped_key_count`, and `proofs[]`. Proofs store counts only. |
+
+The Cost analysis assistant itself calls `POST /api/copilot`. See [FEATURES.md](./FEATURES.md#cost-analysis-and-the-ai-assistant) and [AI_ASSISTANT.md](./AI_ASSISTANT.md).
 
 ---
 

@@ -65,6 +65,21 @@ Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsA
 | POST | `/api/connectivity/runs` | Preview + plan hash; paid provider needs `X-Connectivity-Approve: 1` |
 | POST | `/api/connectivity/agent/heartbeat`, `.../agent/jobs`, `.../agent/jobs/:id/result` | Agent token only (section gate skipped) |
 
+## Cost analysis
+
+`/api/cost/*` requires a DevOps user. Results are limited to projects the user can see. Team cost access on a project is **view** or **operate**. Admins can see all cost data.
+
+| Method | Path | Guard |
+| --- | --- | --- |
+| GET | `/api/cost/overview`, `/tree`, `/projects`, `/explorer`, `/export`, `/anomalies`, `/recommendations`, `/savings`, `/calculations/:id`, `/configuration`, `/kubernetes`, `/ai-proof` | DevOps user; Cost view on visible projects |
+| POST | `/api/cost/allocation-rules`, `/api/cost/budgets`, `/api/cost/connections`, `/api/cost/connections/:id/import`, `/fixture`, `/test` | Cost operate |
+| DELETE | `/api/cost/allocation-rules/:id`, `/api/cost/budgets/:id` | Cost operate |
+| POST | `/api/cost/recommendations/:calc_id` | Cost operate on the recommendation’s project. Records a review decision and does not execute a change. |
+| POST | `/api/cost/kubernetes/clusters`, cluster snapshot upload, and cluster fixture | Cost operate |
+| POST | `/api/cost/collector/snapshots` | Collector bearer token for that cluster binding |
+| POST | `/api/copilot` | Signed-in user. Cost citations come from calculations visible to that user. |
+| GET/PUT/PATCH | `/api/admin/teams/:id/cost-access` | Admin. Reads or saves each project’s Cost access for a team as `view` or `operate`. |
+
 ## DevOps user (`requireDevopsUser` → 401/403)
 
 Any authenticated DevOps user (or admin acting in DevOps) may call read-heavy DevOps APIs: tickets list, incidents, changes, scorecards, **cloud inventory** list/detail (scoped to **member devops teams**; **read-only**, no cloud mutate routes), **cloud account** catalog/detail (scoped to **member devops teams**; no secrets in JSON), health, etc. Mutations that change production state still require manager where noted above.

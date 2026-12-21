@@ -137,6 +137,7 @@ Requesters, operators, managers, and admins share this shell. Grants hide the se
 | Maintenance | List plus Create. Manager, then DevOps manager, then admin. Approve and Reject on the current step. |
 | Webhooks | Filterable inbound sources. Sample shows one example and never the secret. |
 | Runbooks / access exceptions / secrets / retries / alerts | Day-2 ops. |
+| Cost analysis | `/cost`: overview, explorer, optimization, budgets, savings, Kubernetes allocation, and data sources from labelled CUR 2.0 billing. **Ask AI**, **Explain this increase**, and **Explain this recommendation** open the **Cost analysis assistant**, which answers from stored `CALC-COST` calculations through `POST /api/copilot`. Sensitive account and credential fields are removed before the model call. `GET /api/cost/ai-proof` shows redaction counts. See [FEATURES.md](./docs/FEATURES.md#cost-analysis-and-the-ai-assistant). |
 
 ### Inbound (no form)
 
@@ -175,7 +176,7 @@ Auth: User / Admin / DevOps send `Authorization: Bearer …`. Admin may send `X-
 ### User requests and catalogs
 
 `POST /api/request` · `GET /api/request/:id` · `POST /create-pr`  
-`GET /api/history` · `/api/history/:id` · `/api/stats` · `/api/search` · `/api/golden-paths` · `/api/cost-guardrail` · `POST /api/cost-estimate` · `POST /api/copilot` (grounded citations)  
+`GET /api/history` · `/api/history/:id` · `/api/stats` · `/api/search` · `/api/golden-paths` · `/api/cost-guardrail` · `POST /api/cost-estimate` · `POST /api/copilot` (grounded citations, including Cost calculation citations)  
 `GET /api/templates` · `/api/templates/:id` · `/api/logs/cloud` · `/api/logs/github`  
 `GET /api/me/projects` · `/api/me/teams` · `/api/me/managed-teams` · `/api/me/changes` · `/api/me/incidents` · `/api/me/scorecards` · `/api/me/saved-configs` · `/api/me/pending-manager-approval`
 
@@ -194,7 +195,8 @@ Auth: User / Admin / DevOps send `Authorization: Bearer …`. Admin may send `X-
 `/api/devops/promotions` · `/rollback-console` · `/freezes` · `/oncall`  
 `/api/devops/cloud/accounts` (+ onboard, test, PATCH trust) · `/api/devops/cloud/resources` (read-only) · `/api/admin/cloud/accounts` (read-only)  
 `/api/devops/deploy-intelligence` · `/repos` · `/suggest-ticket` · `/protect-branch`  
-`/api/devops/gitops/...` · `/projects` · `/templates` · `/k8s-*` (incl. `k8s-connections/test`) · `/ops-command-center` · `/environment-drift` · `/credential-audit` · `/access-overrides` · `/retry-center` · `/notification-settings`
+`/api/devops/gitops/...` · `/projects` · `/templates` · `/k8s-*` (incl. `k8s-connections/test`) · `/ops-command-center` · `/environment-drift` · `/credential-audit` · `/access-overrides` · `/retry-center` · `/notification-settings`  
+`/api/cost/overview` · `/tree` · `/projects` · `/explorer` · `/export` · `/allocation-rules` · `/budgets` · `/anomalies` · `/recommendations` · `/savings` · `/calculations/:id` · `/configuration` · `/connections` · `/kubernetes` · `/ai-proof` · `/api/cost/collector/snapshots`
 
 ### Webhooks
 

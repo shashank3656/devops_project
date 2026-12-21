@@ -130,6 +130,7 @@ flowchart LR
 - Daily: overview, my work, service desk (changes, incidents, problems, knowledge), services
 - Operations: on-call, maintenance windows, inbound webhooks, guides, alerts
 - Infrastructure: projects, environments, cloud accounts, inventory, IAM access, Kubernetes, releases
+- Cost: cost analysis overview, explorer, optimization, budgets, savings, Kubernetes allocation, and data sources. The Cost analysis assistant answers from stored `CALC-COST` calculations.
 - Security: scans, findings, secrets
 - Records: previews, scorecards, evidence, request templates
 - Portal Access: people, groups, sign-in (admins)
