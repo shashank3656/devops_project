@@ -347,6 +347,19 @@ Automatic deletion without flags, bulk destructive execution, inventing quaranti
 
 ---
 
+## Cost analysis assistant
+
+1. Open a Cost analysis page under `/cost`.
+2. Choose **Ask AI** on the overview, **Explain this increase** on the overview spend trend or in an Explorer detail drawer, or **Explain this recommendation** in an Optimization recommendation drawer.
+3. The Support hub opens as **Cost analysis assistant** with the question and the page context: period, basis, coverage, and labelled CUR 2.0 source.
+4. `POST /api/copilot` retrieves stored Cost calculations visible to the signed-in user and returns citations such as `CALC-COST-…`. Citation links open the matching recommendation on `/cost/optimization`.
+5. Account IDs, credentials, role details, emails, and resource identifiers are removed or replaced with `[redacted]` before the request is sent to the configured model.
+6. `GET /api/cost/ai-proof` lists the latest redaction counts for that user.
+
+The assistant explains billed data and recommendations. It does not apply infrastructure changes, and approving a recommendation does not execute one.
+
+The full AI request flow, model input, redaction rules, and proof records are in [AI_ASSISTANT.md](./AI_ASSISTANT.md).
+
 ## Who is told
 
 | Event | Who | In the app | Email |

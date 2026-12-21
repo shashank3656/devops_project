@@ -61,8 +61,22 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `OTEL_*` | OpenTelemetry tracing and metrics |
 | `AWS_WORKLOAD_ROLE_ARN` | Optional IAM role assumed after GitHub/GitLab OIDC verify (repo as subject) |
 | `GCP_WORKLOAD_SERVICE_ACCOUNT` | Optional GCP SA recorded after OIDC verify; no GCP key is minted |
+| `COPILOT_API_KEY`, `OPENAI_API_KEY` | Optional model key for the assistant, including the Cost analysis assistant. |
 | `RECORD_DOCS_S3_BUCKET` | S3 bucket for incident, change, and problem files. Postgres stores metadata only. Upload fails if unset. |
 | `RECORD_DOCS_S3_PREFIX` | Optional key prefix. Default `Incidents`. |
+
+### Cost analysis assistant
+
+The Cost analysis assistant and the grounded assistant share `POST /api/copilot` and these optional model settings. The same values are listed in `config/.env.example`.
+
+| Variable | Purpose |
+| --- | --- |
+| `COPILOT_API_KEY` | API key for the model endpoint. |
+| `OPENAI_API_KEY` | Used when `COPILOT_API_KEY` is unset. |
+| `COPILOT_API_URL` | Chat completions endpoint. Default `https://api.openai.com/v1/chat/completions`. |
+| `COPILOT_MODEL` | Model name. Default `gpt-4o-mini`. |
+
+When both keys are unset, or the model request fails or exceeds 12 seconds, the reply comes from stored Change, Incident, runbook, and Cost calculation citations. Cost requests are sanitized before they are sent to the model. `GET /api/cost/ai-proof` reports redaction counts for cost-related requests. The request flow is described in [AI_ASSISTANT.md](./AI_ASSISTANT.md).
 
 ### Kubernetes cluster connections (DevOps)
 

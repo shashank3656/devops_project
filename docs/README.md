@@ -55,6 +55,17 @@ CLOUD-RCL-01 Resource Cleanup Lifecycle:
 | [API.md](./API.md) | `/api/cleanup*` routes |
 | [CONFIGURATION.md](./CONFIGURATION.md) | `CLEANUP_*` env vars |
 
+Cost analysis and the Cost analysis assistant:
+
+| Document | Topic |
+| --- | --- |
+| [AI_ASSISTANT.md](./AI_ASSISTANT.md) | AI assistant flow, model request, redaction, proofs, and configuration |
+| [FEATURES.md](./FEATURES.md#cost-analysis-and-the-ai-assistant) | Cost pages, AI entry points, citations, and redaction |
+| [FLOWS.md](./FLOWS.md#cost-analysis-assistant) | Steps from an AI button to the cited answer |
+| [API.md](./API.md#devops--cost-analysis) | `/api/cost/*`, `/api/cost/ai-proof`, and `POST /api/copilot` |
+| [CONFIGURATION.md](./CONFIGURATION.md#cost-analysis-assistant) | `COPILOT_API_KEY`, `OPENAI_API_KEY`, `COPILOT_API_URL`, `COPILOT_MODEL` |
+| [RBAC_ENDPOINTS.md](./RBAC_ENDPOINTS.md#cost-analysis) | Cost view and Cost operate |
+
 ## Operators
 
 - [Architecture](./ARCHITECTURE.md) - whole-app flow, workflow lifecycle, deployment topology, and system view

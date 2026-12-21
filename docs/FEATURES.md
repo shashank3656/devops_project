@@ -92,7 +92,7 @@ Profile edit blocks (password, notification prefs, 2FA, API keys) use shared `Po
 | Home | `/home` | Attention dashboard from `GET /api/me/workspace`: needs my action (manager approvals, assigned tickets/incidents), failed or blocked deliveries, recent operations, and environments I own. Row click opens the existing detail. Loading, empty, and error + retry are all shown. |
 | Notifications | header + `/notifications` | `GET /api/me/notifications` (optional `since=` for badge). `POST` marks read. |
 | Command palette / search | header | `GET /api/search?q=` across requests, projects, templates. |
-| Copilot | support hub | `POST /api/copilot` for in-app help. |
+| Copilot | support hub | `POST /api/copilot` for in-app help. On Cost analysis pages the same hub opens as the **Cost analysis assistant**. |
 
 ### Infrastructure requests
 
@@ -417,6 +417,7 @@ See **Kubernetes workspace (NF-02)** above for navigation and secure onboarding.
 | Connectivity | `/connectivity`, `/connectivity/new`, `/connectivity/agents`, `/connectivity/[id]` | CLOUD-NET-01 Cloud Connectivity Investigator. Infrastructure section. Wizard: Scope → Method (live/static) → Source and destination → Review/preview → run. Agents required only for live probes; static uses enabled provider adapters (capability-gated scaffold; live cloud path APIs not wired yet). Live DNS/TCP/TLS from registered outbound agents (offline → Inconclusive; optional local probe only with a healthy agent). Static evidence labelled separately; Azure/GCP gated by env flags. Results show layered path evidence, compare matching runs, save pairs, link/create incidents. No port scan, packet capture, or one-click firewall fix. External destinations require allowlist. See [FLOWS.md](./FLOWS.md#connectivity-cloud-net-01) and [CLOUD_CONNECTIVITY_INVESTIGATOR.md](./CLOUD_CONNECTIVITY_INVESTIGATOR.md). |
 | Cleanup | `/cleanup`, `/cleanup/runs/new`, `/cleanup/runs/[id]`, `/cleanup/new`, `/cleanup/[id]`, `/cleanup/plan/[id]` | CLOUD-RCL-01 Resource Cleanup Lifecycle. Operational scorecards exclude demo fixtures (Show sample resources opt-in). Compact first-use when no accounts. Manual scan on **onboarded cloud accounts**. Owner review → retirement draft → separate approve → gated execute (simulate by default; live needs dual kill-switch) → verify savings only after live provider-verified deletion. Schedule UI always visible; worker opt-in. See [CLOUD_RESOURCE_CLEANUP.md](./CLOUD_RESOURCE_CLEANUP.md). |
 | IAM access | `/iam`, `/iam/request`, `/iam/approvals` | Access request `AR-…`. DevOps approves. The grant is recorded only after `POST /api/webhooks/iam-access`. See [FLOWS.md](./FLOWS.md#iam-access). |
+| Cost analysis | `/cost`, `/cost/explorer`, `/cost/optimization`, `/cost/budgets`, `/cost/savings`, `/cost/kubernetes`, `/cost/configuration` | Billed spend from labelled CUR 2.0 data, project and cloud-account views, allocation, budgets, savings recommendations, and Kubernetes allocation. **Ask AI**, **Explain this increase**, and **Explain this recommendation** open the Cost analysis assistant. See [Cost analysis and the AI assistant](#cost-analysis-and-the-ai-assistant). |
 | Maintenance windows | `/maintenance`, `/maintenance/new`, `/maintenance/[id]` | Manager, then DevOps manager, then admin. Approve and Reject on the current step only. See [FLOWS.md](./FLOWS.md#maintenance). |
 | Inbound webhook sources | `/operations/webhooks` | Filter the list. Generate an X-CI-Secret, copy it, and send that value in the header. After five minutes the value cannot be shown again. Sample never includes the secret. |
 | Saved views | lists | `GET/POST /api/devops/saved-views`. Persist filters. |
@@ -494,6 +495,45 @@ DevOps **Policies** stores lightweight Rego `deny` rules (`target=change` or `re
 ### Grounded assistant
 `POST /api/copilot` retrieves CHGs, INCs, and runbooks first. The reply names those IDs. If a linked change has `previous_sha`, it suggests that recovery. It will not apply Terraform, Helm, or cluster changes. The Support hub shows citation links. User answers stay scoped to visible projects.
 
+Questions about cost, spend, anomalies, savings, rightsizing, forecasts, unallocated cost, operating bill, Kubernetes capacity, or a `CALC-COST` ID also retrieve stored Cost calculations for the signed-in user. If no catalog record matches, the assistant asks for a CHG, INC, CALC-COST, service, or SHA.
+
+### Cost analysis and the AI assistant
+
+Cost analysis is the DevOps **Cost** section. It shows billed spend for the accounts and projects the signed-in user can see.
+
+| Page | Path | What it shows |
+| --- | --- | --- |
+| Overview | `/cost` | Spend to date, month-end forecast, budget remaining, potential monthly savings, spend trend, and project list. **Ask AI** asks “Summarize this billed window”. **Explain this increase** sits under the spend trend. |
+| Explorer | `/cost/explorer` | Billed lines grouped by service, account, team, or resource. The detail drawer has **Explain this increase**. |
+| Optimization | `/cost/optimization` | Recommendations tied to `CALC-COST` IDs. **Review recommendation** opens a drawer with **Explain this recommendation**, **Investigating**, and **Approve**. |
+| Budgets & alerts | `/cost/budgets`, `/cost/budgets/new` | Budgets and threshold alerts. `/cost/anomalies` redirects here with the alerts tab open. |
+| Savings | `/cost/savings` | Estimated savings. Overlapping recommendations are not summed. |
+| Kubernetes | `/cost/kubernetes` | Cluster bindings, workload allocation, reconciliation with the cloud bill, and collection health. |
+| Data sources | `/cost/configuration` | Cost connections, imports, ingest history, and allocation rules. |
+| Project and account detail | `/cost/projects/[id]`, `/cost/cloud/[id]`, `/cost/accounts/[id]` | Spend for one project or one cloud account. |
+
+Incomplete billing stays **Unknown**. It is never shown as `$0`. Refreshing a page does not pull newer provider billing. Sample data (`?sample=1`) is labelled as sample and is separate from the operating bill.
+
+**Cost view** can see spend and graphs. **Cost operate** can enable a connection, import billing data, and accept or dismiss recommendations. Accepting a recommendation records a review decision. It does not change infrastructure, and recommendations do not pause workloads.
+
+#### Cost analysis assistant
+
+The AI buttons open the Support hub with the title **Cost analysis assistant** and the subtitle “Billed scope, period, source evidence, and stored calculations.” The browser sends `POST /api/copilot` with `context.cost_analysis` and `context.cost_context`. The context includes the selected period, basis, coverage, and the labelled CUR 2.0 source.
+
+On `/cost` and its subpages, the suggested questions are **Why is spend Unknown?** and **Why is coverage incomplete?**
+
+The assistant answers from stored Cost calculation citations. Each citation carries the `CALC-COST` ID, finding kind, billed scope, period, basis, source, coverage, and amount. Amounts are shown only when coverage is complete; otherwise the amount is Unknown. Citation links open `/cost/optimization?calc=CALC-COST-…`.
+
+The model is instructed to name the billed scope, period, source, and `CALC-COST` ID for each recommendation, and to avoid inventing dollar amounts or SKUs that are not on a calculation ID. It will not apply Terraform, Helm, or cluster changes.
+
+Before a request reaches the model, OpsTrellis removes context fields such as passwords, tokens, API keys, kubeconfigs, role ARNs, role names, account IDs, emails, usernames, and resource IDs. It replaces remaining account IDs, ARNs, resource identifiers, access keys, tokens, email addresses, and secret assignments with `[redacted]`.
+
+The data shared with the assistant is limited to `CALC-COST` IDs, finding family, coverage, and labelled amounts. Cloud account IDs, role names, role ARNs, passwords, tokens, kubeconfigs, emails, people names, and resource ARNs are excluded.
+
+`GET /api/cost/configuration` includes the same sharing policy under `ai` and the redaction summary under `ai_proof`. `GET /api/cost/ai-proof` returns the signed-in user’s latest 20 redaction proofs for cost-related assistant requests. Each proof stores counts only: status, dropped key count, redacted count, whether a `CALC-COST` ID was present, and the time. Status is `safe` when nothing was removed, and `blocked` when a field was dropped or a value was replaced with `[redacted]`. Prompts, account IDs, passwords, and role names are not saved.
+
+When `COPILOT_API_KEY` and `OPENAI_API_KEY` are both unset, or the model call fails, the reply is built directly from the stored citations. See [CONFIGURATION.md](./CONFIGURATION.md#cost-analysis-assistant) and [AI_ASSISTANT.md](./AI_ASSISTANT.md).
+
 ### Watcher rollback to an emergency CHG
 A regression INC on Health, a watching CHG with `previous_sha`, Deploy intel last-change, or the incident editor can record an emergency CHG that targets `previous_sha`. An active emergency CHG or open SEV1/SEV2 INC can bypass a freeze. High-control rollback without an active INC still needs CAB. If a cluster connection exists, the plan includes `k8s_href`. OpsTrellis records the CHG (and a rollback-console draft when the source ticket exists). It does not apply the revision.
 
@@ -568,6 +608,7 @@ The incident workspace form is no longer a blank second ITSM. `w5_incident_revie
 | Evidence pack | — | Read | Export JSON / Markdown |
 | Policies / Rego | — | — | Catalog + configure |
 | Grounded assistant | Own CHG/INC | All read | Cite + suggest SHA |
+| Cost analysis and Cost analysis assistant | — | All cost data | Visible projects; operate actions need Cost operate |
 | Watcher rollback | — | — | Record emergency CHG |
 | SLO deploy freeze | — | See freeze | Write/clear on burn |
 | Incident review | Read | Read | Generate + edit draft |

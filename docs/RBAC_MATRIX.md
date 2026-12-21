@@ -35,6 +35,9 @@ Phase 1 uses existing roles only (no new role product).
 | Cloud inventory | List / detail | DevOps user on **member** devops teams; **read-only** | `cloud_inventory.go` |
 | Cleanup (CLOUD-RCL-01) | Read workspace / candidates / plans | DevOps user with project access (viewers OK) | `cleanup_http.go` |
 | Cleanup (CLOUD-RCL-01) | Scan, decide, draft, approve, execute, schedule | Project **write** access; viewers blocked; separate approver for plan approve; live delete dual kill-switch | `cleanup_http.go`, `cleanup_execute.go` |
+| Cost analysis | View spend, graphs, recommendations, and AI redaction proofs | DevOps user with access to the project. Team Cost access is `view` or `operate`. Admin sees all cost data. | `cost_http.go`, `cost_access.go` |
+| Cost analysis | Enable connections, import billing, manage allocation rules and budgets, review recommendations, bind Kubernetes clusters | **Cost operate** on the project | `cost_http.go`, `cost_access.go` |
+| Cost access | Set a team’s Cost access per project | Admin, `GET/PUT/PATCH /api/admin/teams/:id/cost-access` | `cost_access.go` |
 | Cloud account (all teams) | List | Admin JWT | `cloud_accounts.go` admin handler |
 | Maintenance window | Create | Signed-in user with a `manager_id` | `maintenance_window.go` |
 | Maintenance window | Approve / reject step 1 | `users.manager_id` of the creator, and not the creator | `maintenance_window.go` |
