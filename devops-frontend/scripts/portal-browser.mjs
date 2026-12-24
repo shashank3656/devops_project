@@ -49,6 +49,21 @@ export function sampleIncident() {
   };
 }
 
+function sampleDay() {
+  const release = (id, service, title, minutes) => ({ id, number: `CHG000000${id}`, title, service, environment: 'prod', at: ago(minutes) });
+  const row = (id, service, title, severity, started, ended) => ({ id, number: `INC000000${id}`, title, service, environment: 'prod', severity, open: ended === undefined, started_at: ago(started), ended_at: ended ? ago(ended) : null });
+  return {
+    since: ago(1440), now: ago(0), unavailable: [], partial: false,
+    incidents: [row(4, 'checkout', 'Checkout is slow', 'high', 300), row(5, 'orders', 'Card retries are high after the last release', 'medium', 240), row(3, 'mail', 'Late emails', 'low', 900, 700)],
+    releases: [release(7, 'checkout', 'Checkout speed', 314), release(8, 'orders', 'Orders 2.4', 1300), release(9, 'search', 'Search index', 60)],
+  };
+}
+
+function otherIncidents() {
+  const more = (id, summary, status, severity, environment, owner_username, minutes) => ({ ...sampleIncident(), id, incident_number: `INC000000${id}`, summary, status, severity, environment, owner_username, owner_user_id: owner_username ? 2 : 0, request_service: 'orders', suspected_change_id: 0, created_at: ago(minutes), updated_at: ago(minutes / 2), sla: { respond_minutes: 30, resolve_minutes: 480, response_remaining: '12m', resolve_remaining: '7h' } });
+  return [more(5, 'Card retries are high after the last release', 'open', 'medium', 'prod', '', 240), more(6, 'Late emails', 'acknowledged', 'low', 'dev', 'dev.one', 400), more(2, 'Checkout slow after a release', 'resolved', 'high', 'prod', 'dev.one', 90000)];
+}
+
 function sampleHandover() {
   return {
     id: 5, team_name: 'Payments', timezone: 'UTC', shift_date: '2026-12-24', outgoing_name: 'sample.person', incoming_name: 'dev.one', incoming_user_id: 2, state: 'draft', revision: 1, notes: '',
@@ -154,6 +169,10 @@ function answer(state, method, path, body) {
       },
     });
   }
+  if (path === '/api/devops/workspace/day') return ok(sampleDay());
+  if (path === '/api/devops/services') {
+    return ok({ services: [], total: 24, folders: [], gaps: [{ key: 'owner', count: 3, detail: 'Of 24 services' }, { key: 'slo', count: 9, detail: 'Of 24 services' }, { key: 'certificates', count: 1, detail: 'Of 12 certificates' }, { key: 'cost', count: null, detail: 'Billing data could not be checked' }] });
+  }
   if (path === '/api/devops/projects') return ok({ projects: [project], owner_teams: [], portal_teams: [] });
   if (path === '/api/copilot') return state.assistantDown ? { status: 500, value: { error: 'internal' } } : ok(assistantReply(state, body));
   if (path === '/api/copilot/brief') {
@@ -179,16 +198,31 @@ function answer(state, method, path, body) {
       ],
     });
   }
-  if (path === '/api/devops/approval-queue') return ok({ requests: [request], total_count: 1 });
+  if (path === '/api/devops/approval-queue') {
+    const waiting = [request, { ...request, id: 42, service: 'mail-queue', risk: { level: 'low', reasons: [], missing: [] }, due_date: null, due_status: '' }].filter((one) => (one.id === 41 || state.twoWaiting) && !state.decided.some((made) => made.id === one.id));
+    return ok({ requests: waiting, total_count: waiting.length });
+  }
+  const decision = /^\/api\/devops\/requests\/(\d+)\/(approve|reject)$/.exec(path);
+  if (decision) {
+    state.decided.push({ id: Number(decision[1]), action: decision[2], reason: body.reason });
+    return ok({});
+  }
+  if (path === '/api/devops/requests/42') return ok({ request: { ...request, id: 42, service: 'mail-queue', plan_review: { has_plan: false }, evidence: { ...request.evidence, risk: { level: 'unknown', reasons: [], missing: ['No plan'] } } } });
+  if (path === '/api/devops/requests/42/comments' || path === '/api/devops/requests/42/timeline') return ok({ comments: [], timeline: [] });
+  if (path === '/api/devops/incidents/4/acknowledge') {
+    Object.assign(incident, { status: 'acknowledged', owner_user_id: incident.owner_user_id || 1, owner_username: incident.owner_username || 'sample.person' });
+    return ok({ incident });
+  }
   if (path === '/api/devops/requests') return ok({ requests: [request], total_count: 1, limit: 25, offset: 0 });
   if (path === '/api/devops/requests/41') return ok({ request: { ...request, plan_review: { ...request.plan_review, plan_hash: state.shownPlan || 'plan-1' } } });
   if (path === '/api/devops/requests/41/comments') return ok({ comments: [] });
   if (path === '/api/devops/requests/41/timeline') return ok({ timeline: [{ id: 1, kind: 'audit', action: 'created', details: 'Opened', username: 'dev.one', created_at: ago(3000) }] });
+  if (path === '/api/devops/changes') return ok({ changes: [change] });
   if (path === '/api/devops/changes/7') return ok({ change, linked_incidents: [{ id: 4, incident_number: 'INC0000004', summary: incident.summary, severity: 'high', status: incident.status }] });
   if (path === '/api/me') return ok({ user, devops_profile: { is_manager: true }, teams: [] });
   if (path === '/api/devops/incidents' || path === '/api/admin/incidents') {
     return ok({
-      incidents: [incident], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
+      incidents: [incident, ...otherIncidents()], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
       team_members_by_team: { 3: [{ id: 1, user_id: 1, username: 'sample.person', role: 'lead' }, { id: 2, user_id: 2, username: 'dev.one@example.com', role: 'member' }] },
     });
   }
@@ -271,7 +305,7 @@ function answer(state, method, path, body) {
   }
   if (path === '/api/devops/incidents/4') {
     return ok({
-      incident, can_update: true, review: {}, rollback: null, journal: [], downstream: { services: [{ service: 'orders', team: 'Fulfilment' }] },
+      incident, can_update: !state.readOnly, review: {}, rollback: null, journal: [], downstream: { services: [{ service: 'orders', team: 'Fulfilment' }] },
       actions: [{ id: 1, title: 'Alert on pool use', owner_username: 'dev.one', due_at: ago(-9000), status: 'implemented', evidence_ref: '' }, ...state.actions],
       timeline: [{ at: ago(80), kind: 'alert', title: 'Alert fired', detail: 'grafana: latency' }, { at: ago(70), kind: 'ack', title: 'Acknowledged', actor: 'sample.person' }, ...state.notes],
     });
@@ -304,7 +338,7 @@ export async function startPortal() {
 }
 
 export async function openPortal(browser, { theme = 'light', menu = '', look = '', signedIn = true, width = 1440, height = 1000 } = {}) {
-  const state = { incident: sampleIncident(), notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
+  const state = { incident: sampleIncident(), decided: [], notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
     ({ theme: wanted, menu: chosen, look: chosenLook, person }) => {

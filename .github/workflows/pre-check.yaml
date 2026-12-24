@@ -239,6 +239,10 @@ jobs:
         if: always()
         run: npm run check:assistant
 
+      - name: Use the new look
+        if: always()
+        run: npm run check:look
+
       - name: Use the drafts and describe a request
         if: always()
         run: npm run check:drafts

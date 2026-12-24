@@ -7,6 +7,8 @@ New and rebuilt pages use the parts in `shared-ui/parts.tsx`. Import them from `
 | Part | Use it for | States |
 | --- | --- | --- |
 | `Button`, `ButtonLink` | An action, or a link that looks like one | `look`, `small`, `disabled`, `busy` |
+| `Status` | The state of a record. Each level has its own shape, so it can be read without colour | `critical`, `warning`, `healthy`, `info`, `unknown` |
+| `FilterBar` | The filters above a list | See below |
 | `Card` | One block of a page | `loading`, `error` |
 | `PageHead` | The title, one line of help and the main actions | |
 | `Field` | A label with its control | `required`, `hint`, `error`, `look="check"` |
@@ -25,6 +27,26 @@ New and rebuilt pages use the parts in `shared-ui/parts.tsx`. Import them from `
   <Button look="primary" busy={saving} onClick={save}>Save</Button>
 </Card>
 ```
+
+### Which button
+
+| Look | Use it for |
+| --- | --- |
+| `primary` | The one thing most people came to do. One on a page |
+| `secondary` | Everything else a person may do here |
+| `ghost` | A small extra, such as Refresh or Cancel |
+| `danger` | The last step of something that cannot be undone, inside a `Dialog` |
+
+### Filter bar
+
+Every list uses `FilterBar` for its filters (SHA-91, SHA-93). Give it the search words, a `FilterField` for each filter and a way to clear them. It shows the filters in use, the count, **Add filter**, and one sheet on a phone. When nothing is found, show `NothingFound` with the same fields: it says which filter to remove.
+
+- The page keeps the filters in its address, under the same names as before, so old links and saved views still work.
+- `old` holds today's filters. They show while the new look is off, and go away with it (SHA-97).
+- A form is not a filter. Use `Field`.
+- `tests/filter-bars.test.mjs` fails when a page brings in the old filter styles without a `FilterBar`.
+
+[FILTERS.md](FILTERS.md) lists the filters of each page.
 
 The Approvals and incident pages use only these parts, and a test keeps it so.
 

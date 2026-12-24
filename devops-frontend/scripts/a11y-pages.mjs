@@ -52,6 +52,19 @@ const PAGES = [
   { name: 'new-look-overview', path: '/dashboard', ready: 'Since you were last here', look: 'new' },
   { name: 'new-look-approvals', path: '/approval-center?id=41', ready: 'Worth asking', look: 'new' },
   { name: 'new-look-incidents', path: '/incidents', ready: 'Checkout is slow', look: 'new' },
+  { name: 'new-look-requests', path: '/tickets', ready: 'sample-queue', look: 'new' },
+  { name: 'new-look-changes', path: '/changes', ready: 'Raise checkout pool size', look: 'new' },
+  {
+    name: 'new-look-filter',
+    path: '/incidents?severity=p2',
+    ready: 'Checkout is slow',
+    look: 'new',
+    then: async (page) => {
+      await page.getByRole('button', { name: 'Add filter' }).click();
+      await page.getByRole('dialog').waitFor();
+    },
+  },
+  { name: 'new-look-nothing-found', path: '/incidents?status=on_hold', ready: 'No incidents', look: 'new' },
   { name: 'new-look-incident', path: '/incidents/4', ready: 'What is suspected', look: 'new' },
   {
     name: 'new-look-settings',
@@ -96,6 +109,8 @@ const PAGES = [
     ready: 'Approve sample-queue',
     then: async (page) => {
       await page.getByRole('button', { name: 'Help & guides' }).first().click();
+      // The panel moves the focus inside itself just after it opens.
+      await page.waitForFunction(() => document.activeElement?.closest('[role="dialog"]'));
       const docs = page.getByRole('tab', { selected: true });
       await docs.focus();
       const before = await docs.textContent();
