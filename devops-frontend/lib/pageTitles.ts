@@ -123,6 +123,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/security/vulnerabilities/policy': 'Repository policy',
   '/security/vulnerabilities/policy/[id]': 'Repository policy',
   '/security/vulnerabilities/services/[id]': 'Service security',
+  '/ui-parts': 'Shared parts',
   '/profile': 'Profile',
   '/my-requests': 'My requests',
   '/requests': 'Request',

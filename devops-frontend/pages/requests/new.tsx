@@ -334,10 +334,10 @@ export default function NewRequestPage() {
             <fieldset className="form-section">
               <legend className="form-section__title">Approved catalogue</legend>
               <p className="form-section__copy">Start from a versioned template, or leave this unset and choose a service below. Raising the request still does not create the resource.</p>
-              <div className="service-360__tabs" role="list">
-                <button type="button" className={catalogueKey === '' ? 'is-selected' : ''} onClick={() => setCatalogueKey('')}>No template</button>
+              <div className="service-360__tabs" role="group" aria-label="Approved catalogue">
+                <button type="button" className={catalogueKey === '' ? 'is-selected' : ''} aria-pressed={catalogueKey === ''} onClick={() => setCatalogueKey('')}>No template</button>
                 {CATALOGUE_TEMPLATES.map((item) => (
-                  <button key={item.key} type="button" className={catalogueKey === item.key ? 'is-selected' : ''} onClick={() => setCatalogueKey(item.key)}>
+                  <button key={item.key} type="button" className={catalogueKey === item.key ? 'is-selected' : ''} aria-pressed={catalogueKey === item.key} onClick={() => setCatalogueKey(item.key)}>
                     {item.name} v{item.version}
                   </button>
                 ))}

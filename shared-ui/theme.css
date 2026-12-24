@@ -8343,7 +8343,7 @@ html[data-theme] .devops-layout .portal-page__eyebrow,
 .ops-kicker {
   display: block;
   margin: 0 0 4px;
-  color: #148568;
+  color: var(--ig-success);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;

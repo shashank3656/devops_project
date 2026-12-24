@@ -201,7 +201,7 @@ export default function IncidentReview({
             if (section !== 'actions' || !canUpdate) return null;
             const added = actions.some((item) => item.title === statement.text.slice(0, 180));
             return (
-              <Button look="plain" className="record-brief__rule-out" disabled={added || Boolean(busy)} aria-label={`Add as an improvement action: ${statement.text}`} onClick={() => void act('suggested', 'POST', 0, { title: statement.text.slice(0, 180), owner_user_id: null, due_at: '' })}>
+              <Button look="plain" className="record-brief__rule-out" disabled={added || Boolean(busy)} aria-label={`${added ? 'Added as action' : 'Add as action'}: ${statement.text}`} onClick={() => void act('suggested', 'POST', 0, { title: statement.text.slice(0, 180), owner_user_id: null, due_at: '' })}>
                 {added ? 'Added' : 'Add as action'}
               </Button>
             );

@@ -229,6 +229,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'secrets', grants.manager)) prefixes.push('/credential-audit');
   }
   if (grants.records) prefixes.push('/previews', '/pipelines', '/scorecards', '/evidence', '/templates');
+  if (grants.manager || grants.portalAccess) prefixes.push('/ui-parts');
   if (grants.portalAccess) {
     prefixes.push(
       '/portal-access',

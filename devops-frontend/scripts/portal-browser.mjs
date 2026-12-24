@@ -185,7 +185,8 @@ function answer(state, method, path, body) {
   if (path === '/api/devops/requests/41/comments') return ok({ comments: [] });
   if (path === '/api/devops/requests/41/timeline') return ok({ timeline: [{ id: 1, kind: 'audit', action: 'created', details: 'Opened', username: 'dev.one', created_at: ago(3000) }] });
   if (path === '/api/devops/changes/7') return ok({ change, linked_incidents: [{ id: 4, incident_number: 'INC0000004', summary: incident.summary, severity: 'high', status: incident.status }] });
-  if (path === '/api/devops/incidents') {
+  if (path === '/api/me') return ok({ user, devops_profile: { is_manager: true }, teams: [] });
+  if (path === '/api/devops/incidents' || path === '/api/admin/incidents') {
     return ok({
       incidents: [incident], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
       team_members_by_team: { 3: [{ id: 1, user_id: 1, username: 'sample.person', role: 'lead' }, { id: 2, user_id: 2, username: 'dev.one@example.com', role: 'member' }] },

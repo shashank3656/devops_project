@@ -17066,6 +17066,15 @@ html[data-theme] .similar-incidents__item h3 a { text-decoration: underline; tex
   overflow-wrap: anywhere;
 }
 
+html[data-theme] :is(.describe-request li, .portal-surface__subtitle) a {
+  text-decoration: underline;
+}
+
+.describe-request ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
 .describe-request__source {
   padding: 0 6px;
   border: 1px solid var(--ig-border);

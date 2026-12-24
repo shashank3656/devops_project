@@ -25,11 +25,12 @@ try {
     const draft = page.getByRole('region', { name: 'Draft from the records' });
     await draft.getByText('No record states the impact').waitFor({ timeout: 20000 });
     assert.equal(state.actions.length, 0);
-    await page.getByLabel('Impact', { exact: true }).fill('My own words');
+    const impact = page.locator('.incident-review__form textarea').first();
+    await impact.fill('My own words');
     await draft.getByRole('button', { name: 'Use in the empty fields' }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('.incident-review__form textarea')].some((box) => box.value.includes('Write a runbook for checkout.')));
-    assert.equal(await page.getByLabel('Impact', { exact: true }).inputValue(), 'My own words');
-    await draft.getByRole('button', { name: /Add as an improvement action/ }).click();
+    assert.equal(await impact.inputValue(), 'My own words');
+    await draft.getByRole('button', { name: /^Add as action/ }).click();
     await draft.getByText('Added', { exact: true }).waitFor();
     assert.deepEqual(state.actions.map((item) => item.title), ['Write a runbook for checkout.']);
   });
