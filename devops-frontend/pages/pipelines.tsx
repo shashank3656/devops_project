@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
-import { DeploymentVerificationCard, InspectorDrawer, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
+import { DeploymentVerificationCard, InspectorDrawer, useShownScope, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
 import CollectionStatus, { collectionStateFromSync } from '../components/CollectionStatus';
 import DeliveryHubNav from '../components/DeliveryHubNav';
 import DevOpsLayout from '../components/DevOpsLayout';
@@ -47,6 +47,7 @@ export default function PipelinesPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
   const { scope } = useWorkspaceScope();
+  const shownScope = useShownScope();
   const [items, setItems] = useState<PipelineRow[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -187,9 +188,9 @@ export default function PipelinesPage() {
             <Link href="/pipelines">Clear PR filter</Link>
           </p>
         ) : null}
-        {scope.environment ? (
+        {shownScope.environment ? (
           <p className="delivery-scope">
-            Showing runs recorded for <strong>{scope.environment}</strong>. Titles such as “in dev” are not used for this filter.
+            Showing runs recorded for <strong>{shownScope.environment}</strong>. Titles such as “in dev” are not used for this filter.
           </p>
         ) : (
           <p className="delivery-scope">Workspace environment is All. Each run shows its recorded environment.</p>

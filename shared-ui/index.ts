@@ -57,6 +57,7 @@ export {
   readWorkspaceScope,
   resolveActiveScope,
   scopeToQuery,
+  useShownScope,
   useWorkspaceScope,
   WorkspaceScopeProvider,
   writeWorkspaceScope,
@@ -113,6 +114,7 @@ export { default as ActivityTimeline, type ActivityTimelineEntry } from './Activ
 export { default as ScopeChips } from './ScopeChips';
 export { default as ShortcutSheet, type ShortcutRow } from './ShortcutSheet';
 export { default as FreshnessIndicator } from './FreshnessIndicator';
+export { default as useHydrated } from './useHydrated';
 export { default as LoadState, type LoadFailure } from './LoadState';
 export { usePortalLoad, portalLoadJson, PORTAL_LOAD_TIMEOUT_MS } from './usePortalLoad';
 export { default as ColumnChooser, type ColumnChooserOption } from './ColumnChooser';

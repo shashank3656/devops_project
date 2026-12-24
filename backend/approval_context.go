@@ -59,6 +59,22 @@ func nextApprovalStage(requiresManagerApproval, requiresDevopsApproval bool) str
 	}
 }
 
+// loadProjectApprovalRule reads one rule. Loading the whole project catalog for it takes about ten more queries.
+func loadProjectApprovalRule(projectID int, environment string) *ProjectApprovalRule {
+	if DB == nil || projectID <= 0 {
+		return nil
+	}
+	var rule ProjectApprovalRule
+	err := queryRowContext(`
+		SELECT environment, require_manager_approval, require_devops_approval
+		FROM project_approval_rules WHERE project_id = $1 AND environment = $2
+	`, projectID, strings.TrimSpace(strings.ToLower(environment))).Scan(&rule.Environment, &rule.RequireManagerApproval, &rule.RequireDevopsApproval)
+	if err != nil {
+		return nil
+	}
+	return &rule
+}
+
 func BuildRequestApprovalContext(req *PRRequest) *RequestApprovalContext {
 	if req == nil {
 		return nil
@@ -76,14 +92,12 @@ func BuildRequestApprovalContext(req *PRRequest) *RequestApprovalContext {
 	managerRequirementConfigured := false
 
 	if req.ProjectID != nil && *req.ProjectID > 0 {
-		if project, err := getProjectCatalogByID(*req.ProjectID); err == nil && project != nil {
-			if rule := findProjectApprovalRule(project, req.Env); rule != nil {
-				ruleSource = "project_rule"
-				managerRequirementConfigured = rule.RequireManagerApproval
-				requiresManagerApproval = rule.RequireManagerApproval && managerPathAvailable
-				requiresDevopsApproval = rule.RequireDevopsApproval
-				ruleEnvironment = rule.Environment
-			}
+		if rule := loadProjectApprovalRule(*req.ProjectID, req.Env); rule != nil {
+			ruleSource = "project_rule"
+			managerRequirementConfigured = rule.RequireManagerApproval
+			requiresManagerApproval = rule.RequireManagerApproval && managerPathAvailable
+			requiresDevopsApproval = rule.RequireDevopsApproval
+			ruleEnvironment = rule.Environment
 		}
 	}
 

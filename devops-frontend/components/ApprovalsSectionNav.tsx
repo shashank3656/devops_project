@@ -19,7 +19,12 @@ export default function ApprovalsSectionNav() {
   return (
     <nav className="ig-k8s-tabs approvals-section-nav" aria-label="Approvals sections">
       {TABS.map((tab) => (
-        <Link key={tab.href} href={tab.href} className={isActive(router.pathname, tab.href) ? 'is-active' : ''}>
+        <Link
+          key={tab.href}
+          href={tab.href}
+          className={isActive(router.pathname, tab.href) ? 'is-active' : ''}
+          aria-current={isActive(router.pathname, tab.href) ? 'page' : undefined}
+        >
           {tab.label}
         </Link>
       ))}

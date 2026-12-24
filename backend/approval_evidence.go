@@ -31,6 +31,7 @@ const (
 	approvalConflictWindow = 24 * time.Hour
 	approvalQueueLimit     = 100
 	approvalQueueWorkers   = 6
+	requestDetailWorkers   = 8
 )
 
 type approvalRisk struct {

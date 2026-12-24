@@ -27,7 +27,7 @@ const (
 	defaultDBSSLMode             = "disable"
 	defaultDBPingTimeoutSeconds  = 5
 	defaultDBMaxOpenConns        = 25
-	defaultDBMaxIdleConns        = 5
+	defaultDBMaxIdleConns        = 10 // One request page uses about this many at once; reopening them is slow.
 	defaultDBConnMaxLifetimeMins = 5
 	defaultDBConnMaxIdleMins     = 2
 )

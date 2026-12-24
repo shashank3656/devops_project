@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import useHydrated from './useHydrated';
 
 export const WORKSPACE_SCOPE_KEY = 'opstrellis-workspace-scope';
 export const WORKSPACE_SCOPE_EVENT = 'opstrellis-scope';
@@ -181,6 +182,12 @@ export function useWorkspaceScope() {
     throw new Error('useWorkspaceScope requires WorkspaceScopeProvider');
   }
   return ctx;
+}
+
+/** The scope to show on screen: empty until hydration, because the server cannot read the remembered scope. */
+export function useShownScope(): WorkspaceScope {
+  const { scope } = useWorkspaceScope();
+  return useHydrated() ? scope : EMPTY_SCOPE;
 }
 
 export type ScopeProject = {

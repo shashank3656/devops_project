@@ -130,7 +130,35 @@ func observedCloudResourceVerification(req *PRRequest) ResourceVerificationView 
 	return ResourceVerificationView{}
 }
 
+// requestDeliveryRecords holds the lookups that only the delivery summary needs.
+type requestDeliveryRecords struct {
+	ciStatus     string
+	ciAt         *time.Time
+	change       *changeRequestRecord
+	promoteState string
+	verification ResourceVerificationView
+}
+
+func loadRequestDeliveryRecords(req *PRRequest) requestDeliveryRecords {
+	var records requestDeliveryRecords
+	runParallel(4,
+		func() { records.ciStatus, records.ciAt = latestCIStatusForRequest(req.ID) },
+		func() { records.change, _ = latestChangeForRequest(req.ID) },
+		func() { records.promoteState = promotionStateForRequest(req.ID) },
+		func() { records.verification = buildRequestResourceVerification(req) },
+	)
+	return records
+}
+
 func buildRequestDeliveryVisibility(req *PRRequest) DeliveryVisibility {
+	if req == nil {
+		return requestDeliveryVisibility(nil, false, nil, requestDeliveryRecords{})
+	}
+	merge, _ := lookupLatestMerge(req.ID, req, latestMergeWindow, false)
+	return requestDeliveryVisibility(req, buildPlanReview(req).HasPlan, merge, loadRequestDeliveryRecords(req))
+}
+
+func requestDeliveryVisibility(req *PRRequest, hasPlan bool, merge *repoDeployEvent, records requestDeliveryRecords) DeliveryVisibility {
 	if req == nil {
 		return DeliveryVisibility{PipelineStatus: "unknown", PipelineLabel: "Unknown"}
 	}
@@ -139,13 +167,11 @@ func buildRequestDeliveryVisibility(req *PRRequest) DeliveryVisibility {
 		PRURL:       strings.TrimSpace(req.PRURL),
 		UpdatedAt:   req.UpdatedAt.UTC().Format(time.RFC3339),
 	}
-	ciStatus, ciAt := latestCIStatusForRequest(req.ID)
-	plan := buildPlanReview(req)
-	out.PipelineStatus, out.PipelineLabel, out.CIResult = classifyRequestPipeline(req, ciStatus, plan.HasPlan)
-	if ciAt != nil {
-		out.UpdatedAt = ciAt.UTC().Format(time.RFC3339)
+	out.PipelineStatus, out.PipelineLabel, out.CIResult = classifyRequestPipeline(req, records.ciStatus, hasPlan)
+	if records.ciAt != nil {
+		out.UpdatedAt = records.ciAt.UTC().Format(time.RFC3339)
 	}
-	if merge, _ := latestMergeForRequest(req.ID); merge != nil {
+	if merge != nil {
 		if sha := latestCommitSHAFromImpact(merge.Impact); sha != "" {
 			out.LastSHA = sha
 		}
@@ -153,7 +179,7 @@ func buildRequestDeliveryVisibility(req *PRRequest) DeliveryVisibility {
 			out.PRURL = strings.TrimSpace(merge.PRURL)
 		}
 	}
-	if chg, _ := latestChangeForRequest(req.ID); chg != nil {
+	if chg := records.change; chg != nil {
 		if out.LastSHA == "" {
 			out.LastSHA = strings.TrimSpace(chg.SHA)
 		}
@@ -165,9 +191,9 @@ func buildRequestDeliveryVisibility(req *PRRequest) DeliveryVisibility {
 		}
 		out.ImageDigest = strings.TrimSpace(chg.ImageDigest)
 	}
-	out.PromoteState = promotionStateForRequest(req.ID)
+	out.PromoteState = records.promoteState
 	out.DeployIntelHref = deployIntelHrefForRepo(out.Repo, out.PRURL)
-	out.Verification = buildRequestResourceVerification(req)
+	out.Verification = records.verification
 	return out
 }
 

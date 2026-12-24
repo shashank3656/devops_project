@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import type { ComponentType, ReactNode, SyntheticEvent } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
   IconLogout,
@@ -49,6 +49,8 @@ import {
   readWorkspaceScope,
   resolveActiveScope,
   scopeToQuery,
+  useHydrated,
+  useShownScope,
   useWorkspaceScope,
   useConfirm,
   type MobileTab,
@@ -195,10 +197,11 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const pathname = router.pathname;
-  // Seed from localStorage on the first client render so SSR / page-readers never stick on
-  // "Confirming session" when a remembered account already exists.
-  const [user, setUser] = useState<DevopsUser | null>(() => (typeof window !== 'undefined' ? readStoredUser() : null));
-  const [sessionReady, setSessionReady] = useState(() => (typeof window !== 'undefined' ? Boolean(readStoredUser()) : false));
+  // The first render must match the server's, which has no remembered account. The effect below fills it in
+  // before the browser paints, so the page never sticks on "Confirming session".
+  const hydrated = useHydrated();
+  const [user, setUser] = useState<DevopsUser | null>(() => (hydrated ? readStoredUser() : null));
+  const [sessionReady, setSessionReady] = useState(() => (hydrated ? Boolean(readStoredUser()) : false));
   const [sessionError, setSessionError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [pendingCountKnown, setPendingCountKnown] = useState(false);
@@ -222,7 +225,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [scopeProjects, setScopeProjects] = useState<ScopeProject[]>([]);
   const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
-  const { scope, updateScope } = useWorkspaceScope();
+  const { updateScope } = useWorkspaceScope();
+  const scope = useShownScope();
   const confirm = useConfirm();
   const navStateHydrated = useRef(false);
   const [navTooltip, setNavTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
@@ -238,6 +242,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const [seenNotifyIds, setSeenNotifyIds] = useState<string[]>([]);
   const [compactRows, setCompactRows] = useState(false);
   const newMenuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const stored = readStoredUser();
+    if (!stored) return;
+    setUser((current) => current || stored);
+    setSessionReady(true);
+  }, []);
 
   const clearSessionAndRedirect = useCallback(() => {
     expireSession(router.asPath || '');
