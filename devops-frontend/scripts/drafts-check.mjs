@@ -99,6 +99,42 @@ try {
     assert.equal(state.raised[0].service, 'rds');
   });
 
+  await step('the menu can be switched, and back', async (page) => {
+    const main = page.getByRole('navigation', { name: 'Primary' });
+    await page.goto(`${SITE}/profile`);
+    const choice = page.getByLabel('Use the menu grouped by work');
+    await choice.check({ timeout: 20000 });
+    await main.getByRole('link', { name: 'Settings and access' }).waitFor();
+    assert.equal(await main.getByRole('link').count(), 18);
+    await main.getByRole('link', { name: 'Knowledge' }).click();
+    await page.waitForURL(/\/knowledge/);
+    const tabs = page.getByRole('navigation', { name: 'Pages in this section' });
+    assert.equal(await tabs.getByRole('link', { name: 'Knowledge' }).getAttribute('aria-current'), 'page');
+    await page.getByRole('button', { name: 'Create new' }).click();
+    await page.getByRole('menuitem', { name: 'Create problem' }).waitFor();
+    await page.goto(`${SITE}/profile`);
+    await choice.uncheck({ timeout: 20000 });
+    await main.getByRole('button', { name: 'Daily' }).waitFor();
+  });
+
+  await step('a dialog keeps focus inside and gives it back', async (page) => {
+    await page.goto(`${SITE}/ui-parts`);
+    const open = page.getByRole('button', { name: 'Open the dialog' });
+    await open.click({ timeout: 20000 });
+    const inside = () => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')));
+    await page.waitForFunction(() => document.activeElement?.closest('[role="dialog"]'));
+    for (let press = 0; press < 3; press += 1) {
+      await page.keyboard.press('Tab');
+      assert.equal(await inside(), true);
+    }
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    assert.equal(await open.evaluate((node) => node === document.activeElement), true);
+    await page.getByRole('tab', { name: 'First' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await page.getByText('The second part is open.').waitFor();
+  });
+
   await step('what changed while away can be dismissed', async (page) => {
     await page.goto(`${SITE}/dashboard`);
     const away = page.getByRole('region', { name: 'Since you were last here' });

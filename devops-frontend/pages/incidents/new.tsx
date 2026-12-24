@@ -1,5 +1,4 @@
 import Head from 'next/head';
-import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -11,7 +10,7 @@ import { FALLBACK_ITSM_CATEGORIES, IMPACT_URGENCY, INCIDENT_STATES, ITSM_PRIORIT
 import { asRecord, getString } from '../../lib/payload';
 import { expireSession } from '../../lib/sessionExpiry';
 import { forgetAttempt, outcomeForFailedSubmit, rememberAttempt } from '../../lib/submitAttempt';
-import { defaultEnvironmentForProject, useConfirm, useWorkspaceScope } from '@infragate/ui';
+import { PageHead, Button, ButtonLink, Card, Field, defaultEnvironmentForProject, useConfirm, useWorkspaceScope } from '@infragate/ui';
 
 const INCIDENT_ATTEMPT_KEY = 'opstrellis-incident-attempt';
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -672,29 +671,27 @@ export default function NewIncidentPage() {
         <title>Create Incident - OpsTrellis</title>
       </Head>
       <div className="portal-page">
-        <div className="portal-page__header">
-          <div>
-            <span className="portal-page__eyebrow">Incident Editor</span>
-            <h1 className="portal-page__title">Create incident</h1>
-            <p className="portal-page__subtitle">
-              {currentIncidentNumber
-                ? `Reference ${currentIncidentNumber}${status === 'draft' ? ' (draft)' : ''}`
-                : returnPath
-                  ? 'Scope is filled from the service you opened.'
-                  : 'Reference assigned on save.'}
-            </p>
-          </div>
-          <div className="portal-page__actions">
-            <Link href={returnPath || scopeListHref('/incidents', router.query)} className="btn btn-secondary">
+        <PageHead
+          eyebrow="Incident Editor"
+          title="Create incident"
+          subtitle={
+            currentIncidentNumber
+              ? `Reference ${currentIncidentNumber}${status === 'draft' ? ' (draft)' : ''}`
+              : returnPath
+                ? 'Scope is filled from the service you opened.'
+                : 'Reference assigned on save.'
+          }
+          actions={
+            <ButtonLink href={returnPath || scopeListHref('/incidents', router.query)}>
               {returnPath.startsWith('/services/') ? 'Back to service' : 'Back to incidents'}
-            </Link>
-          </div>
-        </div>
+            </ButtonLink>
+          }
+        />
 
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
 
-        <section className="portal-surface">
+        <Card>
           <div className="portal-surface__header incident-create-head">
             <h2 className="portal-surface__title">Incident details</h2>
           </div>
@@ -707,8 +704,7 @@ export default function NewIncidentPage() {
               <fieldset className="form-section">
                 <legend className="form-section__title">Affected scope</legend>
                 <div className="portal-form-grid">
-                  <label className="label">
-                    Project<span className="form-req" aria-hidden="true"> *</span>
+                  <Field label="Project" required>
                     <select
                       id="incident-project"
                       className="input"
@@ -727,9 +723,8 @@ export default function NewIncidentPage() {
                       ))}
                     </select>
                     <small>Changing project resets environment and service. Use Unknown / cross-project when it is not one project.</small>
-                  </label>
-                  <label className="label">
-                    Environment
+                  </Field>
+                  <Field label="Environment">
                     <select
                       id="incident-environment"
                       className="input"
@@ -750,9 +745,8 @@ export default function NewIncidentPage() {
                         })()
                         : null}
                     </select>
-                  </label>
-                  <label className="label">
-                    Service
+                  </Field>
+                  <Field label="Service">
                     <select
                       id="incident-service"
                       className="input"
@@ -771,35 +765,33 @@ export default function NewIncidentPage() {
                     {projectChoice && projectChoice !== 'cross' && servicesStatus === 'failed' ? (
                       <small>
                         Service inventory could not be loaded.{' '}
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadScopeOptions()}>Retry</button>
+                        <Button look="ghost" small onClick={() => void loadScopeOptions()}>Retry</Button>
                       </small>
                     ) : null}
                     {projectChoice && projectChoice !== 'cross' && servicesStatus === 'ready' && !scopedInventory.length ? (
                       <>
                         <small>No services available for this project/environment.</small>
                         <span className="incident-service-next">
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
+                          <Button
+                            small
                             onClick={() => document.getElementById('incident-environment')?.focus()}
                           >
                             Change environment
-                          </button>
-                          <Link href={`/services?project_id=${encodeURIComponent(projectChoice)}`} className="btn btn-ghost btn-sm">
+                          </Button>
+                          <ButtonLink href={`/services?project_id=${encodeURIComponent(projectChoice)}`} look="ghost" small>
                             Open service inventory
-                          </Link>
+                          </ButtonLink>
                         </span>
                       </>
                     ) : null}
-                  </label>
+                  </Field>
                 </div>
               </fieldset>
               <fieldset className="form-section">
                 <legend className="form-section__title">What happened</legend>
-                <label className="label">
-                  Short description<span className="form-req" aria-hidden="true"> *</span>
+                <Field label="Short description" required>
                   <input id="incident-summary" className="input" required value={summary} onChange={(event) => setSummary(event.target.value)} placeholder="Production checkout is returning 5xx" />
-                </label>
+                </Field>
                 {(shownIncidentMatches.length || suggestedServices.length || suggestedRunbooks.length) ? (
                   <div className="incident-suggest">
                     <p className="form-section__copy">Suggestions from existing records. Confirm before applying. Nothing is changed until you confirm.</p>
@@ -813,9 +805,8 @@ export default function NewIncidentPage() {
                                 {getIncidentReference(item.incident)} · {item.incident.summary || 'No summary'} · {item.incident.status || 'Unknown'}{item.incident.request_service ? ` · ${item.incident.request_service}` : ''}
                                 <small className="incident-suggest__reason">{item.reasons.join(' · ')}</small>
                               </span>
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
+                              <Button
+                                small
                                 onClick={() => {
                                   void confirm({
                                     title: 'Link this incident as parent?',
@@ -828,8 +819,8 @@ export default function NewIncidentPage() {
                                 }}
                               >
                                 Use as parent
-                              </button>
-                              <Link href={`/incidents/${item.incident.id}`} className="btn btn-ghost btn-sm">Open</Link>
+                              </Button>
+                              <ButtonLink href={`/incidents/${item.incident.id}`} look="ghost" small>Open</ButtonLink>
                             </li>
                           ))}
                         </ul>
@@ -842,9 +833,8 @@ export default function NewIncidentPage() {
                           {suggestedServices.map((item) => (
                             <li key={`${item.id}-${item.service}`}>
                               <span>{item.service}{item.environment ? ` · ${item.environment}` : ''}</span>
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
+                              <Button
+                                small
                                 onClick={() => {
                                   void confirm({
                                     title: 'Use this service?',
@@ -860,7 +850,7 @@ export default function NewIncidentPage() {
                                 }}
                               >
                                 Use service
-                              </button>
+                              </Button>
                             </li>
                           ))}
                         </ul>
@@ -873,9 +863,8 @@ export default function NewIncidentPage() {
                           {suggestedRunbooks.map((item) => (
                             <li key={item.id}>
                               <span>{item.title || 'Untitled runbook'}{item.service ? ` · ${item.service}` : ''}</span>
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
+                              <Button
+                                small
                                 onClick={() => {
                                   void confirm({
                                     title: 'Add this guide to the work note?',
@@ -890,8 +879,8 @@ export default function NewIncidentPage() {
                                 }}
                               >
                                 Add to notes
-                              </button>
-                              <Link href={`/runbooks/${item.id}/edit`} className="btn btn-ghost btn-sm">Open guide</Link>
+                              </Button>
+                              <ButtonLink href={`/runbooks/${item.id}/edit`} look="ghost" small>Open guide</ButtonLink>
                             </li>
                           ))}
                         </ul>
@@ -900,56 +889,49 @@ export default function NewIncidentPage() {
                   </div>
                 ) : null}
                 <div className="portal-form-grid">
-                  <label className="label">
-                    Impact
+                  <Field label="Impact">
                     <select className="input" value={impact} onChange={(event) => setImpact(event.target.value)}>
                       {IMPACT_URGENCY.map((item) => (
                         <option key={item.value} value={item.value}>{item.label}</option>
                       ))}
                     </select>
                     <small>Who is affected.</small>
-                  </label>
-                  <label className="label">
-                    Urgency
+                  </Field>
+                  <Field label="Urgency">
                     <select className="input" value={urgency} onChange={(event) => setUrgency(event.target.value)}>
                       {IMPACT_URGENCY.map((item) => (
                         <option key={item.value} value={item.value}>{item.label}</option>
                       ))}
                     </select>
                     <small>How fast a response is needed.</small>
-                  </label>
-                  <label className="label">
-                    Priority
+                  </Field>
+                  <Field label="Priority">
                     <select className="input" value={priority} onChange={(event) => setPriority(event.target.value)}>
                       {ITSM_PRIORITIES.map((item) => (
                         <option key={item.value} value={item.value}>{item.label}</option>
                       ))}
                     </select>
                     <small>Derived from impact and urgency. You can adjust it.</small>
-                  </label>
+                  </Field>
                 </div>
-                <label className="label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Field look="check" label="Major incident — open a conference bridge">
                   <input type="checkbox" checked={major} onChange={(event) => setMajor(event.target.checked)} />
-                  Major incident — open a conference bridge
-                </label>
+                </Field>
                 {major ? (
                   <>
-                    <label className="label">
-                      Conference URL
+                    <Field label="Conference URL">
                       <input className="input" value={conferenceURL} onChange={(event) => setConferenceURL(event.target.value)} placeholder="https://meet.example.com/major-inc" />
-                    </label>
-                    <label className="label">
-                      Conference notes
+                    </Field>
+                    <Field label="Conference notes">
                       <input className="input" value={conferenceNotes} onChange={(event) => setConferenceNotes(event.target.value)} placeholder="Bridge pin, war-room channel, next update time" />
-                    </label>
+                    </Field>
                   </>
                 ) : null}
               </fieldset>
               <fieldset className="form-section">
                 <legend className="form-section__title">Ownership</legend>
                 <div className="portal-form-grid">
-                  <label className="label">
-                    Assignment group
+                  <Field label="Assignment group">
                     <select className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
                       <option value="">Select group</option>
                       {teams.map((team) => (
@@ -958,9 +940,8 @@ export default function NewIncidentPage() {
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label className="label">
-                    Assignee
+                  </Field>
+                  <Field label="Assignee">
                     <select className="input" value={ownerUserId} onChange={(event) => setOwnerUserId(event.target.value)} disabled={!teamId}>
                       <option value="">Unassigned</option>
                       {selectedTeamMembers.map((member) => (
@@ -970,48 +951,43 @@ export default function NewIncidentPage() {
                       ))}
                     </select>
                     <small>Assignment names an owner. It is not acknowledgement.</small>
-                  </label>
-                  <label className="label">
-                    Escalation level
+                  </Field>
+                  <Field label="Escalation level">
                     <select className="input" value={escalationLevel} onChange={(event) => setEscalationLevel(event.target.value)}>
                       <option value="monitoring">Monitoring</option>
                       <option value="team_lead">Team lead</option>
                       <option value="manager">Manager</option>
                       <option value="executive">Executive</option>
                     </select>
-                  </label>
-                  <label className="label">
-                    State
+                  </Field>
+                  <Field label="State">
                     <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
                       {INCIDENT_STATES.map((item) => (
                         <option key={item.value} value={item.value}>{item.label}</option>
                       ))}
                     </select>
                     <small>Resolved and Closed need a recovery note in the work note field below.</small>
-                  </label>
+                  </Field>
                 </div>
               </fieldset>
               <details className="onboard-advanced" open={Boolean(requestId || callerUserId || subcategory || parentIncidentId) || undefined}>
                 <summary>More details <span className="onboard-optional">Optional</span></summary>
                 <div className="portal-form-grid">
                   {requestedRequestId ? (
-                    <label className="label">
-                      Linked request
+                    <Field label="Linked request">
                       <input className="input" value={`#${requestedRequestId}`} readOnly />
-                    </label>
+                    </Field>
                   ) : (
-                    <label className="label">
-                      Linked request (optional)
+                    <Field label="Linked request (optional)">
                       <input
                         className="input"
                         value={requestId}
                         onChange={(event) => setRequestId(event.target.value)}
                         placeholder="Optional infra ticket or INC number"
                       />
-                    </label>
+                    </Field>
                   )}
-                  <label className="label">
-                    Caller
+                  <Field label="Caller">
                     <select className="input" value={callerUserId} onChange={(event) => setCallerUserId(event.target.value)}>
                       <option value="">Unknown caller</option>
                       {callers.map((caller) => (
@@ -1020,33 +996,30 @@ export default function NewIncidentPage() {
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <label className="label">
-                    Category
+                  </Field>
+                  <Field label="Category">
                     <select className="input" value={category} onChange={(event) => { setCategory(event.target.value); setSubcategory(''); }}>
                       {categories.map((item) => (
                         <option key={item.value} value={item.value}>{item.label}</option>
                       ))}
                     </select>
-                  </label>
-                  <label className="label">
-                    Subcategory
+                  </Field>
+                  <Field label="Subcategory">
                     <select className="input" value={subcategory} onChange={(event) => setSubcategory(event.target.value)}>
                       <option value="">Select subcategory</option>
                       {subcategoriesFor(categories, category).map((item) => (
                         <option key={item} value={item}>{item}</option>
                       ))}
                     </select>
-                  </label>
-                  <label className="label">
-                    Parent incident
+                  </Field>
+                  <Field label="Parent incident">
                     <select className="input" value={parentIncidentId} onChange={(event) => setParentIncidentId(event.target.value)}>
                       <option value="">None — this is the parent</option>
                       {incidents.map((item) => (
                         <option key={item.id} value={item.id}>{getIncidentReference(item)}</option>
                       ))}
                     </select>
-                  </label>
+                  </Field>
                 </div>
               </details>
               <fieldset className="form-section">
@@ -1057,13 +1030,11 @@ export default function NewIncidentPage() {
                     <>Notes <span className="onboard-optional">Optional</span></>
                   )}
                 </legend>
-                <label className="label">
-                  {recoveryRequired ? (
+                <Field label={recoveryRequired ? (
                     <>Recovery note<span className="form-req" aria-hidden="true"> *</span></>
                   ) : (
                     'Work note (internal)'
-                  )}
-                  <textarea
+                  )}><textarea
                     id="incident-recovery-note"
                     className="input"
                     rows={4}
@@ -1078,35 +1049,31 @@ export default function NewIncidentPage() {
                       ? 'This work note is the recovery note required for Resolved and Closed. Customer comment does not satisfy that requirement.'
                       : 'A draft stays in this browser. The timeline records provenance after save. Resolve or close needs a recovery note here.'}
                   </small>
-                </label>
-                <label className="label">
-                  Customer comment
+                </Field>
+                <Field label="Customer comment">
                   <textarea className="input" rows={3} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Visible update for the caller" />
                   {recoveryRequired ? <small>Optional. This is not the recovery note.</small> : null}
-                </label>
+                </Field>
               </fieldset>
 
               <div className="portal-form-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
+                <Button
                   disabled={saving}
                   onClick={() => void submit('draft')}
                 >
                   {saving ? 'Saving...' : 'Save Draft'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
+                </Button>
+                <Button
+                  look="primary"
                   disabled={saving || !summary.trim() || (recoveryRequired && !notes.trim())}
                   onClick={() => void submit('submit')}
                 >
                   {saving ? 'Saving...' : 'Submit Incident'}
-                </button>
+                </Button>
               </div>
             </>
           )}
-        </section>
+        </Card>
       </div>
     </DevOpsLayout>
   );

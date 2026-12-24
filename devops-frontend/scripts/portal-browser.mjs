@@ -302,17 +302,18 @@ export async function startPortal() {
   };
 }
 
-export async function openPortal(browser, { theme = 'light', signedIn = true, width = 1440, height = 1000 } = {}) {
+export async function openPortal(browser, { theme = 'light', menu = '', signedIn = true, width = 1440, height = 1000 } = {}) {
   const state = { incident: sampleIncident(), notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
-    ({ theme: wanted, person }) => {
+    ({ theme: wanted, menu: chosen, person }) => {
       localStorage.setItem('opstrellis-theme', wanted);
+      if (chosen) localStorage.setItem('opstrellis-menu', chosen);
       if (!person) return;
       localStorage.setItem('devops_token', 'sample.session.token');
       localStorage.setItem('devops_user', JSON.stringify(person));
     },
-    { theme, person: signedIn ? user : null },
+    { theme, menu, person: signedIn ? user : null },
   );
   await context.route('**/*', async (route) => {
     const address = new URL(route.request().url());

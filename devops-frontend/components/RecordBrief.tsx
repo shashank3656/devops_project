@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { AssistantFeedback, AssistantStatements, buildPortalApiUrl, exactTimeTitle, formatOperationalTime, portalFetch, type AssistantCitation, type AssistantStatement } from '@infragate/ui';
+import { Button, Card, AssistantFeedback, AssistantStatements, buildPortalApiUrl, exactTimeTitle, formatOperationalTime, portalFetch, type AssistantCitation, type AssistantStatement } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { emptyPart, readBrief, type BriefSection, type RecordBriefData } from '../lib/recordBrief';
 import { expireSession } from '../lib/sessionExpiry';
@@ -138,7 +138,7 @@ export default function RecordBrief({
   const oldPlan = Boolean(brief && planHash !== undefined && brief.planHash !== planHash);
   const name = title.toLowerCase();
   return (
-    <section className="portal-surface record-brief" aria-labelledby={headingId} aria-busy={state === 'loading'}>
+    <Card className="record-brief" aria-labelledby={headingId} aria-busy={state === 'loading'}>
       <div className="record-brief__head">
         <h2 id={headingId} className="portal-surface__title">
           {title}
@@ -151,18 +151,18 @@ export default function RecordBrief({
         <div className="alert" role="status">
           Out of date: this brief and the plan shown on this page do not match.{' '}
           {onReload ? (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onReload}>
+            <Button small onClick={onReload}>
               Load the latest plan
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
       {state === 'failed' ? (
         <div className="alert" role="status">
           {brief ? `The ${name} could not be updated, so it may be out of date.` : `The ${name} could not be loaded. Everything else on this page still works.`}{' '}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load(false)}>
+          <Button small onClick={() => void load(false)}>
             Try again
-          </button>
+          </Button>
         </div>
       ) : null}
       {problem ? (
@@ -182,9 +182,9 @@ export default function RecordBrief({
                   after={(statement) => {
                     const change = statement.citations.find((citation) => citation.kind === 'change');
                     return section.key === 'suspected' && onRuleOut && change ? (
-                      <button type="button" className="record-brief__rule-out" disabled={ruling} aria-label={`${change.number} is not the cause`} onClick={() => void ruleOut(change.id)}>
+                      <Button look="plain" className="record-brief__rule-out" disabled={ruling} aria-label={`${change.number} is not the cause`} onClick={() => void ruleOut(change.id)}>
                         Not the cause
-                      </button>
+                      </Button>
                     ) : (
                       after?.(section.key, statement) ?? null
                     );
@@ -205,13 +205,13 @@ export default function RecordBrief({
           <div className="record-brief__actions">
             {brief.answerId > 0 ? <AssistantFeedback key={brief.answerId} onRate={rate} /> : <span />}
             {onCopy ? (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCopy(brief.sections)}>
+              <Button small onClick={() => onCopy(brief.sections)}>
                 {copyLabel}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
       ) : null}
-    </section>
+    </Card>
   );
 }

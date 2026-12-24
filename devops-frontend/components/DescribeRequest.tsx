@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { Button, ButtonLink, Card, Field } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { sessionAuthHeaders } from '../lib/portalAccess';
 
@@ -23,7 +24,7 @@ export default function DescribeRequest({ projectId, onFill }: { projectId: stri
   const [error, setError] = useState('');
   const [result, setResult] = useState<Described | null>(null);
 
-  async function describe(event: React.FormEvent) {
+  async function describe(event: FormEvent) {
     event.preventDefault();
     if (reading || !text.trim()) return;
     setReading(true);
@@ -50,9 +51,9 @@ export default function DescribeRequest({ projectId, onFill }: { projectId: stri
   }
 
   return (
-    <section className="portal-surface describe-request" aria-label="Describe what you need">
+    <Card className="describe-request" aria-label="Describe what you need">
       <form onSubmit={describe}>
-        <label className="label" htmlFor="describe-text">Describe what you need in your own words</label>
+        <Field htmlFor="describe-text" label="Describe what you need in your own words" />
         <textarea
           id="describe-text"
           className="input"
@@ -64,8 +65,8 @@ export default function DescribeRequest({ projectId, onFill }: { projectId: stri
           aria-describedby="describe-hint"
         />
         <p className="access-hint" id="describe-hint">This fills in the form below. Nothing is raised until you press Raise request. Leave out passwords and keys.</p>
-        <button type="submit" className="btn btn-secondary" disabled={reading || !text.trim()}>{reading ? 'Reading…' : 'Fill in the form'}</button>
-        <Link href="#request-form" className="btn btn-ghost">Use the normal form</Link>
+        <Button type="submit" disabled={reading || !text.trim()}>{reading ? 'Reading…' : 'Fill in the form'}</Button>
+        <ButtonLink href="#request-form" look="ghost">Use the normal form</ButtonLink>
       </form>
       {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
       <div role="status">
@@ -102,6 +103,6 @@ export default function DescribeRequest({ projectId, onFill }: { projectId: stri
           </>
         ) : null}
       </div>
-    </section>
+    </Card>
   );
 }

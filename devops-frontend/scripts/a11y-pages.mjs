@@ -34,6 +34,21 @@ const PAGES = [
       await page.getByText('Still needed from you').waitFor();
     },
   },
+  { name: 'shared-parts', path: '/ui-parts', ready: 'Evidence card' },
+  {
+    name: 'shared-dialog',
+    path: '/ui-parts',
+    ready: 'Evidence card',
+    then: async (page) => {
+      await page.getByRole('button', { name: 'Open the dialog' }).click();
+      await page.getByRole('dialog').getByText('Nothing is removed').waitFor();
+    },
+  },
+  { name: 'incident-list', path: '/incidents', ready: 'Checkout is slow' },
+  { name: 'incident-new', path: '/incidents/new', ready: 'Affected scope' },
+  { name: 'work-menu', path: '/changes', ready: 'Change calendar', menu: 'work' },
+  { name: 'work-menu-settings', path: '/assistant-settings', ready: 'Alert analytics', menu: 'work' },
+  { name: 'settings', path: '/profile', ready: 'Use the menu grouped by work' },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
     name: 'assistant-answer',
@@ -67,7 +82,7 @@ const PAGES = [
 ];
 
 async function check(browser, target, theme) {
-  const { page, state, close } = await openPortal(browser, { theme, signedIn: target.signedIn !== false });
+  const { page, state, close } = await openPortal(browser, { theme, menu: target.menu, signedIn: target.signedIn !== false });
   const problems = [];
   try {
     await page.goto(`${SITE}${target.path}`);

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LoadState, buildPortalApiUrl, formatOperationalTime, portalFetch, type LoadFailure } from '@infragate/ui';
+import { Button, Card, LoadState, buildPortalApiUrl, formatOperationalTime, portalFetch, type LoadFailure } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { recordReference } from '../lib/recordRef';
 import { expireSession } from '../lib/sessionExpiry';
@@ -99,7 +99,7 @@ export default function IncidentSimilar({ incidentId }: { incidentId: number }) 
   const reference = (item: SimilarIncident) => item.incident_number || recordReference('INC', item.id);
 
   return (
-    <section className="portal-surface similar-incidents" aria-labelledby="similar-incidents-title">
+    <Card className="similar-incidents" aria-labelledby="similar-incidents-title">
       <h2 className="portal-surface__title" id="similar-incidents-title">Similar past incidents</h2>
       <p className="portal-surface__subtitle">Matched by alert, service, category and words in the summary.</p>
       {failure ? <LoadState failure={failure} onRetry={() => void load()} /> : null}
@@ -109,7 +109,7 @@ export default function IncidentSimilar({ incidentId }: { incidentId: number }) 
         {dismissed ? (
           <p className="similar-incidents__notice">
             {reference(dismissed)} is hidden from this incident for everyone.{' '}
-            <button type="button" className="btn btn-secondary btn-sm" disabled={busyId > 0} onClick={() => void mark(dismissed, true)}>Undo</button>
+            <Button small disabled={busyId > 0} onClick={() => void mark(dismissed, true)}>Undo</Button>
           </p>
         ) : null}
         {!loading && !failure && similar.length === 0 && articles.length === 0 ? <p className="work-empty">No similar incidents found.</p> : null}
@@ -145,12 +145,12 @@ export default function IncidentSimilar({ incidentId }: { incidentId: number }) 
             <div><dt>Started</dt><dd>{item.started_at ? formatOperationalTime(item.started_at) : 'Unknown'}</dd></div>
           </dl>
           {canDismiss ? (
-            <button type="button" className="btn btn-secondary btn-sm" disabled={busyId > 0} aria-label={`${reference(item)} is not relevant`} onClick={() => void mark(item, false)}>
+            <Button small disabled={busyId > 0} aria-label={`${reference(item)} is not relevant`} onClick={() => void mark(item, false)}>
               {busyId === item.id ? 'Hiding…' : 'Not relevant'}
-            </button>
+            </Button>
           ) : null}
         </article>
       ))}
-    </section>
+    </Card>
   );
 }

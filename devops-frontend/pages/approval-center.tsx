@@ -3,6 +3,9 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
+  PageHead,
+  Button,
+  ButtonLink,
   LoadState,
   UndoToaster,
   buildPortalApiUrl,
@@ -182,12 +185,7 @@ export default function DevOpsApprovalCenter() {
       </Head>
       <DevOpsLayout>
         <div className="portal-page">
-          <header className="portal-page__header">
-            <div className="portal-page__header-main">
-              <h1 className="portal-page__title">Approvals</h1>
-              <p className="portal-page__subtitle">Check the evidence for each request, then approve or reject it.</p>
-            </div>
-          </header>
+          <PageHead title="Approvals" subtitle="Check the evidence for each request, then approve or reject it." />
 
           <ApprovalsSectionNav />
 
@@ -266,25 +264,25 @@ export default function DevOpsApprovalCenter() {
               <section className="approval-review__detail" aria-label="Selected request">
                 {selectedId ? (
                   <>
-                    <Link
+                    <ButtonLink
                       href={hrefFor()}
                       shallow
-                      className="btn btn-secondary btn-sm approval-review__back"
+                      small className="approval-review__back"
                       onClick={() => {
                         returnFocusTo.current = selectedId;
                       }}
                     >
                       Back to list
-                    </Link>
+                    </ButtonLink>
                     <header className="approval-review__detail-header">
                       <h2 ref={headingRef} tabIndex={-1}>
                         {recordReference('REQ', selectedId)}
                         {detailRequest?.service ? ` · ${detailRequest.service}` : ''}
                       </h2>
                       {pendingLabel ? <span className="ig-badge ig-badge--info">{pendingLabel}…</span> : null}
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void review.load(selectedId)} disabled={detailLoading}>
+                      <Button look="ghost" small onClick={() => void review.load(selectedId)} disabled={detailLoading}>
                         Refresh
-                      </button>
+                      </Button>
                     </header>
                     {alreadyDecided && detailRequest ? (
                       <div className="alert" role="status">

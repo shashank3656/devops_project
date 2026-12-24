@@ -1,8 +1,11 @@
 import ScopedLink from './ScopedLink';
+import { useMenuChoice } from '../lib/menuChoice';
 
 type DeliveryHubTab = 'repos' | 'pulls' | 'pipelines';
 
 export default function DeliveryHubNav({ active }: { active: DeliveryHubTab }) {
+  const menu = useMenuChoice();
+  if (menu === 'work') return null; // The menu's own tabs hold these pages.
   const tabs: { id: DeliveryHubTab; href: string; label: string }[] = [
     { id: 'repos', href: '/deploy-intelligence', label: 'Repositories' },
     { id: 'pulls', href: '/pull-requests', label: 'Pull requests' },

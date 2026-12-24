@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Button,
+  Card,
   LoadState,
   StatusBadge,
   buildPortalApiUrl,
@@ -256,7 +258,7 @@ export default function IncidentRecentChanges({
   };
 
   return (
-    <section id="recent-changes" tabIndex={-1} className="portal-surface" style={{ marginTop: 16 }} aria-label="Recent changes">
+    <Card id="recent-changes" tabIndex={-1} style={{ marginTop: 16 }} aria-label="Recent changes">
       <div className="portal-surface__header">
         <div>
           <h2 className="portal-surface__title">Recent changes</h2>
@@ -328,36 +330,33 @@ export default function IncidentRecentChanges({
                         {linked ? (
                           <span className="muted">Linked as cause</span>
                         ) : !canUpdate ? null : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
+                          <Button
+                            small
                             disabled={linking || rollingBack || ruling}
                             onClick={() => void linkCause(row)}
                           >
                             {linking ? 'Linking…' : 'Link as cause'}
-                          </button>
+                          </Button>
                         )}
                         {canUpdate && onRuleOut ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
+                          <Button
+                            small
                             disabled={linking || rollingBack || ruling}
                             aria-label={row.ruled_out ? `Undo: ${ref} is not the cause` : `${ref} is not the cause`}
                             onClick={() => void ruleOut(row)}
                           >
                             {ruling ? 'Saving…' : row.ruled_out ? 'Undo' : 'Not the cause'}
-                          </button>
+                          </Button>
                         ) : null}
                         {canRollback ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
+                          <Button
+                            small
                             disabled={linking || rollingBack || ruling || Boolean(rollbackBlocked)}
                             title={rollbackBlocked ? row.rollback_plan?.block_reason || 'Rollback blocked' : row.rollback_hint || undefined}
                             onClick={() => void rollBack(row)}
                           >
                             {rollingBack ? 'Recording…' : `Roll back to ${previous.slice(0, 7)}`}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     </td>
@@ -368,6 +367,6 @@ export default function IncidentRecentChanges({
           </table>
         </div>
       ) : null}
-    </section>
+    </Card>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityTimeline } from '@infragate/ui';
+import { Button, Card, Field, ActivityTimeline } from '@infragate/ui';
 import { timelineActor, type TimelineRow } from '../../lib/incidentEdit';
 import { useIncidentDraft } from './useIncidentDraft';
 
@@ -35,7 +35,7 @@ export default function IncidentTimeline({
   };
 
   return (
-    <section id="timeline" tabIndex={-1} className="portal-surface incident-section" aria-labelledby="incident-timeline-title">
+    <Card id="timeline" tabIndex={-1} className="incident-section" aria-labelledby="incident-timeline-title">
       <h2 id="incident-timeline-title" className="portal-surface__title">
         Timeline and notes
       </h2>
@@ -60,9 +60,7 @@ export default function IncidentTimeline({
             void post();
           }}
         >
-          <label className="label" htmlFor="incident-note-body">
-            Add a note
-          </label>
+          <Field htmlFor="incident-note-body" label="Add a note" />
           <textarea
             id="incident-note-body"
             className="input"
@@ -82,19 +80,18 @@ export default function IncidentTimeline({
             </p>
           ) : null}
           <div className="incident-note__actions">
-            <label className="incident-note__kind">
-              Note type
+            <Field label="Note type" look="bare" className="incident-note__kind">
               <select className="input" value={comment ? 'comment' : 'work_note'} disabled={saving} onChange={(event) => setKind(event.target.value)}>
                 <option value="work_note">Work note (internal)</option>
                 <option value="comment">Customer comment</option>
               </select>
-            </label>
-            <button type="submit" className="btn btn-primary" disabled={saving || !body.trim()}>
+            </Field>
+            <Button type="submit" look="primary" disabled={saving || !body.trim()}>
               {saving ? 'Posting…' : 'Post note'}
-            </button>
+            </Button>
           </div>
         </form>
       ) : null}
-    </section>
+    </Card>
   );
 }

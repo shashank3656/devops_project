@@ -2,6 +2,12 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  PageHead,
+  Button,
+  ButtonLink,
+  Card,
+  Field,
+  buttonClass,
   ColumnChooser,
   CopyButton,
   DataTable,
@@ -625,9 +631,8 @@ export default function DevOpsIncidentsPage() {
         cell: (incident) => (
           <div className="ig-cell-actions incident-queue-actions">
             {incidentNeedsAck(incident.status) ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
+              <Button
+                look="primary" small
                 disabled={finishingId === incident.id}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -635,12 +640,11 @@ export default function DevOpsIncidentsPage() {
                 }}
               >
                 {finishingId === incident.id ? 'Acknowledging…' : 'Acknowledge'}
-              </button>
+              </Button>
             ) : null}
             {incidentPageable(incident.severity) && incidentCanFinish(incident.status) ? (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
+              <Button
+                small
                 disabled={finishingId === incident.id}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -648,53 +652,51 @@ export default function DevOpsIncidentsPage() {
                 }}
               >
                 Page
-              </button>
+              </Button>
             ) : null}
-            <Link
-              className="btn btn-secondary btn-sm"
+            <ButtonLink
+              small
               href={`/incidents/${incident.id}`}
               onClick={(event) => event.stopPropagation()}
             >
               Open
-            </Link>
+            </ButtonLink>
             {incidentCanFinish(incident.status) ? (
               <details className="incident-queue-more" onClick={(event) => event.stopPropagation()}>
-                <summary className="btn btn-secondary btn-sm">More</summary>
+                <summary className={buttonClass('secondary', true)}>More</summary>
                 <div className="incident-queue-more__panel">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
+                  <Button
+                    small
                     disabled={finishingId === incident.id || !incident.owner_user_id}
                     title={!incident.owner_user_id ? 'Assign an owner before closing this incident.' : 'Close with recovery notes'}
                     onClick={() => void queueIncidentAction(incident, 'close')}
                   >
                     Close
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
+                  </Button>
+                  <Button
+                    small
                     disabled={finishingId === incident.id}
                     onClick={() => void queueIncidentAction(incident, 'cancel')}
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </details>
             ) : (
               <details className="incident-queue-more" onClick={(event) => event.stopPropagation()}>
-                <summary className="btn btn-secondary btn-sm">More</summary>
+                <summary className={buttonClass('secondary', true)}>More</summary>
                 <div className="incident-queue-more__panel">
                   {incidentPageable(incident.severity) ? (
-                    <Link className="btn btn-secondary btn-sm" href={`/incidents/${incident.id}#review`}>
+                    <ButtonLink small href={`/incidents/${incident.id}#review`}>
                       Complete postmortem
-                    </Link>
+                    </ButtonLink>
                   ) : null}
-                  <Link
-                    className="btn btn-secondary btn-sm"
+                  <ButtonLink
+                    small
                     href={`/problems/new?incident_id=${incident.id}&title=${encodeURIComponent(incident.summary || incident.incident_number || '')}`}
                   >
                     Mark recurring
-                  </Link>
+                  </ButtonLink>
                 </div>
               </details>
             )}
@@ -1003,40 +1005,37 @@ export default function DevOpsIncidentsPage() {
         <title>Incidents - OpsTrellis</title>
       </Head>
       <div className="portal-page">
-        <div className="portal-page__header">
-          <div>
-            <h1 className="portal-page__title">Incidents</h1>
-          </div>
-          <div className="portal-page__actions">
-            <BlockedAction
-              blocked={!loading && filteredIncidents.length === 0}
-              reason={loading ? 'Incidents are still loading.' : 'No incidents match this view, so there is nothing to export.'}
-            >
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={exportIncidents}
-                disabled={loading || filteredIncidents.length === 0}
-                title={
-                  loading
-                    ? 'Loading…'
-                    : filteredIncidents.length === 0
-                      ? 'No incidents match this view, so there is nothing to export.'
-                      : 'Export the visible incidents'
-                }
-              >
-                Export CSV
-              </button>
-            </BlockedAction>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void router.push(activeRequestID ? `/incidents/new?request_id=${activeRequestID}` : '/incidents/new')}
-            >
-              Create incident
-            </button>
-          </div>
-        </div>
+        <PageHead
+          title="Incidents"
+          actions={
+            <>
+                <BlockedAction
+                  blocked={!loading && filteredIncidents.length === 0}
+                  reason={loading ? 'Incidents are still loading.' : 'No incidents match this view, so there is nothing to export.'}
+                >
+                  <Button
+                    onClick={exportIncidents}
+                    disabled={loading || filteredIncidents.length === 0}
+                    title={
+                      loading
+                        ? 'Loading…'
+                        : filteredIncidents.length === 0
+                          ? 'No incidents match this view, so there is nothing to export.'
+                          : 'Export the visible incidents'
+                    }
+                  >
+                    Export CSV
+                  </Button>
+                </BlockedAction>
+                <Button
+                  look="primary"
+                  onClick={() => void router.push(activeRequestID ? `/incidents/new?request_id=${activeRequestID}` : '/incidents/new')}
+                >
+                  Create incident
+                </Button>
+            </>
+          }
+        />
 
         {loadFailure && !loading ? <LoadState failure={loadFailure} onRetry={() => void loadData()} /> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
@@ -1074,8 +1073,7 @@ export default function DevOpsIncidentsPage() {
 
         <section className="devops-incident-filter-surface">
           <div className="devops-incident-filter-row">
-            <label className="devops-incident-filter-chip">
-              <span className="devops-incident-filter-chip__label">Priority</span>
+            <Field label="Priority" look="chip">
               <select
                 className="devops-incident-filter-chip__control"
                 value={activeSeverityFilter}
@@ -1086,9 +1084,8 @@ export default function DevOpsIncidentsPage() {
                   <option key={item.value} value={item.value}>{item.label}</option>
                 ))}
               </select>
-            </label>
-            <label className="devops-incident-filter-chip">
-              <span className="devops-incident-filter-chip__label">State</span>
+            </Field>
+            <Field label="State" look="chip">
               <select
                 className="devops-incident-filter-chip__control"
                 value={activeStatusFilter}
@@ -1099,9 +1096,8 @@ export default function DevOpsIncidentsPage() {
                   <option key={item.value} value={item.value}>{item.label}</option>
                 ))}
               </select>
-            </label>
-            <label className="devops-incident-filter-chip">
-              <span className="devops-incident-filter-chip__label">Team</span>
+            </Field>
+            <Field label="Team" look="chip">
               <select
                 className="devops-incident-filter-chip__control"
                 value={activeTeamFilter}
@@ -1113,9 +1109,8 @@ export default function DevOpsIncidentsPage() {
                   <option key={team} value={team}>{team}</option>
                 ))}
               </select>
-            </label>
-            <label className="devops-incident-filter-chip">
-              <span className="devops-incident-filter-chip__label">Environment</span>
+            </Field>
+            <Field label="Environment" look="chip">
               <select
                 className="devops-incident-filter-chip__control"
                 value={activeEnvironmentFilter}
@@ -1128,13 +1123,13 @@ export default function DevOpsIncidentsPage() {
                   </option>
                 ))}
               </select>
-            </label>
+            </Field>
             <div className="devops-incident-filter-row__actions">
               {activeFilterCount > 0 ? <span className="devops-incident-filter-row__badge">{activeFilterCount} active</span> : null}
               {hasActiveFilters ? (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={clearQueueFilters}>
+                <Button small onClick={clearQueueFilters}>
                   Clear
-                </button>
+                </Button>
               ) : null}
             </div>
           </div>
@@ -1158,7 +1153,7 @@ export default function DevOpsIncidentsPage() {
           />
         </section>
 
-        <section className="portal-surface">
+        <Card>
           <div className="portal-surface__header">
             <div>
               <span className="portal-surface__eyebrow">Incident Queue</span>
@@ -1194,14 +1189,14 @@ export default function DevOpsIncidentsPage() {
                   icon="○"
                   title="No incidents match these filters"
                   body="Clear a filter or two to bring the queue back."
-                  action={<button type="button" className="btn btn-secondary btn-sm" onClick={clearQueueFilters}>Clear filters</button>}
+                  action={<Button small onClick={clearQueueFilters}>Clear filters</Button>}
                 />
               ) : (
                 <EmptyState
                   icon="!"
                   title="No incidents recorded yet"
                   body="Acknowledging an incident assigns you and starts the response clock."
-                  action={<Link href="/incidents/new" className="btn btn-primary btn-sm">Create incident</Link>}
+                  action={<ButtonLink href="/incidents/new" look="primary" small>Create incident</ButtonLink>}
                   learnMoreHref="/getting-started"
                   learnMoreLabel="Platform setup"
                 />
@@ -1210,7 +1205,7 @@ export default function DevOpsIncidentsPage() {
             onRowOpen={(incident) => setPreview(incident)}
           />
           )}
-        </section>
+        </Card>
         <InspectorDrawer
           open={Boolean(preview)}
           onClose={() => setPreview(null)}
@@ -1222,7 +1217,7 @@ export default function DevOpsIncidentsPage() {
           headerActions={preview ? <CopyButton value={getIncidentReference(preview)} label="incident reference" /> : null}
           footer={preview ? (
             <div className="portal-page__actions">
-              <Link className="btn btn-primary" href={`/incidents/${preview.id}`}>Open incident</Link>
+              <ButtonLink look="primary" href={`/incidents/${preview.id}`}>Open incident</ButtonLink>
             </div>
           ) : null}
         >

@@ -1,3 +1,4 @@
+import { Tabs } from '@infragate/ui';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -8,6 +9,7 @@ import { useApiUrl } from '../../../context/ApiUrlContext';
 import { addToDraft, briefAsUpdate, type BriefSection } from '../../../lib/recordBrief';
 
 const TABS = ['summary', 'open', 'risk', 'actions', 'changed', 'history'];
+const TAB_LABELS: Record<string, string> = { open: 'Unresolved incidents', risk: 'Planned changes', changed: 'What changed' };
 
 const TOKEN_KEY = 'devops_token';
 
@@ -233,13 +235,7 @@ export default function HandoverDetailPage() {
                 Partial: {item.missing_sections.join(' ')}
               </div>
             ) : null}
-            <div className="portal-tabs" role="tablist">
-              {TABS.map((key) => (
-                <button key={key} type="button" className={`btn btn-sm ${tab === key ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab(key)}>
-                  {key === 'open' ? 'Unresolved incidents' : key === 'risk' ? 'Planned changes' : key === 'changed' ? 'What changed' : key[0].toUpperCase() + key.slice(1)}
-                </button>
-              ))}
-            </div>
+            <Tabs items={TABS.map((id) => ({ id, label: TAB_LABELS[id] || id[0].toUpperCase() + id.slice(1) }))} current={tab} onSelect={setTab} label="Handover sections" />
             {tab === 'summary' && (item.state === 'draft' || item.state === 'submitted') ? (
               <RecordBrief
                 key={item.id}

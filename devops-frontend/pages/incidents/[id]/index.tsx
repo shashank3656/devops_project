@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CopyButton, RecordActionHeader, StatusBadge, StatusStepper, formatOperationalTime, useConfirm } from '@infragate/ui';
+import { Button, ButtonLink, Card, Field, buttonClass, CopyButton, RecordActionHeader, StatusBadge, StatusStepper, formatOperationalTime, useConfirm } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import IncidentRecentChanges, { isProdLikeEnvironment } from '../../../components/IncidentRecentChanges';
 import IncidentSimilar from '../../../components/IncidentSimilar';
@@ -554,9 +554,8 @@ export default function IncidentPage() {
           actions={
             <>
               {draft && canUpdate ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
+                <Button
+                  look="primary"
                   disabled={Boolean(busy)}
                   onClick={async () => {
                     setBusy('submit');
@@ -567,32 +566,30 @@ export default function IncidentPage() {
                   }}
                 >
                   {busy === 'submit' ? 'Submitting…' : 'Submit incident'}
-                </button>
+                </Button>
               ) : null}
               {nextAction === 'acknowledge' ? (
-                <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => void run('acknowledge', 'acknowledge', {}, 'Incident acknowledged.')}>
+                <Button look="primary" disabled={Boolean(busy)} onClick={() => void run('acknowledge', 'acknowledge', {}, 'Incident acknowledged.')}>
                   {busy === 'acknowledge' ? 'Acknowledging…' : 'Acknowledge'}
-                </button>
+                </Button>
               ) : null}
               {nextAction ? (
-                <button
-                  type="button"
-                  className={nextAction === 'resolve' ? 'btn btn-primary' : 'btn btn-secondary'}
+                <Button
+                  look={nextAction === 'resolve' ? 'primary' : 'secondary'}
                   disabled={Boolean(busy)}
                   aria-expanded={finishing === 'resolve'}
                   onClick={() => setFinishing('resolve')}
                 >
                   Resolve
-                </button>
+                </Button>
               ) : null}
               {item ? (
                 <details ref={moreRef} className="incident-queue-more">
-                  <summary className="btn btn-secondary">More</summary>
+                  <summary className={buttonClass('secondary')}>More</summary>
                   <div className="incident-queue-more__panel">
                     {canClose ? (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
+                      <Button
+                        small
                         disabled={Boolean(busy)}
                         onClick={() => {
                           moreRef.current?.removeAttribute('open');
@@ -600,13 +597,12 @@ export default function IncidentPage() {
                         }}
                       >
                         Close incident
-                      </button>
+                      </Button>
                     ) : null}
                     {canClose && !finished ? (
                       <>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
+                        <Button
+                          small
                           disabled={Boolean(busy)}
                           onClick={() =>
                             void run('page', 'page', {}, (body) => {
@@ -618,43 +614,43 @@ export default function IncidentPage() {
                           }
                         >
                           Page on-call
-                        </button>
-                        <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void cancelIncident()}>
+                        </Button>
+                        <Button small disabled={Boolean(busy)} onClick={() => void cancelIncident()}>
                           Cancel incident
-                        </button>
+                        </Button>
                       </>
                     ) : null}
                     {canUpdate ? (
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void run('silence', 'silence', { minutes: 120 }, 'This alert is silenced for 2 hours.')}>
+                      <Button small disabled={Boolean(busy)} onClick={() => void run('silence', 'silence', { minutes: 120 }, 'This alert is silenced for 2 hours.')}>
                         Silence 2 hours
-                      </button>
+                      </Button>
                     ) : null}
                     {canUpdate && extra.rollback?.allowed && extra.rollback.previous_sha ? (
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void rollBack()}>
+                      <Button small disabled={Boolean(busy)} onClick={() => void rollBack()}>
                         Roll back to {extra.rollback.previous_sha.slice(0, 7)}
-                      </button>
+                      </Button>
                     ) : null}
                     {item.problem_id ? (
-                      <Link className="btn btn-secondary btn-sm" href={`/problems/${item.problem_id}`}>
+                      <ButtonLink small href={`/problems/${item.problem_id}`}>
                         Open problem
-                      </Link>
+                      </ButtonLink>
                     ) : (
-                      <Link
-                        className="btn btn-secondary btn-sm"
+                      <ButtonLink
+                        small
                         href={`/problems/new?incident_id=${item.id}&title=${encodeURIComponent(item.summary || number)}&priority=${encodeURIComponent(severityToPriority(item.severity))}`}
                       >
                         Mark recurring
-                      </Link>
+                      </ButtonLink>
                     )}
-                    <Link className="btn btn-secondary btn-sm" href={item.service ? `/runbooks/new?service=${encodeURIComponent(item.service)}` : '/runbooks'}>
+                    <ButtonLink small href={item.service ? `/runbooks/new?service=${encodeURIComponent(item.service)}` : '/runbooks'}>
                       Start runbook
-                    </Link>
+                    </ButtonLink>
                   </div>
                 </details>
               ) : null}
-              <Link href="/incidents" className="btn btn-secondary">
+              <ButtonLink href="/incidents">
                 Back to incidents
-              </Link>
+              </ButtonLink>
             </>
           }
         />
@@ -664,9 +660,9 @@ export default function IncidentPage() {
           <div className="alert alert-error" role="alert">
             {error}{' '}
             {incidentId > 0 ? (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load(false)}>
+              <Button small onClick={() => void load(false)}>
                 Try again
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
@@ -677,16 +673,15 @@ export default function IncidentPage() {
           </div>
         ) : null}
         {finishing && canClose ? (
-          <form
-            className="portal-surface incident-section"
+          <Card
+            as="form"
+            className="incident-section"
             onSubmit={(event) => {
               event.preventDefault();
               void submitFinish();
             }}
           >
-            <label className="label" htmlFor="incident-recovery-note">
-              {finishing === 'resolve' ? 'How did the service recover?' : 'How did it end?'}
-            </label>
+            <Field htmlFor="incident-recovery-note" label={finishing === 'resolve' ? 'How did the service recover?' : 'How did it end?'} />
             <textarea
               ref={noteRef}
               id="incident-recovery-note"
@@ -700,12 +695,10 @@ export default function IncidentPage() {
             />
             {item?.owner_user_id ? null : <small className="incident-field__hint">Choose an owner first. An incident needs one before it can be resolved or closed.</small>}
             <div className="incident-field__actions">
-              <button type="submit" className="btn btn-primary" disabled={Boolean(busy)}>
+              <Button type="submit" look="primary" disabled={Boolean(busy)}>
                 {busy === finishing ? 'Saving…' : finishing === 'resolve' ? 'Resolve incident' : 'Close incident'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
+              </Button>
+              <Button
                 disabled={Boolean(busy)}
                 onClick={() => {
                   setFinishing('');
@@ -713,9 +706,9 @@ export default function IncidentPage() {
                 }}
               >
                 Cancel
-              </button>
+              </Button>
             </div>
-          </form>
+          </Card>
         ) : null}
         {loading && !item ? <p className="work-empty">Loading incident…</p> : null}
 
@@ -738,7 +731,7 @@ export default function IncidentPage() {
                   onCopy={canUpdate ? (sections) => setSuggestion((current) => ({ turn: current.turn + 1, text: briefAsUpdate(sections) })) : undefined}
                   onRuleOut={canUpdate ? ruleOut : undefined}
                 />
-                <section className="portal-surface incident-section" aria-labelledby="incident-summary-title">
+                <Card className="incident-section" aria-labelledby="incident-summary-title">
                   <h2 id="incident-summary-title" className="portal-surface__title">
                     Summary
                   </h2>
@@ -777,7 +770,7 @@ export default function IncidentPage() {
                   </dl>
                   {item.source === 'change_regression' ? <p className="incident-muted">Opened by the check that watches a service after a release.</p> : null}
                   {extra.rollback?.previous_sha && !extra.rollback.allowed ? <p className="incident-muted">Rollback is blocked: {extra.rollback.block_reason || 'no reason was given'}.</p> : null}
-                </section>
+                </Card>
 
                 {finished ? null : <IncidentSimilar incidentId={item.id} />}
 
@@ -817,7 +810,7 @@ export default function IncidentPage() {
                 ) : null}
 
                 {around && (around.gates.length || around.rollbacks.length) ? (
-                  <section className="portal-surface incident-section" aria-labelledby="incident-recovery-title">
+                  <Card className="incident-section" aria-labelledby="incident-recovery-title">
                     <h2 id="incident-recovery-title" className="portal-surface__title">
                       Approvals and rollbacks
                     </h2>
@@ -843,7 +836,7 @@ export default function IncidentPage() {
                         </li>
                       ))}
                     </ul>
-                  </section>
+                  </Card>
                 ) : null}
 
                 <LinkedJiraWork apiUrl={apiUrl} source={{ sourceType: 'incident', sourceId: item.id, defaultSummary: item.summary || number, defaultDescription: item.summary }} />
@@ -851,7 +844,7 @@ export default function IncidentPage() {
               </div>
 
               <aside id="details" tabIndex={-1} className="incident-side" aria-label="Incident details">
-                <section className="portal-surface incident-section" aria-labelledby="incident-people-title">
+                <Card className="incident-section" aria-labelledby="incident-people-title">
                   <h2 id="incident-people-title" className="portal-surface__title">
                     People and state
                   </h2>
@@ -876,20 +869,20 @@ export default function IncidentPage() {
                       {ESCALATIONS.find((level) => level.value === item.escalation_level)?.label || item.escalation_level}
                     </IncidentField>
                   </dl>
-                </section>
+                </Card>
 
                 {item.sla ? (
-                  <section className="portal-surface incident-section" aria-labelledby="incident-targets-title">
+                  <Card className="incident-section" aria-labelledby="incident-targets-title">
                     <h2 id="incident-targets-title" className="portal-surface__title">
                       Targets
                     </h2>
                     <div className="request-facts incident-targets">
                       <ITSMClock sla={item.sla} />
                     </div>
-                  </section>
+                  </Card>
                 ) : null}
 
-                <section className="portal-surface incident-section" aria-labelledby="incident-bridge-title">
+                <Card className="incident-section" aria-labelledby="incident-bridge-title">
                   <h2 id="incident-bridge-title" className="portal-surface__title">
                     Bridge
                   </h2>
@@ -910,18 +903,18 @@ export default function IncidentPage() {
                       <span className="incident-text">{item.conference_notes || 'None'}</span>
                     </IncidentField>
                   </dl>
-                </section>
+                </Card>
 
-                <section className="portal-surface incident-section" aria-labelledby="incident-runbook-title">
+                <Card className="incident-section" aria-labelledby="incident-runbook-title">
                   <h2 id="incident-runbook-title" className="portal-surface__title">
                     Runbooks and problem
                   </h2>
                   {aroundFailed || around?.unavailable.length ? (
                     <p className="incident-muted">
                       {aroundFailed ? 'On-call, runbooks and the review could not be loaded.' : `Could not load: ${around?.unavailable.join(', ')}.`}{' '}
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void loadAround()}>
+                      <Button small onClick={() => void loadAround()}>
                         Try again
-                      </button>
+                      </Button>
                     </p>
                   ) : null}
                   {around?.runbooks.length ? (
@@ -948,9 +941,9 @@ export default function IncidentPage() {
                       <dd>{item.problem_id ? <Link href={`/problems/${item.problem_id}`}>{recordReference('PRB', item.problem_id)}</Link> : 'None'}</dd>
                     </div>
                   </dl>
-                </section>
+                </Card>
 
-                <section className="portal-surface incident-section" aria-labelledby="incident-record-title">
+                <Card className="incident-section" aria-labelledby="incident-record-title">
                   <h2 id="incident-record-title" className="portal-surface__title">
                     Record
                   </h2>
@@ -1022,7 +1015,7 @@ export default function IncidentPage() {
                       </div>
                     ) : null}
                   </dl>
-                </section>
+                </Card>
               </aside>
             </div>
           </>

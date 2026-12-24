@@ -23,6 +23,8 @@ import {
 import { SupportHub } from '@infragate/ui';
 import { assistantRecordFor } from '../lib/assistantRecord';
 import { supportArticles, supportQuickPromptsFor } from '../lib/supportContent';
+import { useMenuChoice } from '../lib/menuChoice';
+import { shownMenu, tabFor } from '../lib/workMenu';
 import { accessRequirement, homeFor, pageAllowed, pathAllowed, portalGrants } from '../lib/portalAccess';
 import { expireSession, readAccessDenied, rememberAccessDenied } from '../lib/sessionExpiry';
 import { costHref } from '../lib/cost';
@@ -35,6 +37,7 @@ import {
   CommandPalette,
   LoadState,
   MobileTabBar,
+  TabLinks,
   PORTAL_LOAD_TIMEOUT_MS,
   PortalErrorBoundary,
   ScopeChips,
@@ -194,8 +197,15 @@ function formatTime(iso: string): string {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+const WORK_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  Overview: IconWorkload, 'My work': IconBookOpen, Approvals: IconShield, Incidents: IconAlertTriangle, Changes: IconFileText, Requests: IconTickets, Problems: IconHelpCircle,
+  'On-call': IconBell, Services: IconProjects, Kubernetes: IconK8s, Maintenance: IconAlertTriangle, Projects: IconProjects, Releases: IconFileText, Cloud: IconWorkload,
+  Cost: IconFileText, Security: IconShield, Knowledge: IconBookOpen, 'Settings and access': IconUser,
+};
+
 export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const menuChoice = useMenuChoice();
   const apiUrl = useApiUrl();
   const pathname = router.pathname;
   const openRecord = assistantRecordFor(router.asPath);
@@ -781,6 +791,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     label: string;
     Icon: ComponentType<{ className?: string }>;
     children?: NavChild[];
+    /** Set by the menu grouped by work, where an entry stands for all its tabs. */
+    active?: boolean;
   };
   type SidebarSection = { title: string; items: NavItem[] };
 
@@ -819,7 +831,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   };
 
   const itemIsActive = (item: NavItem) =>
-    Boolean(item.children?.some((child) => leafIsActive(child.href))) || leafIsActive(item.href);
+    item.active ?? (Boolean(item.children?.some((child) => leafIsActive(child.href))) || leafIsActive(item.href));
 
   const dailyNavItems: NavItem[] = [
     { href: '/dashboard', label: 'Overview', Icon: IconWorkload },
@@ -1033,6 +1045,16 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       sidebarSections.push({ title: 'Approvals', items: [approvalsItem] });
     }
   }
+  const workMenu = menuChoice === 'work' && user
+    ? shownMenu((href) => pathAllowed(href, grants) || (href === '/maintenance' && Boolean(user.maintenance_approver)), approvalsVisible, pathname)
+    : null;
+  if (workMenu) {
+    sidebarSections.splice(0, sidebarSections.length, ...workMenu.map((group) => ({
+      title: group.title,
+      items: group.entries.map((entry) => ({ href: entry.href, label: entry.label, active: entry.active, Icon: WORK_ICONS[entry.label] || IconFileText })),
+    })));
+  }
+  const sectionTabs = workMenu?.flatMap((group) => group.entries).find((entry) => entry.active)?.tabs || [];
   const allNavItems: NavItem[] = sidebarSections.flatMap((section) => section.items);
   const k8sNavActive = pathname === '/k8s' || pathname.startsWith('/k8s/');
 
@@ -1135,9 +1157,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
 
   const renderNavItem = (item: NavItem) => {
     const { href, label, Icon, children } = item;
+    const onThisPage = item.active ?? leafIsActive(href);
     const groupActive = itemIsActive(item);
     // The waiting count sits on Approvals. Service desk carries it only when Approvals is not in the menu.
-    const badge = href === serviceDeskHref && approvalsVisible ? null : getSidebarBadge(href);
+    const badge = approvalsVisible && (href === serviceDeskHref || (workMenu && href !== '/approval-center')) ? null : getSidebarBadge(href);
     const hasChildren = Boolean(children?.length) && !sidebarCollapsed;
     const groupOpen = openNavGroups[href] === undefined ? groupActive : Boolean(openNavGroups[href]);
 
@@ -1146,12 +1169,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         <div className="devops-sidebar-new__group-row">
           <Link
             href={scopedHref(href.startsWith('/cost') ? costHref(href, router.query) : href)}
-            className={`devops-sidebar-new__link ${!hasChildren && leafIsActive(href) ? 'devops-sidebar-new__link--active' : groupActive ? 'devops-sidebar-new__link--current' : ''}`}
+            className={`devops-sidebar-new__link ${!hasChildren && onThisPage ? 'devops-sidebar-new__link--active' : groupActive ? 'devops-sidebar-new__link--current' : ''}`}
             onClick={() => {
               if (hasChildren) setOpenNavGroups((current) => ({ ...current, [href]: true }));
               setMobileMenuOpen(false);
             }}
-            aria-current={!hasChildren && leafIsActive(href) ? 'page' : undefined}
+            aria-current={!hasChildren && onThisPage ? 'page' : undefined}
             aria-label={sidebarCollapsed ? label : undefined}
             data-tooltip={sidebarCollapsed ? label : undefined}
           >
@@ -1194,7 +1217,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     { href: '/service-desk', label: 'Service desk', Icon: IconFileText },
     { href: '/services', label: 'Service inventory', Icon: IconProjects },
     { href: '/k8s', label: 'Kubernetes', Icon: IconK8s },
-  ].map((tab) => ({ ...tab, href: scopedHref(tab.href), active: isNavActive(tab.href), badge: getSidebarBadge(tab.href) }));
+  ].filter((tab) => !workMenu || tab.href !== '/service-desk').concat(workMenu ? [{ href: '/incidents', label: 'Incidents', Icon: IconAlertTriangle }] : []).map((tab) => ({ ...tab, href: scopedHref(tab.href), active: isNavActive(tab.href), badge: getSidebarBadge(tab.href) }));
 
   return (
     <div className="devops-layout devops-layout-sidebar">
@@ -1231,11 +1254,11 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             {user
               ? sidebarSections.filter((section) => section.items.length > 0).map((section) => {
                   const active = section.items.some((item) => itemIsActive(item));
-                  const defaultOpen = section.title === 'Daily' || section.title === 'Requests' || section.title === 'Portal Access' || active;
-                  const open = sidebarCollapsed || (openSections[section.title] === undefined ? defaultOpen : openSections[section.title]);
+                  const defaultOpen = section.title === 'Daily' || section.title === 'Requests' || section.title === 'Portal Access' || Boolean(workMenu) || active;
+                  const open = sidebarCollapsed || !section.title || (openSections[section.title] === undefined ? defaultOpen : openSections[section.title]);
                   return (
                     <div key={section.title}>
-                      {!sidebarCollapsed ? (
+                      {!sidebarCollapsed && section.title ? (
                         <button
                           type="button"
                           className={`devops-sidebar-new__section${open ? ' is-open' : ''}`}
@@ -1358,6 +1381,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                     <Link href={scopedHref('/incidents/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>Raise incident</Link>
                     <Link href={scopedHref('/changes/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>New change</Link>
                     <Link href={scopedHref('/services/new')} role="menuitem" onClick={() => setNewMenuOpen(false)}>Add service</Link>
+                    {[['/requests/new', 'New request'], ['/problems/new', 'Create problem']].filter(([href]) => pathAllowed(href, grants)).map(([href, label]) => (
+                      <Link key={href} href={scopedHref(href)} role="menuitem" onClick={() => setNewMenuOpen(false)}>{label}</Link>
+                    ))}
                   </div>
                 ) : null}
               </div>
@@ -1691,6 +1717,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               failure={!user && /session expired/i.test(sessionError) ? null : { label: 'session', message: sessionError }}
               onRetry={() => window.location.reload()}
             />
+          ) : null}
+          {sectionTabs.length > 1 ? (
+            <TabLinks items={sectionTabs.map((item) => ({ ...item, href: scopedHref(item.href) }))} current={scopedHref(tabFor(sectionTabs, pathname))} label="Pages in this section" className="section-tabs" />
           ) : null}
           <PortalErrorBoundary>{children}</PortalErrorBoundary>
         </main>

@@ -1,4 +1,8 @@
 import {
+  Button,
+  ButtonLink,
+  Card,
+  Field,
   CostCheckCard,
   Day2Banner,
   DeliveryVisibilityCard,
@@ -102,7 +106,7 @@ export default function RequestReviewPanel({
         ) : null}
 
         {detailRequest && (
-          <section id="request-summary" tabIndex={-1} className="portal-surface portal-surface--tight" aria-label="Decision summary">
+          <Card id="request-summary" tabIndex={-1} tight aria-label="Decision summary">
             <div className="portal-surface__header">
               <div>
                 <span className="portal-surface__eyebrow">Before you decide</span>
@@ -117,12 +121,12 @@ export default function RequestReviewPanel({
               <div className="devops-approval-workspace__meta-item"><span>Duration</span><strong>{detailRequest.due_date ? `Due ${formatDateOnly(detailRequest.due_date)}` : 'No duration recorded'}</strong></div>
               <div className="devops-approval-workspace__meta-item"><span>Pull request</span><strong>{detailRequest.pr_url ? 'Linked to this request' : 'No pull request yet'}</strong></div>
             </div>
-          </section>
+          </Card>
         )}
 
         {detailRequest && (
           <div className="devops-approval-workspace__grid">
-            <section className="portal-surface portal-surface--tight devops-approval-workspace__summary-surface">
+            <Card tight className="devops-approval-workspace__summary-surface">
               <div className="portal-surface__header">
                 <div>
                   <span className="portal-surface__eyebrow">Request Summary</span>
@@ -247,9 +251,9 @@ export default function RequestReviewPanel({
 
                   {detailRequest.cost_risk_preview.cost_link && (
                     <div className="portal-preview-actions">
-                      <a href={detailRequest.cost_risk_preview.cost_link} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
+                      <ButtonLink href={detailRequest.cost_risk_preview.cost_link} target="_blank" rel="noopener noreferrer" small>
                         Open cost calculator
-                      </a>
+                      </ButtonLink>
                     </div>
                   )}
 
@@ -326,7 +330,7 @@ export default function RequestReviewPanel({
               )}
 
               {detailServiceBundle.length > 1 && (
-                <div className="portal-surface portal-surface--tight devops-approval-workspace__bundle-surface">
+                <Card as="div" tight className="devops-approval-workspace__bundle-surface">
                   <div className="portal-surface__header">
                     <div>
                       <span className="portal-surface__eyebrow">Service Bundle</span>
@@ -362,7 +366,7 @@ export default function RequestReviewPanel({
                       </div>
                     ))}
                   </div>
-                </div>
+                </Card>
               )}
 
               <details className="devops-approval-workspace__details" open>
@@ -379,26 +383,26 @@ export default function RequestReviewPanel({
                   <pre className="devops-approval-workspace__code">{detailRequest.terraform_plan_output}</pre>
                 </details>
               )}
-            </section>
+            </Card>
 
-            <section className="portal-surface portal-surface--tight devops-approval-workspace__decision-surface">
+            <Card tight className="devops-approval-workspace__decision-surface">
               <div className="portal-surface__header">
                 <div>
                   <span className="portal-surface__eyebrow">Decision Panel</span>
                   <h3 className="portal-surface__title">Approval Controls</h3>
                 </div>
                 {detailRequest.pr_url ? (
-                  <a href={detailRequest.pr_url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
+                  <ButtonLink href={detailRequest.pr_url} target="_blank" rel="noopener noreferrer" small>
                     Open PR
-                  </a>
+                  </ButtonLink>
                 ) : null}
                 <RequestPRImpact compact apiUrl={apiUrl} token={token} requestId={detailRequest.id} />
-                <a href={`/incidents`} className="btn btn-secondary btn-sm">
+                <ButtonLink href={`/incidents`} small>
                   Incident panel
-                </a>
-                <a href={`/runbooks`} className="btn btn-secondary btn-sm">
+                </ButtonLink>
+                <ButtonLink href={`/runbooks`} small>
                   Runbooks
-                </a>
+                </ButtonLink>
               </div>
 
               <div className="devops-approval-workspace__decision-copy">
@@ -443,14 +447,13 @@ export default function RequestReviewPanel({
                   ) : null}
                   {canActOnDetail && detailRequest.high_risk_merge?.required ? (
                     <>
-                      <label className="portal-toolbar__item" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                      <Field look="check" className="portal-toolbar__item" style={{ flexDirection: 'row', marginTop: 8 }} label={<span>Acknowledge risks in this change brief</span>}>
                         <input
                           type="checkbox"
                           checked={ackHighRiskMerge}
                           onChange={(event) => setAckHighRiskMerge(event.target.checked)}
                         />
-                        <span>Acknowledge risks in this change brief</span>
-                      </label>
+                      </Field>
                       <textarea aria-label="Exception reasons"
                         className="input devops-approval-workspace__textarea"
                         rows={3}
@@ -463,7 +466,7 @@ export default function RequestReviewPanel({
                 </div>
               ) : null}
 
-              <label className="label" htmlFor="devops-reject-reason">Reject reason</label>
+              <Field htmlFor="devops-reject-reason" label="Reject reason" />
               <textarea
                 id="devops-reject-reason"
                 className="input devops-approval-workspace__textarea"
@@ -474,26 +477,23 @@ export default function RequestReviewPanel({
               />
 
               <div className="devops-approval-workspace__actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
+                <Button
+                  look="primary"
                   onClick={() => onDecide('approve')}
                   disabled={!canActOnDetail || Boolean(pendingLabel) || (Boolean(detailRequest.high_risk_merge?.required) && (!ackHighRiskMerge || !ackReasons.trim()))}
                 >
                   Approve
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
+                </Button>
+                <Button
                   onClick={() => onDecide('reject')}
                   disabled={!canActOnDetail || Boolean(pendingLabel)}
                 >
                   Reject
-                </button>
+                </Button>
               </div>
-            </section>
+            </Card>
 
-            <section className="portal-surface portal-surface--tight">
+            <Card tight>
               <div className="portal-surface__header">
                 <div>
                   <span className="portal-surface__eyebrow">Comments</span>
@@ -518,7 +518,7 @@ export default function RequestReviewPanel({
               )}
 
               <div className="devops-approval-workspace__comment-form">
-                <label className="label" htmlFor="devops-comment-body">Add comment</label>
+                <Field htmlFor="devops-comment-body" label="Add comment" />
                 <textarea
                   id="devops-comment-body"
                   className="input devops-approval-workspace__textarea"
@@ -528,19 +528,17 @@ export default function RequestReviewPanel({
                   placeholder="Add a decision note, implementation concern, or follow-up"
                 />
                 <div className="devops-approval-workspace__actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
+                  <Button
                     onClick={submitComment}
                     disabled={!commentBody.trim() || commentSubmitting}
                   >
                     {commentSubmitting ? 'Posting...' : 'Post comment'}
-                  </button>
+                  </Button>
                 </div>
               </div>
-            </section>
+            </Card>
 
-            <section className="portal-surface portal-surface--tight">
+            <Card tight>
               <div className="portal-surface__header">
                 <div>
                   <span className="portal-surface__eyebrow">Timeline</span>
@@ -569,7 +567,7 @@ export default function RequestReviewPanel({
                   })}
                 </div>
               )}
-            </section>
+            </Card>
           </div>
         )}
       </>

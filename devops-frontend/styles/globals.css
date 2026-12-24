@@ -373,7 +373,8 @@ a:hover { color: var(--color-primary-hover); text-decoration: underline; }
   text-decoration: none;
 }
 
-.approvals-section-nav {
+.approvals-section-nav,
+.section-tabs {
   margin: 0 0 18px;
 }
 .devops-sidebar-new__section {

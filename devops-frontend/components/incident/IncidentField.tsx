@@ -1,3 +1,4 @@
+import { Button, Field } from '@infragate/ui';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { IncidentFieldName, SaveResult } from '../../lib/incidentEdit';
 import { addToDraft } from '../../lib/recordBrief';
@@ -112,9 +113,9 @@ export default function IncidentField({
         <dd>
           <div className="incident-field__value">{children}</div>
           {canEdit ? (
-            <button
+            <Button
+              look="plain"
               ref={editRef}
-              type="button"
               className="incident-field__edit"
               aria-label={`Edit ${label.toLowerCase()}`}
               onClick={() => {
@@ -125,7 +126,7 @@ export default function IncidentField({
               }}
             >
               Edit
-            </button>
+            </Button>
           ) : null}
         </dd>
       </div>
@@ -136,7 +137,7 @@ export default function IncidentField({
   return (
     <div className="incident-field incident-field--editing">
       <dt>
-        <label htmlFor={`${id}-control`}>{label}</label>
+        <Field look="bare" htmlFor={`${id}-control`} label={label} />
       </dt>
       <dd>
         <form onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown}>
@@ -165,12 +166,12 @@ export default function IncidentField({
             </p>
           ) : null}
           <div className="incident-field__actions">
-            <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
+            <Button type="submit" look="primary" small disabled={saving}>
               {saving ? 'Saving…' : 'Save'}
-            </button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={close}>
+            </Button>
+            <Button small disabled={saving} onClick={close}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       </dd>

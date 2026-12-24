@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { formatOperationalTime } from '@infragate/ui';
+import { Button, Field, formatOperationalTime } from '@infragate/ui';
 import { personLabel } from '../../lib/itsm';
 import { draftIntoReview, type BriefSection } from '../../lib/recordBrief';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
@@ -177,12 +177,12 @@ export default function IncidentReview({
           {error}
           {latest ? (
             <div className="incident-field__actions">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => accept(latest)}>
+              <Button small onClick={() => accept(latest)}>
                 Discard mine and show theirs
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void save(latest)}>
+              </Button>
+              <Button small disabled={Boolean(busy)} onClick={() => void save(latest)}>
                 Replace theirs with mine
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -201,9 +201,9 @@ export default function IncidentReview({
             if (section !== 'actions' || !canUpdate) return null;
             const added = actions.some((item) => item.title === statement.text.slice(0, 180));
             return (
-              <button type="button" className="record-brief__rule-out" disabled={added || Boolean(busy)} aria-label={`Add as an improvement action: ${statement.text}`} onClick={() => void act('suggested', 'POST', 0, { title: statement.text.slice(0, 180), owner_user_id: null, due_at: '' })}>
+              <Button look="plain" className="record-brief__rule-out" disabled={added || Boolean(busy)} aria-label={`Add as an improvement action: ${statement.text}`} onClick={() => void act('suggested', 'POST', 0, { title: statement.text.slice(0, 180), owner_user_id: null, due_at: '' })}>
                 {added ? 'Added' : 'Add as action'}
-              </button>
+              </Button>
             );
           }}
         />
@@ -218,16 +218,14 @@ export default function IncidentReview({
           }}
         >
           <div className="incident-review__pair">
-            <label className="label">
-              Status
+            <Field label="Status">
               <select className="input" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
                 <option value="draft">Draft</option>
                 <option value="review">Review</option>
                 <option value="completed">Completed</option>
               </select>
-            </label>
-            <label className="label">
-              Follow-up owner
+            </Field>
+            <Field label="Follow-up owner">
               <select className="input" value={form.follow_up_owner_user_id} onChange={(event) => setForm({ ...form, follow_up_owner_user_id: event.target.value })}>
                 <option value="">Unassigned</option>
                 {form.follow_up_owner_user_id && !owners.some((person) => String(person.id) === form.follow_up_owner_user_id) ? (
@@ -239,25 +237,24 @@ export default function IncidentReview({
                   </option>
                 ))}
               </select>
-            </label>
+            </Field>
           </div>
           {TEXT_FIELDS.map((item) => (
-            <label key={item.key} className="label">
-              {item.label}
+            <Field key={item.key} label={item.label}>
               <textarea className="input" rows={3} value={form[item.key]} onChange={(event) => setForm({ ...form, [item.key]: event.target.value })} />
-            </label>
+            </Field>
           ))}
           <div className="incident-field__actions">
-            <button type="submit" className="btn btn-primary" disabled={Boolean(busy) || !dirty}>
+            <Button type="submit" look="primary" disabled={Boolean(busy) || !dirty}>
               {busy === 'save' ? 'Saving…' : 'Save review'}
-            </button>
-            <button type="button" className="btn btn-secondary" disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first.' : undefined} onClick={() => void generate()}>
+            </Button>
+            <Button disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first.' : undefined} onClick={() => void generate()}>
               {busy === 'generate' ? 'Filling in…' : 'Fill blanks from the timeline'}
-            </button>
+            </Button>
             {finished ? (
-              <button type="button" className="btn btn-secondary" disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first.' : undefined} onClick={() => void article()}>
+              <Button disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first.' : undefined} onClick={() => void article()}>
                 {busy === 'article' ? 'Opening…' : 'Write a knowledge article'}
-              </button>
+              </Button>
             ) : null}
           </div>
         </form>
@@ -296,9 +293,9 @@ export default function IncidentReview({
                 {item.evidence_ref ? ` · Evidence: ${item.evidence_ref}` : ''}
               </p>
               {canUpdate && item.status === 'open' ? (
-                <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void act(`action-${item.id}`, 'PATCH', item.id, { status: 'implemented' })}>
+                <Button small disabled={Boolean(busy)} onClick={() => void act(`action-${item.id}`, 'PATCH', item.id, { status: 'implemented' })}>
                   Mark implemented
-                </button>
+                </Button>
               ) : null}
               {canUpdate && item.status === 'implemented' ? (
                 <div className="incident-review__verify">
@@ -309,14 +306,13 @@ export default function IncidentReview({
                     value={evidence[item.id] ?? item.evidence_ref ?? ''}
                     onChange={(event) => setEvidence({ ...evidence, [item.id]: event.target.value })}
                   />
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
+                  <Button
+                    small
                     disabled={Boolean(busy)}
                     onClick={() => void act(`action-${item.id}`, 'PATCH', item.id, { status: 'verified', evidence_ref: evidence[item.id] ?? item.evidence_ref ?? '' })}
                   >
                     Verify effective
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </li>
@@ -337,12 +333,10 @@ export default function IncidentReview({
             }
           }}
         >
-          <label className="label">
-            New action
+          <Field label="New action">
             <input className="input" value={title} maxLength={180} onChange={(event) => setTitle(event.target.value)} placeholder="What should change" />
-          </label>
-          <label className="label">
-            Owner
+          </Field>
+          <Field label="Owner">
             <select className="input" value={owner} onChange={(event) => setOwner(event.target.value)}>
               <option value="">Unassigned</option>
               {owners.map((person) => (
@@ -351,14 +345,13 @@ export default function IncidentReview({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="label">
-            Due date
+          </Field>
+          <Field label="Due date">
             <input className="input" type="date" value={due} onChange={(event) => setDue(event.target.value)} />
-          </label>
-          <button type="submit" className="btn btn-secondary" disabled={Boolean(busy) || !title.trim()}>
+          </Field>
+          <Button type="submit" disabled={Boolean(busy) || !title.trim()}>
             {busy === 'new' ? 'Adding…' : 'Add action'}
-          </button>
+          </Button>
         </form>
       ) : null}
     </details>
