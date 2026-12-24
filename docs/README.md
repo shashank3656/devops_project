@@ -60,6 +60,7 @@ Cost analysis and the Cost analysis assistant:
 | Document | Topic |
 | --- | --- |
 | [AI_ASSISTANT.md](./AI_ASSISTANT.md) | AI assistant flow, model request, redaction, proofs, and configuration |
+| [UI_PARTS.md](./UI_PARTS.md) | Shared page parts, the colour and font size limit, and the menu grouped by work |
 | [FEATURES.md](./FEATURES.md#cost-analysis-and-the-ai-assistant) | Cost pages, AI entry points, citations, and redaction |
 | [FLOWS.md](./FLOWS.md#cost-analysis-assistant) | Steps from an AI button to the cited answer |
 | [API.md](./API.md#devops--cost-analysis) | `/api/cost/*`, `/api/cost/ai-proof`, and `POST /api/copilot` |
