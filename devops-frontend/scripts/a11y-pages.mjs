@@ -21,6 +21,22 @@ const PAGES = [
   { name: 'requests', path: '/tickets', ready: 'sample-queue' },
   { name: 'incident', path: '/incidents/4', ready: 'Error rate is rising.' },
   { name: 'change', path: '/changes/7', ready: 'Raise checkout pool size' },
+  { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
+  {
+    name: 'assistant-answer',
+    path: '/incidents/4',
+    ready: 'Error rate is rising.',
+    then: async (page) => {
+      await page.getByRole('button', { name: 'Ask about this incident' }).click();
+      await page.getByRole('button', { name: 'Why did this start?' }).click();
+      await page.getByText('Suspected, not confirmed: the checkout pool').waitFor();
+      await page.getByRole('textbox', { name: 'Your question' }).fill('Who approved it?');
+      await page.keyboard.press('Enter');
+      await page.getByText('No rollback step is recorded').waitFor();
+      await page.getByRole('button', { name: 'Not right' }).last().click();
+      await page.getByRole('textbox', { name: 'What was wrong?' }).waitFor();
+    },
+  },
   {
     name: 'assistant',
     path: '/dashboard',

@@ -40,6 +40,29 @@ export function sampleIncident() {
   };
 }
 
+const cite = {
+  incident: { kind: 'incident', id: 4, number: 'INC0000004', title: 'Checkout is slow', href: '/incidents/4' },
+  change: { kind: 'change', id: 7, number: 'CHG0000007', title: change.title, href: '/changes/7' },
+};
+
+/** What the server would say. The assistant's own rules are checked by the Go tests. */
+function assistantReply(state, body) {
+  state.asked.push(body);
+  const base = { answer_id: state.asked.length, mode: 'answer', notice: '', unknowns: [], links: [], record: body.record?.kind === 'incident' ? cite.incident : null };
+  const cited = (body.history || []).flatMap((turn) => turn.records);
+  if (/approved/i.test(body.query)) {
+    if (!cited.some((record) => record.kind === 'change')) return { ...base, statements: [], unknowns: ['Nothing says what "it" is.'] };
+    return { ...base, statements: [{ text: 'dev.one approved it after the policy checks passed.', citations: [cite.change] }], unknowns: ['No rollback step is recorded on CHG0000007.'] };
+  }
+  if (/seen this/i.test(body.query)) {
+    return { ...base, mode: 'evidence', notice: 'The written answer is unavailable right now. These are the records behind your question.', statements: [{ text: 'INC0000004: Checkout is slow. Status: investigating.', citations: [cite.incident] }] };
+  }
+  return {
+    ...base, links: [{ label: 'Review recent changes', href: '/incidents/4#recent-changes' }],
+    statements: [{ text: 'Suspected, not confirmed: the checkout pool change was released 10 minutes before the first alert.', citations: [cite.change] }, { text: 'Not cited, so never shown.', citations: [] }],
+  };
+}
+
 function answer(state, method, path, body) {
   const incident = state.incident;
   const ok = (value) => ({ status: 200, value: { status: 'ok', ...value } });
@@ -55,6 +78,21 @@ function answer(state, method, path, body) {
     });
   }
   if (path === '/api/devops/projects') return ok({ projects: [project], owner_teams: [], portal_teams: [] });
+  if (path === '/api/copilot') return state.assistantDown ? { status: 500, value: { error: 'internal' } } : ok(assistantReply(state, body));
+  if (path === '/api/copilot/feedback') {
+    state.rated.push(body);
+    return ok({});
+  }
+  if (path === '/api/devops/assistant') {
+    if (method === 'PATCH') Object.assign(state.assistant, body);
+    return ok({
+      settings: state.assistant, model_ready: true, complaints: [{ feature: 'incident', reason: 'It named the wrong change', at: ago(500) }],
+      weeks: [
+        { week: '2026-12-21', feature: 'incident', questions: 14, written: 11, people: 5, useful: 6, not_right: 2, average_ms: 3400 },
+        { week: '2026-12-21', feature: 'cost', questions: 2, written: 0, people: 1, useful: 0, not_right: 0, average_ms: 0 },
+      ],
+    });
+  }
   if (path === '/api/devops/approval-queue') return ok({ requests: [request], total_count: 1 });
   if (path === '/api/devops/requests') return ok({ requests: [request], total_count: 1, limit: 25, offset: 0 });
   if (path === '/api/devops/requests/41') return ok({ request });
@@ -139,7 +177,7 @@ export async function startPortal() {
 }
 
 export async function openPortal(browser, { theme = 'light', signedIn = true, width = 1440, height = 1000 } = {}) {
-  const state = { incident: sampleIncident(), notes: [], overtake: null, unknown: new Set(), errors: [] };
+  const state = { incident: sampleIncident(), notes: [], overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30 }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
     ({ theme: wanted, person }) => {
