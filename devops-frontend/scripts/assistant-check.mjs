@@ -148,9 +148,16 @@ try {
     assert.ok(draft.startsWith('What we know:\n- Checkout is slow.') && draft.includes('Suspected, not confirmed'), draft);
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
     assert.equal(state.incident.status_note, undefined, 'the update was saved without being asked');
-    await box.fill('My own words');
-    await summary.getByRole('button', { name: 'Copy as update' }).click();
-    assert.ok((await box.inputValue()).startsWith('My own words\n\nWhat we know:'), 'typed text was lost');
+    // Repeated, because text lost only now and then is still lost. The box fills just after the click.
+    for (let turn = 1; turn <= 15; turn += 1) {
+      const mine = `My own words ${turn}`;
+      await box.fill(mine);
+      await summary.getByRole('button', { name: 'Copy as update' }).click();
+      const kept = await page
+        .waitForFunction((words) => document.activeElement?.value?.startsWith(`${words}\n\nWhat we know:`), mine, { timeout: 5000 })
+        .then(() => true, () => false);
+      assert.ok(kept, `typed text was lost on turn ${turn}: ${JSON.stringify(await box.inputValue())}`);
+    }
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/incident-update-draft.png`, fullPage: true });
   });
 
