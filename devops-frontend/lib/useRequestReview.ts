@@ -99,7 +99,10 @@ export function useRequestReview(options: { apiUrl: string; token: string | null
       options.onLoaded?.(id);
     } catch (error) {
       if (isStale()) return;
-      const message = error instanceof Error ? error.message : 'Failed to load request';
+      const timedOut = asRecord(error).name === 'AbortError';
+      const message = timedOut
+        ? 'This request took too long to load. Refresh to try again.'
+        : error instanceof Error ? error.message : 'Failed to load request';
       setDetailError(message);
       setDetailRequest(null);
       setDetailComments([]);

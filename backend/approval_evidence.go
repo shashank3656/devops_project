@@ -358,12 +358,46 @@ func rememberApprovalLookup[K comparable, V any](mu *sync.Mutex, cache map[K]V, 
 	return value
 }
 
+// runParallel runs independent lookups together, at most limit at a time. A panic is raised again here, in the
+// caller, so one bad request cannot stop the server.
+func runParallel(limit int, tasks ...func()) {
+	var wg sync.WaitGroup
+	var once sync.Once
+	var failure any
+	slots := make(chan struct{}, limit)
+	for _, task := range tasks {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func(task func()) {
+			defer func() {
+				if err := recover(); err != nil {
+					once.Do(func() { failure = err })
+				}
+				<-slots
+				wg.Done()
+			}()
+			task()
+		}(task)
+	}
+	wg.Wait()
+	if failure != nil {
+		panic(failure)
+	}
+}
+
 func loadApprovalFacts(req *PRRequest, lookups *approvalLookups) approvalFacts {
 	facts := approvalFacts{
-		Env: req.Env, Service: req.Service, HasProject: req.ProjectID != nil && *req.ProjectID > 0,
 		Plan: buildPlanReview(req), Policy: buildPolicyCheckSummary(req.ID), Cost: buildRequestCostCheck(req),
 		HighRiskMerge: evaluateHighRiskMergeAck(req),
 	}
+	loadApprovalScopeFacts(&facts, req, lookups)
+	return facts
+}
+
+// loadApprovalScopeFacts fills in what depends on the project, environment, and service.
+func loadApprovalScopeFacts(facts *approvalFacts, req *PRRequest, lookups *approvalLookups) {
+	facts.Env, facts.Service = req.Env, req.Service
+	facts.HasProject = req.ProjectID != nil && *req.ProjectID > 0
 	projectID := 0
 	if facts.HasProject {
 		projectID = *req.ProjectID
@@ -379,13 +413,6 @@ func loadApprovalFacts(req *PRRequest, lookups *approvalLookups) approvalFacts {
 			return findChangeClashes(projectID, req.Service, req.Env, &start, &end, 0)
 		})
 	}
-	return facts
-}
-
-func approvalEvidenceForRequest(req *PRRequest, merge *repoDeployEvent) approvalEvidence {
-	facts := loadApprovalFacts(req, newApprovalLookups())
-	facts.Merge = merge
-	return buildApprovalEvidence(facts)
 }
 
 var approvalRiskRank = map[string]int{approvalRiskHigh: 0, approvalRiskMedium: 1, approvalRiskUnknown: 2, approvalRiskLow: 3}
@@ -469,13 +496,9 @@ func buildApprovalQueue(requests []PRRequest) ([]approvalQueueItem, error) {
 	}
 	names, _ := GetUsernamesByUserIDs(creators)
 	lookups := newApprovalLookups()
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, approvalQueueWorkers)
+	tasks := make([]func(), len(requests))
 	for i := range requests {
-		wg.Add(1)
-		slots <- struct{}{}
-		go func(i int) {
-			defer func() { <-slots; wg.Done() }()
+		tasks[i] = func() {
 			req := requests[i]
 			req.TerraformPlanOutput = plans[req.ID]
 			risk := assessApprovalRisk(loadApprovalFacts(&req, lookups))
@@ -485,9 +508,9 @@ func buildApprovalQueue(requests []PRRequest) ([]approvalQueueItem, error) {
 				req.CreatedByUsername = names[*req.CreatedBy]
 			}
 			items[i] = approvalQueueItem{PRRequest: req, DueStatus: dueStatus(req.DueDate), Risk: risk}
-		}(i)
+		}
 	}
-	wg.Wait()
+	runParallel(approvalQueueWorkers, tasks...)
 	sortApprovalQueue(items)
 	return items, nil
 }

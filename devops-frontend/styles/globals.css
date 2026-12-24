@@ -17394,7 +17394,7 @@ html.dark {
 .approval-review__detail { min-width: 0; }
 .approval-review__detail-header { margin-bottom: 16px; }
 .approval-review__detail-header h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
-.approval-review__back { display: none; }
+.approval-review .approval-review__back { display: none; }
 .approval-review .devops-approval-workspace__grid { grid-template-columns: minmax(0, 1fr); }
 .approval-review .devops-approval-workspace__decision-surface { order: -1; }
 
@@ -17421,5 +17421,5 @@ html.dark {
   .approval-review__list { position: static; max-height: none; }
   .approval-review:not(.has-selection) .approval-review__detail,
   .approval-review.has-selection .approval-review__list { display: none; }
-  .approval-review__back { display: inline-flex; margin-bottom: 12px; }
+  .approval-review .approval-review__back { display: inline-flex; margin-bottom: 12px; }
 }

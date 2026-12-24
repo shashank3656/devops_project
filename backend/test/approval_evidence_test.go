@@ -123,3 +123,23 @@ func TestAuditEntriesInProjects(t *testing.T) {
 		t.Fatalf("one project: %+v", got)
 	}
 }
+
+func TestRunParallelRunsEveryTaskAndRaisesPanicsInTheCaller(t *testing.T) {
+	results := make([]int, 20)
+	tasks := make([]func(), len(results))
+	for i := range tasks {
+		tasks[i] = func() { results[i] = i + 1 }
+	}
+	runParallel(3, tasks...)
+	for i, got := range results {
+		if got != i+1 {
+			t.Fatalf("task %d did not run", i)
+		}
+	}
+	defer func() {
+		if recover() != "boom" {
+			t.Fatal("the panic must reach the caller")
+		}
+	}()
+	runParallel(2, func() {}, func() { panic("boom") }, func() {})
+}
