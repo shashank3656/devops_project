@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { canActFromQueue, queueActionLabel } from './queueActions';
 import RelativeTime from './RelativeTime';
 import type { QueueItem, Tone } from './types';
 
@@ -71,14 +72,6 @@ export function sortQueueByUrgency(items: QueueItem[]): QueueItem[] {
     const atB = b.at ? Date.parse(b.at) : 0;
     return atA - atB;
   });
-}
-
-function primaryActionLabel(item: QueueItem): string {
-  const kind = String(item.kind || '').toLowerCase();
-  const action = (item.action || '').toLowerCase();
-  if (kind === 'incident' || action.includes('ack')) return 'Ack';
-  if (kind === 'approval' || action.includes('approve') || action.includes('review')) return 'Approve';
-  return item.action || 'Open';
 }
 
 export default function WorkQueue({
@@ -156,8 +149,8 @@ export default function WorkQueue({
     <ul className="ig-home-panel ig-home-queue ig-home-queue--cards-mobile">
       {ordered.map((item) => {
         const tone = badgeTone(item);
-        const primary = primaryActionLabel(item);
-        const canMutate = Boolean(onPrimaryAction) && (primary === 'Ack' || primary === 'Approve');
+        const primary = queueActionLabel(item);
+        const canMutate = Boolean(onPrimaryAction) && canActFromQueue(item);
         return (
           <li key={item.id} className="ig-home-queue__item">
             <div className="ig-home-queue__row">

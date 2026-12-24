@@ -77,6 +77,10 @@ jobs:
           echo "ts_devops_exit=$EXIT_CODE" >> $GITHUB_OUTPUT
           exit 0
 
+      - name: Run unit tests (DevOps Frontend)
+        working-directory: ./devops-frontend
+        run: npm run test:unit
+
       - name: Run axe a11y smoke (DevOps Frontend)
         id: a11y-devops
         working-directory: ./devops-frontend
