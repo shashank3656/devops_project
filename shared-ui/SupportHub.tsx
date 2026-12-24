@@ -32,8 +32,6 @@ interface SupportHubProps {
   escalationActions?: SupportAction[];
   apiUrl?: string;
   token?: string | null;
-  /** DevOps portal: open incident editor from copilot citation links. */
-  remapIncidentCitationLinks?: boolean;
   seedQuestion?: string;
   onSeedConsumed?: () => void;
   analysisMode?: boolean;
@@ -141,7 +139,6 @@ export default function SupportHub({
   escalationActions = [],
   apiUrl,
   token,
-  remapIncidentCitationLinks = false,
   seedQuestion,
   onSeedConsumed,
   analysisMode = false,
@@ -267,19 +264,7 @@ export default function SupportHub({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const text = typeof data?.reply === 'string' && data.reply.trim() ? data.reply : fallback.text;
-        const citations = Array.isArray(data?.citations)
-          ? data.citations.map((item: ChatCitation) => {
-              if (
-                remapIncidentCitationLinks &&
-                item.href &&
-                item.href.startsWith('/incidents/') &&
-                !item.href.includes('/edit')
-              ) {
-                return { ...item, href: `${item.href}/edit` };
-              }
-              return item;
-            })
-          : [];
+        const citations: ChatCitation[] = Array.isArray(data?.citations) ? data.citations : [];
         setMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text, actions: fallback.actions, citations }]);
       })
       .catch(() => setMessages((current) => [...current, fallback]));

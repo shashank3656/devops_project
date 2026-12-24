@@ -71,7 +71,7 @@ The model is called only when the grounded answer has at least one citation.
 | --- | --- |
 | `change` | `/changes/{id}` |
 | `incident` | `/incidents/{id}` |
-| `runbook` | `/runbooks` |
+| `runbook` | `/runbooks/{id}/edit` |
 | `cost_calculation` | `/cost/optimization?calc={CALC-COST-ID}` |
 
 A Cost calculation citation includes:

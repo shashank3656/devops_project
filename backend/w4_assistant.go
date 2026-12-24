@@ -63,7 +63,7 @@ func citationHRef(kind string, id int, number string) string {
 	case "incident":
 		return fmt.Sprintf("/incidents/%d", id)
 	case "runbook":
-		return "/runbooks"
+		return fmt.Sprintf("/runbooks/%d/edit", id)
 	case "cost_calculation":
 		return "/cost/optimization?calc=" + number
 	default:
