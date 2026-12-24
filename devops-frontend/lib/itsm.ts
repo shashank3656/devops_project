@@ -236,7 +236,7 @@ export function incidentCanFinish(value: string): boolean {
   return key !== 'closed' && key !== 'cancelled';
 }
 
-/** The one action to offer next. A draft is finished on the edit page. */
+/** The one action to offer next. A draft is submitted first. */
 export function incidentNextAction(status: string): 'acknowledge' | 'resolve' | '' {
   if (String(status || '').toLowerCase() === 'draft') return '';
   const key = incidentStateValue(status);

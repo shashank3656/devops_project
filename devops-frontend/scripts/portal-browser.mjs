@@ -1,0 +1,172 @@
+/**
+ * Opens the built portal in Chrome with sample API answers. Nothing leaves this machine:
+ * API calls get made-up data and every other outside address is refused.
+ */
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+
+const PORT = 3102;
+export const SITE = `http://localhost:${PORT}`;
+const API = 'https://backend-api-production-ed.up.railway.app';
+const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+
+const user = {
+  id: 1,
+  username: 'sample.person',
+  role: 'admin',
+  user_type: 'devops_user',
+  teams: [],
+  grants: { requests: true, daily: true, operations: true, cost: true, infrastructure: true, security: true, records: true, portalAccess: true, manager: true },
+};
+const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'] };
+const request = {
+  id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending',
+  priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
+  risk: { level: 'high', reasons: ['Changes production'], missing: ['Cost estimate'] },
+};
+const change = {
+  id: 7, change_number: 'CHG0000007', project_id: 1, project_name: project.name, project_code: project.code, service: 'checkout', environment: 'prod', title: 'Raise checkout pool size',
+  author: 'dev.one', summary: 'Raises the pool from 10 to 20.', files: [], change_type: 'normal', status: 'monitoring', sha: 'abcdef1234567', previous_sha: '1234567abcdef', watch_minutes: 30,
+  linked_incidents: 1, risk_level: 'medium', priority: 'medium', policy_status: 'passed', created_at: ago(300), updated_at: ago(90),
+};
+
+/** A fresh incident for each page, so a check can change it without affecting the next. */
+export function sampleIncident() {
+  return {
+    id: 4, incident_number: 'INC0000004', request_id: 0, project_id: 1, project_name: project.name, project_code: project.code, team_id: 3, team_name: 'Payments', severity: 'high',
+    status: 'investigating', escalation_level: 'monitoring', owner_user_id: 1, owner_username: 'sample.person', summary: 'Checkout is slow', notes: 'Error rate is rising.', source: 'alert',
+    alert_source: 'grafana', fingerprint: 'checkout-latency', service: 'checkout', environment: 'prod', category: 'software', subcategory: 'application', created_at: ago(80), updated_at: ago(20),
+    sla: { respond_minutes: 30, resolve_minutes: 480, responded_at: ago(70), resolve_remaining: '6h 40m' },
+  };
+}
+
+function answer(state, method, path, body) {
+  const incident = state.incident;
+  const ok = (value) => ({ status: 200, value: { status: 'ok', ...value } });
+  if (path === '/api/devops/me') return ok({ user, devops_profile: { is_manager: true } });
+  if (path === '/api/devops/workspace') {
+    return ok({
+      workspace: {
+        title: 'Overview', subtitle: '', viewer: 'sample.person',
+        needs_you: [{ id: 'request-41', kind: 'approval', title: 'Approve sample-queue', meta: 'Production request', href: '/approval-center?id=41', tone: 'danger', reason: 'Overdue', at: ago(200) }],
+        failed: [], pipeline: { project_name: project.name, stages: [{ env: 'dev', status: 'ok', summary: 'Healthy', href: '/changes', active: true, updated_at: ago(30) }] },
+        activity: [{ id: 'a1', summary: 'Change released', detail: 'CHG0000007', href: '/changes/7', tone: 'info', at: ago(90) }],
+      },
+    });
+  }
+  if (path === '/api/devops/projects') return ok({ projects: [project], owner_teams: [], portal_teams: [] });
+  if (path === '/api/devops/approval-queue') return ok({ requests: [request], total_count: 1 });
+  if (path === '/api/devops/requests') return ok({ requests: [request], total_count: 1, limit: 25, offset: 0 });
+  if (path === '/api/devops/requests/41') return ok({ request });
+  if (path === '/api/devops/requests/41/comments') return ok({ comments: [] });
+  if (path === '/api/devops/requests/41/timeline') return ok({ timeline: [{ id: 1, kind: 'audit', action: 'created', details: 'Opened', username: 'dev.one', created_at: ago(3000) }] });
+  if (path === '/api/devops/changes/7') return ok({ change, linked_incidents: [{ id: 4, incident_number: 'INC0000004', summary: incident.summary, severity: 'high', status: incident.status }] });
+  if (path === '/api/devops/incidents') {
+    return ok({
+      incidents: [incident], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
+      team_members_by_team: { 3: [{ id: 1, user_id: 1, username: 'sample.person', role: 'lead' }, { id: 2, user_id: 2, username: 'dev.one@example.com', role: 'member' }] },
+    });
+  }
+  if (path === '/api/devops/incidents/4/fields' && method === 'PATCH') {
+    const [field, wanted] = Object.entries(body.changes)[0];
+    if (state.overtake) {
+      Object.assign(incident, state.overtake);
+      state.overtake = null;
+      return { status: 409, value: { error: 'Someone else changed this while you were editing', incident, conflicts: [{ field, label: field === 'summary' ? 'Summary' : field, current: String(incident[field] ?? '') }] } };
+    }
+    if (String(incident[field] ?? '') !== wanted.from && !(field === 'severity' && wanted.from === 'p2')) return { status: 409, value: { error: 'Changed', incident, conflicts: [{ field, label: field, current: String(incident[field] ?? '') }] } };
+    incident[field] = field.endsWith('_id') ? Number(wanted.to) : wanted.to;
+    if (field === 'owner_user_id') incident.owner_username = wanted.to === '2' ? 'dev.one@example.com' : 'sample.person';
+    return ok({ incident });
+  }
+  if (path === '/api/devops/incidents/4/journal' && method === 'POST') {
+    state.notes.push({ at: new Date().toISOString(), kind: 'note', title: 'Work note', detail: body.body, actor: 'sample.person' });
+    return ok({ entry: { id: state.notes.length, created_at: new Date().toISOString() } });
+  }
+  if (path === '/api/devops/incidents/4/link-change') {
+    Object.assign(incident, { suspected_change_id: 7, suspected_change_number: 'CHG0000007' });
+    return ok({ incident });
+  }
+  if (path === '/api/devops/incidents/4/resolve') {
+    Object.assign(incident, { status: 'resolved', status_note: body.note });
+    return ok({ incident });
+  }
+  if (path === '/api/devops/incidents/4/recent-changes') {
+    return ok({ changes: [{ id: 7, change_number: 'CHG0000007', title: change.title, status: 'monitoring', author: 'dev.one', environment: 'prod', deployed_at: ago(90), relative_before: '10 min before', likely_cause: true, likely_cause_reason: 'Finished shortly before', linked_as_cause: incident.suspected_change_id === 7 }] });
+  }
+  if (path === '/api/devops/incidents/4/similar') {
+    return ok({ similar: [{ id: 2, incident_number: 'INC0000002', summary: 'Checkout slow after a release', reasons: ['Same service'], recovery_note: 'Rolled back.', minutes_to_resolve: 45, created_at: ago(90000) }], known_error: null, can_dismiss: true });
+  }
+  if (path === '/api/devops/incidents/4/context') {
+    return ok({
+      on_call: ['dev.one'], runbooks: [{ id: 1, title: 'Checkout is slow', service: 'checkout', link_url: 'https://example.com/runbook' }], owners: [{ id: 1, username: 'sample.person' }], review: null, can_review: true, unavailable: [],
+      gate_approvals: [{ id: 1, source_environment: 'dev', target_environment: 'prod', summary: 'Checks passed', state: 'active', approved_by: 'dev.one', approved_at: ago(100) }],
+      rollbacks: [{ id: 1, rollback_request_id: 40, reason: 'Errors rising', notes: '', created_at: ago(50) }],
+    });
+  }
+  if (path === '/api/devops/incidents/4') {
+    return ok({
+      incident, can_update: true, review: {}, rollback: null, journal: [], downstream: { services: [{ service: 'orders', team: 'Fulfilment' }] },
+      actions: [{ id: 1, title: 'Alert on pool use', owner_username: 'dev.one', due_at: ago(-9000), status: 'implemented', evidence_ref: '' }],
+      timeline: [{ at: ago(80), kind: 'alert', title: 'Alert fired', detail: 'grafana: latency' }, { at: ago(70), kind: 'ack', title: 'Acknowledged', actor: 'sample.person' }, ...state.notes],
+    });
+  }
+  if (path.endsWith('/documents')) return ok({ documents: [] });
+  if (path === '/api/public/sso/options') return ok({ providers: [] });
+  if (path === '/api/me/notifications') return ok({ notifications: [], total_count: 0, unread_count: 0, counts_by_kind: {} });
+  state.unknown.add(`${method} ${path}`);
+  return ok({});
+}
+
+export async function startPortal() {
+  const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { stdio: ['ignore', 'ignore', 'inherit'] });
+  for (let tries = 0; ; tries += 1) {
+    if (server.exitCode !== null || tries > 120) {
+      server.kill();
+      throw new Error('The built portal did not start. Run "npm run build" first.');
+    }
+    if (await fetch(`${SITE}/api/config`).then((response) => response.ok, () => false)) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  const browser = await chromium.launch({ channel: 'chrome' });
+  return {
+    browser,
+    stop: async () => {
+      await browser.close();
+      server.kill();
+    },
+  };
+}
+
+export async function openPortal(browser, { theme = 'light', signedIn = true, width = 1440, height = 1000 } = {}) {
+  const state = { incident: sampleIncident(), notes: [], overtake: null, unknown: new Set(), errors: [] };
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
+  await context.addInitScript(
+    ({ theme: wanted, person }) => {
+      localStorage.setItem('opstrellis-theme', wanted);
+      if (!person) return;
+      localStorage.setItem('devops_token', 'sample.session.token');
+      localStorage.setItem('devops_user', JSON.stringify(person));
+    },
+    { theme, person: signedIn ? user : null },
+  );
+  await context.route('**/*', async (route) => {
+    const address = new URL(route.request().url());
+    if (address.origin === SITE && address.pathname !== '/api/config') return route.continue();
+    if (address.pathname === '/api/config') return route.fulfill({ json: { apiUrl: API } });
+    if (!address.pathname.startsWith('/api/')) return route.abort();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    let body = {};
+    try {
+      body = route.request().postDataJSON() || {};
+    } catch {
+      // Not JSON.
+    }
+    const result = answer(state, route.request().method(), address.pathname, body);
+    return route.fulfill({ status: result.status, headers, json: result.value });
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => state.errors.push(error.message));
+  return { page, state, close: () => context.close() };
+}

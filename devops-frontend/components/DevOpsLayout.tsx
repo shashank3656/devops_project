@@ -1723,7 +1723,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'add-service', label: 'Add service', href: '/services/new', hint: 'Register a service' },
           { id: 'operator-activity', label: 'Operator activity', href: '/activity', hint: 'Recent operator actions' },
           { id: 'incidents', label: 'Incidents', href: '/incidents', hint: 'Open incidents' },
-          { id: 'incident-notes', label: 'Incident notes', href: '/incident-workspace', hint: 'Incident workspace' },
+          { id: 'incident-notes', label: 'Incident reviews', href: '/incident-workspace', hint: 'Reviews and improvement actions' },
           { id: 'problems', label: 'Problems', href: '/problems', hint: 'Problem records' },
           { id: 'create-problem', label: 'Create problem', href: '/problems/new', hint: 'Open a problem' },
           { id: 'knowledge', label: 'Knowledge', href: '/knowledge', hint: 'Articles' },

@@ -652,17 +652,10 @@ export default function DevOpsIncidentsPage() {
             ) : null}
             <Link
               className="btn btn-secondary btn-sm"
-              href={`/incident-workspace?incident_id=${incident.id}`}
+              href={`/incidents/${incident.id}`}
               onClick={(event) => event.stopPropagation()}
             >
-              Workspace
-            </Link>
-            <Link
-              className="btn btn-secondary btn-sm"
-              href={`/incidents/${incident.id}/edit`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              Edit
+              Open
             </Link>
             {incidentCanFinish(incident.status) ? (
               <details className="incident-queue-more" onClick={(event) => event.stopPropagation()}>
@@ -692,7 +685,7 @@ export default function DevOpsIncidentsPage() {
                 <summary className="btn btn-secondary btn-sm">More</summary>
                 <div className="incident-queue-more__panel">
                   {incidentPageable(incident.severity) ? (
-                    <Link className="btn btn-secondary btn-sm" href={`/incident-workspace?incident_id=${incident.id}`}>
+                    <Link className="btn btn-secondary btn-sm" href={`/incidents/${incident.id}#review`}>
                       Complete postmortem
                     </Link>
                   ) : null}
@@ -1229,8 +1222,7 @@ export default function DevOpsIncidentsPage() {
           headerActions={preview ? <CopyButton value={getIncidentReference(preview)} label="incident reference" /> : null}
           footer={preview ? (
             <div className="portal-page__actions">
-              <Link className="btn btn-secondary" href={`/incident-workspace?incident_id=${preview.id}`}>Open workspace</Link>
-              <Link className="btn btn-primary" href={`/incidents/${preview.id}/edit`}>Open incident</Link>
+              <Link className="btn btn-primary" href={`/incidents/${preview.id}`}>Open incident</Link>
             </div>
           ) : null}
         >

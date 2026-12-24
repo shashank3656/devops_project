@@ -55,9 +55,9 @@ An incident is an unplanned interruption. The number looks like `INC0000123`.
 
 ### What the record looks like
 
-The catalog is `/incidents`. Opening one incident goes to `/incidents/[id]/edit`.
+The catalog is `/incidents`. Everything about one incident is on `/incidents/[id]`. The old `/edit` and workspace addresses open the matching section.
 
-The header is the incident number and the summary. Facts cover the reference, the linked request, the source, the external IRM id, the suspected change, and the response and resolve SLA clocks. The rest of the page is the editable grid and the notes journal. Notes are posted as a work note or a customer comment.
+The header is the incident number and the summary. Facts cover the reference, the linked request, the source, the external IRM id, the suspected change, and the response and resolve SLA clocks. Fields are edited where they are read. If someone else changed a field first, the page shows their value and asks before replacing it. Notes are posted to the timeline as a work note or a customer comment.
 
 ### States
 

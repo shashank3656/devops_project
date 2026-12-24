@@ -354,8 +354,8 @@ Service desk links incidents, changes, and problems. The record pages are facts 
 | --- | --- | --- |
 | Open incidents | `/incidents` | `GET /api/devops/incidents`. Priority P1–P4, ServiceNow states, assignment group vs assignee, and response/resolve SLA clocks. |
 | New incident | `/incidents/new` | `POST /api/devops/incidents`. Caller, category/subcategory, optional parent INC, impact × urgency, work note vs customer comment. |
-| Edit / assign | `/incidents/[id]/edit` | `PATCH /api/devops/incidents/:id`. SLA clocks, journal, S3 document upload, child incidents, major-incident conference. The first time it becomes major, Slack is posted and today’s on-call roster is paged. |
-| Incident workspace | `/incident-workspace` | Shared notes while an INC is major. |
+| One incident | `/incidents/[id]` | Summary, recent changes, timeline and notes, owner, on-call, targets, bridge and runbooks on one page. Each field is edited in place (`PATCH /api/devops/incidents/:id/fields`) and never overwrites a newer value. The review and improvement actions open once it is resolved. The first time it becomes major, Slack is posted and today’s on-call roster is paged. |
+| Incident reviews | `/incident-workspace` | Every review by project and state. Opens the review on the incident. |
 | Problems | `/problems`, `/problems/new`, `/problems/[id]` | Search and state filter on the list. Known error is a checkbox on the record. Recurring alerts still open a problem after three hits. Documents upload to the Incidents S3 bucket. |
 | Knowledge | `/knowledge`, `/knowledge/[id]` | Publish a KB article once the problem is a known error or has a workaround (`POST /api/devops/problems/:id/knowledge`). |
 

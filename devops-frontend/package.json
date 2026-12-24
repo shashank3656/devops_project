@@ -8,6 +8,8 @@
     "start": "next start -p 3002",
     "lint": "eslint .",
     "a11y:smoke": "node ./scripts/a11y-smoke.mjs",
+    "a11y:pages": "node ./scripts/a11y-pages.mjs",
+    "check:incident": "node ./scripts/incident-page-check.mjs",
     "test:unit": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {

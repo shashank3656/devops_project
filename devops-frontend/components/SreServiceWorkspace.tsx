@@ -954,7 +954,7 @@ export default function SreServiceWorkspace({
                   <small>{finding.lifecycle} · {monitors.find((item) => item.id === finding.monitor_id)?.name || finding.source_type || 'source unknown'} · {formatOperationalTime(finding.last_seen_at)}</small>
                 </button>
                 {finding.incident_id ? (
-                  <Link className="sre-finding__incident" href={`/incidents/${finding.incident_id}/edit`}>{recordReference('INC', finding.incident_id)}</Link>
+                  <Link className="sre-finding__incident" href={`/incidents/${finding.incident_id}`}>{recordReference('INC', finding.incident_id)}</Link>
                 ) : null}
               </li>
             ))}
@@ -1250,7 +1250,7 @@ export default function SreServiceWorkspace({
             <p>Observed: {selectedFinding.observed}</p>
             <p>Expected: {selectedFinding.expected}</p>
             {evidenceUrl ? <p><a href={evidenceUrl} target="_blank" rel="noreferrer">View evidence</a> A dashboard URL is evidence, not an executable query.</p> : null}
-            {selectedFinding.incident_id ? <p>Linked incident: <Link href={`/incidents/${selectedFinding.incident_id}/edit`}>{recordReference('INC', selectedFinding.incident_id)}</Link></p> : (
+            {selectedFinding.incident_id ? <p>Linked incident: <Link href={`/incidents/${selectedFinding.incident_id}`}>{recordReference('INC', selectedFinding.incident_id)}</Link></p> : (
               <>
                 {routing.observation_only ? <p className="form-section__copy">Routing is observation-only. Auto-create stays off. You can still open a new incident from this finding.</p> : null}
                 <p><Link className="btn btn-secondary btn-sm" href={findingIncidentHref(selectedFinding)}>Create incident</Link></p>

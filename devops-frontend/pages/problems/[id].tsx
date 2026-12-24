@@ -176,7 +176,7 @@ export default function ProblemDetailPage() {
                 <span>Related incident</span>
                 <strong>
                   {item.related_incident_id ? (
-                    <Link href={`/incidents/${item.related_incident_id}/edit`}>Open incident</Link>
+                    <Link href={`/incidents/${item.related_incident_id}`}>Open incident</Link>
                   ) : 'None'}
                 </strong>
               </div>

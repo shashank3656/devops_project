@@ -138,7 +138,7 @@ func collectHandoverIncidents(handoverID int, projects []int, now time.Time, des
 			OwnerName:  owner,
 			State:      status,
 			NextAction: "Review current state before the incoming shift starts.",
-			Href:       fmt.Sprintf("/incidents/%d/edit", id),
+			Href:       fmt.Sprintf("/incidents/%d", id),
 			Critical:   critical,
 			Section:    "open_work",
 		}

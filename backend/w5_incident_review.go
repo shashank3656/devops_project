@@ -157,7 +157,7 @@ func generateIncidentReview(incident requestIncident, updatedBy int) (*incidentP
 			owner = existing.FollowUpOwnerUserID
 		}
 	}
-	record, err := upsertIncidentPostmortem(incident, status, impact, root, detection, mitigation, actions, owner, notes, updatedBy)
+	record, err := upsertIncidentPostmortem(incident, status, impact, root, detection, mitigation, actions, owner, notes, updatedBy, nil)
 	return record, draft, err
 }
 

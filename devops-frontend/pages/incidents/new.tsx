@@ -635,7 +635,7 @@ export default function NewIncidentPage() {
           await router.push(`/services/${scopedServiceId}?tab=findings&finding_id=${queryFindingId}`);
           return;
         }
-        await router.push(`/incidents/${savedIncident.id}/edit`);
+        await router.push(`/incidents/${savedIncident.id}`);
         return;
       }
       void loadData();
@@ -829,7 +829,7 @@ export default function NewIncidentPage() {
                               >
                                 Use as parent
                               </button>
-                              <Link href={`/incidents/${item.incident.id}/edit`} className="btn btn-ghost btn-sm">Open</Link>
+                              <Link href={`/incidents/${item.incident.id}`} className="btn btn-ghost btn-sm">Open</Link>
                             </li>
                           ))}
                         </ul>

@@ -229,7 +229,7 @@ func buildServiceActivityTimeline(service serviceMapEntry, changes []changeReque
 		if strings.TrimSpace(incident.SuspectedChangeNumber) != "" {
 			detail += ". Suspected change " + incident.SuspectedChangeNumber + ". That link is not a confirmed cause."
 		}
-		href := fmt.Sprintf("/incidents/%d/edit", incident.ID)
+		href := fmt.Sprintf("/incidents/%d", incident.ID)
 		events = append(events, withTimelineEvidence(serviceTimelineEvent{
 			ID:          fmt.Sprintf("incident-%d", incident.ID),
 			Kind:        "incident",

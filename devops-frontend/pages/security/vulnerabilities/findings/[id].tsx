@@ -190,7 +190,7 @@ export default function VulnFindingDetailPage() {
               <div className="sre-meta__item"><dt>Due</dt><dd>{finding.overdue ? <span className="sec-sev sec-sev--critical">Overdue</span> : null}{finding.overdue ? ' ' : ''}{finding.due_at ? formatOperationalTime(finding.due_at) : 'None'}</dd></div>
               <div className="sre-meta__item"><dt>Last seen</dt><dd>{finding.last_seen_at ? formatOperationalTime(finding.last_seen_at) : 'Unknown'}</dd></div>
               <div className="sre-meta__item"><dt>Linked change</dt><dd>{finding.linked_change_id ? <Link href={`/changes/${finding.linked_change_id}`}>{finding.linked_change || recordReference('CHG', finding.linked_change_id)}</Link> : 'None'}</dd></div>
-              <div className="sre-meta__item"><dt>Linked incident</dt><dd>{finding.linked_incident_id ? <Link href={`/incidents/${finding.linked_incident_id}/edit`}>{finding.linked_incident || recordReference('INC', finding.linked_incident_id)}</Link> : 'None'}</dd></div>
+              <div className="sre-meta__item"><dt>Linked incident</dt><dd>{finding.linked_incident_id ? <Link href={`/incidents/${finding.linked_incident_id}`}>{finding.linked_incident || recordReference('INC', finding.linked_incident_id)}</Link> : 'None'}</dd></div>
               <div className="sre-meta__item"><dt>Linked request</dt><dd>{finding.linked_ticket_id ? <Link href={`/tickets?id=${finding.linked_ticket_id}`}>{finding.linked_ticket || recordReference('REQ', finding.linked_ticket_id)}</Link> : 'None'}</dd></div>
             </dl>
             <section className="portal-surface">

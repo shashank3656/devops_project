@@ -335,6 +335,10 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | POST | `/api/devops/incidents` | manager | `{ title, severity, source, request_id, caller_user_id, category, subcategory, parent_incident_id, … }` | Manual INC. `request_id` optional. Sets P1–P4 SLA clocks. |
 | GET | `/api/devops/incidents/:id` | manager | — | Incident plus `rollback`, `review`, `postmortem`, `journal`, children, SLA, and `can_update` for the caller. |
 | PATCH | `/api/devops/incidents/:id` | manager | status / owner / catalogs / conference | Update. In Progress meets response SLA; Resolved meets resolve SLA. |
+| PATCH | `/api/devops/incidents/:id/fields` | write on the project | `{ changes: { field: { from, to } } }` | Save only the named fields. If a stored value is no longer `from`, nothing is saved and the answer is 409 with `conflicts` and the current `incident`. Finishing states are refused here. |
+| POST | `/api/devops/incidents/:id/acknowledge` | write on the project | — | Acknowledge. 409 once the incident is finished. |
+| POST | `/api/devops/incidents/:id/silence` | write on the project | `{ minutes }` (1–1440) | Silence the alert behind this incident. |
+| GET | `/api/devops/incidents/:id/context` | read on the project | — | `on_call`, `runbooks`, `gate_approvals`, `rollbacks`, `owners`, the saved `review`, `can_review`, and `unavailable` naming anything that could not be read. |
 | POST | `/api/devops/incidents/:id/resolve` | write on the project | `{ note }` | Resolve. Needs an owner and a recovery note. Refused if already resolved, closed, or cancelled. |
 | GET | `/api/devops/incidents/:id/similar` | read on the project | — | Up to three past resolved incidents that match by rules, with why, recovery note, linked change and minutes to resolve, plus a `known_error` with a workaround when there is one. |
 | POST/DELETE | `/api/devops/incidents/:id/similar/:otherId/not-relevant` | write on the project | — | Hide a match from this incident for everyone, or bring it back. |
@@ -344,7 +348,7 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | GET/POST | `/api/devops/incidents/:id/review` | manager | — | Read or generate a PIR draft from the INC timeline. Does not create a new ticket. Completed reviews are left alone. |
 | POST | `/api/devops/incidents/:id/rollback` | manager | — | Record emergency CHG to the linked change `previous_sha`. Does not apply. |
 | GET | `/api/devops/incident-workspace` | devops | — | Shared major-incident notes plus generated `review`. |
-| POST | `/api/devops/incident-workspace` | manager | `{ incident_id, generate: true }` or postmortem fields | Generate a draft or save notes on the same INC. |
+| POST | `/api/devops/incident-workspace` | manager | `{ incident_id, generate: true }` or postmortem fields, optional `expected_updated_at` | Generate a draft or save notes on the same INC. 409 with the latest `postmortem` if someone saved since `expected_updated_at`. |
 | GET | `/api/devops/itsm-catalog` | devops | — | Caller categories and default SLA policy (P1 15m/4h … P4 8h/120h). |
 | GET | `/api/devops/problems` | devops | — | Problem records. |
 | POST | `/api/devops/problems` | manager | problem fields | Create. |

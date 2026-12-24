@@ -4974,12 +4974,6 @@ html[data-theme] .portal-surface.oncall-roster,
   min-width: 10rem;
 }
 
-.incident-workspace__verify {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 
 .oncall-workload {
   margin-top: 16px;

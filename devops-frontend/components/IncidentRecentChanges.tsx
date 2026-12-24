@@ -35,7 +35,7 @@ type RecentChange = {
   linked_as_cause?: boolean;
 };
 
-function isProdLikeEnvironment(environment?: string): boolean {
+export function isProdLikeEnvironment(environment?: string): boolean {
   const env = (environment || '').trim().toLowerCase();
   return env === 'prod' || env === 'production' || env === 'uat' || env === 'stage' || env === 'staging' || env === 'preprod' || env === 'pre-production';
 }
@@ -75,10 +75,12 @@ function normalizeRow(raw: unknown): RecentChange | null {
 export default function IncidentRecentChanges({
   incidentId,
   linkedChangeId,
+  canUpdate = true,
   onLinked,
 }: {
   incidentId: number;
   linkedChangeId?: number;
+  canUpdate?: boolean;
   onLinked?: (changeId: number, changeNumber?: string) => void;
 }) {
   const apiUrl = useApiUrl();
@@ -263,7 +265,7 @@ export default function IncidentRecentChanges({
                 const ref = row.change_number || recordReference('CHG', row.id);
                 const linked = linkedChangeId === row.id || Boolean(row.linked_as_cause);
                 const previous = row.rollback_plan?.previous_sha || row.previous_sha || '';
-                const canRollback = Boolean(previous);
+                const canRollback = canUpdate && Boolean(previous);
                 const rollbackBlocked = row.rollback_plan && row.rollback_plan.allowed === false;
                 const linking = busyId === row.id && busyKind === 'link';
                 const rollingBack = busyId === row.id && busyKind === 'rollback';
@@ -298,7 +300,7 @@ export default function IncidentRecentChanges({
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                         {linked ? (
                           <span className="muted">Linked as cause</span>
-                        ) : (
+                        ) : !canUpdate ? null : (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
