@@ -209,6 +209,14 @@ func environmentPattern(name string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(name) + `\b`)
 }
 
+// projectsOnRequestForm lists the projects the request form offers this person.
+func projectsOnRequestForm(userID int) ([]ProjectCatalog, error) {
+	if account, _ := GetUserByID(userID); account != nil && strings.EqualFold(account.Role, "admin") {
+		return listProjectCatalogs()
+	}
+	return getVisibleProjectsForUser(userID)
+}
+
 // describeRequest fills in what the text says. scopeProject is the project already chosen in the
 // workspace, or 0. Anything unclear becomes a question, never a guess.
 func describeRequest(text string, projects []ProjectCatalog, scopeProject int, now time.Time) (describedRequest, *describeIntent) {
@@ -338,7 +346,15 @@ func describeProject(out *describedRequest, text string, projects []ProjectCatal
 	if len(projects) == 1 {
 		return choose(&projects[0], fromPolicy, "The only project you can use.")
 	}
-	out.ask("project", "Which project is this for?")
+	question := "Which project is this for?"
+	for _, patterns := range []map[string]*regexp.Regexp{describeEnvironments, describeClouds} {
+		for _, pattern := range patterns {
+			if meant(pattern, text) {
+				question = "Which project is this for? Choose it below, then fill in the form again to use the environment or cloud you named."
+			}
+		}
+	}
+	out.ask("project", question)
 	return nil
 }
 
@@ -525,7 +541,7 @@ func describeRequestHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
-	projects, err := getVisibleProjectsForUser(userID)
+	projects, err := projectsOnRequestForm(userID)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Your projects could not be read. Use the form below.", err)
 		return

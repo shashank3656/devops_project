@@ -230,7 +230,7 @@ func incidentReviewSuggestion(item requestIncident, catalog groundedCatalog, sou
 		say(&slowed, place, "Notes written close together disagreed about whether it had recovered.")
 		say(&actions, place, "Agree one signal that shows "+service+" has recovered.")
 	}
-	if !slices.ContainsFunc(evidence.Facts, func(fact assistantFact) bool { return fact.Cite.Kind == "runbook" }) {
+	if open.Service != "" && !slices.ContainsFunc(evidence.Facts, func(fact assistantFact) bool { return fact.Cite.Kind == "runbook" }) {
 		say(&slowed, open, "No runbook you can open covers "+service+".")
 		say(&actions, open, "Write a runbook for "+service+".")
 	}

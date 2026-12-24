@@ -106,3 +106,14 @@ func TestDescribeModelCannotInventValues(t *testing.T) {
 		t.Errorf("a broken reply gave %s", outcome)
 	}
 }
+
+func TestDescribeKeepsANamedEnvironmentWhenTheProjectIsUnknown(t *testing.T) {
+	out, _ := describeRequest("a postgres database for invoices in dev", describeProjects(), 0, describeNow)
+	if !strings.Contains(out.Questions[0].Text, "environment or cloud you named") {
+		t.Fatalf("the named environment is dropped silently: %+v", out.Questions)
+	}
+	out, _ = describeRequest("a postgres database for invoices", describeProjects(), 0, describeNow)
+	if out.Questions[0].Text != "Which project is this for?" {
+		t.Fatalf("asked %+v", out.Questions)
+	}
+}
