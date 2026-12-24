@@ -411,7 +411,7 @@ export default function ServiceDeskPage() {
             source: str(row.source) || 'Webhook',
             dueAt: str(row.due_at) || str(row.due_date) || undefined,
             nextAction: str(row.next_action) || str(row.next_step) || undefined,
-            href: `/incidents/${id}/edit`,
+            href: `/incidents/${id}`,
             reference: recordReference('INC', id, str(row.incident_number)),
             createdAt: str(row.created_at),
             updatedAt: str(row.updated_at),

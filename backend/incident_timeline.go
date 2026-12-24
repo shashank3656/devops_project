@@ -66,6 +66,7 @@ func recordIncidentTimelineEvent(incidentID int, kind, title, detail, actor stri
 
 func buildIncidentTimeline(incident requestIncident, request *PRRequest) []incidentTimelineEntry {
 	out := []incidentTimelineEntry{}
+	finishedAt := -1
 	utc := func(t time.Time) time.Time { return t.UTC() }
 	service := firstNonEmpty(incident.Service, incident.RequestService)
 
@@ -81,7 +82,7 @@ func buildIncidentTimeline(incident requestIncident, request *PRRequest) []incid
 				Title: "Alert repeated", Detail: fmt.Sprintf("Seen %d times in total.", incident.OccurrenceCount)})
 		}
 	} else {
-		out = append(out, incidentTimelineEntry{At: utc(incident.CreatedAt), Kind: "alert", Title: "Incident opened", Detail: incident.Summary, Actor: incident.OwnerUsername})
+		out = append(out, incidentTimelineEntry{At: utc(incident.CreatedAt), Kind: "alert", Title: "Incident opened", Detail: incident.Summary, Actor: incidentOpenedBy(incident)})
 	}
 
 	// 2. Suspected change.
@@ -131,8 +132,17 @@ func buildIncidentTimeline(incident requestIncident, request *PRRequest) []incid
 				case strings.HasSuffix(action, "_resolve"), strings.HasSuffix(action, "_resolved"):
 					kind = "resolve"
 				}
-				title := strings.ReplaceAll(strings.TrimPrefix(action, "request_incident_"), "_", " ")
-				out = append(out, incidentTimelineEntry{At: at.UTC(), Kind: kind, Title: strings.ToUpper(title[:1]) + title[1:], Detail: details, Actor: actor})
+				title, detail := incidentAuditWording(action, details)
+				if title == "" {
+					continue
+				}
+				if action == "request_incident_state" {
+					kind = "state"
+				}
+				if incidentActionFinishes(action) {
+					finishedAt = len(out)
+				}
+				out = append(out, incidentTimelineEntry{At: at.UTC(), Kind: kind, Title: title, Detail: detail, Actor: actor})
 			}
 			_ = rows.Close()
 			cancel()
@@ -154,12 +164,17 @@ func buildIncidentTimeline(incident requestIncident, request *PRRequest) []incid
 		// 6. Notes.
 		if notes, err := listITSMJournal("incident", incident.ID); err == nil {
 			for _, n := range notes {
-				out = append(out, incidentTimelineEntry{At: n.CreatedAt.UTC(), Kind: "note", Title: "Note", Detail: n.Body, Actor: n.AuthorUsername})
+				out = append(out, incidentTimelineEntry{At: n.CreatedAt.UTC(), Kind: "note", Title: incidentNoteTitle(n.Kind), Detail: n.Body, Actor: n.AuthorUsername})
 			}
 		}
 	}
-	if strings.TrimSpace(incident.StatusNote) != "" {
-		out = append(out, incidentTimelineEntry{At: utc(incident.UpdatedAt), Kind: "note", Title: "Status note", Detail: incident.StatusNote, Actor: incident.OwnerUsername})
+	if note := strings.TrimSpace(incident.StatusNote); note != "" {
+		// The recovery note belongs to whoever finished the incident. Otherwise its author is not recorded.
+		if finishedAt >= 0 && !incidentIsActive(incident.Status) {
+			out[finishedAt].Detail = note
+		} else {
+			out = append(out, incidentTimelineEntry{At: utc(incident.UpdatedAt), Kind: "note", Title: "Status update", Detail: note})
+		}
 	}
 	if request != nil {
 		for _, e := range buildIncidentWorkspaceTimeline(incident, request, nil, nil) {
@@ -212,4 +227,57 @@ func formatIncidentTimelineNotes(entries []incidentTimelineEntry) string {
 		b.WriteString("\n")
 	}
 	return strings.TrimSpace(b.String())
+}
+
+var incidentAuditTitles = map[string]string{
+	"request_incident_acknowledge": "Acknowledged",
+	"request_incident_resolve":     "Resolved",
+	"request_incident_close":       "Closed",
+	"request_incident_cancel":      "Cancelled",
+	"request_incident_page":        "Paged the owners",
+	"request_incident_silence":     "Alert silenced",
+	"request_incident_link_change": "Change linked as suspected cause",
+	"request_incident_fields":      "Details changed",
+	"request_incident_not_cause":   "Change marked as not the cause",
+	"request_incident_state":       "State changed",
+	"incident_review_generate":     "Review draft generated",
+	"incident_improvement_create":  "Improvement action added",
+	"incident_improvement_update":  "Improvement action updated",
+}
+
+// incidentAuditWording turns a stored action into words. An empty title leaves the entry out.
+func incidentAuditWording(action, details string) (title, detail string) {
+	switch action {
+	case "request_incident_similar_dismiss", "request_incident_similar_restore", "request_incident_not_cause_undo":
+		return "", ""
+	case "request_incident_acknowledge", "request_incident_resolve", "request_incident_close", "request_incident_cancel", "request_incident_page", "incident_review_generate":
+		// The stored detail only repeats the state or number.
+		return incidentAuditTitles[action], ""
+	}
+	if title = incidentAuditTitles[action]; title != "" {
+		return title, details
+	}
+	title = strings.TrimSpace(strings.ReplaceAll(strings.TrimPrefix(action, "request_incident_"), "_", " "))
+	if title == "" {
+		return "", ""
+	}
+	return strings.ToUpper(title[:1]) + title[1:], details
+}
+
+func incidentActionFinishes(action string) bool {
+	return action == "request_incident_resolve" || action == "request_incident_close" || action == "request_incident_cancel"
+}
+
+func incidentNoteTitle(kind string) string {
+	if kind == "comment" {
+		return "Customer comment"
+	}
+	return "Work note"
+}
+
+func incidentOpenedBy(incident requestIncident) string {
+	if incident.CreatedBy == nil || *incident.CreatedBy <= 0 {
+		return ""
+	}
+	return oncallUserNames([]int{*incident.CreatedBy})[*incident.CreatedBy]
 }

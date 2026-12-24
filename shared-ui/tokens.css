@@ -43,13 +43,13 @@ html[data-theme='light'] {
   --ig-accent-soft: #f0ebff;
   --ig-accent-border: #cfc2ff;
 
-  --ig-success: #1b7a4a;
+  --ig-success: #17683f;
   --ig-success-soft: rgba(27, 122, 74, 0.1);
-  --ig-warning: #b45309;
+  --ig-warning: #974407;
   --ig-warning-soft: rgba(217, 119, 6, 0.12);
-  --ig-danger: #c43c3c;
+  --ig-danger: #b13030;
   --ig-danger-soft: rgba(196, 60, 60, 0.1);
-  --ig-info: #2f6fed;
+  --ig-info: #1f5ac4;
   --ig-info-soft: rgba(47, 111, 237, 0.1);
 
   --ig-shadow-pop: 0 12px 32px rgba(20, 32, 24, 0.08), 0 0 0 1px var(--ig-border);

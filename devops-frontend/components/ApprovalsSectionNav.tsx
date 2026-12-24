@@ -1,5 +1,6 @@
-import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { TabLinks } from '@infragate/ui';
+import { useMenuChoice } from '../lib/menuChoice';
 
 const TABS = [
   { href: '/approval-center', label: 'Approvals' },
@@ -9,20 +10,10 @@ const TABS = [
   { href: '/tickets', label: 'Requests' },
 ];
 
-function isActive(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
 export default function ApprovalsSectionNav() {
-  const router = useRouter();
-
-  return (
-    <nav className="ig-k8s-tabs approvals-section-nav" aria-label="Approvals sections">
-      {TABS.map((tab) => (
-        <Link key={tab.href} href={tab.href} className={isActive(router.pathname, tab.href) ? 'is-active' : ''}>
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
-  );
+  const { pathname } = useRouter();
+  const menu = useMenuChoice();
+  if (menu === 'work') return null; // The menu's own tabs hold these pages.
+  const current = TABS.find((tab) => pathname === tab.href || pathname.startsWith(`${tab.href}/`))?.href || '';
+  return <TabLinks items={TABS} current={current} label="Approvals sections" className="approvals-section-nav" />;
 }

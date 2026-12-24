@@ -52,12 +52,3 @@ func TestPlanChangeSHARollbackNeedsPrevious(t *testing.T) {
 	}
 	attachChangeRollbackPlan(nil)
 }
-
-func TestReplyCitesCatalog(t *testing.T) {
-	if !replyCitesCatalog("See CHG0000012 for the SHA", []groundedCitation{{Number: "CHG0000012"}}) {
-		t.Fatal("should cite")
-	}
-	if replyCitesCatalog("no ids here", []groundedCitation{{Number: "CHG1"}}) {
-		t.Fatal("should not cite")
-	}
-}

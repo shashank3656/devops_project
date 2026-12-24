@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useWorkspaceScope } from '@infragate/ui';
+import { useHydrated, useWorkspaceScope } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { buildK8sHref, fetchK8sOverview } from '../lib/k8sWorkspace';
 import {
@@ -34,6 +34,7 @@ export default function K8sWorkspaceShell({
   const apiUrl = useApiUrl();
   const router = useRouter();
   const { scope: workspaceScope } = useWorkspaceScope();
+  const hydrated = useHydrated();
   // Page query wins; otherwise fall back to the top-bar workspace scope so tabs always carry project_id + environment.
   const scope = useMemo<K8sScopeQuery>(
     () => ({
@@ -112,7 +113,7 @@ export default function K8sWorkspaceShell({
               <Link href={overviewHref} className="k8s-workspace-rail__link">
                 <strong>{scope.cluster_name}</strong>
               </Link>
-              {scope.environment ? (
+              {hydrated && scope.environment ? (
                 <>
                   {' '}
                   · env <strong>{scope.environment}</strong>

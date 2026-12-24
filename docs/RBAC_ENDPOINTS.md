@@ -17,6 +17,7 @@ Companion to [RBAC_MATRIX.md](./RBAC_MATRIX.md). Lists high-risk routes and the 
 | POST | `/api/devops/changes/:id/rollout` | Progressive rollout stages |
 | POST | `/api/devops/policies` | Rego policy writes |
 | GET/PATCH | `/api/devops/notification-settings` | Ops notification routing |
+| GET/PATCH | `/api/devops/assistant` | Assistant off switch, limit, use and ratings |
 | POST | `/api/devops/retry-center/:id` | Retry failed delivery |
 | POST | `/api/devops/expiry-tracker/actions` | Credential expiry actions |
 | POST | `/api/devops/cloud/accounts` | Cloud account onboard (manager **and** member of target devops team) |
@@ -77,7 +78,10 @@ Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsA
 | POST | `/api/cost/recommendations/:calc_id` | Cost operate on the recommendation’s project. Records a review decision and does not execute a change. |
 | POST | `/api/cost/kubernetes/clusters`, cluster snapshot upload, and cluster fixture | Cost operate |
 | POST | `/api/cost/collector/snapshots` | Collector bearer token for that cluster binding |
-| POST | `/api/copilot` | Signed-in user. Cost citations come from calculations visible to that user. |
+| POST | `/api/copilot` | Signed-in user. Every record is checked against that user's own access, including the open one and earlier ones. |
+| POST | `/api/requests/describe` | Signed-in user; only their own projects and resources |
+| POST | `/api/copilot/brief` | Signed-in user who can open the incident or request |
+| POST | `/api/copilot/feedback` | The person who asked the question |
 | GET/PUT/PATCH | `/api/admin/teams/:id/cost-access` | Admin. Reads or saves each project’s Cost access for a team as `view` or `operate`. |
 
 ## DevOps user (`requireDevopsUser` → 401/403)

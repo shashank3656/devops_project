@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -37,6 +41,7 @@ type incidentRecentChange struct {
 	RollbackPlan      *changeRollbackPlan `json:"rollback_plan,omitempty"`
 	RequestID         *int                `json:"request_id,omitempty"`
 	LinkedAsCause     bool                `json:"linked_as_cause"`
+	RuledOut          bool                `json:"ruled_out"`
 }
 
 func incidentStartTime(item requestIncident) time.Time {
@@ -152,6 +157,12 @@ func scoreIncidentRecentChange(change changeRequestRecord, incidentStart time.Ti
 
 func buildIncidentRecentChanges(incident requestIncident, candidates []changeRequestRecord, now time.Time) []incidentRecentChange {
 	_ = now
+	return rankIncidentRecentChanges(incident, candidates, nil)
+}
+
+// rankIncidentRecentChanges puts the likeliest cause first. A change people marked as not the cause
+// stays in the list, but is never suggested again.
+func rankIncidentRecentChanges(incident requestIncident, candidates []changeRequestRecord, ruledOut map[int]bool) []incidentRecentChange {
 	service := incidentServiceKey(incident)
 	environment := incidentEnvironmentKey(incident)
 	start := incidentStartTime(incident)
@@ -201,6 +212,7 @@ func buildIncidentRecentChanges(incident requestIncident, candidates []changeReq
 			RequestID:         change.RequestID,
 			LinkedAsCause:     linkedID > 0 && change.ID == linkedID,
 			RollbackPlan:      plan,
+			RuledOut:          ruledOut[change.ID],
 		}
 		rankedItems = append(rankedItems, ranked{item: row, score: score})
 	}
@@ -216,10 +228,11 @@ func buildIncidentRecentChanges(incident requestIncident, candidates []changeReq
 	})
 
 	out := make([]incidentRecentChange, 0, len(rankedItems))
+	first := slices.IndexFunc(rankedItems, func(entry ranked) bool { return !entry.item.RuledOut })
 	for i, entry := range rankedItems {
 		item := entry.item
-		// Flag only the top-ranked candidate when watch-open or finished-shortly applies.
-		if i == 0 && (entry.item.WatchOpen || entry.score >= 80) {
+		// Flag only the top-ranked candidate not ruled out, when watch-open or finished-shortly applies.
+		if i == first && (entry.item.WatchOpen || entry.score >= 80) {
 			item.LikelyCause = true
 		} else {
 			item.LikelyCause = false
@@ -257,11 +270,17 @@ func lightweightChangeRollbackPlan(incidentID int, change changeRequestRecord) *
 }
 
 func listIncidentRecentChanges(incident requestIncident) ([]incidentRecentChange, error) {
-	items, err := listChangeRequests(0, "", "", "")
-	if err != nil {
+	var items []changeRequestRecord
+	var ruledOut map[int]bool
+	var listErr, ruledErr error
+	runParallel(2,
+		func() { items, listErr = listChangeRequests(0, "", "", "") },
+		func() { ruledOut, ruledErr = loadRuledOutChanges(incident.ID) },
+	)
+	if err := errors.Join(listErr, ruledErr); err != nil {
 		return nil, err
 	}
-	return buildIncidentRecentChanges(incident, items, time.Now().UTC()), nil
+	return rankIncidentRecentChanges(incident, items, ruledOut), nil
 }
 
 func linkIncidentSuspectedChange(incidentID, changeID, actorID int) (*requestIncident, error) {
@@ -291,6 +310,8 @@ func linkIncidentSuspectedChange(incidentID, changeID, actorID int) (*requestInc
 			WHERE id = $1
 		`, changeID, incidentID)
 	}
+	// Linking a change takes back an earlier "Not the cause".
+	_, _ = execContext(`DELETE FROM incident_ruled_out_changes WHERE incident_id = $1 AND change_id = $2`, incidentID, changeID)
 	AppendAuditLog(&actorID, "request_incident_link_change", "request_incident", fmt.Sprintf("%d", incidentID), formatChangeNumber(changeID))
 	item, err := getRequestIncidentByID(incidentID)
 	if err != nil || item == nil {
@@ -339,4 +360,95 @@ func handleIncidentLinkChange(w http.ResponseWriter, r *http.Request, managerID,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "status": "ok"})
+}
+
+func migrateIncidentRuledOutSchema() {
+	if DB == nil {
+		return
+	}
+	if _, err := DB.Exec(`
+		CREATE TABLE IF NOT EXISTS incident_ruled_out_changes (
+			incident_id INTEGER NOT NULL REFERENCES request_incidents(id) ON DELETE CASCADE,
+			change_id INTEGER NOT NULL REFERENCES change_requests(id) ON DELETE CASCADE,
+			ruled_out_by INTEGER NOT NULL DEFAULT 0,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (incident_id, change_id)
+		)
+	`); err != nil {
+		logSchemaMigrationWarning("incident_ruled_out_changes", err)
+	}
+}
+
+func loadRuledOutChanges(incidentID int) (map[int]bool, error) {
+	rows, cancel, err := queryRowsWithTimeout(`SELECT change_id FROM incident_ruled_out_changes WHERE incident_id = $1`, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	defer func() { _ = rows.Close() }()
+	out := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// ruleOutIncidentChange remembers that a change is not the cause, and removes it as the suspected
+// cause if it was linked. Both happen, or neither.
+func ruleOutIncidentChange(incidentID, changeID, userID int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO incident_ruled_out_changes (incident_id, change_id, ruled_out_by) VALUES ($1, $2, $3)
+		ON CONFLICT (incident_id, change_id) DO NOTHING
+	`, incidentID, changeID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE request_incidents SET suspected_change_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND suspected_change_id = $2`, incidentID, changeID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE change_requests SET linked_incident_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND linked_incident_id = $2`, changeID, incidentID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// handleIncidentNotCause serves POST and DELETE /recent-changes/{id}/not-cause.
+func handleIncidentNotCause(w http.ResponseWriter, r *http.Request, subject authzSubject, incident requestIncident, rest []string) {
+	changeID, err := strconv.Atoi(rest[0])
+	if err != nil || changeID <= 0 || len(rest) != 2 || rest[1] != "not-cause" {
+		writeAPIError(w, r, http.StatusNotFound, "not found", err)
+		return
+	}
+	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+		writeMethodNotAllowed(w, r, http.MethodPost, http.MethodDelete)
+		return
+	}
+	change, err := getChangeRequestByID(changeID)
+	if err != nil || change == nil || !changeInScope(subject, *change, authzRead) {
+		writeAPIError(w, r, http.StatusNotFound, "change not found", err)
+		return
+	}
+	action := "request_incident_not_cause"
+	if r.Method == http.MethodPost {
+		err = ruleOutIncidentChange(incident.ID, changeID, subject.UserID)
+	} else {
+		action = "request_incident_not_cause_undo"
+		_, err = execContext(`DELETE FROM incident_ruled_out_changes WHERE incident_id = $1 AND change_id = $2`, incident.ID, changeID)
+	}
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "The change could not be updated. Try again.", err)
+		return
+	}
+	AppendAuditLog(&subject.UserID, action, "request_incident", strconv.Itoa(incident.ID), formatChangeNumber(changeID))
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 }

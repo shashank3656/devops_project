@@ -668,7 +668,7 @@ export default function ChangeDetailPage() {
                   <ul className="request-timeline">
                     {incidents.map((incident) => (
                       <li key={incident.id}>
-                        <Link href={`/incidents/${incident.id}/edit`}>
+                        <Link href={`/incidents/${incident.id}`}>
                           {incident.incident_number || `INC${incident.id}`} — {incident.summary}
                         </Link>
                         <small>{incident.severity}</small>

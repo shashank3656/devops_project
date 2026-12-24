@@ -4,11 +4,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type workspaceQueueItem struct {
@@ -22,6 +26,9 @@ type workspaceQueueItem struct {
 	Tone        string `json:"tone,omitempty"`
 	At          string `json:"at,omitempty"`
 	Environment string `json:"environment,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Rank        int    `json:"rank,omitempty"`
+	DueAt       string `json:"due_at,omitempty"`
 }
 
 type workspacePipelineStage struct {
@@ -57,6 +64,8 @@ type workspacePayload struct {
 		Stages      []workspacePipelineStage `json:"stages"`
 	} `json:"pipeline"`
 	Activity []workspaceActivity `json:"activity"`
+	// Unavailable names the sources that failed to load, so a short list is not read as "nothing waiting".
+	Unavailable []string `json:"unavailable,omitempty"`
 }
 
 func meWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
@@ -95,6 +104,9 @@ func devopsWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if id := workspaceProjectID(r.URL.Query().Get("project_id")); id > 0 && !ensureProjectVisible(w, r, userID, id) {
+		return
+	}
 	writeWorkspace(w, r, "devops", userID)
 }
 
@@ -103,28 +115,56 @@ func writeWorkspace(w http.ResponseWriter, r *http.Request, portal string, viewe
 		writeMethodNotAllowed(w, r, http.MethodGet)
 		return
 	}
-	payload := buildWorkspacePayload(portal, r.URL.Query().Get("project_id"), r.URL.Query().Get("environment"), viewerID)
+	var restrict []int
+	if portal != "user" {
+		var err error
+		if restrict, err = visibleProjectRestriction(viewerID); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "The action list could not be loaded.", err)
+			return
+		}
+	}
+	payload := buildWorkspacePayload(portal, r.URL.Query().Get("project_id"), r.URL.Query().Get("environment"), viewerID, restrict)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "workspace": payload})
 }
 
-func buildWorkspacePayload(portal, projectID, environment string, viewerID int) workspacePayload {
+// buildWorkspacePayload loads its sections together. restrict lists the projects the viewer may see; nil means all.
+func buildWorkspacePayload(portal, projectID, environment string, viewerID int, restrict []int) workspacePayload {
 	payload := workspacePayload{
 		Title:    "What needs attention",
 		Subtitle: "Your requests, reviews, and the environment path for your latest project.",
 	}
-	if viewerID > 0 && DB != nil {
-		if user, err := GetUserByID(viewerID); err == nil && user != nil {
-			payload.Viewer = user.Username
+	var gap workspaceQueueItem
+	var failedSources, needsSources []string
+	runParallel(3,
+		func() {
+			payload.NeedsYou, needsSources = workspaceNeedsYou(portal, projectID, environment, viewerID, restrict)
+		},
+		func() {
+			payload.Failed, failedSources = workspaceFailedDeliveries(portal, projectID, environment, viewerID, restrict)
+		},
+		func() {
+			if viewerID > 0 && DB != nil {
+				if user, err := GetUserByID(viewerID); err == nil && user != nil {
+					payload.Viewer = user.Username
+				}
+			}
+			gap = workspaceCoverageGap(projectID)
+		},
+		func() {
+			payload.Pipeline.ProjectName, payload.Pipeline.Stages = workspacePipeline(portal, projectID, viewerID, restrict)
+		},
+		func() { payload.Activity = workspaceRecentActivity(portal, viewerID, restrict) },
+	)
+	if gap.ID != "" {
+		payload.NeedsYou = append(payload.NeedsYou, gap)
+		sortWorkspaceQueue(payload.NeedsYou)
+	}
+	for _, source := range append(needsSources, failedSources...) {
+		if !slices.Contains(payload.Unavailable, source) {
+			payload.Unavailable = append(payload.Unavailable, source)
 		}
 	}
-	payload.NeedsYou = workspaceNeedsYou(portal, projectID, environment, viewerID)
-	payload.Failed = workspaceFailedDeliveries(portal, projectID, environment, viewerID)
-	if gap := workspaceCoverageGap(projectID); gap.ID != "" {
-		payload.NeedsYou = append([]workspaceQueueItem{gap}, payload.NeedsYou...)
-	}
-	payload.Pipeline.ProjectName, payload.Pipeline.Stages = workspacePipeline(portal, projectID, viewerID)
-	payload.Activity = workspaceRecentActivity(portal, viewerID)
 	switch portal {
 	case "admin":
 		payload.Title = "Governance queue"
@@ -194,54 +234,94 @@ func workspaceCoverageGap(projectID string) workspaceQueueItem {
 		Href:   fmt.Sprintf("/on-call?project_id=%d", id),
 		Action: "Assign coverage",
 		Tone:   "medium",
+		Rank:   workspaceRankMedium,
+		Reason: "Some days have nobody on call.",
 	}
 }
 
-func workspaceNeedsYou(portal, projectID, environment string, viewerID int) []workspaceQueueItem {
-	items := make([]workspaceQueueItem, 0, 12)
+func workspaceNeedsYou(portal, projectID, environment string, viewerID int, restrict []int) ([]workspaceQueueItem, []string) {
 	if DB == nil {
-		return items
+		return []workspaceQueueItem{}, nil
 	}
-
-	if portal == "user" {
-		items = append(items, workspaceUserQueue(viewerID)...)
-	} else {
-		items = append(items, workspaceApprovalQueue(portal, projectID)...)
-	}
-	items = append(items, workspaceIncidentQueue(portal, projectID, viewerID)...)
-	if portal != "user" {
-		items = append(items, workspaceHandoverQueue(projectID, viewerID)...)
-	}
-	items = append(items, workspaceChangeQueue(portal, projectID, viewerID, false)...)
-	if portal != "user" {
-		items = append(items, workspaceRiskyPRQueue(portal, false)...)
-	}
-
-	if envFreezes := workspaceEnvironmentFreezeQueue(portal, viewerID); len(envFreezes) > 0 {
-		items = append(envFreezes, items...)
-	} else if reason := activeFreezeReason(); reason != "" {
-		items = append([]workspaceQueueItem{{
-			ID:          "freeze-active",
-			Kind:        "freeze",
-			Title:       "Production freeze is active",
-			Meta:        reason,
-			Href:        portalFreezeHref(portal),
-			Action:      "View",
-			Tone:        "danger",
-			Environment: "prod",
-		}}, items...)
-	}
-
-	return capWorkspaceQueue(filterWorkspaceQueueByEnvironment(items, environment), 12)
+	var people, incidents, handovers, changes, risky, freezes []workspaceQueueItem
+	var approvalsErr, incidentsErr, changesErr error
+	runParallel(3,
+		func() {
+			if portal == "user" {
+				people = workspaceUserQueue(viewerID)
+				return
+			}
+			people, approvalsErr = workspaceApprovalQueue(portal, projectID, restrict)
+		},
+		func() { incidents, incidentsErr = workspaceIncidentQueue(portal, projectID, viewerID) },
+		func() { changes, changesErr = workspaceChangeQueue(portal, projectID, viewerID, false) },
+		func() {
+			if portal != "user" {
+				handovers = workspaceHandoverQueue(projectID, viewerID)
+			}
+		},
+		func() {
+			if portal != "user" {
+				risky = workspaceRiskyPRQueue(portal, projectID, false, restrict)
+			}
+		},
+		func() {
+			freezes = workspaceEnvironmentFreezeQueue(portal, viewerID)
+			if len(freezes) > 0 {
+				return
+			}
+			if reason := activeFreezeReason(); reason != "" {
+				freezes = []workspaceQueueItem{{
+					ID:          "freeze-active",
+					Kind:        "freeze",
+					Title:       "Production freeze is active",
+					Meta:        reason,
+					Href:        portalFreezeHref(portal),
+					Action:      "View",
+					Tone:        "danger",
+					Environment: "prod",
+					Rank:        workspaceRankHigh,
+					Reason:      "Production releases are blocked while it is active.",
+				}}
+			}
+		},
+	)
+	items := slices.Concat(freezes, people, incidents, handovers, changes, risky)
+	items = filterWorkspaceQueueByEnvironment(items, environment)
+	sortWorkspaceQueue(items)
+	return capWorkspaceQueue(items, 12), unavailableWorkspaceSources(map[string]error{
+		"approvals": approvalsErr, "incidents": incidentsErr, "changes": changesErr,
+	})
 }
 
-func workspaceFailedDeliveries(portal, projectID, environment string, viewerID int) []workspaceQueueItem {
-	items := make([]workspaceQueueItem, 0, 8)
-	if DB == nil {
-		return items
+func unavailableWorkspaceSources(failures map[string]error) []string {
+	names := []string{}
+	for name, err := range failures {
+		if err != nil {
+			log.Printf("[workspace] %s could not be loaded: %v", name, err)
+			names = append(names, name)
+		}
 	}
-	items = append(items, workspaceChangeQueue(portal, projectID, viewerID, true)...)
-	items = append(items, workspaceFailedTicketQueue(portal, projectID, viewerID)...)
+	sort.Strings(names)
+	return names
+}
+
+func workspaceFailedDeliveries(portal, projectID, environment string, viewerID int, restrict []int) ([]workspaceQueueItem, []string) {
+	if DB == nil {
+		return []workspaceQueueItem{}, nil
+	}
+	var changes, tickets, risky []workspaceQueueItem
+	var changesErr, ticketsErr error
+	runParallel(3,
+		func() { changes, changesErr = workspaceChangeQueue(portal, projectID, viewerID, true) },
+		func() { tickets, ticketsErr = workspaceFailedTicketQueue(portal, projectID, viewerID, restrict) },
+		func() {
+			if portal != "user" {
+				risky = workspaceRiskyPRQueue(portal, projectID, true, restrict)
+			}
+		},
+	)
+	items := slices.Concat([]workspaceQueueItem{}, changes, tickets)
 	seen := map[string]struct{}{}
 	for _, item := range items {
 		if item.Ref != "" {
@@ -249,18 +329,18 @@ func workspaceFailedDeliveries(portal, projectID, environment string, viewerID i
 		}
 		seen[item.ID] = struct{}{}
 	}
-	if portal != "user" {
-		for _, item := range workspaceRiskyPRQueue(portal, true) {
-			if _, ok := seen[item.Ref]; ok {
-				continue
-			}
-			if _, ok := seen[item.ID]; ok {
-				continue
-			}
-			items = append(items, item)
+	for _, item := range risky {
+		if _, ok := seen[item.Ref]; ok {
+			continue
 		}
+		if _, ok := seen[item.ID]; ok {
+			continue
+		}
+		items = append(items, item)
 	}
-	return capWorkspaceQueue(filterWorkspaceQueueByEnvironment(items, environment), 8)
+	items = filterWorkspaceQueueByEnvironment(items, environment)
+	sortWorkspaceQueue(items)
+	return capWorkspaceQueue(items, 8), unavailableWorkspaceSources(map[string]error{"changes": changesErr, "failed requests": ticketsErr})
 }
 
 func workspaceEnvironmentMatches(actual, wanted string) bool {
@@ -294,46 +374,36 @@ func filterWorkspaceQueueByEnvironment(items []workspaceQueueItem, environment s
 	return out
 }
 
-func workspaceApprovalQueue(portal, projectID string) []workspaceQueueItem {
-	items := make([]workspaceQueueItem, 0, 6)
-	query := `
-		SELECT id, team, env, cloud, service, status, COALESCE(priority, 'medium'), updated_at, project_id
-		FROM pr_requests
-		WHERE status IN ('pending_approval', 'pending_user_manager_approval', 'pending_devops_approval')
-	`
-	args := []interface{}{}
-	if id := workspaceProjectID(projectID); id > 0 {
-		query += ` AND project_id = $1`
-		args = append(args, id)
-	}
-	query += ` ORDER BY updated_at DESC LIMIT 6`
-	rows, err := DB.Query(query, args...)
+const workspaceApprovalLimit = 20
+
+// workspaceApprovalQueue uses the same access and risk rules as the Approvals page.
+func workspaceApprovalQueue(portal, projectID string, restrict []int) ([]workspaceQueueItem, error) {
+	requests, err := listPRRequests("", "", "", workspaceProjectID(projectID), "pending_any", "", "", 0, 0, nil,
+		workspaceApprovalLimit, 0, "due_date", "asc", false, "", "", 0, restrict)
 	if err != nil {
-		return items
+		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id int
-		var team, env, cloud, service, status, priority string
-		var updated sql.NullTime
-		var rowProject sql.NullInt64
-		if err := rows.Scan(&id, &team, &env, &cloud, &service, &status, &priority, &updated, &rowProject); err != nil {
-			continue
-		}
-		items = append(items, workspaceQueueItem{
-			ID:          fmt.Sprintf("approval-%d", id),
+	queue, err := buildApprovalQueue(requests)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	items := make([]workspaceQueueItem, 0, len(queue))
+	for _, req := range queue {
+		items = append(items, approvalWorkspaceReason(req, now).apply(workspaceQueueItem{
+			ID:          fmt.Sprintf("approval-%d", req.ID),
 			Kind:        "approval",
-			Title:       fmt.Sprintf("%s · %s (%s)", service, strings.ToUpper(cloud), env),
-			Meta:        strings.Join([]string{team, workspaceStatusPhrase(status)}, " · "),
-			Ref:         workspaceRequestRef(id),
-			Href:        workspaceRequestHref(portal, id, true),
+			Title:       fmt.Sprintf("%s · %s (%s)", req.Service, strings.ToUpper(req.Cloud), req.Env),
+			Meta:        strings.Join([]string{req.Team, workspaceStatusPhrase(req.Status)}, " · "),
+			Ref:         workspaceRequestRef(req.ID),
+			Href:        workspaceRequestHref(portal, req.ID, true),
 			Action:      "Review",
-			Tone:        toneFromPriority(priority),
-			At:          workspaceTime(updated),
-			Environment: env,
-		})
+			Tone:        toneFromPriority(req.Priority),
+			At:          req.CreatedAt.UTC().Format(time.RFC3339),
+			Environment: req.Env,
+		}))
 	}
-	return items
+	return items, nil
 }
 
 func workspaceUserQueue(viewerID int) []workspaceQueueItem {
@@ -383,6 +453,8 @@ func workspaceUserQueue(viewerID int) []workspaceQueueItem {
 				Tone:        "medium",
 				At:          workspaceTime(updated),
 				Environment: env,
+				Rank:        workspaceRankMedium,
+				Reason:      "It is waiting for your decision.",
 			})
 		}
 		_ = rows.Close()
@@ -414,8 +486,11 @@ func workspaceUserQueue(viewerID int) []workspaceQueueItem {
 				Tone:        "info",
 				At:          workspaceTime(updated),
 				Environment: env,
+				Rank:        workspaceRankLow,
+				Reason:      "Nothing is needed from you yet.",
 			}
 			if status == "draft" {
+				item.Rank, item.Reason = workspaceRankUnknown, "You have not submitted it."
 				item.Kind = "draft"
 				item.Action = "Continue"
 				item.Tone = "medium"
@@ -427,16 +502,17 @@ func workspaceUserQueue(viewerID int) []workspaceQueueItem {
 	return items
 }
 
-func workspaceIncidentQueue(portal, projectID string, viewerID int) []workspaceQueueItem {
+func workspaceIncidentQueue(portal, projectID string, viewerID int) ([]workspaceQueueItem, error) {
 	items := make([]workspaceQueueItem, 0, 4)
 	if viewerID <= 0 {
-		return items
+		return items, nil
 	}
 	// Bound the scan — Overview only needs a few actionable rows, not the full incident table.
 	listed, err := listRequestIncidentsForWorkspace(workspaceProjectID(projectID), 40)
 	if err != nil {
-		return items
+		return nil, err
 	}
+	now := time.Now()
 	subject := authzSubjectForUser(viewerID)
 	for _, item := range listed {
 		status := strings.ToLower(strings.TrimSpace(item.Status))
@@ -454,7 +530,7 @@ func workspaceIncidentQueue(portal, projectID string, viewerID int) []workspaceQ
 			title = "Open incident"
 		}
 		href := workspaceIncidentHref(item.ID)
-		items = append(items, workspaceQueueItem{
+		items = append(items, incidentWorkspaceReason(item, now).apply(workspaceQueueItem{
 			ID:          fmt.Sprintf("incident-%d", item.ID),
 			Kind:        "incident",
 			Title:       truncateWorkspaceText(title, 90),
@@ -465,23 +541,22 @@ func workspaceIncidentQueue(portal, projectID string, viewerID int) []workspaceQ
 			Tone:        "high",
 			At:          item.UpdatedAt.UTC().Format(time.RFC3339),
 			Environment: firstNonEmpty(item.Environment, item.RequestEnv),
-		})
-		if len(items) >= 4 {
-			break
-		}
+		}))
 	}
-	return items
+	return items, nil
 }
 
-func workspaceChangeQueue(portal, projectID string, viewerID int, failedOnly bool) []workspaceQueueItem {
+func workspaceChangeQueue(portal, projectID string, viewerID int, failedOnly bool) ([]workspaceQueueItem, error) {
 	items := make([]workspaceQueueItem, 0, 3)
 	listed, err := listChangeRequestsForWorkspace(workspaceProjectID(projectID), failedOnly, 40)
 	if err != nil {
-		return items
+		return nil, err
 	}
 	if viewerID <= 0 {
-		return items
+		return items, nil
 	}
+	now := time.Now()
+	shown := []changeRequestRecord{}
 	subject := authzSubjectForUser(viewerID)
 	for _, item := range listed {
 		status := strings.ToLower(strings.TrimSpace(item.Status))
@@ -515,6 +590,7 @@ func workspaceChangeQueue(portal, projectID string, viewerID int, failedOnly boo
 			kind = "failed"
 			action = "Inspect"
 		}
+		shown = append(shown, item)
 		items = append(items, workspaceQueueItem{
 			ID:          fmt.Sprintf("change-%d", item.ID),
 			Kind:        kind,
@@ -527,11 +603,29 @@ func workspaceChangeQueue(portal, projectID string, viewerID int, failedOnly boo
 			At:          item.UpdatedAt.UTC().Format(time.RFC3339),
 			Environment: item.Environment,
 		})
-		if len(items) >= 3 {
+		if len(items) >= 6 {
 			break
 		}
 	}
-	return items
+	tasks := make([]func(), len(items))
+	for i := range items {
+		tasks[i] = func() {
+			items[i] = changeWorkspaceReason(shown[i], workspaceChangeClashes(shown[i]), now).apply(items[i])
+		}
+	}
+	runParallel(3, tasks...)
+	return items, nil
+}
+
+func workspaceChangeClashes(item changeRequestRecord) []changeClash {
+	if item.CABWindowStart == nil || workspaceChangeIsFailed(item.Status) {
+		return nil
+	}
+	project := 0
+	if item.ProjectID != nil {
+		project = *item.ProjectID
+	}
+	return findChangeClashes(project, item.Service, item.Environment, item.CABWindowStart, item.CABWindowEnd, item.ID)
 }
 
 func workspaceChangeTone(status string) string {
@@ -544,24 +638,28 @@ func workspaceChangeTone(status string) string {
 	return "info"
 }
 
-func workspaceRiskyPRQueue(portal string, failedOnly bool) []workspaceQueueItem {
+func workspaceRiskyPRQueue(portal, projectID string, failedOnly bool, restrict []int) []workspaceQueueItem {
 	items := make([]workspaceQueueItem, 0, 4)
-	rows, err := DB.Query(`
-		SELECT request_id, COALESCE(pr_number, 0), score, risk_level, COALESCE(deploy_status, ''), updated_at
-		FROM pr_request_impact
-		WHERE LOWER(risk_level) IN ('high', 'medium')
-		ORDER BY score DESC, updated_at DESC
-		LIMIT 8
-	`)
+	query := `
+		SELECT i.request_id, COALESCE(i.pr_number, 0), i.score, i.risk_level, COALESCE(i.deploy_status, ''), i.updated_at, COALESCE(r.env, '')
+		FROM pr_request_impact i
+		INNER JOIN pr_requests r ON r.id = i.request_id
+		WHERE LOWER(i.risk_level) IN ('high', 'medium')`
+	query, args, next := appendProjectIDRestriction(query, []any{}, 1, restrict)
+	if id := workspaceProjectID(projectID); id > 0 {
+		query += fmt.Sprintf(" AND r.project_id = $%d", next)
+		args = append(args, id)
+	}
+	rows, err := DB.Query(query+" ORDER BY i.score DESC, i.updated_at DESC LIMIT 8", args...)
 	if err != nil {
 		return items
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var requestID, prNumber, score int
-		var risk, deploy string
+		var risk, deploy, env string
 		var updated sql.NullTime
-		if err := rows.Scan(&requestID, &prNumber, &score, &risk, &deploy, &updated); err != nil {
+		if err := rows.Scan(&requestID, &prNumber, &score, &risk, &deploy, &updated, &env); err != nil {
 			continue
 		}
 		failed := workspaceDeliveryIsFailed(deploy)
@@ -579,7 +677,14 @@ func workspaceRiskyPRQueue(portal string, failedOnly bool) []workspaceQueueItem 
 			kind = "failed"
 			tone = "danger"
 		}
-		items = append(items, workspaceQueueItem{
+		reason := workspaceReason{Rank: workspaceRankUnknown, Text: fmt.Sprintf("Its impact score is %d out of 100.", score)}
+		if strings.EqualFold(risk, "high") {
+			reason.Rank = workspaceRankMedium
+		}
+		if failedOnly {
+			reason = failedWorkspaceReason("The release failed.", env)
+		}
+		items = append(items, reason.apply(workspaceQueueItem{
 			ID:     fmt.Sprintf("pr-%d", requestID),
 			Kind:   kind,
 			Title:  fmt.Sprintf("PR #%d production impact", prNumber),
@@ -589,7 +694,9 @@ func workspaceRiskyPRQueue(portal string, failedOnly bool) []workspaceQueueItem 
 			Action: action,
 			Tone:   tone,
 			At:     workspaceTime(updated),
-		})
+
+			Environment: env,
+		}))
 		if len(items) >= 4 {
 			break
 		}
@@ -597,26 +704,25 @@ func workspaceRiskyPRQueue(portal string, failedOnly bool) []workspaceQueueItem 
 	return items
 }
 
-func workspaceFailedTicketQueue(portal, projectID string, viewerID int) []workspaceQueueItem {
+func workspaceFailedTicketQueue(portal, projectID string, viewerID int, restrict []int) ([]workspaceQueueItem, error) {
 	items := make([]workspaceQueueItem, 0, 4)
 	query := `
-		SELECT id, env, service, status, COALESCE(reject_reason, ''), updated_at, created_by
-		FROM pr_requests
+		SELECT r.id, r.env, r.service, r.status, COALESCE(r.reject_reason, ''), r.updated_at, r.created_by
+		FROM pr_requests r
 		WHERE (
-		  LOWER(COALESCE(status, '')) IN ('failed', 'apply_failed', 'plan_failed', 'deploy_failed', 'blocked', 'rejected')
-		  OR LOWER(COALESCE(status, '')) LIKE '%fail%'
-		  OR LOWER(COALESCE(status, '')) LIKE '%block%'
+		  LOWER(COALESCE(r.status, '')) IN ('failed', 'apply_failed', 'plan_failed', 'deploy_failed', 'blocked', 'rejected')
+		  OR LOWER(COALESCE(r.status, '')) LIKE '%fail%'
+		  OR LOWER(COALESCE(r.status, '')) LIKE '%block%'
 		)
 	`
-	args := []interface{}{}
+	query, args, next := appendProjectIDRestriction(query, []any{}, 1, restrict)
 	if id := workspaceProjectID(projectID); id > 0 {
-		query += ` AND project_id = $1`
+		query += fmt.Sprintf(" AND r.project_id = $%d", next)
 		args = append(args, id)
 	}
-	query += ` ORDER BY updated_at DESC LIMIT 12`
-	rows, err := DB.Query(query, args...)
+	rows, err := DB.Query(query+` ORDER BY r.updated_at DESC LIMIT 12`, args...)
 	if err != nil {
-		return items
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
@@ -631,18 +737,21 @@ func workspaceFailedTicketQueue(portal, projectID string, viewerID int) []worksp
 			continue
 		}
 		kind := "failed"
+		why := failedWorkspaceReason("The request failed.", env)
 		action := "Inspect"
 		meta := workspaceStatusPhrase(status)
 		if strings.EqualFold(status, "rejected") {
 			kind = "rejected"
+			why = workspaceReason{Rank: workspaceRankUnknown, Text: "It was rejected and needs changes."}
 			action = "Fix"
 			if reason := strings.TrimSpace(rejectReason); reason != "" {
 				meta = "Rejected · " + truncateWorkspaceText(reason, 80)
 			}
 		} else if workspaceDeliveryIsBlocked(status) {
 			kind = "blocked"
+			why = failedWorkspaceReason("It is blocked.", env)
 		}
-		items = append(items, workspaceQueueItem{
+		items = append(items, why.apply(workspaceQueueItem{
 			ID:          fmt.Sprintf("ticket-%d", id),
 			Kind:        kind,
 			Title:       fmt.Sprintf("%s (%s)", service, env),
@@ -653,15 +762,15 @@ func workspaceFailedTicketQueue(portal, projectID string, viewerID int) []worksp
 			Tone:        "danger",
 			At:          workspaceTime(updated),
 			Environment: env,
-		})
+		}))
 		if len(items) >= 4 {
 			break
 		}
 	}
-	return items
+	return items, nil
 }
 
-func workspacePipeline(portal, projectID string, viewerID int) (string, []workspacePipelineStage) {
+func workspacePipeline(portal, projectID string, viewerID int, restrict []int) (string, []workspacePipelineStage) {
 	stages := make([]workspacePipelineStage, 0, 4)
 	if DB == nil {
 		return "", stages
@@ -681,7 +790,8 @@ func workspacePipeline(portal, projectID string, viewerID int) (string, []worksp
 			`, viewerID).Scan(&id, &projectName)
 		}
 		if id == 0 {
-			_ = DB.QueryRow("SELECT id, name FROM projects WHERE status = 'active' ORDER BY updated_at DESC LIMIT 1").Scan(&id, &projectName)
+			_ = DB.QueryRow(`SELECT id, name FROM projects WHERE status = 'active' AND ($1::int[] IS NULL OR id = ANY($1)) ORDER BY updated_at DESC LIMIT 1`,
+				pq.Array(restrict)).Scan(&id, &projectName)
 		}
 	}
 	if id == 0 {
@@ -751,7 +861,7 @@ func workspacePipeline(portal, projectID string, viewerID int) (string, []worksp
 	return projectName, stages
 }
 
-func workspaceRecentActivity(portal string, viewerID int) []workspaceActivity {
+func workspaceRecentActivity(portal string, viewerID int, restrict []int) []workspaceActivity {
 	events := make([]workspaceActivity, 0, 12)
 	if DB == nil {
 		return events
@@ -764,16 +874,18 @@ func workspaceRecentActivity(portal string, viewerID int) []workspaceActivity {
 		SELECT r.id, r.service, r.env, COALESCE(r.status, ''), COALESCE(u.username, ''), r.updated_at
 		FROM pr_requests r
 		LEFT JOIN users u ON u.id = r.created_by
+		WHERE $1::int[] IS NULL OR r.project_id = ANY($1)
 		ORDER BY r.updated_at DESC
 		LIMIT 8
 	`
 	incidentQuery := `
 		SELECT i.id, COALESCE(i.summary, ''), COALESCE(i.status, 'open'), i.updated_at
 		FROM request_incidents i
+		WHERE $1::int[] IS NULL OR i.project_id = ANY($1)
 		ORDER BY i.updated_at DESC
 		LIMIT 4
 	`
-	args := []interface{}{}
+	args := []interface{}{pq.Array(restrict)}
 	if portal == "user" {
 		requestQuery = `
 			SELECT r.id, r.service, r.env, COALESCE(r.status, ''), COALESCE(u.username, ''), r.updated_at
@@ -791,7 +903,7 @@ func workspaceRecentActivity(portal string, viewerID int) []workspaceActivity {
 			ORDER BY i.updated_at DESC
 			LIMIT 4
 		`
-		args = append(args, viewerID)
+		args = []interface{}{viewerID}
 	}
 
 	if rows, err := DB.Query(requestQuery, args...); err == nil {
@@ -856,7 +968,11 @@ func sortWorkspaceActivity(events []workspaceActivity, limit int) []workspaceAct
 	return events
 }
 
+// capWorkspaceQueue also turns a nil list into an empty one, so the API sends [] and not null.
 func capWorkspaceQueue(items []workspaceQueueItem, limit int) []workspaceQueueItem {
+	if items == nil {
+		return []workspaceQueueItem{}
+	}
 	if limit > 0 && len(items) > limit {
 		return items[:limit]
 	}

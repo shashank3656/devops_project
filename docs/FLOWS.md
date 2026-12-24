@@ -55,9 +55,9 @@ An incident is an unplanned interruption. The number looks like `INC0000123`.
 
 ### What the record looks like
 
-The catalog is `/incidents`. Opening one incident goes to `/incidents/[id]/edit`.
+The catalog is `/incidents`. Everything about one incident is on `/incidents/[id]`. The old `/edit` and workspace addresses open the matching section.
 
-The header is the incident number and the summary. Facts cover the reference, the linked request, the source, the external IRM id, the suspected change, and the response and resolve SLA clocks. The rest of the page is the editable grid and the notes journal. Notes are posted as a work note or a customer comment.
+The header is the incident number and the summary. Facts cover the reference, the linked request, the source, the external IRM id, the suspected change, and the response and resolve SLA clocks. Fields are edited where they are read. If someone else changed a field first, the page shows their value and asks before replacing it. Notes are posted to the timeline as a work note or a customer comment.
 
 ### States
 
@@ -351,7 +351,7 @@ Automatic deletion without flags, bulk destructive execution, inventing quaranti
 
 1. Open a Cost analysis page under `/cost`.
 2. Choose **Ask AI** on the overview, **Explain this increase** on the overview spend trend or in an Explorer detail drawer, or **Explain this recommendation** in an Optimization recommendation drawer.
-3. The Support hub opens as **Cost analysis assistant** with the question and the page context: period, basis, coverage, and labelled CUR 2.0 source.
+3. The assistant panel opens as **Cost analysis assistant** with the question and the page context: period, basis, coverage, and labelled CUR 2.0 source.
 4. `POST /api/copilot` retrieves stored Cost calculations visible to the signed-in user and returns citations such as `CALC-COST-…`. Citation links open the matching recommendation on `/cost/optimization`.
 5. Account IDs, credentials, role details, emails, and resource identifiers are removed or replaced with `[redacted]` before the request is sent to the configured model.
 6. `GET /api/cost/ai-proof` lists the latest redaction counts for that user.

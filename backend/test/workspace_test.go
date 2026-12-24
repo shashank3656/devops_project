@@ -81,7 +81,7 @@ func TestBuildWorkspacePayloadWithoutDB(t *testing.T) {
 	DB = nil
 	defer func() { DB = saved }()
 
-	payload := buildWorkspacePayload("devops", "", "", 0)
+	payload := buildWorkspacePayload("devops", "", "", 0, nil)
 	if payload.Title != "Operations queue" {
 		t.Fatalf("title = %q", payload.Title)
 	}
@@ -201,6 +201,9 @@ func TestCapWorkspaceQueue(t *testing.T) {
 	got := capWorkspaceQueue(items, 2)
 	if len(got) != 2 || got[0].ID != "a" {
 		t.Fatalf("unexpected cap: %+v", got)
+	}
+	if capWorkspaceQueue(nil, 2) == nil {
+		t.Fatal("an empty list must be sent as [] and not null")
 	}
 }
 

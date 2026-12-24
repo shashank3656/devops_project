@@ -14,3 +14,15 @@ export function queueActionLabel(item: QueueItem): string {
   if (kind === 'approval' || /approve|review/i.test(action)) return 'Review';
   return action || 'Open';
 }
+
+/** Highest risk, then nearest deadline, then oldest: the same order as the Approvals page. */
+export function compareRankedItems(a: QueueItem, b: QueueItem): number {
+  const time = (value?: string) => (value ? Date.parse(value) || Infinity : Infinity);
+  const steps = [
+    [a.rank || 5, b.rank || 5],
+    [time(a.due_at), time(b.due_at)],
+    [time(a.at), time(b.at)],
+  ];
+  const step = steps.find(([left, right]) => left !== right);
+  return step ? (step[0] < step[1] ? -1 : 1) : 0;
+}

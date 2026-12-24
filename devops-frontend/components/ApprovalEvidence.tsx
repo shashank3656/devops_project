@@ -1,3 +1,4 @@
+import { EvidenceCard } from '@infragate/ui';
 import { evidenceStateLabel, evidenceStateTone, riskLabel, riskTone, type ApprovalEvidenceData } from '../lib/approvalEvidence';
 
 /** Risk level with the rules behind it, then one card for each kind of evidence. */
@@ -20,20 +21,7 @@ export default function ApprovalEvidence({ evidence }: { evidence: ApprovalEvide
       </div>
       <div className="approval-evidence__cards">
         {cards.map((card) => (
-          <article key={card.key} className="approval-evidence__card">
-            <header>
-              <h3>{card.title}</h3>
-              <span className={`ig-chip ig-chip--${evidenceStateTone(card.state)}`}>{evidenceStateLabel(card.state)}</span>
-            </header>
-            <p>{card.summary}</p>
-            {card.details.length ? (
-              <ul>
-                {card.details.map((detail, index) => (
-                  <li key={`${index}-${detail}`}>{detail}</li>
-                ))}
-              </ul>
-            ) : null}
-          </article>
+          <EvidenceCard key={card.key} id={`evidence-${card.key}`} title={card.title} state={evidenceStateLabel(card.state)} tone={evidenceStateTone(card.state)} summary={card.summary} details={card.details} />
         ))}
       </div>
     </section>

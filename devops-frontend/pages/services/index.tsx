@@ -30,7 +30,7 @@ import ScopedLink from '../../components/ScopedLink';
 import { serviceDetailHref, serviceTicketHref } from '../../lib/scopeHref';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { expireIfUnauthorized, expireSession } from '../../lib/sessionExpiry';
-import { serviceNeedsSetup } from '../../lib/serviceSetup';
+import { serviceHasOwner, serviceNeedsSetup } from '../../lib/serviceSetup';
 import { statTileValue } from '../../lib/statDisplay';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -56,6 +56,8 @@ interface ServiceRow {
   project_name?: string;
   criticality?: string;
   open_critical?: number;
+  /** Undefined when the SLO records could not be read. */
+  has_slo?: boolean;
   open_warning?: number;
   last_evaluated_at?: string;
   schedule_minutes?: number;
@@ -147,6 +149,7 @@ export default function ServiceInventoryPage() {
   const [ownerTeamId, setOwnerTeamId] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [findingsFilter, setFindingsFilter] = useState('');
+  const [gapFilter, setGapFilter] = useState('');
   const [evaluatingId, setEvaluatingId] = useState<number | null>(null);
   const [filtersReady, setFiltersReady] = useState(false);
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
@@ -162,8 +165,9 @@ export default function ServiceInventoryPage() {
     setOwnerTeamId(firstQuery(router.query.team));
     setClassFilter(firstQuery(router.query.class));
     setFindingsFilter(firstQuery(router.query.findings));
+    setGapFilter(firstQuery(router.query.gap));
     setFiltersReady(true);
-  }, [filtersReady, router.isReady, router.query.class, router.query.findings, router.query.q, router.query.team]);
+  }, [filtersReady, router.isReady, router.query.class, router.query.findings, router.query.gap, router.query.q, router.query.team]);
 
   const selectedTeam = teams.find((team) => String(team.id) === ownerTeamId);
 
@@ -176,14 +180,15 @@ export default function ServiceInventoryPage() {
     if (ownerTeamId) next.set('team', ownerTeamId);
     if (classFilter) next.set('class', classFilter);
     if (findingsFilter) next.set('findings', findingsFilter);
+    if (gapFilter) next.set('gap', gapFilter);
     const current = new URLSearchParams();
-    ['project_id', 'environment', 'q', 'team', 'class', 'findings'].forEach((key) => {
+    ['project_id', 'environment', 'q', 'team', 'class', 'findings', 'gap'].forEach((key) => {
       const value = firstQuery(router.query[key]);
       if (value) current.set(key, value);
     });
     if (next.toString() === current.toString()) return;
     void router.replace({ pathname: '/services', query: Object.fromEntries(next.entries()) }, undefined, { shallow: true });
-  }, [classFilter, filtersReady, findingsFilter, ownerTeamId, projectFilter, query, router, scope.environment]);
+  }, [classFilter, filtersReady, findingsFilter, gapFilter, ownerTeamId, projectFilter, query, router, scope.environment]);
 
   const loadInventory = useCallback((silent = false) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -292,10 +297,12 @@ export default function ServiceInventoryPage() {
       if (findingsFilter === 'open' && openFindingCount(item) === 0) return false;
       if (findingsFilter === 'critical' && !(item.open_critical || 0)) return false;
       if (findingsFilter === 'none' && openFindingCount(item) > 0) return false;
+      if (gapFilter === 'owner' && serviceHasOwner(item)) return false;
+      if (gapFilter === 'slo' && item.has_slo !== false) return false;
       if (!needle) return true;
       return [item.service, item.repo, item.team, item.project_name].join(' ').toLowerCase().includes(needle);
     });
-  }, [classFilter, envScope, findingsFilter, items, ownerTeamId, projectFilter, query, selectedTeam]);
+  }, [classFilter, envScope, findingsFilter, gapFilter, items, ownerTeamId, projectFilter, query, selectedTeam]);
 
   const scopedServices = useMemo(
     () => (envScope ? items.filter((item) => environmentMatches(item.environment, envScope)) : items),
@@ -319,6 +326,7 @@ export default function ServiceInventoryPage() {
     classFilter ? { key: 'class', label: 'Class', value: SERVICE_CLASSES.find((entry) => entry.value === classFilter)?.label || classFilter } : null,
     ownerTeamId ? { key: 'team', label: 'Owner team', value: selectedTeam?.name || ownerTeamId } : null,
     findingsFilter ? { key: 'findings', label: 'Findings', value: findingsFilter === 'open' ? 'Has open' : findingsFilter === 'critical' ? 'Has critical' : 'None open' } : null,
+    gapFilter ? { key: 'gap', label: 'Missing', value: gapFilter === 'slo' ? 'SLO' : 'Owner' } : null,
   ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
   const removeChip = (key: string) => {
     if (key === 'q') setQuery('');
@@ -326,8 +334,9 @@ export default function ServiceInventoryPage() {
     if (key === 'class') setClassFilter('');
     if (key === 'team') setOwnerTeamId('');
     if (key === 'findings') setFindingsFilter('');
+    if (key === 'gap') setGapFilter('');
   };
-  const filtering = Boolean(query.trim() || ownerTeamId || classFilter || findingsFilter);
+  const filtering = Boolean(query.trim() || ownerTeamId || classFilter || findingsFilter || gapFilter);
   const incompleteCount = scopedServices.filter(needsSetup).length;
   const openFindings = scopedServices.reduce((sum, item) => sum + openFindingCount(item), 0);
 
@@ -365,6 +374,7 @@ export default function ServiceInventoryPage() {
     setOwnerTeamId('');
     setClassFilter('');
     setFindingsFilter('');
+    setGapFilter('');
   };
 
   const setProjectFilter = (value: string) => {
@@ -376,6 +386,7 @@ export default function ServiceInventoryPage() {
     if (ownerTeamId) next.set('team', ownerTeamId);
     if (classFilter) next.set('class', classFilter);
     if (findingsFilter) next.set('findings', findingsFilter);
+    if (gapFilter) next.set('gap', gapFilter);
     void router.replace({ pathname: '/services', query: Object.fromEntries(next.entries()) }, undefined, { shallow: true });
   };
 
@@ -568,6 +579,14 @@ export default function ServiceInventoryPage() {
                 <option value="open">Has open findings</option>
                 <option value="critical">Has critical findings</option>
                 <option value="none">No open findings</option>
+              </select>
+            </label>
+            <label>
+              Missing
+              <select className="input" value={gapFilter} onChange={(event) => setGapFilter(event.target.value)}>
+                <option value="">Any setup</option>
+                <option value="owner">No owner</option>
+                <option value="slo">No SLO</option>
               </select>
             </label>
             {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : <span />}

@@ -965,8 +965,10 @@ func devopsRequestDetailHandler(w http.ResponseWriter, id, viewerID int) {
 		blockedBy           []int
 		blockedByWithStatus []BlockedByItem
 		facts, scopeFacts   approvalFacts
+		delivery            requestDeliveryRecords
+		operatorEvents      []operatorAuditRow
 	)
-	runParallel(approvalQueueWorkers,
+	runParallel(requestDetailWorkers,
 		func() {
 			if req.CreatedBy != nil && *req.CreatedBy > 0 {
 				names, _ := GetUsernamesByUserIDs([]int{*req.CreatedBy})
@@ -982,7 +984,13 @@ func devopsRequestDetailHandler(w http.ResponseWriter, id, viewerID int) {
 		func() { facts.Policy = buildPolicyCheckSummary(id) },
 		func() { facts.Cost = buildRequestCostCheck(req) },
 		func() { facts.HighRiskMerge = evaluateHighRiskMergeAck(req) },
-		func() { facts.Merge, _ = latestMergeForRequest(id) },
+		func() { facts.Merge, _ = lookupLatestMerge(id, req, latestMergeWindow, false) },
+		func() { delivery = loadRequestDeliveryRecords(req) },
+		func() {
+			if viewerID > 0 {
+				operatorEvents, _ = operatorAuditEventsForResource(viewerID, "pr_request", strconv.Itoa(id), 10)
+			}
+		},
 		func() { loadApprovalScopeFacts(&scopeFacts, req, newApprovalLookups()) },
 	)
 	scopeFacts.Plan, scopeFacts.Policy, scopeFacts.Cost = facts.Plan, facts.Policy, facts.Cost
@@ -1016,12 +1024,9 @@ func devopsRequestDetailHandler(w http.ResponseWriter, id, viewerID int) {
 		resp["last_merge"] = facts.Merge
 	}
 	resp["evidence"] = buildApprovalEvidence(scopeFacts)
-	// Delivery reads the inventory links that the cost check may have just saved, so it runs after it.
-	resp["delivery"] = buildRequestDeliveryVisibility(req)
-	if viewerID > 0 {
-		if events, err := operatorAuditEventsForResource(viewerID, "pr_request", strconv.Itoa(id), 10); err == nil {
-			resp["operator_activity"] = events
-		}
+	resp["delivery"] = requestDeliveryVisibility(req, facts.Plan.HasPlan, facts.Merge, delivery)
+	if operatorEvents != nil {
+		resp["operator_activity"] = operatorEvents
 	}
 	w.Header().Set("Content-Type", "application/json")
 	encodeDevopsJSON(w, map[string]interface{}{"request": resp, "status": "ok"})

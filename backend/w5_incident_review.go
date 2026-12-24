@@ -29,7 +29,8 @@ func buildIncidentReview(incident requestIncident) incidentReviewDraft {
 	ref := firstNonEmpty(incident.IncidentNumber, formatIncidentNumber(incident.ID))
 	service := firstNonEmpty(incident.Service, incident.RequestService)
 	env := firstNonEmpty(incident.Environment, incident.RequestEnv)
-	draft.ImpactSummary = fmt.Sprintf("%s · %s in %s. Status %s. Source %s.",
+	draft.ImpactSummary = fmt.Sprintf("%s %s · %s in %s. Status %s. Source %s.",
+		impactUnknown,
 		ref,
 		firstNonEmpty(incident.Summary, "incident"),
 		firstNonEmpty(env, "unspecified env"),
@@ -95,6 +96,9 @@ func buildIncidentReview(incident requestIncident) incidentReviewDraft {
 	}
 	timeline := buildIncidentTimeline(incident, request)
 	draft.Timeline = timeline
+	if stated := statedImpact(incident, timeline); stated != "" {
+		draft.ImpactSummary = strings.Replace(draft.ImpactSummary, impactUnknown, stated+".", 1)
+	}
 	if len(timeline) > 0 {
 		draft.ReviewNotes = formatIncidentTimelineNotes(timeline)
 		pages, ackAfter, resolveAfter, ackedBy := incidentTimelineSummary(timeline)
@@ -157,7 +161,7 @@ func generateIncidentReview(incident requestIncident, updatedBy int) (*incidentP
 			owner = existing.FollowUpOwnerUserID
 		}
 	}
-	record, err := upsertIncidentPostmortem(incident, status, impact, root, detection, mitigation, actions, owner, notes, updatedBy)
+	record, err := upsertIncidentPostmortem(incident, status, impact, root, detection, mitigation, actions, owner, notes, updatedBy, nil)
 	return record, draft, err
 }
 

@@ -240,7 +240,7 @@ func projectSearchHref(user *User, id int) string {
 
 func incidentSearchHref(user *User, id int) string {
 	if user != nil && user.UserType == "devops_user" {
-		return "/incidents/" + strconv.Itoa(id) + "/edit"
+		return "/incidents/" + strconv.Itoa(id)
 	}
 	return "/incidents"
 }

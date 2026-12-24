@@ -7,6 +7,7 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/approval-center',
   '/approval-notification-analytics',
   '/approval-sla',
+  '/assistant-settings',
   '/change-calendar',
   '/change-risk',
   '/changes',

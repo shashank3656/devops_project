@@ -1,4 +1,5 @@
 import ScopedLink from './ScopedLink';
+import { useMenuChoice } from '../lib/menuChoice';
 import { CLOUD_PROVIDER_SEGMENT, providerLabel, type CloudProviderId } from '../lib/cloudProviders';
 
 type HubTab = 'accounts' | 'inventory';
@@ -14,14 +15,16 @@ export default function CloudHubNav({
   onProviderChange?: (provider: CloudProviderId | '') => void;
   showAllProvider?: boolean;
 }) {
+  const menuHasTabs = useMenuChoice() === 'work';
   const inventoryHref = provider
     ? `/cloud-resources?cloud=${encodeURIComponent(provider)}`
     : '/cloud-resources';
 
+  if (menuHasTabs && !onProviderChange) return null;
   return (
     <nav className="cloud-hub-nav portal-surface" aria-label="Cloud workspace">
       <div className="cloud-hub-nav__row">
-        <div className="cloud-hub-nav__tabs" role="tablist" aria-label="Cloud views">
+        {menuHasTabs ? null : <div className="cloud-hub-nav__tabs" role="tablist" aria-label="Cloud views">
           <ScopedLink
             href="/cloud-accounts"
             className={`cloud-hub-nav__tab${active === 'accounts' ? ' is-active' : ''}`}
@@ -38,7 +41,7 @@ export default function CloudHubNav({
           >
             Inventory
           </ScopedLink>
-        </div>
+        </div>}
         {onProviderChange ? (
           <div className="cloud-hub-nav__providers" role="group" aria-label="Cloud provider">
             {showAllProvider ? (

@@ -1,26 +1,14 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildPortalApiUrl, portalFetch } from './apiRuntime';
+import AssistantAnswer from './AssistantAnswer';
+import { asksHowThePortalWorks, chatHistory, findGuide, readReply, type AssistantRecord, type ChatMessage } from './assistantChat';
 import type { SupportAction, SupportArticle } from './supportTypes';
 import { nextTab } from './tabKeys';
 
 type SupportTab = 'chat' | 'docs';
 
 const SUPPORT_TABS: readonly SupportTab[] = ['chat', 'docs'];
-
-interface ChatCitation {
-  number?: string;
-  title?: string;
-  href?: string;
-}
-
-interface ChatMessage {
-  id: string;
-  role: 'assistant' | 'user';
-  text: string;
-  actions?: SupportAction[];
-  citations?: ChatCitation[];
-}
 
 interface SupportHubProps {
   open: boolean;
@@ -39,94 +27,24 @@ interface SupportHubProps {
   onSeedConsumed?: () => void;
   analysisMode?: boolean;
   analysisContext?: string;
+  /** The record open on the page, if there is one. */
+  record?: AssistantRecord | null;
 }
+
+const RECORD_NAMES = { incident: 'this incident', change: 'this change', request: 'this request' };
+// The model may take 12 seconds, and the records are read before that.
+const ANSWER_TIMEOUT_MS = 25000;
 
 function matchesRoute(article: SupportArticle, currentPath: string): boolean {
   return article.routePrefixes.some((prefix) => currentPath === prefix || currentPath.startsWith(`${prefix}/`) || currentPath.startsWith(prefix));
 }
 
-function buildGreeting(portalName: string, currentTitle: string, article: SupportArticle | null, analysisMode?: boolean, analysisContext?: string): ChatMessage {
+function greeting(record: AssistantRecord | null, analysisMode: boolean, analysisContext: string): string {
   if (analysisMode) {
-    return {
-      id: 'greeting',
-      role: 'assistant',
-      text: `This is Cost analysis, not Help. Answers cite billed scope, period, source evidence, and stored calculations.${analysisContext ? ` ${analysisContext}` : ''} Refreshing the page does not pull newer provider billing.`,
-      actions: article?.actions,
-    };
+    return `This is Cost analysis, not Help. Answers cite billed scope, period, source evidence, and stored calculations.${analysisContext ? ` ${analysisContext}` : ''} Refreshing the page does not pull newer provider billing.`;
   }
-  const contextLine = article
-    ? `You are on ${currentTitle}. A good place to start is "${article.title}".`
-    : `You are on ${currentTitle}. Ask me about this page or common ${portalName} workflows.`;
-  return {
-    id: 'greeting',
-    role: 'assistant',
-    text: contextLine,
-    actions: article?.actions,
-  };
-}
-
-function buildReply(query: string, portalName: string, articles: SupportArticle[], currentPath: string, currentTitle: string): ChatMessage {
-  const normalized = query.trim().toLowerCase();
-  const contextArticle = articles.find((article) => matchesRoute(article, currentPath)) || null;
-
-  if (!normalized) {
-    return {
-      id: `assistant-empty-${Date.now()}`,
-      role: 'assistant',
-      text: `Try asking about ${currentTitle}, incidents, templates, request history, or the current page.`,
-      actions: contextArticle?.actions,
-    };
-  }
-
-  if (['hi', 'hello', 'hey', 'help'].includes(normalized)) {
-    return buildGreeting(portalName, currentTitle, contextArticle);
-  }
-
-  if (normalized.includes('this page') || normalized.includes('current page') || normalized.includes(currentTitle.toLowerCase())) {
-    if (contextArticle) {
-      return {
-        id: `assistant-context-${Date.now()}`,
-        role: 'assistant',
-        text: `${contextArticle.summary}\n\n${contextArticle.content}`,
-        actions: contextArticle.actions,
-      };
-    }
-  }
-
-  let best: { article: SupportArticle; score: number } | null = null;
-  for (const article of articles) {
-    let score = 0;
-    if (matchesRoute(article, currentPath)) score += 2;
-    if (article.title.toLowerCase().includes(normalized)) score += 4;
-    if (article.category.toLowerCase().includes(normalized)) score += 2;
-    for (const keyword of article.keywords) {
-      if (normalized.includes(keyword.toLowerCase())) score += 2;
-    }
-    if (score > 0 && (!best || score > best.score)) {
-      best = { article, score };
-    }
-  }
-
-  if (best) {
-    return {
-      id: `assistant-article-${Date.now()}`,
-      role: 'assistant',
-      text: `${best.article.summary}\n\n${best.article.content}`,
-      actions: best.article.actions,
-    };
-  }
-
-  const fallbackActions = [contextArticle, ...articles].filter(Boolean).slice(0, 2).flatMap((article) => article?.actions || []);
-  return {
-    id: `assistant-fallback-${Date.now()}`,
-    role: 'assistant',
-    text: 'I could not match that exactly, but I can still help. Try asking about requests, incidents, templates, projects, or switch to Documentation for structured guidance.',
-    actions: fallbackActions,
-  };
-}
-
-function renderMessageText(text: string) {
-  return text.split('\n\n').map((part, index) => <p key={`${part.slice(0, 12)}-${index}`}>{part}</p>);
+  if (record) return `Ask anything about ${RECORD_NAMES[record.kind]}. Answers use only records you can open, and link to each one.`;
+  return 'Ask about an incident, a change or how the portal works. Answers use only records you can open.';
 }
 
 export default function SupportHub({
@@ -146,11 +64,17 @@ export default function SupportHub({
   onSeedConsumed,
   analysisMode = false,
   analysisContext = '',
+  record = null,
 }: SupportHubProps) {
   const [activeTab, setActiveTab] = useState<SupportTab>(initialTab);
   // Arrow keys move between tabs, so focus stays on the tab instead of jumping into the panel.
   const keepTabFocusRef = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [waiting, setWaiting] = useState(false);
+  // Moves on whenever the conversation starts again, so a late answer to the old one is dropped.
+  const conversationRef = useRef(0);
+  const nextIdRef = useRef(1);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState('');
   const [docsQuery, setDocsQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -163,13 +87,29 @@ export default function SupportHub({
     setActiveTab(initialTab);
   }, [initialTab]);
 
+  const startAgain = () => {
+    conversationRef.current += 1;
+    setMessages([]);
+    setWaiting(false);
+    setInput('');
+  };
+
+  // The conversation lasts while the panel is closed and opened again, and ends with the record or page it is about.
+  const subject = `${currentPath}|${record ? `${record.kind}:${record.id}` : ''}|${analysisMode}|${analysisContext}`;
+  useEffect(() => {
+    startAgain();
+  }, [subject]);
+
   useEffect(() => {
     if (!open) return;
-    setMessages([buildGreeting(portalName, currentTitle, contextArticle, analysisMode, analysisContext)]);
-    setInput('');
     setDocsQuery('');
     setSelectedCategory('All');
-  }, [open, portalName, currentTitle, contextArticle, analysisMode, analysisContext]);
+  }, [open]);
+
+  useEffect(() => {
+    const box = messagesRef.current;
+    if (box && messages.length > 0) box.scrollTop = box.scrollHeight;
+  }, [messages, waiting]);
 
   useEffect(() => {
     if (!open) return;
@@ -242,56 +182,94 @@ export default function SupportHub({
 
   if (!open) return null;
 
-  const handleSend = (seed?: string) => {
+  const add = (message: Omit<ChatMessage, 'id'>) => {
+    const id = nextIdRef.current;
+    nextIdRef.current += 1;
+    setMessages((current) => [...current, { ...message, id }]);
+  };
+
+  const ask = async (seed?: string, options: { again?: boolean } = {}) => {
     const question = (seed ?? input).trim();
-    if (!question) return;
+    if (!question || waiting) return;
     onSeedConsumed?.();
-    const userMessage: ChatMessage = { id: `user-${Date.now()}`, role: 'user', text: question };
-    setMessages((current) => [...current, userMessage]);
+    const history = chatHistory(messages);
+    if (!options.again) add({ question });
     setInput('');
-    const fallback = buildReply(question, portalName, articles, currentPath, currentTitle);
-    if (!apiUrl || !token) {
-      setMessages((current) => [...current, fallback]);
+    const guide = findGuide(question, articles);
+    if (guide && !record && !analysisMode && asksHowThePortalWorks(question)) {
+      add({ guide });
       return;
     }
-    portalFetch(buildPortalApiUrl(apiUrl, '/api/copilot'), {
-      method: 'POST',
-      token,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: question,
-        path: currentPath,
-        title: currentTitle,
-        portal: portalName,
-        context: {
-          article: contextArticle?.title,
-          cost_analysis: analysisMode,
-          cost_context: analysisContext,
-        },
-      }),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const text = typeof data?.reply === 'string' && data.reply.trim() ? data.reply : fallback.text;
-        const citations: ChatCitation[] = Array.isArray(data?.citations) ? data.citations : [];
-        setMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text, actions: fallback.actions, citations }]);
-      })
-      .catch(() => setMessages((current) => [...current, fallback]));
+    if (!apiUrl || !token) {
+      add({ failed: { question, reason: 'Your session has ended. Sign in again to ask.' } });
+      return;
+    }
+    const conversation = conversationRef.current;
+    setWaiting(true);
+    let answer: Omit<ChatMessage, 'id'>;
+    try {
+      const response = await portalFetch(buildPortalApiUrl(apiUrl, '/api/copilot'), {
+        method: 'POST',
+        token,
+        timeoutMs: ANSWER_TIMEOUT_MS,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: question,
+          path: currentPath,
+          title: currentTitle,
+          portal: portalName,
+          record,
+          history: options.again ? history.slice(0, -1) : history,
+          context: { article: contextArticle?.title, cost_analysis: analysisMode, cost_context: analysisContext },
+        }),
+      });
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      if (response.ok && body) {
+        const reply = readReply(body);
+        answer = reply.mode === 'none' && guide ? { reply, guide } : { reply };
+      } else if (response.status === 401) {
+        answer = { failed: { question, reason: 'Your session has ended. Sign in again to ask.' } };
+      } else {
+        answer = { failed: { question, reason: response.status === 400 && body?.error ? body.error : 'The assistant could not answer. Nothing was changed.' } };
+      }
+    } catch {
+      answer = { failed: { question, reason: 'The assistant could not be reached. Check your connection.' } };
+    }
+    if (conversation !== conversationRef.current) return;
+    setWaiting(false);
+    add(answer);
   };
+
+  const rate = async (answerId: number, rating: string, reason = '') => {
+    try {
+      const response = await portalFetch(buildPortalApiUrl(apiUrl || '', '/api/copilot/feedback'), {
+        method: 'POST',
+        token,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answer_id: answerId, rating, reason }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const openRecord = messages.reduce((found, message) => message.reply?.record || found, null as NonNullable<ChatMessage['reply']>['record']);
+  const title = analysisMode ? 'Cost analysis assistant' : record ? `Ask about ${openRecord?.number || RECORD_NAMES[record.kind]}` : `${portalName} assistant`;
+  const subtitle = analysisMode ? 'Billed scope, period, source evidence, and stored calculations.' : (record && openRecord?.title) || 'Every statement links to the record it came from.';
 
   return (
     <>
       <div className="portal-assistant-overlay portal-assistant-overlay--open" onClick={onClose} />
-      <aside className="portal-assistant portal-assistant--open" role="dialog" aria-modal="true" aria-label={analysisMode ? `${portalName} cost analysis` : `${portalName} support assistant`}>
+      <aside className="portal-assistant portal-assistant--open" role="dialog" aria-modal="true" aria-labelledby="portal-assistant-title">
         <div className="portal-assistant__header">
           <div>
-            <span className="portal-assistant__eyebrow">{analysisMode ? 'Cost analysis' : 'OpsTrellis Support'}</span>
-            <h2 className="portal-assistant__title">{analysisMode ? 'Cost analysis assistant' : `${portalName} assistant`}</h2>
-            <p className="portal-assistant__subtitle">{analysisMode ? 'Billed scope, period, source evidence, and stored calculations.' : 'Docs for this page.'}</p>
+            <h2 id="portal-assistant-title" className="portal-assistant__title">{title}</h2>
+            <p className="portal-assistant__subtitle">{subtitle}</p>
           </div>
           <button ref={closeButtonRef} type="button" className="portal-assistant__close" onClick={onClose}>Close</button>
         </div>
-        <div className="portal-assistant__tabs" role="tablist" aria-label="Support assistant tabs">
+        <div className="portal-assistant__tabs" role="tablist" aria-label="Assistant tabs">
           {SUPPORT_TABS.map((tab) => (
             <button
               key={tab}
@@ -312,77 +290,100 @@ export default function SupportHub({
                 document.getElementById(`portal-assistant-tab-${next}`)?.focus();
               }}
             >
-              {tab === 'docs' ? 'Help' : analysisMode ? 'Cost analysis' : 'Support chat'}
+              {tab === 'docs' ? 'Help' : analysisMode ? 'Cost analysis' : 'Ask'}
             </button>
           ))}
         </div>
         {activeTab === 'chat' ? (
           <div role="tabpanel" id="portal-assistant-panel-chat" aria-labelledby="portal-assistant-tab-chat" className="portal-assistant__body portal-assistant__body--chat">
-            <div className="portal-assistant__messages">
+            <div ref={messagesRef} className="portal-assistant__messages" role="log" aria-label="Conversation" tabIndex={0}>
+              {messages.length === 0 ? (
+                <>
+                  <p className="portal-assistant__hint">{greeting(record, analysisMode, analysisContext)}</p>
+                  <div className="portal-assistant__prompts">
+                    {quickPrompts.map((prompt) => (
+                      <button key={prompt} type="button" className="portal-assistant__prompt-chip" onClick={() => void ask(prompt)}>
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : null}
               {messages.map((message) => (
-                <div key={message.id} className={`portal-assistant__message portal-assistant__message--${message.role}`}>
-                  <div className="portal-assistant__message-copy">{renderMessageText(message.text)}</div>
-                  {message.citations && message.citations.length > 0 ? (
-                    <div className="portal-assistant__message-actions">
-                      {message.citations.map((citation) => (
-                        citation.href
-                          ? <Link key={`${message.id}-${citation.number}`} href={citation.href} className="portal-assistant__link" onClick={onClose}>{citation.number || citation.title}</Link>
-                          : <span key={`${message.id}-${citation.number}`}>{citation.number}</span>
-                      ))}
+                <div key={message.id} className={`portal-assistant__message portal-assistant__message--${message.question ? 'user' : 'assistant'}`}>
+                  {message.question}
+                  {message.reply && !message.guide ? (
+                    <AssistantAnswer reply={message.reply} onOpen={onClose} onRate={(rating, reason) => rate(message.reply?.answerId || 0, rating, reason)} />
+                  ) : null}
+                  {message.guide ? (
+                    <div className="assistant-answer">
+                      <p className="assistant-answer__notice">From the help guides, not from your records.</p>
+                      <strong>{message.guide.title}</strong>
+                      <p>{message.guide.content}</p>
+                      <div className="portal-assistant__actions">
+                        {message.guide.actions.map((action) =>
+                          action.href ? (
+                            <Link key={action.label} href={action.href} className="portal-assistant__link" onClick={onClose}>
+                              {action.label}
+                            </Link>
+                          ) : null,
+                        )}
+                      </div>
                     </div>
                   ) : null}
-                  {message.actions && message.actions.length > 0 ? (
-                    <div className="portal-assistant__message-actions">
-                      {message.actions.map((action) => (
-                        action.href ? <Link key={`${message.id}-${action.label}`} href={action.href} className="portal-assistant__link" onClick={onClose}>{action.label}</Link>
-                        : action.externalHref ? <a key={`${message.id}-${action.label}`} href={action.externalHref} className="portal-assistant__link" target="_blank" rel="noreferrer">{action.label}</a>
-                        : null
-                      ))}
+                  {message.failed ? (
+                    <div className="assistant-answer" role="alert">
+                      <p>{message.failed.reason}</p>
+                      <div className="portal-assistant__actions">
+                        <button
+                          type="button"
+                          className="portal-assistant__link"
+                          disabled={waiting}
+                          onClick={() => {
+                            setMessages((current) => current.filter((item) => item.id !== message.id));
+                            void ask(message.failed?.question, { again: true });
+                          }}
+                        >
+                          Try again
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </div>
               ))}
-            </div>
-            <div className="portal-assistant__prompts">
-              {quickPrompts.map((prompt) => (
-                <button key={prompt} type="button" className="portal-assistant__prompt-chip" onClick={() => handleSend(prompt)}>{prompt}</button>
-              ))}
+              {waiting ? <p className="portal-assistant__hint">Reading the records…</p> : null}
             </div>
             <div className="portal-assistant__composer">
-              <textarea aria-label="Message"
+              <textarea
+                aria-label="Your question"
                 ref={textareaRef}
                 className="portal-assistant__textarea"
                 value={input}
+                maxLength={2000}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {
                     event.preventDefault();
-                    handleSend();
+                    void ask();
                   }
                 }}
-                placeholder={`Ask about ${currentTitle}, common workflows, or where to go next...`}
-                rows={3}
+                placeholder={messages.length > 0 ? 'Ask a follow-up' : 'Ask a question'}
+                rows={2}
               />
               <div className="portal-assistant__composer-actions">
-                <button type="button" className="portal-assistant__ghost" onClick={() => setMessages([buildGreeting(portalName, currentTitle, contextArticle)])}>Reset chat</button>
-                <button type="button" className="portal-assistant__send" onClick={() => handleSend()}>Send</button>
+                <button type="button" className="portal-assistant__ghost" disabled={messages.length === 0} onClick={startAgain}>Start again</button>
+                <button type="button" className="portal-assistant__send" disabled={waiting || !input.trim()} onClick={() => void ask()}>Send</button>
               </div>
             </div>
             {escalationActions.length > 0 ? (
-              <div className="portal-assistant__escalation">
-                <div>
-                  <span className="portal-assistant__escalation-eyebrow">Need a human?</span>
-                  <h3 className="portal-assistant__escalation-title">Escalate this to the platform team</h3>
-                  <p className="portal-assistant__escalation-copy">If the chatbot guidance is not enough, use one of these paths to get direct help with the current workflow.</p>
-                </div>
-                <div className="portal-assistant__article-actions">
-                  {escalationActions.map((action) => (
-                    action.href ? <Link key={`escalation-${action.label}`} href={action.href} className="portal-assistant__link" onClick={onClose}>{action.label}</Link>
-                    : action.externalHref ? <a key={`escalation-${action.label}`} href={action.externalHref} className="portal-assistant__link" target="_blank" rel="noreferrer">{action.label}</a>
-                    : null
-                  ))}
-                </div>
-              </div>
+              <p className="portal-assistant__escalation">
+                Need a person?{' '}
+                {escalationActions.map((action) =>
+                  action.href ? <Link key={action.label} href={action.href} onClick={onClose}>{action.label}</Link>
+                  : action.externalHref ? <a key={action.label} href={action.externalHref} target="_blank" rel="noreferrer">{action.label}</a>
+                  : null,
+                )}
+              </p>
             ) : null}
           </div>
         ) : (
@@ -415,7 +416,7 @@ export default function SupportHub({
                 <div className="portal-assistant__empty">
                   <strong className="portal-assistant__empty-title">No documentation match yet</strong>
                   <p className="portal-assistant__empty-copy">Try a broader search like request, incident, team, template, or project. You can also reset the search, switch categories, and use the recommended guide for this page.</p>
-                  <div className="portal-assistant__empty-actions">
+                  <div className="portal-assistant__actions">
                     <button type="button" className="portal-assistant__ghost" onClick={() => setDocsQuery('')}>Reset search</button>
                     {selectedCategory !== 'All' ? <button type="button" className="portal-assistant__ghost" onClick={() => setSelectedCategory('All')}>Show all categories</button> : null}
                   </div>
@@ -431,7 +432,7 @@ export default function SupportHub({
                   </div>
                   <p className="portal-assistant__article-summary">{article.summary}</p>
                   <p className="portal-assistant__article-content">{article.content}</p>
-                  <div className="portal-assistant__article-actions">
+                  <div className="portal-assistant__actions">
                     {article.actions.map((action) => (
                       action.href ? <Link key={`${article.id}-${action.label}`} href={action.href} className="portal-assistant__link" onClick={onClose}>{action.label}</Link>
                       : action.externalHref ? <a key={`${article.id}-${action.label}`} href={action.externalHref} className="portal-assistant__link" target="_blank" rel="noreferrer">{action.label}</a>

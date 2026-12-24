@@ -259,12 +259,23 @@ func retrieveCostInsightSources(userID int, query string) []groundedSource {
 	return out
 }
 
+// searchStopWords are question words. They match almost any text, so they never find a record.
+var searchStopWords = wordSet("the and for what who whom whose why when where how did does was were are has have had this that its you your can could should would will with from about any there their them they our we she him her his been being tell show give please get which into not but")
+
+func wordSet(words string) map[string]bool {
+	out := map[string]bool{}
+	for _, word := range strings.Fields(words) {
+		out[word] = true
+	}
+	return out
+}
+
 func tokenizeQuery(query string) []string {
 	fields := strings.Fields(strings.ToLower(strings.ReplaceAll(query, "/", " ")))
 	out := []string{}
 	for _, field := range fields {
 		field = strings.Trim(field, ".,?:;#")
-		if len(field) < 3 || field == "the" || field == "and" || field == "for" {
+		if len(field) < 3 || searchStopWords[field] {
 			continue
 		}
 		out = append(out, field)
@@ -366,45 +377,4 @@ func buildGroundedAnswer(query string, sources []groundedSource) groundedAnswer 
 		b.WriteString(". I will not apply that revision.")
 	}
 	return groundedAnswer{Reply: strings.TrimSpace(b.String()), Citations: citations, Rollback: rollback, Source: "grounded"}
-}
-
-func answerGroundedCopilot(body copilotRequest, userID int) groundedAnswer {
-	sources := retrieveGroundedSources(firstNonEmpty(body.Query, body.Title), userID)
-	sources = append(sources, retrieveCostInsightSources(userID, firstNonEmpty(body.Query, body.Title))...)
-	sortGroundedSources(sources)
-	if len(sources) > 8 {
-		sources = sources[:8]
-	}
-	answer := buildGroundedAnswer(body.Query, sources)
-	recordCostAIProof(userID, body)
-	if len(answer.Citations) == 0 {
-		return answer
-	}
-	if reply, ok := callCopilotModel(copilotSystemPrompt(body, answer.Citations), copilotRequest{
-		Query:  body.Query,
-		Path:   body.Path,
-		Title:  body.Title,
-		Portal: body.Portal,
-		Context: map[string]interface{}{
-			"citations": answer.Citations,
-			"rollback":  answer.Rollback,
-			"catalog":   answer.Reply,
-		},
-	}); ok && !queryAsksToApply(body.Query) {
-		if !replyCitesCatalog(reply, answer.Citations) {
-			reply = reply + "\n\n" + answer.Reply
-		}
-		answer.Reply = reply
-		answer.Source = "model+grounded"
-	}
-	return answer
-}
-
-func replyCitesCatalog(reply string, citations []groundedCitation) bool {
-	for _, item := range citations {
-		if item.Number != "" && strings.Contains(strings.ToUpper(reply), strings.ToUpper(item.Number)) {
-			return true
-		}
-	}
-	return false
 }

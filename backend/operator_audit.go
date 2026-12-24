@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -286,6 +287,13 @@ func RecordOperatorAuditFailure(actorUserID int, action, resourceType, resourceI
 	insertOperatorAudit(row)
 }
 
+// operatorAuditNeedsProjects reports whether any row has a project whose access must be checked.
+func operatorAuditNeedsProjects(rows []operatorAuditRow) bool {
+	return slices.ContainsFunc(rows, func(row operatorAuditRow) bool {
+		return row.ProjectID != nil && *row.ProjectID > 0
+	})
+}
+
 func listOperatorAuditForDevops(userID, limit, offset int, projectIDFilter int, environmentFilter, resourceType, resourceID string) ([]operatorAuditRow, error) {
 	if DB == nil {
 		return []operatorAuditRow{}, nil
@@ -357,6 +365,9 @@ func listOperatorAuditForDevops(userID, limit, offset int, projectIDFilter int, 
 			row.ProjectID = &v
 		}
 		candidates = append(candidates, row)
+	}
+	if !operatorAuditNeedsProjects(candidates) {
+		return candidates, nil
 	}
 	if projectIDFilter > 0 {
 		return filterOperatorAuditVisible(userID, candidates), nil

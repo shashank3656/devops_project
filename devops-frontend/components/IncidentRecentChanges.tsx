@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Button,
+  Card,
   LoadState,
   StatusBadge,
   buildPortalApiUrl,
@@ -33,9 +35,10 @@ type RecentChange = {
   rollback_hint?: string;
   rollback_plan?: { allowed?: boolean; previous_sha?: string; block_reason?: string };
   linked_as_cause?: boolean;
+  ruled_out?: boolean;
 };
 
-function isProdLikeEnvironment(environment?: string): boolean {
+export function isProdLikeEnvironment(environment?: string): boolean {
   const env = (environment || '').trim().toLowerCase();
   return env === 'prod' || env === 'production' || env === 'uat' || env === 'stage' || env === 'staging' || env === 'preprod' || env === 'pre-production';
 }
@@ -68,6 +71,7 @@ function normalizeRow(raw: unknown): RecentChange | null {
         }
       : undefined,
     linked_as_cause: Boolean(item.linked_as_cause),
+    ruled_out: Boolean(item.ruled_out),
   };
 }
 
@@ -75,11 +79,19 @@ function normalizeRow(raw: unknown): RecentChange | null {
 export default function IncidentRecentChanges({
   incidentId,
   linkedChangeId,
+  canUpdate = true,
   onLinked,
+  turn = 0,
+  onRuleOut,
 }: {
   incidentId: number;
   linkedChangeId?: number;
+  canUpdate?: boolean;
   onLinked?: (changeId: number, changeNumber?: string) => void;
+  /** Goes up when the causes changed somewhere else on the page. */
+  turn?: number;
+  /** Marks a change as not the cause, or takes that back. Returns what went wrong, if anything. */
+  onRuleOut?: (changeId: number, undo: boolean) => Promise<string>;
 }) {
   const apiUrl = useApiUrl();
   const router = useRouter();
@@ -88,7 +100,7 @@ export default function IncidentRecentChanges({
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<LoadFailure | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [busyKind, setBusyKind] = useState<'link' | 'rollback' | ''>('');
+  const [busyKind, setBusyKind] = useState<'link' | 'rollback' | 'rule-out' | ''>('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -134,7 +146,20 @@ export default function IncidentRecentChanges({
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, turn]);
+
+  const ruleOut = async (change: RecentChange) => {
+    if (!onRuleOut) return;
+    const ref = change.change_number || recordReference('CHG', change.id);
+    setBusyId(change.id);
+    setBusyKind('rule-out');
+    setMessage('');
+    const problem = await onRuleOut(change.id, Boolean(change.ruled_out));
+    setError(problem);
+    if (!problem) setMessage(change.ruled_out ? `${ref} can be suggested as the cause again.` : `${ref} is marked as not the cause.`);
+    setBusyId(null);
+    setBusyKind('');
+  };
 
   const linkCause = async (change: RecentChange) => {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -233,7 +258,7 @@ export default function IncidentRecentChanges({
   };
 
   return (
-    <section className="portal-surface" style={{ marginTop: 16 }} aria-label="Recent changes">
+    <Card id="recent-changes" tabIndex={-1} style={{ marginTop: 16 }} aria-label="Recent changes">
       <div className="portal-surface__header">
         <div>
           <h2 className="portal-surface__title">Recent changes</h2>
@@ -243,9 +268,9 @@ export default function IncidentRecentChanges({
       {failure ? <LoadState failure={failure} onRetry={() => void load()} /> : null}
       {error ? <div className="alert alert-error">{error}</div> : null}
       {message ? <p className="access-hint">{message}</p> : null}
-      {loading ? <p className="work-empty">Loading recent changes…</p> : null}
+      {loading && rows.length === 0 ? <p className="work-empty">Loading recent changes…</p> : null}
       {!loading && !failure && rows.length === 0 ? <p className="work-empty">No recent changes on this service.</p> : null}
-      {!loading && rows.length > 0 ? (
+      {rows.length > 0 ? (
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -263,9 +288,10 @@ export default function IncidentRecentChanges({
                 const ref = row.change_number || recordReference('CHG', row.id);
                 const linked = linkedChangeId === row.id || Boolean(row.linked_as_cause);
                 const previous = row.rollback_plan?.previous_sha || row.previous_sha || '';
-                const canRollback = Boolean(previous);
+                const canRollback = canUpdate && Boolean(previous);
                 const rollbackBlocked = row.rollback_plan && row.rollback_plan.allowed === false;
                 const linking = busyId === row.id && busyKind === 'link';
+                const ruling = busyId === row.id && busyKind === 'rule-out';
                 const rollingBack = busyId === row.id && busyKind === 'rollback';
                 return (
                   <tr key={row.id}>
@@ -280,6 +306,11 @@ export default function IncidentRecentChanges({
                         {linked ? (
                           <span className="portal-pill" style={{ marginLeft: 8 }}>
                             Linked
+                          </span>
+                        ) : null}
+                        {row.ruled_out ? (
+                          <span className="portal-pill" style={{ marginLeft: 8 }}>
+                            Not the cause
                           </span>
                         ) : null}
                       </div>
@@ -298,26 +329,34 @@ export default function IncidentRecentChanges({
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                         {linked ? (
                           <span className="muted">Linked as cause</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            disabled={linking || rollingBack}
+                        ) : !canUpdate ? null : (
+                          <Button
+                            small
+                            disabled={linking || rollingBack || ruling}
                             onClick={() => void linkCause(row)}
                           >
                             {linking ? 'Linking…' : 'Link as cause'}
-                          </button>
+                          </Button>
                         )}
+                        {canUpdate && onRuleOut ? (
+                          <Button
+                            small
+                            disabled={linking || rollingBack || ruling}
+                            aria-label={row.ruled_out ? `Undo: ${ref} is not the cause` : `${ref} is not the cause`}
+                            onClick={() => void ruleOut(row)}
+                          >
+                            {ruling ? 'Saving…' : row.ruled_out ? 'Undo' : 'Not the cause'}
+                          </Button>
+                        ) : null}
                         {canRollback ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            disabled={linking || rollingBack || Boolean(rollbackBlocked)}
+                          <Button
+                            small
+                            disabled={linking || rollingBack || ruling || Boolean(rollbackBlocked)}
                             title={rollbackBlocked ? row.rollback_plan?.block_reason || 'Rollback blocked' : row.rollback_hint || undefined}
                             onClick={() => void rollBack(row)}
                           >
                             {rollingBack ? 'Recording…' : `Roll back to ${previous.slice(0, 7)}`}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     </td>
@@ -328,6 +367,6 @@ export default function IncidentRecentChanges({
           </table>
         </div>
       ) : null}
-    </section>
+    </Card>
   );
 }

@@ -3,6 +3,9 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
+  PageHead,
+  Button,
+  ButtonLink,
   LoadState,
   UndoToaster,
   buildPortalApiUrl,
@@ -14,6 +17,7 @@ import {
 } from '@infragate/ui';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
 import DevOpsLayout from '../components/DevOpsLayout';
+import RecentDecisions from '../components/RecentDecisions';
 import RequestReviewPanel from '../components/RequestReviewPanel';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { riskLabel, riskTone, type ApprovalRiskData } from '../lib/approvalEvidence';
@@ -56,7 +60,9 @@ export default function DevOpsApprovalCenter() {
   const { detailId, detailRequest, detailLoading } = review;
   const selectedId = Number(queryString(router.query, 'id')) || 0;
 
+  // The portal renews the token on every address change, so it is read here and is not a reason to reload.
   const loadQueue = useCallback(async () => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     listSeq.current += 1;
     const seq = listSeq.current;
@@ -90,7 +96,7 @@ export default function DevOpsApprovalCenter() {
     } finally {
       if (seq === listSeq.current) setLoading(false);
     }
-  }, [apiUrl, scope.environment, scope.projectId, token]);
+  }, [apiUrl, scope.environment, scope.projectId]);
 
   const { undoQueue, pendingDecisions, decide } = useRequestDecisions({
     apiUrl,
@@ -157,6 +163,10 @@ export default function DevOpsApprovalCenter() {
   const pendingLabel = detailRequest ? pendingDecisions[detailRequest.id] : undefined;
   const alreadyDecided = Boolean(detailRequest && detailRequest.status !== 'pending_devops_approval');
 
+  const nothingWaiting = !loading && !failure && requests.length === 0;
+  // Without a request to show beside it, the list takes the whole width.
+  const oneColumn = !selectedId && requests.length === 0;
+
   const handleDecision = (action: 'approve' | 'reject') => {
     if (!token || !detailRequest) return;
     decide({
@@ -175,107 +185,124 @@ export default function DevOpsApprovalCenter() {
       </Head>
       <DevOpsLayout>
         <div className="portal-page">
-          <header className="portal-page__header">
-            <div className="portal-page__header-main">
-              <h1 className="portal-page__title">Approvals</h1>
-              <p className="portal-page__subtitle">Check the evidence for each request, then approve or reject it.</p>
-            </div>
-          </header>
+          <PageHead title="Approvals" subtitle="Check the evidence for each request, then approve or reject it." />
 
           <ApprovalsSectionNav />
 
           {actionError ? <div className="alert alert-error" role="alert">{actionError}</div> : null}
 
-          <div className={`approval-review${selectedId ? ' has-selection' : ''}`}>
-            <section className="approval-review__list" aria-label="Requests waiting for approval" aria-busy={loading}>
-              <header className="approval-review__list-header">
-                <h2>Waiting for approval</h2>
-                <span>{loading && !requests.length ? 'Loading…' : failure ? '' : total > requests.length ? `${requests.length} of ${total}` : total}</span>
-              </header>
-              {failure ? <LoadState failure={failure} onRetry={() => void loadQueue()} /> : null}
-              {!loading && !failure && requests.length === 0 ? (
-                <div className="ig-table-empty">
-                  <strong>Nothing is waiting</strong>
-                  <p>No requests need approval{scope.projectId || scope.environment ? ' in the selected project and environment' : ''}.</p>
-                </div>
-              ) : null}
-              <ul>
-                {requests.map((request) => {
-                  const due = request.due_status ? DUE_CHIPS[request.due_status] : undefined;
-                  const why = request.risk?.reasons[0] || request.risk?.missing[0];
-                  return (
-                    <li key={request.id}>
-                      <Link
-                        id={`approval-item-${request.id}`}
-                        href={hrefFor(request.id)}
-                        shallow
-                        className="approval-review__item"
-                        aria-current={request.id === selectedId ? 'true' : undefined}
-                        onClick={() => {
-                          focusDetail.current = true;
-                        }}
-                      >
-                        <span className="approval-review__item-title">
-                          <strong>{request.service || 'Request'}</strong>
-                          <span className={`ig-chip ig-chip--${riskTone(request.risk?.level)}`}>{riskLabel(request.risk?.level)}</span>
-                        </span>
-                        <span className="approval-review__item-meta">
-                          {[recordReference('REQ', request.id), request.project_name, request.env, request.created_by_username].filter(Boolean).join(' · ')}
-                        </span>
-                        {why ? <span className="approval-review__item-why">{why}</span> : null}
-                        <span className="approval-review__item-meta">
-                          {request.due_date ? `Due ${formatDateOnly(request.due_date)}` : 'No due date'}
-                          {due ? <span className={`ig-chip ig-chip--${due.tone}`}>{due.label}</span> : null}
-                          {pendingDecisions[request.id] ? <span className="ig-badge ig-badge--info">{pendingDecisions[request.id]}…</span> : null}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
-            <section className="approval-review__detail" aria-label="Selected request">
-              {selectedId ? (
-                <>
-                  <Link
-                    href={hrefFor()}
-                    shallow
-                    className="btn btn-secondary btn-sm approval-review__back"
-                    onClick={() => {
-                      returnFocusTo.current = selectedId;
-                    }}
-                  >
-                    Back to list
-                  </Link>
-                  <header className="approval-review__detail-header">
-                    <h2 ref={headingRef} tabIndex={-1}>
-                      {recordReference('REQ', selectedId)}
-                      {detailRequest?.service ? ` · ${detailRequest.service}` : ''}
-                    </h2>
-                    {pendingLabel ? <span className="ig-badge ig-badge--info">{pendingLabel}…</span> : null}
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void review.load(selectedId)} disabled={detailLoading}>
-                      Refresh
-                    </button>
-                  </header>
-                  {alreadyDecided && detailRequest ? (
-                    <div className="alert" role="status">
-                      This request is no longer waiting for approval. Its status is {formatStatus(detailRequest.status)}.
+          <div className={`approval-review${selectedId ? ' has-selection' : ''}${oneColumn ? ' is-empty' : ''}`}>
+            <div className="approval-review__side">
+              <section className="approval-review__list" aria-label="Requests waiting for approval" aria-busy={loading}>
+                <header className="approval-review__list-header">
+                  <h2>Waiting for approval</h2>
+                  <span>{loading && !requests.length ? '' : failure ? '' : total > requests.length ? `${requests.length} of ${total}` : total}</span>
+                </header>
+                {failure ? <LoadState failure={failure} onRetry={() => void loadQueue()} /> : null}
+                {loading && !requests.length ? <p className="approval-review__note" role="status">Loading approvals…</p> : null}
+                {nothingWaiting ? (
+                  <div className="approval-review__clear">
+                    <span className="approval-review__clear-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                    </span>
+                    <div>
+                      <strong>You&apos;re all caught up</strong>
+                      <p>No requests need approval{scope.projectId || scope.environment ? ' in the selected project and environment' : ''}. New ones appear here, highest risk first.</p>
                     </div>
-                  ) : null}
-                  <RequestReviewPanel
-                    apiUrl={apiUrl}
-                    token={token}
-                    review={review}
-                    outsideScope={outsideScope}
-                    pendingLabel={pendingLabel}
-                    onDecide={handleDecision}
-                  />
-                </>
-              ) : (
-                <div className="empty-state">Choose a request to see its evidence.</div>
-              )}
-            </section>
+                  </div>
+                ) : null}
+                <ul>
+                  {requests.map((request) => {
+                    const due = request.due_status ? DUE_CHIPS[request.due_status] : undefined;
+                    const why = request.risk?.reasons[0] || request.risk?.missing[0];
+                    return (
+                      <li key={request.id}>
+                        <Link
+                          id={`approval-item-${request.id}`}
+                          href={hrefFor(request.id)}
+                          shallow
+                          className="approval-review__item"
+                          aria-current={request.id === selectedId ? 'true' : undefined}
+                          onClick={() => {
+                            focusDetail.current = true;
+                          }}
+                        >
+                          <span className="approval-review__item-title">
+                            <strong>{request.service || 'Request'}</strong>
+                            <span className={`ig-chip ig-chip--${riskTone(request.risk?.level)}`}>{riskLabel(request.risk?.level)}</span>
+                          </span>
+                          <span className="approval-review__item-meta">
+                            {[recordReference('REQ', request.id), request.project_name, request.env, request.created_by_username].filter(Boolean).join(' · ')}
+                          </span>
+                          {why ? <span className="approval-review__item-why">{why}</span> : null}
+                          <span className="approval-review__item-meta">
+                            {request.due_date ? `Due ${formatDateOnly(request.due_date)}` : 'No due date'}
+                            {due ? <span className={`ig-chip ig-chip--${due.tone}`}>{due.label}</span> : null}
+                            {pendingDecisions[request.id] ? <span className="ig-badge ig-badge--info">{pendingDecisions[request.id]}…</span> : null}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+              {nothingWaiting ? (
+                <RecentDecisions
+                  apiUrl={apiUrl}
+                  projectId={scope.projectId}
+                  environment={scope.environment}
+                  selectedId={selectedId}
+                  hrefFor={hrefFor}
+                  onOpen={() => {
+                    focusDetail.current = true;
+                  }}
+                />
+              ) : null}
+            </div>
+
+            {oneColumn ? null : (
+              <section className="approval-review__detail" aria-label="Selected request">
+                {selectedId ? (
+                  <>
+                    <ButtonLink
+                      href={hrefFor()}
+                      shallow
+                      small className="approval-review__back"
+                      onClick={() => {
+                        returnFocusTo.current = selectedId;
+                      }}
+                    >
+                      Back to list
+                    </ButtonLink>
+                    <header className="approval-review__detail-header">
+                      <h2 ref={headingRef} tabIndex={-1}>
+                        {recordReference('REQ', selectedId)}
+                        {detailRequest?.service ? ` · ${detailRequest.service}` : ''}
+                      </h2>
+                      {pendingLabel ? <span className="ig-badge ig-badge--info">{pendingLabel}…</span> : null}
+                      <Button look="ghost" small onClick={() => void review.load(selectedId)} disabled={detailLoading}>
+                        Refresh
+                      </Button>
+                    </header>
+                    {alreadyDecided && detailRequest ? (
+                      <div className="alert" role="status">
+                        This request is no longer waiting for approval. Its status is {formatStatus(detailRequest.status)}.
+                      </div>
+                    ) : null}
+                    <RequestReviewPanel
+                      apiUrl={apiUrl}
+                      token={token}
+                      review={review}
+                      outsideScope={outsideScope}
+                      pendingLabel={pendingLabel}
+                      onDecide={handleDecision}
+                    />
+                  </>
+                ) : (
+                  <p className="approval-review__placeholder">Choose a request to see its evidence.</p>
+                )}
+              </section>
+            )}
           </div>
           <UndoToaster
             entries={undoQueue.entries}

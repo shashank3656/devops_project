@@ -57,6 +57,7 @@ export {
   readWorkspaceScope,
   resolveActiveScope,
   scopeToQuery,
+  useShownScope,
   useWorkspaceScope,
   WorkspaceScopeProvider,
   writeWorkspaceScope,
@@ -100,6 +101,8 @@ export {
 export { default as ScorecardTable, type ScorecardRow, type ScorecardCheckRow, type ScorecardDoraRow } from './ScorecardTable';
 export { default as PortalErrorBoundary } from './PortalErrorBoundary';
 export { default as SupportHub } from './SupportHub';
+export { AssistantFeedback, AssistantStatements } from './AssistantParts';
+export type { AssistantCitation, AssistantRecord, AssistantStatement } from './assistantChat';
 export type { SupportAction, SupportArticle } from './supportTypes';
 export { default as ProjectHealthCard } from './ProjectHealthCard';
 export { default as SavedViews, type SavedView } from './SavedViews';
@@ -113,6 +116,7 @@ export { default as ActivityTimeline, type ActivityTimelineEntry } from './Activ
 export { default as ScopeChips } from './ScopeChips';
 export { default as ShortcutSheet, type ShortcutRow } from './ShortcutSheet';
 export { default as FreshnessIndicator } from './FreshnessIndicator';
+export { default as useHydrated } from './useHydrated';
 export { default as LoadState, type LoadFailure } from './LoadState';
 export { usePortalLoad, portalLoadJson, PORTAL_LOAD_TIMEOUT_MS } from './usePortalLoad';
 export { default as ColumnChooser, type ColumnChooserOption } from './ColumnChooser';
@@ -219,3 +223,4 @@ export type {
   Tone,
   WorkspacePayload,
 } from './types';
+export { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, PageHead, TabLinks, Tabs, buttonClass, type ButtonLook, type TabItem } from './parts';

@@ -300,6 +300,11 @@ func latestHighRiskMergeForRequest(requestID int, within time.Duration) (*repoDe
 }
 
 func lookupLatestMergeForRequest(requestID int, within time.Duration, highRiskOnly bool) (*repoDeployEvent, error) {
+	return lookupLatestMerge(requestID, nil, within, highRiskOnly)
+}
+
+// lookupLatestMerge takes the request when the caller already has it, so it is not loaded again.
+func lookupLatestMerge(requestID int, req *PRRequest, within time.Duration, highRiskOnly bool) (*repoDeployEvent, error) {
 	if DB == nil || requestID <= 0 {
 		return nil, nil
 	}
@@ -325,7 +330,9 @@ func lookupLatestMergeForRequest(requestID int, within time.Duration, highRiskOn
 	if err != nil || ev != nil {
 		return ev, err
 	}
-	req, _ := GetPRRequestByID(requestID)
+	if req == nil {
+		req, _ = GetPRRequestByID(requestID)
+	}
 	if req == nil {
 		return nil, nil
 	}

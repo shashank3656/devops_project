@@ -1,0 +1,338 @@
+/**
+ * Opens the built portal in Chrome with sample API answers. Nothing leaves this machine:
+ * API calls get made-up data and every other outside address is refused.
+ */
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+
+const PORT = 3102;
+export const SITE = `http://localhost:${PORT}`;
+const API = 'https://backend-api-production-ed.up.railway.app';
+const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+
+const user = {
+  id: 1,
+  username: 'sample.person',
+  role: 'admin',
+  user_type: 'devops_user',
+  teams: [],
+  grants: { requests: true, daily: true, operations: true, cost: true, infrastructure: true, security: true, records: true, portalAccess: true, manager: true },
+};
+const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'] };
+const request = {
+  id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending_devops_approval',
+  priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
+  risk: { level: 'high', reasons: ['Changes production'], missing: ['Cost estimate'] },
+  evidence: {
+    risk: { level: 'high', reasons: ['Deletes 1 resource'], missing: ['No cost estimate'] },
+    cards: [
+      { key: 'plan', title: 'Plan', state: 'review', summary: 'Deletes 1 resource.', details: ['aws_sqs_queue.old'] },
+      { key: 'policy', title: 'Policy', state: 'clear', summary: '12 checks passed.', details: [] },
+      { key: 'cost', title: 'Cost', state: 'unknown', summary: 'No estimate has been posted.', details: [] },
+    ],
+  },
+  plan_review: { has_plan: true, add: 0, change: 0, destroy: 1, destroy_only: 1, replace: 0, changes: [{ address: 'aws_sqs_queue.old', action: 'destroy' }], plan_hash: 'plan-1' },
+};
+const change = {
+  id: 7, change_number: 'CHG0000007', project_id: 1, project_name: project.name, project_code: project.code, service: 'checkout', environment: 'prod', title: 'Raise checkout pool size',
+  author: 'dev.one', summary: 'Raises the pool from 10 to 20.', files: [], change_type: 'normal', status: 'monitoring', sha: 'abcdef1234567', previous_sha: '1234567abcdef', watch_minutes: 30,
+  linked_incidents: 1, risk_level: 'medium', priority: 'medium', policy_status: 'passed', created_at: ago(300), updated_at: ago(90),
+};
+
+/** A fresh incident for each page, so a check can change it without affecting the next. */
+export function sampleIncident() {
+  return {
+    id: 4, incident_number: 'INC0000004', request_id: 0, project_id: 1, project_name: project.name, project_code: project.code, team_id: 3, team_name: 'Payments', severity: 'high',
+    status: 'investigating', escalation_level: 'monitoring', owner_user_id: 1, owner_username: 'sample.person', summary: 'Checkout is slow', notes: 'Error rate is rising.', source: 'alert',
+    alert_source: 'grafana', fingerprint: 'checkout-latency', service: 'checkout', environment: 'prod', category: 'software', subcategory: 'application', created_at: ago(80), updated_at: ago(20),
+    sla: { respond_minutes: 30, resolve_minutes: 480, responded_at: ago(70), resolve_remaining: '6h 40m' },
+  };
+}
+
+function sampleHandover() {
+  return {
+    id: 5, team_name: 'Payments', timezone: 'UTC', shift_date: '2026-12-24', outgoing_name: 'sample.person', incoming_name: 'dev.one', incoming_user_id: 2, state: 'draft', revision: 1, notes: '',
+    collection_status: 'partial', missing_sections: ['Maintenance windows could not be read.'], freshness: 'Collected just now', incident_assignment: 'Incidents stay with their owners.',
+    items: [{ id: 1, source_type: 'incident', source_ref: 'INC0000004', title: 'Checkout is slow', owner_name: 'Unknown', state: 'investigating', next_action: 'Keep watching', href: '/incidents/4', critical: true, section: 'open_work' }],
+    actions: [{ id: 1, title: 'Renew the certificate', owner_name: 'dev.one', next_action: '', status: 'open', carried: true, source_ref: '' }], revisions: [], people: [{ user_id: 2, name: 'dev.one' }], delta: { added: [], removed: [], changed: [], note: '' },
+    can_edit: true, can_submit: true, can_acknowledge: false, can_cancel: true, can_reassign: false,
+  };
+}
+
+const cite = {
+  incident: { kind: 'incident', id: 4, number: 'INC0000004', title: 'Checkout is slow', href: '/incidents/4' },
+  change: { kind: 'change', id: 7, number: 'CHG0000007', title: change.title, href: '/changes/7' },
+};
+
+/** What the server would say. The assistant's own rules are checked by the Go tests. */
+function assistantReply(state, body) {
+  state.asked.push(body);
+  const base = { answer_id: state.asked.length, mode: 'answer', notice: '', unknowns: [], links: [], record: body.record?.kind === 'incident' ? cite.incident : null };
+  const cited = (body.history || []).flatMap((turn) => turn.records);
+  if (/approved/i.test(body.query)) {
+    if (!cited.some((record) => record.kind === 'change')) return { ...base, statements: [], unknowns: ['Nothing says what "it" is.'] };
+    return { ...base, statements: [{ text: 'dev.one approved it after the policy checks passed.', citations: [cite.change] }], unknowns: ['No rollback step is recorded on CHG0000007.'] };
+  }
+  if (/seen this/i.test(body.query)) {
+    return { ...base, mode: 'evidence', notice: 'The written answer is unavailable right now. These are the records behind your question.', statements: [{ text: 'INC0000004: Checkout is slow. Status: investigating.', citations: [cite.incident] }] };
+  }
+  return {
+    ...base, links: [{ label: 'Review recent changes', href: '/incidents/4#recent-changes' }],
+    statements: [{ text: 'Suspected, not confirmed: the checkout pool change was released 10 minutes before the first alert.', citations: [cite.change] }, { text: 'Not cited, so never shown.', citations: [] }],
+  };
+}
+
+/** The short summary the server makes of one record. */
+function briefReply(state, { record, version }) {
+  const said = (text, ...citations) => ({ text, citations });
+  if (record.kind === 'request') {
+    const place = (key, title) => ({ kind: 'request', id: 41, number: title, title: `${title} evidence`, href: `/tickets?id=41#evidence-${key}` });
+    const next = `request ${state.planHash}`;
+    if (version === next) return { unchanged: true };
+    return {
+      answer_id: 900, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: next, plan_hash: state.planHash, record: { kind: 'request', id: 41, number: 'Request #41', href: '/tickets?id=41' },
+      sections: [{ key: 'brief', title: '', statements: [said('The plan deletes 1 resource: aws_sqs_queue.old.', place('plan', 'Plan')), said('Not written down or not received yet: a cost estimate and a rollback step.', place('cost', 'Cost')), { text: 'No link, so never shown.', citations: [] }] }],
+      question: said('Who has checked that nothing still depends on aws_sqs_queue.old?', place('plan', 'Plan')),
+    };
+  }
+  const draft = { answer_id: 902, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: `${record.kind} 1`, plan_hash: '', record: cite.incident };
+  if (record.kind === 'review') {
+    return {
+      ...draft,
+      sections: [
+        { key: 'impact', title: 'Impact', statements: [said('Unknown. No record states the impact.', cite.incident)] },
+        { key: 'timeline', title: 'Timeline', statements: [said('Acknowledged after 10 minutes.', cite.incident)] },
+        { key: 'suspected', title: 'What is suspected', statements: [said('Suspected, not confirmed: CHG0000007 was released before it started.', cite.change)] },
+        { key: 'helped', title: 'What helped', statements: [] },
+        { key: 'slowed', title: 'What slowed people down', statements: [said('No runbook you can open covers checkout.', cite.incident)] },
+        { key: 'actions', title: 'Suggested actions', statements: [said('Write a runbook for checkout.', cite.incident)] },
+      ],
+    };
+  }
+  if (record.kind === 'handover') {
+    const home = { kind: 'handover', id: 5, number: 'Handover', title: 'Payments', href: '/on-call/handovers/5#summary' };
+    return {
+      ...draft,
+      sections: [
+        { key: 'missing', title: 'Could not be read', statements: [said('Not checked: Maintenance windows could not be read.', home)] },
+        { key: 'open', title: 'Open work', statements: [said('Critical: Checkout is slow. State: investigating. No owner is recorded.', cite.incident)] },
+        { key: 'changed', title: 'What changed', statements: [] },
+        { key: 'risks', title: 'Risks for the next shift', statements: [said('Raise checkout pool size. State: scheduled.', cite.change)] },
+        { key: 'actions', title: 'Unfinished actions', statements: [said('Not finished: Renew the certificate.', { ...home, href: '/on-call/handovers/5#actions' })] },
+      ],
+    };
+  }
+  if (record.kind === 'overview') {
+    if (!state.away) return { hidden: true };
+    return { ...draft, sections: [{ key: 'news', title: 'Since 24 Dec 2026 08:00 UTC', statements: [said('New incident, high, still open: Checkout is slow.', cite.incident)] }] };
+  }
+  const next = `incident ${state.notes.length} ${state.ruledOut} ${state.incident.suspected_change_id}`;
+  if (version === next) return { unchanged: true };
+  const timeline = { ...cite.incident, href: '/incidents/4#timeline' };
+  const note = state.notes.at(-1);
+  return {
+    answer_id: 901, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: next, plan_hash: '', record: cite.incident,
+    sections: [
+      { key: 'known', title: 'What we know', statements: [said('Checkout is slow. Status: investigating.', cite.incident), ...(note ? [said(`Latest note: “${note.detail}”`, timeline)] : [])] },
+      { key: 'suspected', title: 'What is suspected', statements: state.ruledOut ? [] : [said('Suspected, not confirmed: CHG0000007 (Raise checkout pool size) was released 10 min before the incident started.', cite.change)] },
+      { key: 'unknown', title: 'Not known yet', statements: [said('The cause is not confirmed.', cite.incident)] },
+    ],
+  };
+}
+
+function answer(state, method, path, body) {
+  const incident = state.incident;
+  const ok = (value) => ({ status: 200, value: { status: 'ok', ...value } });
+  if (path === '/api/devops/me') return ok({ user, devops_profile: { is_manager: true } });
+  if (path === '/api/devops/workspace') {
+    return ok({
+      workspace: {
+        title: 'Overview', subtitle: '', viewer: 'sample.person',
+        needs_you: [{ id: 'request-41', kind: 'approval', title: 'Approve sample-queue', meta: 'Production request', href: '/approval-center?id=41', tone: 'danger', reason: 'Overdue', at: ago(200) }],
+        failed: [], pipeline: { project_name: project.name, stages: [{ env: 'dev', status: 'ok', summary: 'Healthy', href: '/changes', active: true, updated_at: ago(30) }] },
+        activity: [{ id: 'a1', summary: 'Change released', detail: 'CHG0000007', href: '/changes/7', tone: 'info', at: ago(90) }],
+      },
+    });
+  }
+  if (path === '/api/devops/projects') return ok({ projects: [project], owner_teams: [], portal_teams: [] });
+  if (path === '/api/copilot') return state.assistantDown ? { status: 500, value: { error: 'internal' } } : ok(assistantReply(state, body));
+  if (path === '/api/copilot/brief') {
+    state.briefs += 1;
+    return state.briefDown ? { status: 500, value: { error: 'internal' } } : ok(briefReply(state, body));
+  }
+  if (path === '/api/devops/incidents/4/recent-changes/7/not-cause') {
+    state.ruledOut = method === 'POST';
+    if (state.ruledOut) Object.assign(incident, { suspected_change_id: 0, suspected_change_number: '' });
+    return ok({});
+  }
+  if (path === '/api/copilot/feedback') {
+    state.rated.push(body);
+    return ok({});
+  }
+  if (path === '/api/devops/assistant') {
+    if (method === 'PATCH') Object.assign(state.assistant, body);
+    return ok({
+      settings: state.assistant, model_ready: true, complaints: [{ feature: 'incident', reason: 'It named the wrong change', at: ago(500) }],
+      weeks: [
+        { week: '2026-12-21', feature: 'incident', questions: 14, written: 11, people: 5, useful: 6, not_right: 2, average_ms: 3400 },
+        { week: '2026-12-21', feature: 'cost', questions: 2, written: 0, people: 1, useful: 0, not_right: 0, average_ms: 0 },
+      ],
+    });
+  }
+  if (path === '/api/devops/approval-queue') return ok({ requests: [request], total_count: 1 });
+  if (path === '/api/devops/requests') return ok({ requests: [request], total_count: 1, limit: 25, offset: 0 });
+  if (path === '/api/devops/requests/41') return ok({ request: { ...request, plan_review: { ...request.plan_review, plan_hash: state.shownPlan || 'plan-1' } } });
+  if (path === '/api/devops/requests/41/comments') return ok({ comments: [] });
+  if (path === '/api/devops/requests/41/timeline') return ok({ timeline: [{ id: 1, kind: 'audit', action: 'created', details: 'Opened', username: 'dev.one', created_at: ago(3000) }] });
+  if (path === '/api/devops/changes/7') return ok({ change, linked_incidents: [{ id: 4, incident_number: 'INC0000004', summary: incident.summary, severity: 'high', status: incident.status }] });
+  if (path === '/api/me') return ok({ user, devops_profile: { is_manager: true }, teams: [] });
+  if (path === '/api/devops/incidents' || path === '/api/admin/incidents') {
+    return ok({
+      incidents: [incident], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
+      team_members_by_team: { 3: [{ id: 1, user_id: 1, username: 'sample.person', role: 'lead' }, { id: 2, user_id: 2, username: 'dev.one@example.com', role: 'member' }] },
+    });
+  }
+  if (path === '/api/devops/incidents/4/fields' && method === 'PATCH') {
+    const [field, wanted] = Object.entries(body.changes)[0];
+    if (state.overtake) {
+      Object.assign(incident, state.overtake);
+      state.overtake = null;
+      return { status: 409, value: { error: 'Someone else changed this while you were editing', incident, conflicts: [{ field, label: field === 'summary' ? 'Summary' : field, current: String(incident[field] ?? '') }] } };
+    }
+    if (String(incident[field] ?? '') !== wanted.from && !(field === 'severity' && wanted.from === 'p2')) return { status: 409, value: { error: 'Changed', incident, conflicts: [{ field, label: field, current: String(incident[field] ?? '') }] } };
+    incident[field] = field.endsWith('_id') ? Number(wanted.to) : wanted.to;
+    if (field === 'owner_user_id') incident.owner_username = wanted.to === '2' ? 'dev.one@example.com' : 'sample.person';
+    return ok({ incident });
+  }
+  if (path === '/api/devops/incidents/4/journal' && method === 'POST') {
+    state.notes.push({ at: new Date().toISOString(), kind: 'note', title: 'Work note', detail: body.body, actor: 'sample.person' });
+    return ok({ entry: { id: state.notes.length, created_at: new Date().toISOString() } });
+  }
+  if (path === '/api/devops/incidents/4/link-change') {
+    Object.assign(incident, { suspected_change_id: 7, suspected_change_number: 'CHG0000007' });
+    return ok({ incident });
+  }
+  if (path === '/api/me/teams') return ok({ teams: [{ id: 3, name: 'Payments', slug: 'payments' }] });
+  if (path === '/api/request' && method === 'POST') {
+    state.raised.push(body);
+    return ok({ id: 41 });
+  }
+  if (path === '/api/requests/describe') {
+    if (/password/i.test(body.text)) return { status: 400, value: { error: 'This looks like it holds a password or key. Remove it and try again. Nothing was sent on or saved.' } };
+    if (!/database/i.test(body.text)) return ok({ described: { matched: false, title: '', fields: [], questions: [], existing: [], notice: '' } });
+    return ok({ described: {
+      matched: true, title: 'Database', notice: 'Matched by fixed rules, without AI. Check every value before you raise the request.',
+      fields: [
+        { id: 'template', label: 'Template', value: 'database', shown: 'Database', from: 'text', why: 'Your words match this approved template.' },
+        { id: 'project', label: 'Project', value: '1', shown: project.name, from: 'policy', why: 'The project you are working in.' },
+        { id: 'cloud', label: 'Cloud', value: 'aws', shown: 'AWS', from: 'policy', why: `The only cloud ${project.name} uses.` },
+        { id: 'service', label: 'Service', value: 'rds', shown: 'rds', from: 'template', why: 'The usual service for this kind of request on AWS.' },
+        { id: 'purpose', label: 'Purpose', value: 'customer invoices', shown: 'customer invoices', from: 'text', why: 'Taken from your words.' },
+        { id: 'priority', label: 'Priority', value: 'high', shown: 'High', from: 'text', why: 'You said it is urgent.' },
+      ],
+      questions: [{ id: 'env', text: 'Which environment is this for?' }, { id: 'engine', text: 'Which database engine do you need, for example PostgreSQL or MySQL?' }],
+      existing: [{ title: 'invoices-db', meta: 'rds · dev · eu-west-1 · available', href: '/cloud-resources/9' }],
+    } });
+  }
+  if (path === '/api/workspace/away' && method === 'DELETE') {
+    state.away = false;
+    return ok({});
+  }
+  if (path === '/api/devops/incidents/4/actions' && method === 'POST') {
+    state.actions.push({ id: 10 + state.actions.length, title: body.title, status: 'open' });
+    return ok({});
+  }
+  if (path === '/api/devops/incidents/4/knowledge') return ok({ article_id: 3, created: true });
+  if (path === '/api/devops/knowledge/3') {
+    if (method === 'PATCH') Object.assign(state.article, body);
+    return ok({ article: state.article });
+  }
+  if (path === '/api/oncall/handovers/5' || path.startsWith('/api/oncall/handovers/5/')) {
+    if (path.endsWith('/draft')) state.handover.notes = body.notes;
+    if (path.endsWith('/submit')) Object.assign(state.handover, { state: 'submitted', can_edit: false, can_submit: false });
+    return ok({ handover: state.handover });
+  }
+  if (path === '/api/devops/incidents/4/resolve') {
+    Object.assign(incident, { status: 'resolved', status_note: body.note });
+    return ok({ incident });
+  }
+  if (path === '/api/devops/incidents/4/recent-changes') {
+    return ok({ changes: [{ id: 7, change_number: 'CHG0000007', title: change.title, status: 'monitoring', author: 'dev.one', environment: 'prod', deployed_at: ago(90), relative_before: '10 min before', ruled_out: state.ruledOut, likely_cause: !state.ruledOut, likely_cause_reason: 'Finished shortly before', linked_as_cause: incident.suspected_change_id === 7 }] });
+  }
+  if (path === '/api/devops/incidents/4/similar') {
+    return ok({ similar: [{ id: 2, incident_number: 'INC0000002', summary: 'Checkout slow after a release', why: 'Same service', recovery_note: 'Rolled back.', minutes_to_resolve: 45, created_at: ago(90000) }], articles: [{ id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', why: 'Same service and category' }], known_error: null, can_dismiss: true });
+  }
+  if (path === '/api/devops/incidents/4/context') {
+    return ok({
+      on_call: ['dev.one'], runbooks: [{ id: 1, title: 'Checkout is slow', service: 'checkout', link_url: 'https://example.com/runbook' }], owners: [{ id: 1, username: 'sample.person' }], review: null, can_review: true, unavailable: [],
+      gate_approvals: [{ id: 1, source_environment: 'dev', target_environment: 'prod', summary: 'Checks passed', state: 'active', approved_by: 'dev.one', approved_at: ago(100) }],
+      rollbacks: [{ id: 1, rollback_request_id: 40, reason: 'Errors rising', notes: '', created_at: ago(50) }],
+    });
+  }
+  if (path === '/api/devops/incidents/4') {
+    return ok({
+      incident, can_update: true, review: {}, rollback: null, journal: [], downstream: { services: [{ service: 'orders', team: 'Fulfilment' }] },
+      actions: [{ id: 1, title: 'Alert on pool use', owner_username: 'dev.one', due_at: ago(-9000), status: 'implemented', evidence_ref: '' }, ...state.actions],
+      timeline: [{ at: ago(80), kind: 'alert', title: 'Alert fired', detail: 'grafana: latency' }, { at: ago(70), kind: 'ack', title: 'Acknowledged', actor: 'sample.person' }, ...state.notes],
+    });
+  }
+  if (path.endsWith('/documents')) return ok({ documents: [] });
+  if (path === '/api/public/sso/options') return ok({ providers: [] });
+  if (path === '/api/me/notifications') return ok({ notifications: [], total_count: 0, unread_count: 0, counts_by_kind: {} });
+  state.unknown.add(`${method} ${path}`);
+  return ok({});
+}
+
+export async function startPortal() {
+  const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { stdio: ['ignore', 'ignore', 'inherit'] });
+  for (let tries = 0; ; tries += 1) {
+    if (server.exitCode !== null || tries > 120) {
+      server.kill();
+      throw new Error('The built portal did not start. Run "npm run build" first.');
+    }
+    if (await fetch(`${SITE}/api/config`).then((response) => response.ok, () => false)) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  const browser = await chromium.launch({ channel: 'chrome' });
+  return {
+    browser,
+    stop: async () => {
+      await browser.close();
+      server.kill();
+    },
+  };
+}
+
+export async function openPortal(browser, { theme = 'light', menu = '', signedIn = true, width = 1440, height = 1000 } = {}) {
+  const state = { incident: sampleIncident(), notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
+  await context.addInitScript(
+    ({ theme: wanted, menu: chosen, person }) => {
+      localStorage.setItem('opstrellis-theme', wanted);
+      if (chosen) localStorage.setItem('opstrellis-menu', chosen);
+      if (!person) return;
+      localStorage.setItem('devops_token', 'sample.session.token');
+      localStorage.setItem('devops_user', JSON.stringify(person));
+    },
+    { theme, menu, person: signedIn ? user : null },
+  );
+  await context.route('**/*', async (route) => {
+    const address = new URL(route.request().url());
+    if (address.origin === SITE && address.pathname !== '/api/config') return route.continue();
+    if (address.pathname === '/api/config') return route.fulfill({ json: { apiUrl: API } });
+    if (!address.pathname.startsWith('/api/')) return route.abort();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    let body = {};
+    try {
+      body = route.request().postDataJSON() || {};
+    } catch {
+      // Not JSON.
+    }
+    const result = answer(state, route.request().method(), address.pathname, body);
+    return route.fulfill({ status: result.status, headers, json: result.value });
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => state.errors.push(error.message));
+  return { page, state, close: () => context.close() };
+}

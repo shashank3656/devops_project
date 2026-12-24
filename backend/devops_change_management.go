@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -647,6 +649,37 @@ func listDeploymentGateApprovalsForRequest(requestID int) ([]deploymentGateAppro
 	return out, nil
 }
 
+var errPostmortemChanged = errors.New("the review changed")
+
+// checkPostmortemUnchanged locks the incident so two reviewers save one after the other.
+func checkPostmortemUnchanged(ctx context.Context, tx *sql.Tx, incidentID int, seen *string) error {
+	var id int
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM request_incidents WHERE id = $1 FOR UPDATE`, incidentID).Scan(&id); err != nil {
+		return err
+	}
+	if seen == nil {
+		return nil
+	}
+	var updated sql.NullTime
+	err := tx.QueryRowContext(ctx, `SELECT updated_at FROM incident_postmortems WHERE incident_id = $1`, incidentID).Scan(&updated)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if !samePostmortemVersion(updated, *seen) {
+		return errPostmortemChanged
+	}
+	return nil
+}
+
+func samePostmortemVersion(updated sql.NullTime, seen string) bool {
+	seen = strings.TrimSpace(seen)
+	if !updated.Valid || seen == "" {
+		return !updated.Valid && seen == ""
+	}
+	at, err := time.Parse(time.RFC3339Nano, seen)
+	return err == nil && at.Equal(updated.Time)
+}
+
 func getIncidentPostmortem(incidentID int) (*incidentPostmortemRecord, error) {
 	if incidentID <= 0 {
 		return nil, nil
@@ -658,7 +691,7 @@ func getIncidentPostmortem(incidentID int) (*incidentPostmortemRecord, error) {
 	err := queryRowContext(`
 		SELECT p.id,
 		       p.incident_id,
-		       p.request_id,
+		       COALESCE(p.request_id, 0),
 		       p.project_id,
 		       COALESCE(p.status, 'draft'),
 		       COALESCE(p.impact_summary, ''),
@@ -720,7 +753,7 @@ func getIncidentPostmortem(incidentID int) (*incidentPostmortemRecord, error) {
 	return &record, nil
 }
 
-func upsertIncidentPostmortem(incident requestIncident, status, impactSummary, rootCause, detectionSummary, mitigationSummary, correctiveActions string, followUpOwnerUserID *int, reviewNotes string, updatedBy int) (*incidentPostmortemRecord, error) {
+func upsertIncidentPostmortem(incident requestIncident, status, impactSummary, rootCause, detectionSummary, mitigationSummary, correctiveActions string, followUpOwnerUserID *int, reviewNotes string, updatedBy int, seen *string) (*incidentPostmortemRecord, error) {
 	if incident.ID <= 0 {
 		return nil, fmt.Errorf("incident is required")
 	}
@@ -745,7 +778,22 @@ func upsertIncidentPostmortem(incident requestIncident, status, impactSummary, r
 		followUpOwner = *followUpOwnerUserID
 	}
 
-	_, err := execContext(`
+	var requestID any
+	if incident.RequestID > 0 {
+		requestID = incident.RequestID
+	}
+
+	ctx, cancel := dbTimeoutContext()
+	defer cancel()
+	tx, err := DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := checkPostmortemUnchanged(ctx, tx, incident.ID, seen); err != nil {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO incident_postmortems (
 			incident_id,
 			request_id,
@@ -773,8 +821,11 @@ func upsertIncidentPostmortem(incident requestIncident, status, impactSummary, r
 			review_notes = EXCLUDED.review_notes,
 			updated_by = EXCLUDED.updated_by,
 			updated_at = CURRENT_TIMESTAMP
-	`, incident.ID, incident.RequestID, projectID, normalizedStatus, strings.TrimSpace(impactSummary), strings.TrimSpace(rootCause), strings.TrimSpace(detectionSummary), strings.TrimSpace(mitigationSummary), strings.TrimSpace(correctiveActions), followUpOwner, strings.TrimSpace(reviewNotes), updatedBy)
+	`, incident.ID, requestID, projectID, normalizedStatus, strings.TrimSpace(impactSummary), strings.TrimSpace(rootCause), strings.TrimSpace(detectionSummary), strings.TrimSpace(mitigationSummary), strings.TrimSpace(correctiveActions), followUpOwner, strings.TrimSpace(reviewNotes), updatedBy)
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return getIncidentPostmortem(incident.ID)
@@ -1346,13 +1397,15 @@ func devopsIncidentWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
 			CorrectiveActions   string `json:"corrective_actions"`
 			FollowUpOwnerUserID *int   `json:"follow_up_owner_user_id"`
 			ReviewNotes         string `json:"review_notes"`
+			// The review's updated_at when the page loaded it; empty when there was none.
+			ExpectedUpdatedAt *string `json:"expected_updated_at"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid payload", err)
 			return
 		}
 		payload, err := buildIncidentWorkspacePayload(0, body.IncidentID, "")
-		if err != nil || payload.Detail == nil {
+		if err != nil || payload.Detail == nil || payload.Detail.Incident.ID != body.IncidentID {
 			writeAPIError(w, r, http.StatusNotFound, "incident workspace item not found", err)
 			return
 		}
@@ -1373,7 +1426,12 @@ func devopsIncidentWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		postmortem, err := upsertIncidentPostmortem(payload.Detail.Incident, body.Status, body.ImpactSummary, body.RootCause, body.DetectionSummary, body.MitigationSummary, body.CorrectiveActions, body.FollowUpOwnerUserID, body.ReviewNotes, managerID)
+		postmortem, err := upsertIncidentPostmortem(payload.Detail.Incident, body.Status, body.ImpactSummary, body.RootCause, body.DetectionSummary, body.MitigationSummary, body.CorrectiveActions, body.FollowUpOwnerUserID, body.ReviewNotes, managerID, body.ExpectedUpdatedAt)
+		if errors.Is(err, errPostmortemChanged) {
+			latest, _ := getIncidentPostmortem(body.IncidentID)
+			_ = writeJSONResponse(w, http.StatusConflict, map[string]any{"status": "error", "error": "Someone else saved this review while you were writing", "postmortem": latest})
+			return
+		}
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
 			return

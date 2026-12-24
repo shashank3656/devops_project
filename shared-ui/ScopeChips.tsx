@@ -1,4 +1,4 @@
-import { useWorkspaceScope, writeWorkspaceScope } from './useWorkspaceScope';
+import { useShownScope, writeWorkspaceScope } from './useWorkspaceScope';
 import StatusBadge from './StatusBadge';
 
 export default function ScopeChips({
@@ -13,7 +13,7 @@ export default function ScopeChips({
   onClearProject?: () => void;
   onClearEnvironment?: () => void;
 }) {
-  const { scope } = useWorkspaceScope();
+  const scope = useShownScope();
   const projectId = scope.projectId.trim();
   const environment = scope.environment.trim();
   if (!projectId && !environment) return null;

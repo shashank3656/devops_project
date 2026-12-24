@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
+import AwaySummary from '../components/AwaySummary';
 import DevOpsLayout from '../components/DevOpsLayout';
 import ScopedLink from '../components/ScopedLink';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -20,6 +21,7 @@ import {
   type WorkspacePayload,
 } from '@infragate/ui';
 import { environmentMatches } from '../lib/operationalViews';
+import { readOverviewGaps, type OverviewGap } from '../lib/overviewGaps';
 import { loadTicketAudience } from '../lib/ticketAudience';
 import { readRecentServices, type RecentService } from '../lib/recentServices';
 import { expireIfUnauthorized, expireSession } from '../lib/sessionExpiry';
@@ -65,6 +67,7 @@ export default function DevOpsDashboard() {
   const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [serviceCount, setServiceCount] = useState<number | null>(null);
+  const [gaps, setGaps] = useState<OverviewGap[]>(() => readOverviewGaps(null));
   const [setupService, setSetupService] = useState<SetupService | null>(null);
   const [onCallReady, setOnCallReady] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -115,9 +118,7 @@ export default function DevOpsDashboard() {
       ? `/api/devops/workspace?${workspaceQuery}`
       : '/api/devops/workspace';
     const workspaceUrl = buildPortalApiUrl(apiUrl, workspacePath);
-    const servicePath = current.projectId.trim()
-      ? `/api/devops/services?view=summary&project_id=${encodeURIComponent(current.projectId)}`
-      : '/api/devops/services?view=summary';
+    const servicePath = `/api/devops/services?view=summary${workspaceQuery ? `&${workspaceQuery}` : ''}`;
     const optionalJson = (path: string) => portalFetch(buildPortalApiUrl(apiUrl, path), {
       token,
       timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
@@ -139,6 +140,7 @@ export default function DevOpsDashboard() {
       optionalJson('/api/devops/monitor-findings?limit=1'),
     ]).then(([projectsBody, cloudBody, costBody, k8sBody, servicesBody, findingsBody]) => {
       const incomplete = servicesBody?.setup && typeof servicesBody.setup === 'object' ? servicesBody.setup as ServiceSetupFields : null;
+      setGaps(readOverviewGaps(servicesBody));
       setServiceCount(typeof servicesBody?.total === 'number' ? servicesBody.total : null);
       setSetupService(incomplete && (Number(incomplete.id) || 0) > 0 ? {
         ...incomplete,
@@ -253,7 +255,6 @@ export default function DevOpsDashboard() {
 
   const allProjects = scope.projectId.trim() === '';
   const envLabel = scope.environment || 'all environments';
-  const countText = (value: number) => (loadFailure ? 'Unknown' : String(value));
   const scoped = (href: string) => {
     const [path, existing] = href.split('?');
     const params = new URLSearchParams(existing || '');
@@ -262,15 +263,11 @@ export default function DevOpsDashboard() {
     const query = params.toString();
     return query ? `${path}?${query}` : path;
   };
-  const needsYouItems = (workspace.needs_you || [])
-    .filter((item) => environmentMatches(item.environment, scope.environment));
+  const unavailable = (workspace.unavailable || []).join(', ');
   const actionItems: QueueItem[] = [
-    ...needsYouItems,
-    ...(workspace.failed || []).filter((item) => environmentMatches(item.environment, scope.environment)),
-  ].map((item) => ({ ...item, href: scoped(item.href) }));
-  const incidentCount = actionItems.filter((item) => String(item.kind || '').toLowerCase().includes('incident')).length;
-  // Combined tickets + changes + incidents waiting on me (same queue My work uses as the entry point).
-  const waitingOnYouCount = needsYouItems.length;
+    ...(workspace.needs_you || []),
+    ...(workspace.failed || []),
+  ].filter((item) => environmentMatches(item.environment, scope.environment)).map((item) => ({ ...item, href: scoped(item.href) }));
   const setupSteps = setupService ? buildServiceSetupSteps(setupService, onCallReady) : [];
   const scopedProjectId = Number(scope.projectId) || 0;
   const platformSteps = buildPlatformSetupSteps({
@@ -337,6 +334,8 @@ export default function DevOpsDashboard() {
             </div>
           </header>
 
+          <AwaySummary projectId={Number(scope.projectId) || 0} />
+
           <section className="ops-card" aria-label="Needs my action">
             <div className="ops-card__head">
               <h2>Needs my action</h2>
@@ -354,103 +353,68 @@ export default function DevOpsDashboard() {
                 </span>
               </div>
             </div>
+            {unavailable && !queueLoading && !loadFailure ? (
+              <div className="alert alert-error" role="alert">
+                This list may be incomplete. These could not be loaded: {unavailable}.
+              </div>
+            ) : null}
+            {actionItems.length > 1 && !queueLoading ? (
+              <p className="ops-card__sort">Highest risk first, then the nearest deadline, then the oldest.</p>
+            ) : null}
             {loadFailure && !queueLoading ? (
               <LoadState failure={loadFailure} onRetry={() => loadWorkspace()} />
             ) : (
               <WorkQueue
                 items={actionItems}
                 loading={queueLoading}
-                emptyPresentation="success"
+                emptyPresentation={unavailable ? 'empty' : 'success'}
                 error=""
                 onRetry={() => loadWorkspace()}
                 onPrimaryAction={onPrimaryAction}
-                emptyTitle="You're all caught up"
+                emptyTitle={unavailable ? 'Nothing else was found' : "You're all caught up"}
                 emptyBody="Approvals, assigned incidents, handovers, failed requests, and coverage gaps show up here."
               />
             )}
           </section>
 
           <div className="ops-scores__meta">
-            <span>Current state · {envLabel}</span>
-            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} />
+            <h2 className="ops-scores__title">Gaps to fix</h2>
+            <span>{allProjects ? 'All projects' : 'This project'} · {envLabel}</span>
           </div>
-          <section className="ops-scores" aria-label="Operational scorecards" aria-busy={loading}>
-            <Link href={scoped('/incidents?mine=1')} className="ops-score ops-score--mint">
-              <span>My open incidents</span>
-              <strong>{loading ? '—' : countText(incidentCount)}</strong>
-              <small>{loading ? 'Loading…' : loadFailure ? 'Could not load' : 'Assigned to you'}</small>
-            </Link>
-            <Link href={`${scoped('/my-work')}#waiting-on-you`} className="ops-score ops-score--lilac">
-              <span>Waiting on you</span>
-              <strong>{queueLoading ? '—' : countText(waitingOnYouCount)}</strong>
-              <small>
-                {queueLoading
-                  ? 'Loading…'
-                  : loadFailure
-                    ? 'Could not load'
-                    : 'Tickets, changes, and incidents'}
-              </small>
-            </Link>
-            <Link href={scoped('/services')} className="ops-score ops-score--blue">
-              <span>Registered services</span>
-              <strong>{loading ? '—' : serviceCount === null ? 'Unknown' : serviceCount}</strong>
-              <small>
-                {loading
-                  ? 'Loading…'
-                  : serviceCount === null
-                    ? 'Could not load'
-                    : 'Catalog total'}
-              </small>
-            </Link>
-            <Link
-              href={scoped('/security/findings')}
-              className={`ops-score ops-score--peach${loading || platformFlags.hasScans ? '' : ' ops-score--disconnected'}`}
-            >
-              <span>Scan coverage</span>
-              <strong>{loading ? '—' : platformFlags.hasScans ? 'Connected' : 'Not connected'}</strong>
-              <small>
-                {loading
-                  ? 'Loading…'
-                  : platformFlags.hasScans
-                    ? 'Scanner reporting'
-                    : 'Connect a scanner to begin'}
-              </small>
-            </Link>
+          <section className="ops-scores" aria-label="Gaps to fix" aria-busy={loading}>
+            {gaps.map((gap) => (
+              <Link
+                key={gap.key}
+                href={scoped(gap.href)}
+                className={`ops-score${!loading && gap.count === null ? ' ops-score--disconnected' : ''}${!loading && gap.count ? ' ops-score--peach' : ''}`}
+              >
+                <span>{gap.label}</span>
+                <strong>{loading ? '—' : gap.count === null ? 'Unknown' : gap.count}</strong>
+                <small>{loading ? 'Loading…' : gap.detail}</small>
+              </Link>
+            ))}
           </section>
 
           {loading || !setupComplete ? (
-            <details className="ops-card ops-card--setup-compact" aria-label="Platform setup">
-              <summary>
-                Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
-                <ScopedLink href="/getting-started" className="btn btn-secondary btn-sm" onClick={(event) => event.stopPropagation()}>
-                  Open setup guide
-                </ScopedLink>
-              </summary>
-              <ol className="ops-setup">
-                {platformSteps.map((step) => (
-                  <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>
-                    <ScopedLink href={step.href}>{step.label}</ScopedLink>
-                    <small>{loading ? 'Checking…' : step.done ? 'Done' : step.detail}</small>
-                  </li>
-                ))}
-              </ol>
-            </details>
+            <div className="ops-card ops-card--setup-compact">
+              <details aria-label="Platform setup">
+                <summary>
+                  Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
+                </summary>
+                <ol className="ops-setup">
+                  {platformSteps.map((step) => (
+                    <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>
+                      <ScopedLink href={step.href}>{step.label}</ScopedLink>
+                      <small>{loading ? 'Checking…' : step.done ? 'Done' : step.detail}</small>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+              <ScopedLink href="/getting-started" className="btn btn-secondary btn-sm">
+                Open setup guide
+              </ScopedLink>
+            </div>
           ) : null}
-
-          <section className="ops-actions" aria-label="Quick actions">
-            <Link href={scoped('/incidents/new')} className="ops-action ops-action--mint">
-              <span>Raise an incident</span>
-              <small>Describe the impact</small>
-            </Link>
-            <Link href={scoped('/changes/new')} className="ops-action ops-action--blue">
-              <span>Create a change</span>
-              <small>From a PR or planned window</small>
-            </Link>
-            <Link href={scoped('/changes?mine=1&awaiting=1')} className="ops-action ops-action--lilac">
-              <span>Review a change</span>
-              <small>Change requests only</small>
-            </Link>
-          </section>
 
           {serviceCount === 0 && !loading && !loadFailure ? (
             <section className="ops-card">

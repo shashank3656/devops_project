@@ -34,6 +34,7 @@ type serviceMapEntry struct {
 	ScheduleMinutes     int     `json:"schedule_minutes,omitempty"`
 	LastAvailabilityBPS *int    `json:"last_availability_bps,omitempty"`
 	LastSLIState        string  `json:"last_sli_state,omitempty"`
+	HasSLO              *bool   `json:"has_slo,omitempty"`
 	// Governance (service_dependencies.go). Pointers/nil slice mean "not supplied" on writes.
 	AutoRollback            *bool    `json:"auto_rollback,omitempty"`
 	AutoRollbackNonprodOnly *bool    `json:"auto_rollback_nonprod_only,omitempty"`
@@ -624,13 +625,26 @@ func devopsServiceMapHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		monitored := requestMonitoredInventory(r)
 		if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("view")), "summary") {
-			folders, total, incomplete, setup, err := listServiceMapSummary(projectID, visibleIDs, !seeAll, monitored)
+			var (
+				folders           []serviceFolderCount
+				total, incomplete int
+				setup             *serviceMapEntry
+				gaps              []overviewGap
+			)
+			runParallel(2,
+				func() {
+					folders, total, incomplete, setup, err = listServiceMapSummary(projectID, visibleIDs, !seeAll, monitored)
+				},
+				func() {
+					gaps = loadOverviewGaps(overviewScope{ProjectID: projectID, Environment: r.URL.Query().Get("environment"), Visible: visibleIDs, Restrict: !seeAll})
+				},
+			)
 			if err != nil {
 				writeAPIError(w, r, http.StatusInternalServerError, "failed to list services", err)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"folders": folders, "total": total, "incomplete": incomplete, "setup": setup, "status": "ok"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"folders": folders, "total": total, "incomplete": incomplete, "setup": setup, "gaps": gaps, "status": "ok"})
 			return
 		}
 		if strings.TrimSpace(r.URL.Query().Get("limit")) != "" {
@@ -672,6 +686,7 @@ func devopsServiceMapHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to list services", err)
 			return
 		}
+		attachServiceSLOFlags(items)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"services": items, "status": "ok"})
 	case "POST":

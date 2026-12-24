@@ -353,6 +353,10 @@ func handleIncidentImprovementActions(w http.ResponseWriter, r *http.Request, ac
 			writeAPIError(w, r, http.StatusBadRequest, "invalid payload", err)
 			return
 		}
+		if existing, findErr := getIncidentImprovementAction(id); findErr != nil || existing == nil || existing.IncidentID != incidentID {
+			writeAPIError(w, r, http.StatusNotFound, "That improvement action was not found on this incident.", nil)
+			return
+		}
 		var due *time.Time
 		if strings.TrimSpace(body.DueAt) != "" {
 			parsed, err := parseImprovementDue(body.DueAt)

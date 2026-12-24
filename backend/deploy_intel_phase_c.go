@@ -56,7 +56,7 @@ func evaluateHighRiskMergeContext(req *PRRequest) highRiskMergeGateResult {
 	if req == nil || req.ID <= 0 {
 		return result
 	}
-	ev, err := latestHighRiskMergeForRequest(req.ID, 14*24*time.Hour)
+	ev, err := lookupLatestMerge(req.ID, req, 14*24*time.Hour, true)
 	if err != nil || ev == nil {
 		return result
 	}
@@ -129,8 +129,10 @@ func writeHighRiskMergeAckRequired(w http.ResponseWriter, gate highRiskMergeGate
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
+const latestMergeWindow = 365 * 24 * time.Hour
+
 func latestMergeForRequest(requestID int) (*repoDeployEvent, error) {
-	return lookupLatestMergeForRequest(requestID, 365*24*time.Hour, false)
+	return lookupLatestMergeForRequest(requestID, latestMergeWindow, false)
 }
 
 func changeBriefFromPromotionGate(gate *promotionGateDecision) *deployIntelChangeBrief {

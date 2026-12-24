@@ -555,6 +555,8 @@ func workspaceEnvironmentFreezeQueue(portal string, viewerID int) []workspaceQue
 			Action:      "Catalog",
 			Tone:        "danger",
 			Environment: row.Name,
+			Rank:        workspaceRankHigh,
+			Reason:      "Releases to " + row.Name + " are blocked while it is active.",
 		})
 		if len(items) >= 6 {
 			break

@@ -92,7 +92,7 @@ Profile edit blocks (password, notification prefs, 2FA, API keys) use shared `Po
 | Home | `/home` | Attention dashboard from `GET /api/me/workspace`: needs my action (manager approvals, assigned tickets/incidents), failed or blocked deliveries, recent operations, and environments I own. Row click opens the existing detail. Loading, empty, and error + retry are all shown. |
 | Notifications | header + `/notifications` | `GET /api/me/notifications` (optional `since=` for badge). `POST` marks read. |
 | Command palette / search | header | `GET /api/search?q=` across requests, projects, templates. |
-| Copilot | support hub | `POST /api/copilot` for in-app help. On Cost analysis pages the same hub opens as the **Cost analysis assistant**. |
+| Assistant | **Ask about this incident / change / request**, and Help and support | Answers about the open record, follow-ups included, with a link to the record behind every statement. On Cost analysis pages the same panel opens as the **Cost analysis assistant**. |
 
 ### Infrastructure requests
 
@@ -183,7 +183,7 @@ Primary nav: Home, Requests, **ITSM**, then (managers only) Deployments, Kuberne
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Home | `/dashboard` | Attention dashboard from `GET /api/devops/workspace`: needs my action, failed or blocked deliveries (including failed CHGs), recent operations, and environments I own. Freeze and on-call stay in the aside. Loading, empty, and error + retry are shown. |
+| Home | `/dashboard` | One action list from `GET /api/devops/workspace`: approvals, incidents, handovers, changes, and failed deliveries, each with a plain reason. Highest risk comes first, then the nearest deadline, then the oldest. Below it, gaps to fix (services with no owner or SLO, certificates expiring, projects with no cost data) come from `GET /api/devops/services?view=summary`. A gap that could not be checked shows Unknown. |
 | My tickets | `/tickets` | `GET /api/devops/tickets` — tickets assigned to the current user. |
 | Request list / actions | `/tickets` + inspector | `GET /api/devops/requests` (filters: id, team, cloud, status, requester, at_risk). Inspector shows **delivery** (pipeline/SHA/promote) plus plan/policy/cost checks. `POST /api/devops/requests/:id/approve` or `/reject`. Bulk approve/reject. Approve opens the GitOps PR. |
 | Workload | `/workload` | `GET /api/devops/workload`. Open / in-progress / completed-this-week by team and person. Manager only. |
@@ -194,7 +194,7 @@ Primary nav: Home, Requests, **ITSM**, then (managers only) Deployments, Kuberne
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Approvals | `/approval-center` | `GET /api/devops/approval-queue`. The list is sorted by risk, then due date. The selected request shows its plan, policy, cost, conflicts, runbook, and similar releases beside the decision. Risk comes from written rules, and missing evidence shows as Unknown. |
+| Approvals | `/approval-center` | `GET /api/devops/approval-queue`. The list is sorted by risk, then due date. The selected request shows its plan, policy, cost, conflicts, runbook, and similar releases beside the decision. Risk comes from written rules, and missing evidence shows as Unknown. A short review brief follows the evidence; it never says what to decide. |
 | Promotion history | `/gate-approvals` | `GET /api/devops/deployment-gate-approvals`. Past gate decisions, including high-risk merge acknowledgements. |
 | Promotion rules | `/gate-policies`, `/gate-policies/[id]` | Who must sign for which env / risk. Used by promotions and deploy-intel. |
 | Approval timing | `/approval-sla` | `GET /api/devops/approval-sla`. How long tickets sit in each queue. |
@@ -354,8 +354,8 @@ Service desk links incidents, changes, and problems. The record pages are facts 
 | --- | --- | --- |
 | Open incidents | `/incidents` | `GET /api/devops/incidents`. Priority P1–P4, ServiceNow states, assignment group vs assignee, and response/resolve SLA clocks. |
 | New incident | `/incidents/new` | `POST /api/devops/incidents`. Caller, category/subcategory, optional parent INC, impact × urgency, work note vs customer comment. |
-| Edit / assign | `/incidents/[id]/edit` | `PATCH /api/devops/incidents/:id`. SLA clocks, journal, S3 document upload, child incidents, major-incident conference. The first time it becomes major, Slack is posted and today’s on-call roster is paged. |
-| Incident workspace | `/incident-workspace` | Shared notes while an INC is major. |
+| One incident | `/incidents/[id]` | **Where things stand** (known, suspected, not known yet), summary, recent changes with **Link as cause** and **Not the cause**, timeline and notes, owner, on-call, targets, bridge and runbooks on one page. Each field is edited in place (`PATCH /api/devops/incidents/:id/fields`) and never overwrites a newer value. The review and improvement actions open once it is resolved. The first time it becomes major, Slack is posted and today’s on-call roster is paged. |
+| Incident reviews | `/incident-workspace` | Every review by project and state. Opens the review on the incident. |
 | Problems | `/problems`, `/problems/new`, `/problems/[id]` | Search and state filter on the list. Known error is a checkbox on the record. Recurring alerts still open a problem after three hits. Documents upload to the Incidents S3 bucket. |
 | Knowledge | `/knowledge`, `/knowledge/[id]` | Publish a KB article once the problem is a known error or has a workaround (`POST /api/devops/problems/:id/knowledge`). |
 
@@ -409,6 +409,7 @@ See **Kubernetes workspace (NF-02)** above for navigation and secure onboarding.
 | Secrets / expiry | `/credential-audit` | Audit of cloud keys + expiry actions. |
 | Request templates | `/templates`… | Same catalog as Admin; DevOps can author too. |
 | Alerts settings | `/notification-settings` | Slack/email routing. |
+| Assistant | `/assistant-settings` | Written answers on or off, hourly limit, weekly use and ratings. |
 | Retries | `/retry-center` | Failed outbound webhook / notify retries. |
 | Approval notify analytics | `/approval-notification-analytics` | Who was paged, who responded. |
 | Freezes | Operations | `GET/POST /api/devops/freezes`. |
@@ -493,9 +494,11 @@ DevOps **Policies** stores lightweight Rego `deny` rules (`target=change` or `re
 ## W4 — Act, with citations
 
 ### Grounded assistant
-`POST /api/copilot` retrieves CHGs, INCs, and runbooks first. The reply names those IDs. If a linked change has `previous_sha`, it suggests that recovery. It will not apply Terraform, Helm, or cluster changes. The Support hub shows citation links. Answers use only records the signed-in user may open, whatever `portal` value the browser sends. Portal admins see every project.
+The assistant uses the record open on the page, remembers what was asked before it, and links every statement to its record. Access is checked again for every question. What the records do not hold is listed as **Not known**, and a cause nobody confirmed reads "Suspected, not confirmed". It never approves, closes, changes or applies anything.
 
-Questions about cost, spend, anomalies, savings, rightsizing, forecasts, unallocated cost, operating bill, Kubernetes capacity, or a `CALC-COST` ID also retrieve stored Cost calculations for the signed-in user. If no catalog record matches, the assistant asks for a CHG, INC, CALC-COST, service, or SHA.
+Without a written answer (no model key, turned off, over the limit, slow or failing model) it shows the matching records and says why. People can mark an answer **Useful** or **Not right**. DevOps managers have an off switch, an hourly limit per person, and weekly use and ratings on `/assistant-settings`.
+
+Questions about cost also use stored Cost calculations. See [AI_ASSISTANT.md](./AI_ASSISTANT.md) for the checks behind each answer and how they are measured.
 
 ### Cost analysis and the AI assistant
 
@@ -518,7 +521,7 @@ Incomplete billing stays **Unknown**. It is never shown as `$0`. Refreshing a pa
 
 #### Cost analysis assistant
 
-The AI buttons open the Support hub with the title **Cost analysis assistant** and the subtitle “Billed scope, period, source evidence, and stored calculations.” The browser sends `POST /api/copilot` with `context.cost_analysis` and `context.cost_context`. The context includes the selected period, basis, coverage, and the labelled CUR 2.0 source.
+The AI buttons open the assistant panel with the title **Cost analysis assistant** and the subtitle “Billed scope, period, source evidence, and stored calculations.” The browser sends `POST /api/copilot` with `context.cost_analysis` and `context.cost_context`. The context includes the selected period, basis, coverage, and the labelled CUR 2.0 source.
 
 On `/cost` and its subpages, the suggested questions are **Why is spend Unknown?** and **Why is coverage incomplete?**
 

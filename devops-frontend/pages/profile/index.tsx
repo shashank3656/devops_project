@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import MenuChoice from '../../components/MenuChoice';
 import ProfileGate from '../../components/ProfileGate';
 import { PortalProfileSettings } from '@infragate/ui';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -60,6 +61,8 @@ export default function DevOpsProfilePage() {
                 <small>Create and revoke programmatic keys.</small>
               </Link>
             </div>
+
+            <MenuChoice />
 
             <section className="portal-grid">
               <article className="portal-surface">

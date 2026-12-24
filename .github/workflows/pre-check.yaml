@@ -124,14 +124,24 @@ jobs:
           echo "govet_exit=$EXIT_CODE" >> $GITHUB_OUTPUT
           exit 0
 
+      # The runner image ships Postgres. A throwaway database proves the save rules with real locks.
+      - name: Start a test database
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "CREATE USER ci WITH PASSWORD 'ci'" -c "CREATE DATABASE ci OWNER ci"
+
       - name: Run Go unit tests
         id: gotest
         working-directory: ./backend
+        env:
+          TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/ci?sslmode=disable
+          ASSISTANT_EVAL_REPORT: assistant-eval.md
         run: |
           set +e
           make test 2>&1 | tee gotest-output.txt
           EXIT_CODE=${PIPESTATUS[0]}
           echo "gotest_exit=$EXIT_CODE" >> $GITHUB_OUTPUT
+          cat assistant-eval.md >> "$GITHUB_STEP_SUMMARY" || true
           exit 0
 
       - name: Set Lint Status
@@ -184,6 +194,61 @@ jobs:
           echo "Lint checks failed."
           echo "${{ steps.set-status.outputs.details }}"
           exit 1
+
+  # ─────────────────────────────────────────────
+  # The built portal in a real browser, with sample data only
+  # ─────────────────────────────────────────────
+  portal-pages:
+    name: ♿ Page Checks
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'feature/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ./devops-frontend
+    env:
+      A11Y_SHOTS: ${{ github.workspace }}/page-shots
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm install --no-save --no-audit --no-fund axe-core@^4.10.3 playwright-core@^1.49.0
+
+      - name: Build the portal
+        run: npm run build
+
+      # Chrome is part of the runner image.
+      - name: Check accessibility in light and dark
+        run: npm run a11y:pages
+
+      - name: Work an incident on one page
+        if: always()
+        run: npm run check:incident
+
+      - name: Ask the assistant about a record
+        if: always()
+        run: npm run check:assistant
+
+      - name: Use the drafts and describe a request
+        if: always()
+        run: npm run check:drafts
+
+      - name: Upload page pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-shots
+          path: page-shots
 
   # ─────────────────────────────────────────────
   # JOB 2: SEMGREP

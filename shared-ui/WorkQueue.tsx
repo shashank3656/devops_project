@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { canActFromQueue, queueActionLabel } from './queueActions';
+import { canActFromQueue, compareRankedItems, queueActionLabel } from './queueActions';
 import RelativeTime from './RelativeTime';
 import type { QueueItem, Tone } from './types';
 
@@ -62,6 +62,7 @@ function sevRank(item: QueueItem): number {
 }
 
 export function sortQueueByUrgency(items: QueueItem[]): QueueItem[] {
+  if (items.some((item) => item.rank)) return [...items].sort(compareRankedItems);
   return [...items].sort((a, b) => {
     const kindA = URGENCY_RANK[String(a.kind || '').toLowerCase()] ?? 50;
     const kindB = URGENCY_RANK[String(b.kind || '').toLowerCase()] ?? 50;
@@ -157,6 +158,7 @@ export default function WorkQueue({
               <span className={`ig-badge ig-badge--${tone}`}>{(item.kind && KIND_LABELS[item.kind]) || 'Update'}</span>
               <Link href={item.href} className="ig-home-queue__body">
                 <span className="ig-home-queue__title">{item.title}</span>
+                {item.reason ? <span className="ig-home-queue__reason">{item.reason}</span> : null}
                 <span className="ig-home-queue__meta">{item.meta}</span>
               </Link>
               <span className="ig-home-queue__ref">

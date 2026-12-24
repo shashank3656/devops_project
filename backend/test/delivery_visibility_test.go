@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestClassifyRequestPipelineFailedCI(t *testing.T) {
@@ -61,5 +62,32 @@ func TestObservedDeploymentIsVerification(t *testing.T) {
 	req := &PRRequest{ID: 1, Env: "dev", ProjectID: &projectID}
 	if !requestHasVerificationEvidence(req) {
 		t.Fatal("an observed successful deployment should count as verification")
+	}
+}
+
+func TestRequestDeliveryVisibilityUsesTheRecordsItIsGiven(t *testing.T) {
+	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	req := &PRRequest{ID: 9, Env: "dev", Status: "in_progress"}
+	merge := &repoDeployEvent{PRURL: "https://github.com/acme/app/pull/4"}
+	got := requestDeliveryVisibility(req, true, merge, requestDeliveryRecords{
+		ciStatus: "success", ciAt: &at, promoteState: "Promoted from request #3",
+		change:       &changeRequestRecord{SHA: "abc123", Repo: "acme/app"},
+		verification: ResourceVerificationView{Recorded: true, Result: "succeeded"},
+	})
+	if got.UpdatedAt != "2026-12-24T10:00:00Z" || got.PRURL != merge.PRURL || got.LastSHA != "abc123" || got.Repo != "acme/app" {
+		t.Fatalf("delivery = %+v", got)
+	}
+	if got.PromoteState != "Promoted from request #3" || !got.Verification.Recorded || got.DeployIntelHref == "" {
+		t.Fatalf("delivery = %+v", got)
+	}
+}
+
+func TestOperatorAuditNeedsProjectsOnlyForProjectRows(t *testing.T) {
+	none, project := 0, 4
+	if operatorAuditNeedsProjects(nil) || operatorAuditNeedsProjects([]operatorAuditRow{{}, {ProjectID: &none}}) {
+		t.Fatal("rows with no project need no access check")
+	}
+	if !operatorAuditNeedsProjects([]operatorAuditRow{{}, {ProjectID: &project}}) {
+		t.Fatal("a row with a project must be checked")
 	}
 }

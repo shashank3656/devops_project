@@ -363,7 +363,7 @@ export default function Service360({
           <ul className="request-timeline">
             {incidents.map((item) => (
               <li key={item.id}>
-                <strong><Link href={`/incidents/${item.id}/edit`}>{item.incident_number || recordReference('INC', item.id)}</Link></strong>
+                <strong><Link href={`/incidents/${item.id}`}>{item.incident_number || recordReference('INC', item.id)}</Link></strong>
                 <span>{item.summary || 'Incident'} · {item.environment || 'Unknown'} · {(item.status || 'unknown').replaceAll('_', ' ')}</span>
                 <small>{item.suspected_change_number ? `Suspected change ${item.suspected_change_number}. This is not a confirmed cause.` : 'No suspected change is linked.'}</small>
               </li>

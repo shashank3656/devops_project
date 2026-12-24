@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+/**
+ * Accessibility check of the real, built pages (SHA-72). Each page is opened in light and dark
+ * with sample data. Any serious or critical fault fails the build.
+ */
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { openPortal, startPortal, SITE } from './portal-browser.mjs';
+
+const axe = createRequire(import.meta.url)('axe-core');
+// A fault that cannot be fixed yet goes here with the Linear issue that will fix it.
+const KNOWN = [
+  // { page: 'overview', rule: 'color-contrast', issue: 'SHA-00' },
+];
+const SHOTS = process.env.A11Y_SHOTS || '';
+
+const PAGES = [
+  { name: 'sign-in', path: '/login', ready: 'Check the work', signedIn: false },
+  { name: 'overview', path: '/dashboard', ready: 'Since you were last here' },
+  { name: 'approvals', path: '/approval-center?id=41', ready: 'Worth asking' },
+  { name: 'requests', path: '/tickets', ready: 'sample-queue' },
+  { name: 'incident', path: '/incidents/4', ready: 'What is suspected' },
+  { name: 'change', path: '/changes/7', ready: 'Raise checkout pool size' },
+  { name: 'handover', path: '/on-call/handovers/5', ready: 'Risks for the next shift' },
+  { name: 'knowledge-draft', path: '/knowledge/3', ready: 'Drafted from the incident records' },
+  { name: 'incident-review', path: '/incidents/4#review', ready: 'What slowed people down' },
+  {
+    name: 'request-described',
+    path: '/requests/new',
+    ready: 'Describe what you need',
+    then: async (page) => {
+      await page.getByLabel('Describe what you need in your own words').fill('an urgent database for customer invoices');
+      await page.getByRole('button', { name: 'Fill in the form' }).click();
+      await page.getByText('Still needed from you').waitFor();
+    },
+  },
+  { name: 'shared-parts', path: '/ui-parts', ready: 'Evidence card' },
+  {
+    name: 'shared-dialog',
+    path: '/ui-parts',
+    ready: 'Evidence card',
+    then: async (page) => {
+      await page.getByRole('button', { name: 'Open the dialog' }).click();
+      await page.getByRole('dialog').getByText('Nothing is removed').waitFor();
+    },
+  },
+  { name: 'incident-list', path: '/incidents', ready: 'Checkout is slow' },
+  { name: 'incident-new', path: '/incidents/new', ready: 'Affected scope' },
+  { name: 'work-menu', path: '/changes', ready: 'Change calendar', menu: 'work' },
+  { name: 'work-menu-settings', path: '/assistant-settings', ready: 'Alert analytics', menu: 'work' },
+  { name: 'settings', path: '/profile', ready: 'Use the menu grouped by work' },
+  { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
+  {
+    name: 'assistant-answer',
+    path: '/incidents/4',
+    ready: 'Error rate is rising.',
+    then: async (page) => {
+      await page.getByRole('button', { name: 'Ask about this incident' }).click();
+      await page.getByRole('button', { name: 'Why did this start?' }).click();
+      await page.getByText('Suspected, not confirmed: the checkout pool').waitFor();
+      await page.getByRole('textbox', { name: 'Your question' }).fill('Who approved it?');
+      await page.keyboard.press('Enter');
+      await page.getByText('No rollback step is recorded').waitFor();
+      await page.getByRole('dialog').getByRole('button', { name: 'Not right' }).last().click();
+      await page.getByRole('textbox', { name: 'What was wrong?' }).waitFor();
+    },
+  },
+  {
+    name: 'assistant',
+    path: '/dashboard',
+    ready: 'Approve sample-queue',
+    then: async (page) => {
+      await page.getByRole('button', { name: 'Help & guides' }).first().click();
+      const docs = page.getByRole('tab', { selected: true });
+      await docs.focus();
+      const before = await docs.textContent();
+      await page.keyboard.press('ArrowLeft');
+      const after = await page.getByRole('tab', { selected: true }).textContent();
+      if (before === after) throw new Error('The arrow keys did not move between the assistant tabs.');
+    },
+  },
+];
+
+async function check(browser, target, theme) {
+  const { page, state, close } = await openPortal(browser, { theme, menu: target.menu, signedIn: target.signedIn !== false });
+  const problems = [];
+  try {
+    await page.goto(`${SITE}${target.path}`);
+    await page.getByText(target.ready).first().waitFor({ timeout: 20000 });
+    if (target.then) await target.then(page);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(400);
+    // Evaluated by the browser tools, so the page's own content policy stays on.
+    await page.evaluate(axe.source);
+    const found = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }));
+    for (const fault of found.violations) {
+      if (fault.impact !== 'serious' && fault.impact !== 'critical') continue;
+      const known = KNOWN.find((item) => item.page === target.name && item.rule === fault.id);
+      const line = `${fault.id}: ${fault.help}\n${fault.nodes.slice(0, 40).map((node) => `      ${node.target.join(' ')}\n        ${(node.any[0] || node.all[0] || node.none[0])?.message || ''}`).join('\n')}`;
+      if (known) console.log(`  known (${known.issue}) ${line}`);
+      else problems.push(line);
+    }
+  } catch (error) {
+    problems.push(`the page could not be checked: ${error.message}`);
+  }
+  if (state.errors.length) problems.push(`the page failed: ${state.errors.join('; ')}`);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${target.name}-${theme}.png`, fullPage: true }).catch(() => {});
+  if (state.unknown.size) console.log(`  [${target.name}] no sample for ${[...state.unknown].join(', ')}`);
+  await close();
+  return problems;
+}
+
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const { browser, stop } = await startPortal();
+let failed = 0;
+try {
+  for (const target of PAGES) {
+    const results = await Promise.all(['light', 'dark'].map((theme) => check(browser, target, theme)));
+    results.forEach((problems, index) => {
+      const theme = ['light', 'dark'][index];
+      if (!problems.length) console.log(`[a11y] ${target.name} (${theme}): ok`);
+      else {
+        failed += 1;
+        console.error(`[a11y] ${target.name} (${theme}): ${problems.length} to fix`);
+        for (const problem of problems) console.error(`    - ${problem}`);
+      }
+    });
+  }
+} finally {
+  await stop();
+}
+process.exit(failed ? 1 : 0);

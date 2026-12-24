@@ -96,7 +96,9 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/golden-paths` | user | — | Suggested request paths. |
 | GET | `/api/cost-guardrail` | user | query | Whether the filled form exceeds policy. |
 | POST | `/api/cost-estimate` | user | request-shaped body | Estimated monthly cost. |
-| POST | `/api/copilot` | signed-in | `{ query, path, title, portal, context }` | Grounded reply with `citations[]` and optional `rollback`. Refuses apply. Cost questions and the Cost analysis assistant add `cost_calculation` citations for stored `CALC-COST` IDs. The assistant sends `context.cost_analysis` and `context.cost_context`. Context is sanitized before a model call. |
+| POST | `/api/copilot` | signed-in | `{ query, record?: {kind,id}, history?: [{question, records}], path, title, portal, context }` | `statements[]` with citations, `unknowns[]`, `mode`, `notice`, `answer_id`. Access to every record is checked again for each question. Refuses to act. See [AI_ASSISTANT.md](./AI_ASSISTANT.md#response). |
+| POST | `/api/copilot/brief` | signed-in, record access | `{ record: {kind: incident\|request\|review\|handover\|overview, id}, version? }` | `sections[]` of cited statements, `question` (requests), `written`, `notice`, `updated_at`, `version`, `plan_hash`, `answer_id`. `{ unchanged: true }` when `version` is still current. 404 when the caller cannot open the record. |
+| POST | `/api/copilot/feedback` | signed-in, own answer | `{ answer_id, rating: useful\|not_right, reason? }` | 404 for someone else's answer. |
 | GET | `/api/templates` | user | — | Published templates. |
 | GET | `/api/templates/:id` | user | — | Template detail / schema. |
 | GET | `/api/logs/cloud` | user | `?cloud=` | Cloud activity for the user's work. |
@@ -216,7 +218,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | Method | Path | Auth | Query / body | What it does |
 | --- | --- | --- | --- | --- |
 | GET | `/api/devops/me` | devops | — | User + devops profile (`is_manager`). |
-| GET | `/api/devops/workspace` | devops | — | Attention Home: `needs_you`, `failed`, `pipeline`, `activity`. |
+| GET | `/api/devops/workspace` | devops | `project_id`, `environment` | Overview for visible projects: `needs_you`, `failed`, `pipeline`, `activity`. Each item has a `reason`, a `rank` (1 is highest) and a `due_at` when it has a deadline. `unavailable` names sources that failed to load. 404 for a project the caller cannot see. |
 | GET | `/api/devops/my-teams` | devops | — | Teams this DevOps user belongs to. |
 | POST | `/api/devops/teams/:id/members` | manager | `{ user_id }` | Add a DevOps teammate. |
 | GET | `/api/devops/users` | manager | — | DevOps users (workload filter). |
@@ -335,14 +337,21 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | POST | `/api/devops/incidents` | manager | `{ title, severity, source, request_id, caller_user_id, category, subcategory, parent_incident_id, … }` | Manual INC. `request_id` optional. Sets P1–P4 SLA clocks. |
 | GET | `/api/devops/incidents/:id` | manager | — | Incident plus `rollback`, `review`, `postmortem`, `journal`, children, SLA, and `can_update` for the caller. |
 | PATCH | `/api/devops/incidents/:id` | manager | status / owner / catalogs / conference | Update. In Progress meets response SLA; Resolved meets resolve SLA. |
+| PATCH | `/api/devops/incidents/:id/fields` | write on the project | `{ changes: { field: { from, to } } }` | Save only the named fields. If a stored value is no longer `from`, nothing is saved and the answer is 409 with `conflicts` and the current `incident`. Finishing states are refused here. |
+| POST | `/api/devops/incidents/:id/acknowledge` | write on the project | — | Acknowledge. 409 once the incident is finished. |
+| POST | `/api/devops/incidents/:id/silence` | write on the project | `{ minutes }` (1–1440) | Silence the alert behind this incident. |
+| GET | `/api/devops/incidents/:id/context` | read on the project | — | `on_call`, `runbooks`, `gate_approvals`, `rollbacks`, `owners`, the saved `review`, `can_review`, and `unavailable` naming anything that could not be read. |
 | POST | `/api/devops/incidents/:id/resolve` | write on the project | `{ note }` | Resolve. Needs an owner and a recovery note. Refused if already resolved, closed, or cancelled. |
+| GET | `/api/devops/incidents/:id/similar` | read on the project | — | Up to three past resolved incidents that match by rules, with why, recovery note, linked change and minutes to resolve, plus a `known_error` with a workaround when there is one. |
+| POST/DELETE | `/api/devops/incidents/:id/recent-changes/:changeId/not-cause` | write on the project | — | Remember that a change is not the cause and unlink it if it was suspected, or take that back. Rows from `recent-changes` carry `ruled_out`. |
+| POST/DELETE | `/api/devops/incidents/:id/similar/:otherId/not-relevant` | write on the project | — | Hide a match from this incident for everyone, or bring it back. |
 | GET/POST | `/api/devops/incidents/:id/documents` | manager | multipart `file` | List or upload a file to the Incidents S3 bucket. Metadata only in Postgres. |
 | GET/DELETE | `/api/devops/incidents/:id/documents/:docId` | manager | — | Download or remove. Download streams from S3. |
 | GET/POST | `/api/devops/incidents/:id/journal` | manager | `{ kind, body }` | Work note (`work_note`) or customer comment (`comment`). |
 | GET/POST | `/api/devops/incidents/:id/review` | manager | — | Read or generate a PIR draft from the INC timeline. Does not create a new ticket. Completed reviews are left alone. |
 | POST | `/api/devops/incidents/:id/rollback` | manager | — | Record emergency CHG to the linked change `previous_sha`. Does not apply. |
 | GET | `/api/devops/incident-workspace` | devops | — | Shared major-incident notes plus generated `review`. |
-| POST | `/api/devops/incident-workspace` | manager | `{ incident_id, generate: true }` or postmortem fields | Generate a draft or save notes on the same INC. |
+| POST | `/api/devops/incident-workspace` | manager | `{ incident_id, generate: true }` or postmortem fields, optional `expected_updated_at` | Generate a draft or save notes on the same INC. 409 with the latest `postmortem` if someone saved since `expected_updated_at`. |
 | GET | `/api/devops/itsm-catalog` | devops | — | Caller categories and default SLA policy (P1 15m/4h … P4 8h/120h). |
 | GET | `/api/devops/problems` | devops | — | Problem records. |
 | POST | `/api/devops/problems` | manager | problem fields | Create. |
@@ -351,8 +360,12 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | GET/DELETE | `/api/devops/problems/:id/documents/:docId` | manager | — | Download or remove. |
 | POST | `/api/devops/problems/:id/journal` | manager | `{ kind, body }` | Work note or customer comment. |
 | POST | `/api/devops/problems/:id/knowledge` | manager | — | Publish a KB article from a known error. |
-| GET | `/api/devops/knowledge` | devops | — | Knowledge articles. |
+| POST | `/api/devops/incidents/:id/knowledge` | reviewer | — | Draft an article from a finished incident. Returns the same article if there is one. |
+| POST | `/api/requests/describe` | signed-in | `{ text, project_id? }` | Match a description to an approved template and allowed values. Saves nothing. |
+| DELETE | `/api/workspace/away` | signed-in | — | Hide "Since you were last here" until the next time away. |
+| GET | `/api/devops/knowledge` | devops | — | Knowledge articles. One from an incident is listed only for people who can open that incident. |
 | GET | `/api/devops/knowledge/:id` | devops | — | One article. |
+| PATCH | `/api/devops/knowledge/:id` | reviewer | `{ title?, body?, published? }` | Edit, publish or return to draft an article made from an incident. |
 | GET | `/api/devops/runbooks` | devops | — | List. |
 | POST | `/api/devops/runbooks` | manager | `{ title, body, service }` | Create. |
 | GET/PATCH/DELETE | `/api/devops/runbooks/:id` | devops / manager | — | One runbook. |
@@ -533,6 +546,7 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scal
 | GET | `/api/devops/retry-center` | devops | Failed notify / webhook retries. |
 | POST | `/api/devops/retry-center/:id` | manager | Retry one. |
 | GET/PATCH | `/api/devops/notification-settings` | manager | Slack/email routing. |
+| GET/PATCH | `/api/devops/assistant` | manager | `PATCH { enabled, hourly_limit, written_briefs? }`. Written answers and written summaries on or off, hourly limit per person, weekly use and ratings. |
 
 ---
 

@@ -2037,17 +2037,27 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		handleIncidentReviewRoute(w, r, managerID, id)
 		return
 	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "knowledge") {
+		handleIncidentKnowledge(w, r, managerID, *current)
+		return
+	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "acknowledge") {
 		if r.Method != http.MethodPost {
 			writeMethodNotAllowed(w, r)
 			return
 		}
-		if _, err := execContext(`
+		// The state is checked again as it is written, so a stale page cannot reopen a finished incident.
+		result, err := execContext(`
 			UPDATE request_incidents
 			SET status = $2, owner_user_id = COALESCE(owner_user_id, $3), updated_at = CURRENT_TIMESTAMP
-			WHERE id = $1
-		`, id, "acknowledged", managerID); err != nil {
+			WHERE id = $1 AND status NOT IN ('resolved', 'closed', 'cancelled')
+		`, id, "acknowledged", managerID)
+		if err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "could not acknowledge the incident", err)
+			return
+		}
+		if changed, countErr := result.RowsAffected(); countErr == nil && changed == 0 {
+			writeAPIError(w, r, http.StatusConflict, "This incident is already finished. Refresh to see the latest state.", nil)
 			return
 		}
 		item, err := getRequestIncidentByID(id)
@@ -2127,6 +2137,26 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		handleIncidentRecentChanges(w, r, *current)
 		return
 	}
+	if len(parts) > 2 && strings.EqualFold(parts[1], "recent-changes") {
+		handleIncidentNotCause(w, r, subject, *current, parts[2:])
+		return
+	}
+	if len(parts) >= 2 && strings.EqualFold(parts[1], "similar") {
+		handleSimilarIncidents(w, r, subject, *current, parts[2:])
+		return
+	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "context") {
+		handleIncidentContext(w, r, subject, *current)
+		return
+	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "fields") {
+		handleIncidentFields(w, r, subject, *current)
+		return
+	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "silence") {
+		handleIncidentSilence(w, r, managerID, id)
+		return
+	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "link-change") {
 		handleIncidentLinkChange(w, r, managerID, id)
 		return
@@ -2146,23 +2176,31 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" && len(parts) == 1 {
-		item, err := getRequestIncidentByID(id)
-		if err != nil || item == nil {
-			writeAPIError(w, r, http.StatusNotFound, "incident not found", err)
-			return
-		}
-		attachRollbackPlan(item)
-		review, postmortem := incidentReviewPayload(item)
-		journal, _ := listITSMJournal("incident", id)
-		actions, _ := listIncidentImprovementActions(id)
+		base, item := *current, *current
+		var review incidentReviewDraft
+		var postmortem *incidentPostmortemRecord
+		var journal []itsmJournalEntry
+		var actions []incidentImprovementAction
+		var timeline []incidentTimelineEntry
+		var downstream any
+		runParallel(4,
+			func() { attachRollbackPlan(&item) },
+			func() { review, postmortem = incidentReviewPayload(&base) },
+			func() { journal, _ = listITSMJournal("incident", id) },
+			func() { actions, _ = listIncidentImprovementActions(id) },
+			func() {
+				var linkedRequest *PRRequest
+				if base.RequestID > 0 {
+					linkedRequest, _ = GetPRRequestByID(base.RequestID)
+				}
+				timeline = incidentPageTimeline(base, linkedRequest)
+			},
+			func() { downstream = downstreamImpactForService(firstNonEmpty(base.Service, base.RequestService)) },
+		)
 		w.Header().Set("Content-Type", "application/json")
-		var linkedRequest *PRRequest
-		if item.RequestID > 0 {
-			linkedRequest, _ = GetPRRequestByID(item.RequestID)
-		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions,
-			"can_update": incidentInScope(subject, *item, authzWrite),
-			"timeline":   buildIncidentTimeline(*item, linkedRequest), "downstream": downstreamImpactForService(firstNonEmpty(item.Service, item.RequestService)), "status": "ok"})
+			"can_update": incidentInScope(subject, item, authzWrite),
+			"timeline":   timeline, "downstream": downstream, "status": "ok"})
 		return
 	}
 	if r.Method != "PATCH" {

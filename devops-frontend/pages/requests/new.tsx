@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useRef, useState } from 'react';
+import DescribeRequest, { type DescribedField } from '../../components/DescribeRequest';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { serviceLabel, servicesForCloud } from '../../lib/cloudServices';
@@ -44,6 +45,7 @@ export default function NewRequestPage() {
   const submitLock = useRef(false);
   const restoredDraft = useRef(false);
   const envLocked = useRef(false);
+  const leftOpen = useRef({ env: false, cloud: false }); // asked as a question, so no default is filled in
 
   useEffect(() => {
     const headers = sessionAuthHeaders();
@@ -117,6 +119,7 @@ export default function NewRequestPage() {
 
   useEffect(() => {
     if (restoredDraft.current && envLocked.current) return;
+    if (leftOpen.current.env && !env) return;
     if (!projectId) {
       setEnv('');
       setEnvNote('');
@@ -174,7 +177,7 @@ export default function NewRequestPage() {
   }, [router.isReady, router.query.template]);
   useEffect(() => {
     const project = projects.find((item) => String(item.id) === projectId);
-    if (!project) return;
+    if (!project || (leftOpen.current.cloud && !cloud)) return;
     const clouds = project.clouds?.length ? project.clouds : ['aws', 'azure', 'gcp'];
     if (!clouds.some((name) => name.toLowerCase() === cloud.toLowerCase())) {
       setCloud(clouds[0]);
@@ -195,6 +198,23 @@ export default function NewRequestPage() {
   const serviceOptions = projectServices.length ? projectServices : catalog;
   const visibleServices = serviceOptions.filter((item) => item.label.toLowerCase().includes(serviceQuery.trim().toLowerCase()));
   const chosenService = serviceOptions.find((item) => item.id === serviceId);
+
+  function fillFromDescription(fields: DescribedField[]) {
+    const given = Object.fromEntries(fields.map((field) => [field.id, field.value]));
+    setCatalogueKey(given.template || '');
+    setCatalogueValues(Object.fromEntries((catalogueTemplate(given.template || '')?.inputs || []).map((input) => [input.id, given[input.id] || ''])));
+    // What the description leaves out stays empty, so no earlier choice looks like its answer.
+    if (given.project) setProjectId(given.project);
+    envLocked.current = true;
+    leftOpen.current = { env: !given.env, cloud: !given.cloud };
+    setEnv(given.env || '');
+    setEnvNote('');
+    setCloud(given.cloud || '');
+    setServiceQuery('');
+    setServiceId(given.service || '');
+    if (given.priority) setPriority(given.priority);
+    if (given.due) setDueDate(given.due);
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -308,15 +328,16 @@ export default function NewRequestPage() {
           </header>
           {notice ? <div className="alert alert-success" role="status">{notice}</div> : null}
           {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
-          <form className="portal-surface request-form" onSubmit={submit}>
+          <DescribeRequest projectId={projectId} onFill={fillFromDescription} />
+          <form id="request-form" className="portal-surface request-form" onSubmit={submit}>
             <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
             <fieldset className="form-section">
               <legend className="form-section__title">Approved catalogue</legend>
               <p className="form-section__copy">Start from a versioned template, or leave this unset and choose a service below. Raising the request still does not create the resource.</p>
-              <div className="service-360__tabs" role="list">
-                <button type="button" className={catalogueKey === '' ? 'is-selected' : ''} onClick={() => setCatalogueKey('')}>No template</button>
+              <div className="service-360__tabs" role="group" aria-label="Approved catalogue">
+                <button type="button" className={catalogueKey === '' ? 'is-selected' : ''} aria-pressed={catalogueKey === ''} onClick={() => setCatalogueKey('')}>No template</button>
                 {CATALOGUE_TEMPLATES.map((item) => (
-                  <button key={item.key} type="button" className={catalogueKey === item.key ? 'is-selected' : ''} onClick={() => setCatalogueKey(item.key)}>
+                  <button key={item.key} type="button" className={catalogueKey === item.key ? 'is-selected' : ''} aria-pressed={catalogueKey === item.key} onClick={() => setCatalogueKey(item.key)}>
                     {item.name} v{item.version}
                   </button>
                 ))}
@@ -379,6 +400,7 @@ export default function NewRequestPage() {
                 setCloud('');
                 setServiceId('');
                 envLocked.current = false;
+                leftOpen.current = { env: false, cloud: false };
               }}
               required
             >

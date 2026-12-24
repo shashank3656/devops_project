@@ -137,6 +137,7 @@ func workspaceHandoverQueue(projectID string, viewerID int) []workspaceQueueItem
 		title := "On-call handover waiting"
 		action := "Open"
 		tone := "warning"
+		why := workspaceReason{Rank: workspaceRankUnknown, Text: "Your handover has not been submitted."}
 		if strings.EqualFold(state, "draft") && outgoingID == viewerID {
 			title = "Submit handover for " + team
 			action = "Submit"
@@ -144,12 +145,13 @@ func workspaceHandoverQueue(projectID string, viewerID int) []workspaceQueueItem
 			title = "Acknowledge handover for " + team
 			action = "Acknowledge"
 			tone = "danger"
+			why = workspaceReason{Rank: workspaceRankMedium, Text: "The handover is waiting for you to acknowledge it."}
 		} else if strings.EqualFold(state, "draft") {
 			title = "Handover draft for " + team
 		} else {
 			title = "Handover awaiting acknowledgement for " + team
 		}
-		items = append(items, workspaceQueueItem{
+		items = append(items, why.apply(workspaceQueueItem{
 			ID:     fmt.Sprintf("handover-%d", id),
 			Kind:   "handover",
 			Title:  title,
@@ -157,7 +159,7 @@ func workspaceHandoverQueue(projectID string, viewerID int) []workspaceQueueItem
 			Href:   fmt.Sprintf("/on-call/handovers/%d", id),
 			Action: action,
 			Tone:   tone,
-		})
+		}))
 	}
 	return items
 }

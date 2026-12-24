@@ -475,7 +475,7 @@ export default function NewProblemPage() {
                               >
                                 Use incident
                               </button>
-                              <Link href={`/incidents/${item.id}/edit`} className="btn btn-ghost btn-sm">Open</Link>
+                              <Link href={`/incidents/${item.id}`} className="btn btn-ghost btn-sm">Open</Link>
                             </li>
                           ))}
                         </ul>

@@ -876,6 +876,8 @@ func MigrateDatabase() error {
 	_, _ = DB.Exec("CREATE INDEX IF NOT EXISTS idx_incident_postmortems_status ON incident_postmortems(status)")
 	_, _ = DB.Exec("CREATE INDEX IF NOT EXISTS idx_incident_postmortems_follow_up_owner ON incident_postmortems(follow_up_owner_user_id)")
 	_, _ = DB.Exec("CREATE INDEX IF NOT EXISTS idx_incident_postmortems_updated_at ON incident_postmortems(updated_at)")
+	// Incidents opened by an alert have no request, and still need a review.
+	_, _ = DB.Exec("ALTER TABLE incident_postmortems ALTER COLUMN request_id DROP NOT NULL")
 
 	// Migration 42: rollback console operation audit
 	_, _ = DB.Exec(`
@@ -1476,6 +1478,7 @@ func MigrateDatabase() error {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
+	migrateKnowledgeFromIncidents()
 
 	// Migration: cloud resource inventory (BRD-07, AWS-first read model)
 	_, _ = DB.Exec(`
@@ -1583,6 +1586,9 @@ func MigrateDatabase() error {
 	migrateIAMSchema()
 	migrateServiceGovernanceSchema()
 	migrateIncidentTimelineSchema()
+	migrateSimilarIncidentSchema()
+	migrateAssistantSchema()
+	migrateIncidentRuledOutSchema()
 	migrateRequestInventoryLinkSchema()
 	migratePreviewExpirySchema()
 	_, _ = DB.Exec(`ALTER TABLE change_requests ALTER COLUMN status SET DEFAULT 'new'`)
