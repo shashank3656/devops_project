@@ -14332,6 +14332,10 @@ html[data-theme] .alert-switch input.assistant-settings__limit {
   margin: 0 0 12px;
 }
 
+.assistant-settings__save {
+  grid-column: 1 / -1;
+}
+
 .assistant-settings__reasons {
   margin: 0;
   padding-left: 20px;

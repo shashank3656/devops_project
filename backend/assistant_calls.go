@@ -62,6 +62,7 @@ func migrateAssistantSchema() {
 			logSchemaMigrationWarning("assistant", err)
 		}
 	}
+	migrateAssistantBriefs()
 }
 
 func readAssistantSettings() (assistantSettings, error) {

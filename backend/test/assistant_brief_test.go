@@ -94,6 +94,16 @@ func TestApprovalBriefByRules(t *testing.T) {
 	}
 }
 
+func TestApprovalBriefLeavesOutReads(t *testing.T) {
+	facts := *evalSources(briefSubject()).Request(41)
+	facts.Plan.Changes = append(facts.Plan.Changes, planChange{Address: "data.aws_caller_identity.me", Action: "read"})
+	for _, fact := range approvalBriefDraft(facts, nil, time.Now()).Evidence.Facts {
+		if strings.Contains(fact.Text, "aws_caller_identity") {
+			t.Errorf("a read was given as a change: %s", fact.Text)
+		}
+	}
+}
+
 func TestPlanSentenceCounts(t *testing.T) {
 	for want, plan := range map[string]planReview{
 		"The plan makes no changes.": {HasPlan: true, NoChanges: true},
@@ -421,9 +431,8 @@ func TestAssistantBriefEvaluation(t *testing.T) {
 
 func TestBriefStorageAgainstPostgres(t *testing.T) {
 	useTestSchema(t, "assistant_brief_test")
-	migrateAssistantSchema()
 	for range 2 {
-		migrateAssistantBriefs()
+		migrateAssistantSchema()
 	}
 	if settings := loadAssistantSettings(); settings.Briefs {
 		t.Fatal("written summaries must start turned off")

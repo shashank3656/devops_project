@@ -123,7 +123,7 @@ export default function AssistantSettingsPage() {
                   </span>
                   <span className="alert-hint">{validLimit ? 'After this, people see the matching records until the hour has passed. Summaries have the same limit, counted separately.' : 'Enter a whole number from 1 to 500.'}</span>
                 </label>
-                <div>
+                <div className="assistant-settings__save">
                   <button type="submit" className="btn btn-primary" disabled={saving || !validLimit || (enabled === data.settings.enabled && briefs === (data.settings.written_briefs === true) && Number(limit) === data.settings.hourly_limit)}>
                     {saving ? 'Saving...' : 'Save'}
                   </button>

@@ -31,7 +31,7 @@ const request = {
       { key: 'cost', title: 'Cost', state: 'unknown', summary: 'No estimate has been posted.', details: [] },
     ],
   },
-  plan_review: { has_plan: true, add: 0, change: 0, destroy: 1, replace: 0, changes: [{ address: 'aws_sqs_queue.old', action: 'destroy' }], plan_hash: 'plan-1' },
+  plan_review: { has_plan: true, add: 0, change: 0, destroy: 1, destroy_only: 1, replace: 0, changes: [{ address: 'aws_sqs_queue.old', action: 'destroy' }], plan_hash: 'plan-1' },
 };
 const change = {
   id: 7, change_number: 'CHG0000007', project_id: 1, project_name: project.name, project_code: project.code, service: 'checkout', environment: 'prod', title: 'Raise checkout pool size',

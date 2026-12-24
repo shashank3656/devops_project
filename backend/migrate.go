@@ -1587,7 +1587,6 @@ func MigrateDatabase() error {
 	migrateIncidentTimelineSchema()
 	migrateSimilarIncidentSchema()
 	migrateAssistantSchema()
-	migrateAssistantBriefs()
 	migrateIncidentRuledOutSchema()
 	migrateRequestInventoryLinkSchema()
 	migratePreviewExpirySchema()

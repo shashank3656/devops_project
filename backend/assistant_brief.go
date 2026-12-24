@@ -172,7 +172,9 @@ func approvalBriefDraft(facts assistantRequestFacts, changes []changeRequestReco
 		if card.Key == "plan" {
 			evidence.add(cite, "", planSentence(facts.Plan))
 			for _, change := range facts.Plan.Changes[:min(len(facts.Plan.Changes), 16)] {
-				evidence.add(cite, "", "The plan "+planActionWords[change.Action]+" "+assistantText(change.Address)+".")
+				if verb := planActionWords[change.Action]; verb != "" { // reading a value changes nothing
+					evidence.add(cite, "", "The plan "+verb+" "+assistantText(change.Address)+".")
+				}
 			}
 			draft.Known = append(draft.Known, cited(planSentence(facts.Plan), cite))
 			continue
