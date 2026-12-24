@@ -332,8 +332,9 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | GET | `/api/devops/incidents` | manager | `project_id`, `environment`, `status`, `source`, `q` | List + `teams` + `team_members_by_team` + `callers` + `categories` + SLA. |
 | GET | `/api/devops/incidents?mode=preview` | manager | — | Next `incident_number`. |
 | POST | `/api/devops/incidents` | manager | `{ title, severity, source, request_id, caller_user_id, category, subcategory, parent_incident_id, … }` | Manual INC. `request_id` optional. Sets P1–P4 SLA clocks. |
-| GET | `/api/devops/incidents/:id` | manager | — | Incident plus `rollback`, `review`, `postmortem`, `journal`, children, and SLA. |
+| GET | `/api/devops/incidents/:id` | manager | — | Incident plus `rollback`, `review`, `postmortem`, `journal`, children, SLA, and `can_update` for the caller. |
 | PATCH | `/api/devops/incidents/:id` | manager | status / owner / catalogs / conference | Update. In Progress meets response SLA; Resolved meets resolve SLA. |
+| POST | `/api/devops/incidents/:id/resolve` | write on the project | `{ note }` | Resolve. Needs an owner and a recovery note. Refused if already resolved, closed, or cancelled. |
 | GET/POST | `/api/devops/incidents/:id/documents` | manager | multipart `file` | List or upload a file to the Incidents S3 bucket. Metadata only in Postgres. |
 | GET/DELETE | `/api/devops/incidents/:id/documents/:docId` | manager | — | Download or remove. Download streams from S3. |
 | GET/POST | `/api/devops/incidents/:id/journal` | manager | `{ kind, body }` | Work note (`work_note`) or customer comment (`comment`). |
