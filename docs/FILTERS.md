@@ -10,7 +10,7 @@ Before and after the shared filter bar (SHA-93). Every filter that was on a page
 | Service desk | Search, Type, Priority, Owner | Same |
 | Problems | Search, State | Same |
 | Incident reviews | Project, State | Same |
-| My requests | Search, Status | Same |
+| My requests | Search, Status, Priority | Same |
 | My work | Type | Same |
 | Workload | Person, Status | Same |
 | Maintenance | Status | Same |
@@ -40,7 +40,8 @@ Before and after the shared filter bar (SHA-93). Every filter that was on a page
 | Access requests | Status, Environment, Raised by | Same |
 | Credential audit | Cloud, Project, From, To | Same |
 | Webhooks | Use, Project, Status | Same |
-| Users, Teams | Search, Kind, and Team for users | Same |
+| Users | Search, Kind, Can change work | Same |
+| Teams | Search, Kind, Has section | Same |
 | On call | Project, Team, Environment, Owner, Coverage, Timezone | Same |
 | On call: projects, setup | Search | Same |
 | Handovers | Team, State, Waiting for me, Timezone | Same |
