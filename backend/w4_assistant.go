@@ -380,7 +380,7 @@ func answerGroundedCopilot(body copilotRequest, userID int) groundedAnswer {
 	if len(answer.Citations) == 0 {
 		return answer
 	}
-	if reply, ok := callCopilotModel(userID, copilotRequest{
+	if reply, ok := callCopilotModel(copilotSystemPrompt(body, answer.Citations), copilotRequest{
 		Query:  body.Query,
 		Path:   body.Path,
 		Title:  body.Title,
