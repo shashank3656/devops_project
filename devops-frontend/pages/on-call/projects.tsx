@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 
@@ -65,17 +66,24 @@ export default function OnCallProjectsPage() {
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
-          <div className="svc-filters">
-            <label>
-              Search
-              <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project" />
-            </label>
-            {query ? (
-              <div className="svc-filters__actions">
-                <button type="button" className="btn btn-secondary" onClick={() => setQuery('')}>Clear</button>
+          <FilterBar
+            noun="project"
+            count={loading ? null : visible.length}
+            search={{ value: query, onChange: setQuery, placeholder: 'Project' }}
+            old={
+              <div className="svc-filters">
+                <label>
+                  Search
+                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project" />
+                </label>
+                {query ? (
+                  <div className="svc-filters__actions">
+                    <button type="button" className="btn btn-secondary" onClick={() => setQuery('')}>Clear</button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            }
+          />
           {loading ? <div className="empty-state">Loading projects...</div> : null}
           {!loading && !visible.length ? <div className="empty-state">{query ? 'No projects match this search.' : 'No projects are visible for this scope.'}</div> : null}
           {!loading && visible.length ? (

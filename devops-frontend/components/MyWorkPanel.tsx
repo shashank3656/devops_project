@@ -4,6 +4,7 @@ import LinkedJiraWork from './LinkedJiraWork';
 import ScopedLink from './ScopedLink';
 import { statTileValue } from '../lib/statDisplay';
 import {
+  FilterBar,
   DeskError,
   DeskStateChip,
   LoadState,
@@ -544,44 +545,62 @@ export function MyWorkDesk({
           <DeskError message={shownMessage} />
         ) : null}
         {loading || (!loadFailure && (serviceActive || shownWork.items.length > 0)) ? <section className="work-board" aria-label="Waiting on you list">
-          <div className="work-toolbar">
-            <div className="work-kinds" role="group" aria-label="Filter by type">
-              <button type="button" className={selectedKind === '' ? 'is-selected' : ''} onClick={() => onKind('')}>All types</button>
-              {WORK_KINDS.map((item) => {
-                const section = shownPage.sections.find((entry) => entry.kind === item);
-                return (
-                  <button key={item} type="button" className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
-                    {PLAIN_KIND[item]}
-                    {section && section.count > 0 ? <small>{section.count}</small> : null}
-                  </button>
-                );
-              })}
-            </div>
-            {scoped ? (
-              <label className="work-lookup__field">
-                Find one service
-                <input
-                  id="work-service"
-                  className="input"
-                  type="search"
-                  name="service"
-                  aria-label="Find one service"
-                  value={draftService}
-                  autoComplete="off"
-                  placeholder="Example: payments-api"
-                  onChange={(event) => setDraftService(event.target.value)}
-                />
+          <FilterBar
+            noun="item"
+            count={loading || loadFailure ? null : shownWork.total}
+            search={scoped ? { value: draftService, onChange: setDraftService, label: 'Find one service', placeholder: 'Find one service' } : undefined}
+            fields={[
+              { key: 'kind', label: 'Type', value: selectedKind, options: WORK_KINDS.map((item) => ({ value: item, label: PLAIN_KIND[item], count: shownPage.sections.find((entry) => entry.kind === item)?.count })), onChange: (value) => onKind(value as typeof selectedKind) },
+            ]}
+            actions={
+              <label className="filter-bar__sort">
+                Items per page
+                <select className="input" value={pageSize} onChange={(event) => onPageSize(workPageSize(event.target.value))}>
+                  {WORK_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
               </label>
-            ) : null}
-            <label className="work-size">
-              Items per page
-              <select className="input" value={pageSize} onChange={(event) => onPageSize(workPageSize(event.target.value))} aria-label="Rows per page">
-                {WORK_PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>{size}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+            }
+            old={
+              <div className="work-toolbar">
+                <div className="work-kinds" role="group" aria-label="Filter by type">
+                  <button type="button" className={selectedKind === '' ? 'is-selected' : ''} onClick={() => onKind('')}>All types</button>
+                  {WORK_KINDS.map((item) => {
+                    const section = shownPage.sections.find((entry) => entry.kind === item);
+                    return (
+                      <button key={item} type="button" className={selectedKind === item ? 'is-selected' : ''} onClick={() => onKind(item)}>
+                        {PLAIN_KIND[item]}
+                        {section && section.count > 0 ? <small>{section.count}</small> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+                {scoped ? (
+                  <label className="work-lookup__field">
+                    Find one service
+                    <input
+                      id="work-service"
+                      className="input"
+                      type="search"
+                      name="service"
+                      aria-label="Find one service"
+                      value={draftService}
+                      autoComplete="off"
+                      placeholder="Example: payments-api"
+                      onChange={(event) => setDraftService(event.target.value)}
+                    />
+                  </label>
+                ) : null}
+                <label className="work-size">
+                  Items per page
+                  <select className="input" value={pageSize} onChange={(event) => onPageSize(workPageSize(event.target.value))} aria-label="Rows per page">
+                    {WORK_PAGE_SIZES.map((size) => (
+                      <option key={size} value={size}>{size}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            }
+          />
           <DeskError message={serviceMessage} />
           {loading ? <p className="work-empty">Loading work…</p> : null}
           {!loading && !loadFailure && serviceActive && !serviceMessage && shownWork.items.length === 0 ? <p className="work-empty">No work was found for this service.</p> : null}

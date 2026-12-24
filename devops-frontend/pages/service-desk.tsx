@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CopyButton, formatCalendarDate, formatOperationalTime, queryString, useConfirm, useWorkspaceScope } from '@infragate/ui';
+import { FilterBar, options, CopyButton, formatCalendarDate, formatOperationalTime, queryString, useConfirm, useWorkspaceScope } from '@infragate/ui';
 import { productionDetailLines } from '../lib/productionConfirm';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -896,64 +896,78 @@ export default function ServiceDeskPage() {
               ))}
             </div>
 
-            <div className="sd-filters" ref={filtersRef}>
-              <input
-                className="input sd-search"
-                type="search"
-                placeholder="Search tickets…"
-                aria-label="Search tickets"
-                value={query}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  changeView(() => setQuery(value));
-                }}
-              />
-              <select className="input" value={typeFilter} onChange={(event) => { const value = event.target.value; changeView(() => setTypeFilter(value)); }} aria-label="Type">
-                <option value="">All types</option>
-                <option value="incident">Incident</option>
-                <option value="change">Change</option>
-                <option value="problem">Problem</option>
-                <option value="request">Request</option>
-                <option value="access">Access request</option>
-              </select>
-              <select className="input" value={priorityFilter} onChange={(event) => { const value = event.target.value; changeView(() => setPriorityFilter(value)); }} aria-label="Priority">
-                <option value="">All priorities</option>
-                <option value="critical">Critical</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-              </select>
-              <select className="input" value={ownerFilter} onChange={(event) => { const value = event.target.value; changeView(() => setOwnerFilter(value)); }} aria-label="Owner">
-                <option value="">All owners</option>
-                {owners.map((owner) => (
-                  <option key={owner} value={owner}>{owner}</option>
-                ))}
-              </select>
-              <select
-                className="input sd-sort"
-                value={`${sortKey}:${sortDir}`}
-                onChange={(event) => {
-                  const [key, dir] = event.target.value.split(':') as [SortKey, SortDir];
-                  changeView(() => {
-                    setSortKey(key);
-                    setSortDir(dir);
-                  });
-                }}
-                aria-label="Sort"
-              >
-                <option value="created:desc">Newest first</option>
-                <option value="created:asc">Oldest first</option>
-                <option value="priority:desc">Highest priority</option>
-                <option value="status:asc">Status A–Z</option>
-                <option value="owner:asc">Owner A–Z</option>
-                <option value="type:asc">Type A–Z</option>
-              </select>
-              {filtersActive ? (
-                <button type="button" className="btn btn-secondary btn-sm sd-clear" onClick={clearFilters}>
-                  Clear filters
-                </button>
-              ) : null}
-            </div>
+            <FilterBar
+              noun="ticket"
+              count={loading ? null : filtered.length}
+              search={{ value: query, onChange: (value) => changeView(() => setQuery(value)), placeholder: 'Search tickets' }}
+              fields={[
+                { key: 'type', label: 'Type', value: typeFilter, options: [{ value: 'incident', label: 'Incident' }, { value: 'change', label: 'Change' }, { value: 'problem', label: 'Problem' }, { value: 'request', label: 'Request' }, { value: 'access', label: 'Access request' }], onChange: (value) => changeView(() => setTypeFilter(value)) },
+                { key: 'priority', label: 'Priority', value: priorityFilter, options: [{ value: 'critical', label: 'Critical' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' }], onChange: (value) => changeView(() => setPriorityFilter(value)) },
+                { key: 'owner', label: 'Owner', value: ownerFilter, options: options(owners), onChange: (value) => changeView(() => setOwnerFilter(value)) },
+              ]}
+              sort={{ value: `${sortKey}:${sortDir}`, onChange: (value) => { const [key, dir] = value.split(':') as [SortKey, SortDir]; changeView(() => { setSortKey(key); setSortDir(dir); }); }, options: [{ value: 'created:desc', label: 'Newest first' }, { value: 'created:asc', label: 'Oldest first' }, { value: 'priority:desc', label: 'Highest priority' }, { value: 'status:asc', label: 'Status A–Z' }, { value: 'owner:asc', label: 'Owner A–Z' }, { value: 'type:asc', label: 'Type A–Z' }] }}
+              onClear={clearFilters}
+              old={
+                <div className="sd-filters" ref={filtersRef}>
+                  <input
+                    className="input sd-search"
+                    type="search"
+                    placeholder="Search tickets…"
+                    aria-label="Search tickets"
+                    value={query}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      changeView(() => setQuery(value));
+                    }}
+                  />
+                  <select className="input" value={typeFilter} onChange={(event) => { const value = event.target.value; changeView(() => setTypeFilter(value)); }} aria-label="Type">
+                    <option value="">All types</option>
+                    <option value="incident">Incident</option>
+                    <option value="change">Change</option>
+                    <option value="problem">Problem</option>
+                    <option value="request">Request</option>
+                    <option value="access">Access request</option>
+                  </select>
+                  <select className="input" value={priorityFilter} onChange={(event) => { const value = event.target.value; changeView(() => setPriorityFilter(value)); }} aria-label="Priority">
+                    <option value="">All priorities</option>
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                  <select className="input" value={ownerFilter} onChange={(event) => { const value = event.target.value; changeView(() => setOwnerFilter(value)); }} aria-label="Owner">
+                    <option value="">All owners</option>
+                    {owners.map((owner) => (
+                      <option key={owner} value={owner}>{owner}</option>
+                    ))}
+                  </select>
+                  <select
+                    className="input sd-sort"
+                    value={`${sortKey}:${sortDir}`}
+                    onChange={(event) => {
+                      const [key, dir] = event.target.value.split(':') as [SortKey, SortDir];
+                      changeView(() => {
+                        setSortKey(key);
+                        setSortDir(dir);
+                      });
+                    }}
+                    aria-label="Sort"
+                  >
+                    <option value="created:desc">Newest first</option>
+                    <option value="created:asc">Oldest first</option>
+                    <option value="priority:desc">Highest priority</option>
+                    <option value="status:asc">Status A–Z</option>
+                    <option value="owner:asc">Owner A–Z</option>
+                    <option value="type:asc">Type A–Z</option>
+                  </select>
+                  {filtersActive ? (
+                    <button type="button" className="btn btn-secondary btn-sm sd-clear" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  ) : null}
+                </div>
+              }
+            />
 
             {checkedTickets.length > 0 || bulkNotice ? (
               <div className="sd-bulk" role="region" aria-label="Bulk actions">

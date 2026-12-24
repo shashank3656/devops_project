@@ -8,7 +8,7 @@ import {
   cloudAccountDetailHref,
   inventoryListHref,
 } from '../../lib/cloudCatalogLinks';
-import { portalFetch, queryString } from '@infragate/ui';
+import { FilterBar, options, portalFetch, queryString } from '@infragate/ui';
 import { isMonitoredEnvironment } from '../../lib/sreMonitoring';
 
 interface EnvironmentCatalogRow {
@@ -326,45 +326,58 @@ export default function EnvironmentsCatalogPage() {
             </nav>
           ) : null}
           <form onSubmit={search}>
-            <div className="svc-filters">
-              <label>
-                Search
-                <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project, environment, or region" />
-              </label>
-              <label>
-                Project
-                <select className="input" value={projectFilter} onChange={(event) => openProject(event.target.value)}>
-                  <option value="">All projects</option>
-                  {folders.map((folder) => (
-                    <option key={folder.id} value={folder.id}>{folder.code ? `${folder.name} (${folder.code})` : folder.name}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Environment
-                <select className="input" value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
-                  <option value="">All environments</option>
-                  {environmentOptions.map((name) => (
-                    <option key={name} value={name}>{name}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Type
-                <select className="input" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-                  <option value="">All types</option>
-                  {typeOptions.map((type) => (
-                    <option key={type} value={type}>{type}</option>
-                  ))}
-                </select>
-              </label>
-              <div className="svc-filters__actions">
-                <button type="submit" className="btn btn-primary">Search</button>
-                {filtering ? (
-                  <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button>
-                ) : null}
-              </div>
-            </div>
+            <FilterBar
+              noun="environment"
+              count={loading ? null : (currentFolder ? visibleEnvironments.length : visibleFolders.reduce((sum, folder) => sum + folder.environments.filter((row) => matchesFilters(row)).length, 0))}
+              search={{ value: query, onChange: setQuery, placeholder: 'Project, environment, or region' }}
+              fields={[
+                { key: 'project', label: 'Project', value: projectFilter, options: folders.map((folder) => ({ value: String(folder.id), label: folder.code ? `${folder.name} (${folder.code})` : folder.name })), onChange: openProject },
+                { key: 'environment', label: 'Environment', value: environmentFilter, options: options(environmentOptions), onChange: setEnvironmentFilter },
+                { key: 'type', label: 'Type', value: typeFilter, options: options(typeOptions), onChange: setTypeFilter },
+              ]}
+              onClear={clearFilters}
+              old={
+                <div className="svc-filters">
+                  <label>
+                    Search
+                    <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project, environment, or region" />
+                  </label>
+                  <label>
+                    Project
+                    <select className="input" value={projectFilter} onChange={(event) => openProject(event.target.value)}>
+                      <option value="">All projects</option>
+                      {folders.map((folder) => (
+                        <option key={folder.id} value={folder.id}>{folder.code ? `${folder.name} (${folder.code})` : folder.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Environment
+                    <select className="input" value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
+                      <option value="">All environments</option>
+                      {environmentOptions.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Type
+                    <select className="input" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+                      <option value="">All types</option>
+                      {typeOptions.map((type) => (
+                        <option key={type} value={type}>{type}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="svc-filters__actions">
+                    <button type="submit" className="btn btn-primary">Search</button>
+                    {filtering ? (
+                      <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button>
+                    ) : null}
+                  </div>
+                </div>
+              }
+            />
           </form>
       {error ? <p className="ig-alert ig-alert--danger">{error}</p> : null}
       {notice ? <p className="ig-alert ig-alert--success">{notice}</p> : null}

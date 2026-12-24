@@ -45,6 +45,8 @@ import {
   ScopeBar,
   ShortcutSheet,
   ThemeToggle,
+  toggleTheme,
+  useNewLook,
   buildPortalApiUrl,
   normalizeScopeProjects,
   portalFetch,
@@ -212,6 +214,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   // The first render must match the server's, which has no remembered account. The effect below fills it in
   // before the browser paints, so the page never sticks on "Confirming session".
   const hydrated = useHydrated();
+  const newLook = useNewLook();
   const [user, setUser] = useState<DevopsUser | null>(() => (hydrated ? readStoredUser() : null));
   const [sessionReady, setSessionReady] = useState(() => (hydrated ? Boolean(readStoredUser()) : false));
   const [sessionError, setSessionError] = useState('');
@@ -1144,6 +1147,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
 
   const hideNavTooltip = () => setNavTooltip(null);
 
+  const toggleDensity = () => {
+    const value = compactRows ? 'comfortable' : 'compact';
+    setCompactRows(!compactRows);
+    document.documentElement.dataset.density = value;
+    window.localStorage.setItem('opstrellis-density', value);
+  };
+
   const scopedHref = (href: string) => {
     if (!href.startsWith('/') || href.startsWith('//')) return href;
     const [pathAndQuery, hash = ''] = href.split('#', 2);
@@ -1374,7 +1384,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                     setProfileOpen(false);
                   }}
                 >
-                  + New
+                  {newLook ? <>+<span className="ig-new-menu__word"> New</span></> : '+ New'}
                 </button>
                 {newMenuOpen ? (
                   <div className="ig-new-menu__panel" role="menu" aria-label="Create new">
@@ -1389,17 +1399,11 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               </div>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost btn-sm look-density"
                 aria-pressed={compactRows}
                 aria-label={compactRows ? 'Row density: compact. Switch to comfortable rows.' : 'Row density: comfortable. Switch to compact rows.'}
                 title={compactRows ? 'Comfortable rows — more space between table rows' : 'Compact rows — tighter table spacing'}
-                onClick={() => {
-                  const next = !compactRows;
-                  setCompactRows(next);
-                  const value = next ? 'compact' : 'comfortable';
-                  document.documentElement.dataset.density = value;
-                  window.localStorage.setItem('opstrellis-density', value);
-                }}
+                onClick={toggleDensity}
               >
                 {compactRows ? 'Compact' : 'Comfortable'}
               </button>
@@ -1620,6 +1624,16 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                   <Link href={scopedHref('/profile')} role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
                     Profile settings
                   </Link>
+                  {newLook ? (
+                    <>
+                      <button type="button" role="menuitemcheckbox" aria-checked={compactRows} className="devops-navbar__profile-item" onClick={toggleDensity}>
+                        Compact rows: {compactRows ? 'on' : 'off'}
+                      </button>
+                      <button type="button" role="menuitem" className="devops-navbar__profile-item look-theme" onClick={() => toggleTheme()}>
+                        Change light or dark
+                      </button>
+                    </>
+                  ) : null}
                   <button
                     type="button"
                     role="menuitem"

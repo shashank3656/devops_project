@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
+import { FilterBar } from '@infragate/ui';
 import CostAskButton from '../../components/CostAskButton';
 import CostDailyChart from '../../components/CostDailyChart';
 import CostDrawer from '../../components/CostDrawer';
@@ -126,6 +127,13 @@ export default function CostExplorerPage() {
   const openLine = open && 'resource_id' in open && !('lines' in open) ? open : null;
   const populated = showSample || Boolean(data && !data.empty);
 
+  const savedSlices = (
+    <div className="cost-saved">
+      <button type="button" className="btn btn-sm btn-secondary" onClick={() => patch({ team: 'unallocated', group: 'team' })}>Unallocated spend</button>
+      <button type="button" className="btn btn-sm btn-secondary" onClick={() => patch({ group: 'service' })}>Largest services</button>
+    </div>
+  );
+
   return (
     <DevOpsLayout>
       <Head><title>Explorer</title></Head>
@@ -176,22 +184,28 @@ export default function CostExplorerPage() {
                 />
               </div>
             </section>
-            <div className="cost-explorer-tools">
-              <label className="cost-toolbar__field">
-                <span>Group by</span>
-                <select className="input" value={groupBy} onChange={(event) => patch({ group: event.target.value })}>
-                  {GROUPS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                </select>
-              </label>
-              <label className="cost-toolbar__field cost-toolbar__field--grow">
-                <span>Search</span>
-                <input className="input" value={search} placeholder="Service, team, or resource" onChange={(event) => patch({ q: event.target.value || undefined })} />
-              </label>
-              <div className="cost-saved">
-                <button type="button" className="btn btn-sm btn-secondary" onClick={() => patch({ team: 'unallocated', group: 'team' })}>Unallocated spend</button>
-                <button type="button" className="btn btn-sm btn-secondary" onClick={() => patch({ group: 'service' })}>Largest services</button>
-              </div>
-            </div>
+            <FilterBar
+              noun="row"
+              count={groups.length}
+              search={{ value: search, onChange: (value) => patch({ q: value || undefined }), placeholder: 'Service, team, or resource' }}
+              fields={[{ key: 'group', label: 'Group by', value: groupBy, onChange: (value) => patch({ group: value }), always: true, options: GROUPS.map((item) => ({ value: item.id, label: item.label })) }]}
+              actions={savedSlices}
+              old={
+                <div className="cost-explorer-tools">
+                  <label className="cost-toolbar__field">
+                    <span>Group by</span>
+                    <select className="input" value={groupBy} onChange={(event) => patch({ group: event.target.value })}>
+                      {GROUPS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="cost-toolbar__field cost-toolbar__field--grow">
+                    <span>Search</span>
+                    <input className="input" value={search} placeholder="Service, team, or resource" onChange={(event) => patch({ q: event.target.value || undefined })} />
+                  </label>
+                  {savedSlices}
+                </div>
+              }
+            />
             <section className="portal-surface portal-surface--table">
               <table className="portal-table">
                 <thead>

@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useState } from 'react';
+import { FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../../../context/ApiUrlContext';
 import { formatLongDay, onCallRotationHref, timezoneCompactLabel, weekdayLong } from '../../../../../lib/onCallMonth';
@@ -260,25 +261,35 @@ export default function OnCallTeamUsersPage() {
           )}
         </section>
         <section className="portal-surface">
-          <div className="svc-filters">
-            <label>
-              Search
-              <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person" />
-            </label>
-            <label>
-              People
-              <select className="input" value={personFilter} onChange={(event) => setPersonFilter(event.target.value)}>
-                <option value="">All people</option>
-                <option value="selected">Selected</option>
-                <option value="unselected">Not selected</option>
-              </select>
-            </label>
-            {query || personFilter ? (
-              <div className="svc-filters__actions">
-                <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setPersonFilter(''); }}>Clear</button>
+          <FilterBar
+            noun="person"
+            nouns="people"
+            search={{ value: query, onChange: setQuery, placeholder: 'Person' }}
+            fields={[
+              { key: 'selected', label: 'People', value: personFilter, options: [{ value: 'selected', label: 'Selected' }, { value: 'unselected', label: 'Not selected' }], onChange: setPersonFilter },
+            ]}
+            old={
+              <div className="svc-filters">
+                <label>
+                  Search
+                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person" />
+                </label>
+                <label>
+                  People
+                  <select className="input" value={personFilter} onChange={(event) => setPersonFilter(event.target.value)}>
+                    <option value="">All people</option>
+                    <option value="selected">Selected</option>
+                    <option value="unselected">Not selected</option>
+                  </select>
+                </label>
+                {query || personFilter ? (
+                  <div className="svc-filters__actions">
+                    <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setPersonFilter(''); }}>Clear</button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            }
+          />
           {loading ? <div className="empty-state">Loading people...</div> : null}
           {!loading && !people.length ? (
             <div className="empty-state" role="status">

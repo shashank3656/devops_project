@@ -77,6 +77,8 @@ export default function PortalTeamsPage() {
           {router.query.created === '1' ? <div className="alert alert-success" role="status">Group created. Open it to choose sections.</div> : null}
           {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
           <AccessFilters
+            noun="team"
+            count={loading ? null : visible.length}
             query={query}
             onQuery={setQuery}
             placeholder="Search by group or section"

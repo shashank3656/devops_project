@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNewLook } from './useNewLook';
 
 export interface SavedView<T> {
   name: string;
@@ -35,6 +36,7 @@ export default function SavedViews<T extends object>({
   serverViews,
   onServerSave,
   onServerDelete,
+  counts,
 }: {
   storageKey: string;
   current: T;
@@ -46,10 +48,13 @@ export default function SavedViews<T extends object>({
   serverViews?: SavedView<T>[] | null;
   onServerSave?: (view: SavedView<T>) => void | Promise<void>;
   onServerDelete?: (name: string) => void | Promise<void>;
+  /** How many records each view shows, where the page knows it. Only the new look shows it. */
+  counts?: (filters: T) => number | null;
 }) {
   const [views, setViews] = useState<SavedView<T>[]>([]);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
+  const newLook = useNewLook();
 
   useEffect(() => {
     if (serverViews) {
@@ -91,6 +96,7 @@ export default function SavedViews<T extends object>({
           <span key={`${view.builtIn ? 'preset' : 'saved'}:${view.name}`} className={`ig-views__chip${active ? ' is-active' : ''}`}>
             <button type="button" className="ig-views__apply" aria-pressed={active} onClick={() => onApply({ ...view.filters })}>
               {view.name}
+              {newLook && counts && counts(view.filters) !== null ? <span className="ig-views__count">{counts(view.filters)}</span> : null}
             </button>
             {!view.builtIn ? (
               <button

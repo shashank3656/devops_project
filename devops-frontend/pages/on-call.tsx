@@ -21,7 +21,7 @@ import {
   timezoneCompactLabel,
   weekdayShort,
 } from '../lib/onCallMonth';
-import { InspectorDrawer, PageFilters, SavedViews, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
+import { FilterBar, options, InspectorDrawer, PageFilters, SavedViews, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
 import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, type OperationalView } from '../lib/operationalViews';
 
 const TOKEN_KEY = 'devops_token';
@@ -750,6 +750,44 @@ export default function OnCallPage() {
     );
   };
 
+  const periodControls = (
+    <>
+      <div className="oncall-toolbar__view" role="group" aria-label="Schedule period">
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${calendarView === 'week' ? 'btn-primary' : 'btn-secondary'}`}
+                    aria-label="Week"
+                    aria-pressed={calendarView === 'week'}
+                    onClick={() => setCalendarView('week')}
+                  >
+                    Week
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${calendarView === 'month' ? 'btn-primary' : 'btn-secondary'}`}
+                    aria-label="Month"
+                    aria-pressed={calendarView === 'month'}
+                    onClick={() => {
+                      setCalendarView('month');
+                      setMonth(periodStart.slice(0, 7) || currentMonth(timezone));
+                    }}
+                  >
+                    Month
+                  </button>
+                </div>
+                <div className="oncall-toolbar__period">
+                  <button type="button" className="oncall-month__step" aria-label={calendarView === 'month' ? 'Previous month' : 'Previous week'} onClick={() => shiftPeriod(-1)}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </button>
+                  <span className="oncall-toolbar__range" aria-live="polite">{rangeLabel}</span>
+                  <button type="button" className="oncall-month__step" aria-label={calendarView === 'month' ? 'Next month' : 'Next week'} onClick={() => shiftPeriod(1)}>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </button>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={goToday}>Today</button>
+    </>
+  );
+
   return (
     <DevOpsLayout>
       <Head><title>On-call</title></Head>
@@ -827,82 +865,62 @@ export default function OnCallPage() {
         ) : null}
 
         <section className="portal-surface oncall-roster">
-          <div className="oncall-toolbar">
-            {hideProjectFilter ? null : (
-              <label className="oncall-toolbar__field">
-                <span className="ig-sr-only">Project</span>
-                <select className="input" aria-label="Project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-                  <option value="">All projects</option>
-                  {scopedProjects.map((project) => <option key={project.id} value={project.id}>{project.code ? `${project.name} (${project.code})` : known(project.name)}</option>)}
-                </select>
-              </label>
-            )}
-            <label className="oncall-toolbar__field">
-              <span className="ig-sr-only">Team</span>
-              <select id="oncall-team-filter" className="input" aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)}>
-                <option value="">All teams</option>
-                {me > 0 ? <option value="mine">My team</option> : null}
-                {teamNames.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </label>
-            <label className="oncall-toolbar__field">
-              <span className="ig-sr-only">Coverage</span>
-              <select
-                className="input"
-                aria-label="Coverage"
-                value={mineOnly ? 'mine' : unassignedOnly ? 'unassigned' : ''}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  setMineOnly(next === 'mine');
-                  setUnassignedOnly(next === 'unassigned');
-                }}
-              >
-                <option value="">All coverage</option>
-                {me > 0 ? <option value="mine">My shifts</option> : null}
-                <option value="unassigned">Unassigned</option>
-              </select>
-            </label>
-            <div className="oncall-toolbar__view" role="group" aria-label="Schedule period">
-              <button
-                type="button"
-                className={`btn btn-sm ${calendarView === 'week' ? 'btn-primary' : 'btn-secondary'}`}
-                aria-label="Week"
-                aria-pressed={calendarView === 'week'}
-                onClick={() => setCalendarView('week')}
-              >
-                Week
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${calendarView === 'month' ? 'btn-primary' : 'btn-secondary'}`}
-                aria-label="Month"
-                aria-pressed={calendarView === 'month'}
-                onClick={() => {
-                  setCalendarView('month');
-                  setMonth(periodStart.slice(0, 7) || currentMonth(timezone));
-                }}
-              >
-                Month
-              </button>
-            </div>
-            <div className="oncall-toolbar__period">
-              <button type="button" className="oncall-month__step" aria-label={calendarView === 'month' ? 'Previous month' : 'Previous week'} onClick={() => shiftPeriod(-1)}>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              </button>
-              <span className="oncall-toolbar__range" aria-live="polite">{rangeLabel}</span>
-              <button type="button" className="oncall-month__step" aria-label={calendarView === 'month' ? 'Next month' : 'Next week'} onClick={() => shiftPeriod(1)}>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              </button>
-            </div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={goToday}>Today</button>
-            <label className="oncall-tz">
-              <span className="ig-sr-only">Timezone</span>
-              <select className="input" aria-label="Roster timezone" title={timezone} value={timezone} onChange={(event) => { setTimezone(event.target.value); setMonth(currentMonth(event.target.value)); }}>
-                {TIMEZONES.map((zone) => <option key={zone} value={zone}>{timezoneCompactLabel(zone)}</option>)}
-              </select>
-            </label>
-            <p className="access-hint">Days start at 00:00 in the selected timezone.</p>
-          </div>
+          <FilterBar
+            noun="shift"
+            fields={[
+              ...(hideProjectFilter ? [] : [{ key: 'project', label: 'Project', value: projectId, options: scopedProjects.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : known(project.name) })), onChange: setProjectId }]),
+              { key: 'team', label: 'Team', value: team, options: [...(me > 0 ? [{ value: 'mine', label: 'My team' }] : []), ...options(teamNames)], onChange: setTeam },
+              { key: 'coverage', label: 'Coverage', value: mineOnly ? 'mine' : unassignedOnly ? 'unassigned' : '', options: [...(me > 0 ? [{ value: 'mine', label: 'My shifts' }] : []), { value: 'unassigned', label: 'Unassigned' }], onChange: (value) => { setMineOnly(value === 'mine'); setUnassignedOnly(value === 'unassigned'); } },
+              { key: 'timezone', label: 'Timezone', value: timezone, always: true, options: TIMEZONES.map((zone) => ({ value: zone, label: timezoneCompactLabel(zone) })), onChange: (value) => { setTimezone(value); setMonth(currentMonth(value)); } },
+            ]}
+            actions={periodControls}
+            old={
+              <div className="oncall-toolbar">
+                {hideProjectFilter ? null : (
+                  <label className="oncall-toolbar__field">
+                    <span className="ig-sr-only">Project</span>
+                    <select className="input" aria-label="Project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+                      <option value="">All projects</option>
+                      {scopedProjects.map((project) => <option key={project.id} value={project.id}>{project.code ? `${project.name} (${project.code})` : known(project.name)}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label className="oncall-toolbar__field">
+                  <span className="ig-sr-only">Team</span>
+                  <select id="oncall-team-filter" className="input" aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)}>
+                    <option value="">All teams</option>
+                    {me > 0 ? <option value="mine">My team</option> : null}
+                    {teamNames.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="oncall-toolbar__field">
+                  <span className="ig-sr-only">Coverage</span>
+                  <select
+                    className="input"
+                    aria-label="Coverage"
+                    value={mineOnly ? 'mine' : unassignedOnly ? 'unassigned' : ''}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setMineOnly(next === 'mine');
+                      setUnassignedOnly(next === 'unassigned');
+                    }}
+                  >
+                    <option value="">All coverage</option>
+                    {me > 0 ? <option value="mine">My shifts</option> : null}
+                    <option value="unassigned">Unassigned</option>
+                  </select>
+                </label>
+                {periodControls}
+                <label className="oncall-tz">
+                  <span className="ig-sr-only">Timezone</span>
+                  <select className="input" aria-label="Roster timezone" title={timezone} value={timezone} onChange={(event) => { setTimezone(event.target.value); setMonth(currentMonth(event.target.value)); }}>
+                    {TIMEZONES.map((zone) => <option key={zone} value={zone}>{timezoneCompactLabel(zone)}</option>)}
+                  </select>
+                </label>
+                <p className="access-hint">Days start at 00:00 in the selected timezone.</p>
+              </div>
+            }
+          />
           {mineOnly && me > 0 ? <p className="oncall-mine-hint">{myNextHandover}</p> : null}
 
           {!loading && pending.length ? (

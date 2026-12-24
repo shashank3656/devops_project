@@ -151,7 +151,7 @@ export function TabLinks({ items, current, label, className }: { items: readonly
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /** A question over the page. Focus stays inside, Escape closes it, and focus returns to where it was. */
-export function Dialog({ title, onClose, actions, busy, error, alert, describedBy, children }: { title: ReactNode; onClose: () => void; actions: ReactNode; busy?: boolean; error?: ReactNode; alert?: boolean; describedBy?: string; children?: ReactNode }) {
+export function Dialog({ title, onClose, actions, busy, error, alert, describedBy, sheet, children }: { title: ReactNode; onClose: () => void; actions: ReactNode; busy?: boolean; error?: ReactNode; alert?: boolean; describedBy?: string; /** On a phone in the new look it comes up from the bottom. */ sheet?: boolean; children?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const close = useRef(onClose);
@@ -184,7 +184,7 @@ export function Dialog({ title, onClose, actions, busy, error, alert, describedB
   }, []);
 
   return (
-    <div className="ig-confirm-overlay" role="presentation" onClick={() => close.current()}>
+    <div className={join('ig-confirm-overlay', sheet && 'ig-confirm-overlay--sheet')} role="presentation" onClick={() => close.current()}>
       <div ref={root} className="ig-confirm" role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-busy={busy || undefined} aria-labelledby={titleId} aria-describedby={describedBy} onClick={(event) => event.stopPropagation()}>
         <h2 id={titleId} className="ig-confirm__title">
           {title}

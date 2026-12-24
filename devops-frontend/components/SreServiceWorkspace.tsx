@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { InspectorDrawer, buildPortalApiUrl, formatOperationalTime } from '@infragate/ui';
+import { FilterBar, options, InspectorDrawer, buildPortalApiUrl, formatOperationalTime } from '@infragate/ui';
 import { useUnsavedChanges } from '../lib/useUnsavedChanges';
 import { CONNECTOR_SOURCES, MEASUREMENT_TYPES, SERVICE_CLASSES, budgetDisplay, formatBps, measurementTypeLabel, previewFindingRule, qualityLabel, scheduleModeCopy, scoreDisplay, serviceClassLabel, sparklineHeights, validSecretRefName, type ServiceWorkspaceTab, workspaceTab } from '../lib/sreMonitoring';
 import ServiceActivityTimeline from './ServiceActivityTimeline';
@@ -881,40 +881,51 @@ export default function SreServiceWorkspace({
         <div className="sre-panel">
           <p className="form-section__copy">Monitor findings stay here. Dependency advisories are under Security → Global Vulnerabilities & Patches.</p>
           <p><Link href={`/security/vulnerabilities?tab=findings&service_id=${serviceId}`}>Open dependency findings</Link></p>
-          <div className="sre-filter-bar">
-            <label>Severity
-              <select className="input" value={findingFilter.severity} onChange={(event) => setFindingFilter({ ...findingFilter, severity: event.target.value })}>
-                <option value="">All</option>
-                <option value="critical">Critical</option>
-                <option value="warning">Warning</option>
-                <option value="info">Info</option>
-              </select>
-            </label>
-            <label>Lifecycle
-              <select className="input" value={findingFilter.lifecycle} onChange={(event) => setFindingFilter({ ...findingFilter, lifecycle: event.target.value })}>
-                <option value="">All</option>
-                <option value="open">Open</option>
-                <option value="acknowledged">Acknowledged</option>
-                <option value="resolved">Resolved</option>
-              </select>
-            </label>
-            <label>Source
-              <select className="input" value={findingFilter.source} onChange={(event) => setFindingFilter({ ...findingFilter, source: event.target.value })}>
-                <option value="">All</option>
-                {Array.from(new Set(findings.map((item) => item.source_type).filter(Boolean))).map((source) => (
-                  <option key={source} value={source}>{source}</option>
-                ))}
-              </select>
-            </label>
-            <label>Monitor
-              <select className="input" value={findingFilter.monitor} onChange={(event) => setFindingFilter({ ...findingFilter, monitor: event.target.value })}>
-                <option value="">All</option>
-                {monitors.map((monitor) => (
-                  <option key={monitor.id} value={String(monitor.id)}>{monitor.name}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <FilterBar
+            noun="finding"
+            fields={[
+              { key: 'severity', label: 'Severity', value: findingFilter.severity, options: [{ value: 'critical', label: 'Critical' }, { value: 'warning', label: 'Warning' }, { value: 'info', label: 'Info' }], onChange: (value) => setFindingFilter({ ...findingFilter, severity: value }) },
+              { key: 'lifecycle', label: 'Lifecycle', value: findingFilter.lifecycle, options: [{ value: 'open', label: 'Open' }, { value: 'acknowledged', label: 'Acknowledged' }, { value: 'resolved', label: 'Resolved' }], onChange: (value) => setFindingFilter({ ...findingFilter, lifecycle: value }) },
+              { key: 'source', label: 'Source', value: findingFilter.source, options: options(findings.map((item) => item.source_type)), onChange: (value) => setFindingFilter({ ...findingFilter, source: value }) },
+              { key: 'monitor', label: 'Monitor', value: findingFilter.monitor, options: monitors.map((monitor) => ({ value: String(monitor.id), label: monitor.name })), onChange: (value) => setFindingFilter({ ...findingFilter, monitor: value }) },
+            ]}
+            old={
+              <div className="sre-filter-bar">
+                <label>Severity
+                  <select className="input" value={findingFilter.severity} onChange={(event) => setFindingFilter({ ...findingFilter, severity: event.target.value })}>
+                    <option value="">All</option>
+                    <option value="critical">Critical</option>
+                    <option value="warning">Warning</option>
+                    <option value="info">Info</option>
+                  </select>
+                </label>
+                <label>Lifecycle
+                  <select className="input" value={findingFilter.lifecycle} onChange={(event) => setFindingFilter({ ...findingFilter, lifecycle: event.target.value })}>
+                    <option value="">All</option>
+                    <option value="open">Open</option>
+                    <option value="acknowledged">Acknowledged</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                </label>
+                <label>Source
+                  <select className="input" value={findingFilter.source} onChange={(event) => setFindingFilter({ ...findingFilter, source: event.target.value })}>
+                    <option value="">All</option>
+                    {Array.from(new Set(findings.map((item) => item.source_type).filter(Boolean))).map((source) => (
+                      <option key={source} value={source}>{source}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>Monitor
+                  <select className="input" value={findingFilter.monitor} onChange={(event) => setFindingFilter({ ...findingFilter, monitor: event.target.value })}>
+                    <option value="">All</option>
+                    {monitors.map((monitor) => (
+                      <option key={monitor.id} value={String(monitor.id)}>{monitor.name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            }
+          />
           {episodes.length ? (
             <section className="portal-surface">
               <div className="portal-surface__header">

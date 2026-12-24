@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import CalendarDateInput from '../components/CalendarDateInput';
+import { FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -300,67 +301,81 @@ export default function CredentialAuditPage() {
           </header>
 
           <section className="portal-surface portal-surface--tight">
-            <div className="portal-toolbar">
-              <div className="portal-toolbar__group">
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-cloud-filter">Cloud</label>
-                  <select
-                    id="credential-audit-cloud-filter"
-                    value={cloudFilter}
-                    onChange={(event) => setCloudFilter(event.target.value)}
-                    className="input"
-                  >
-                    <option value="">All</option>
-                    <option value="AWS">AWS</option>
-                    <option value="GCP">GCP</option>
-                    <option value="Azure">Azure</option>
-                  </select>
+            <FilterBar
+              noun="entry"
+              nouns="entries"
+              count={loading ? null : entries.length}
+              fields={[
+                { key: 'cloud', label: 'Cloud', value: cloudFilter, options: options(['AWS', 'GCP', 'Azure']), onChange: setCloudFilter },
+                { key: 'project', label: 'Project', value: projectId, options: projects.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : project.name })), onChange: setProjectId },
+                { key: 'from', label: 'From date', value: fromDate, kind: 'date', onChange: setFromDate },
+                { key: 'to', label: 'To date', value: toDate, kind: 'date', onChange: setToDate },
+              ]}
+              actions={<button type="button" className="btn btn-secondary" onClick={fetchEntries}>Refresh</button>}
+              old={
+                <div className="portal-toolbar">
+                  <div className="portal-toolbar__group">
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-cloud-filter">Cloud</label>
+                      <select
+                        id="credential-audit-cloud-filter"
+                        value={cloudFilter}
+                        onChange={(event) => setCloudFilter(event.target.value)}
+                        className="input"
+                      >
+                        <option value="">All</option>
+                        <option value="AWS">AWS</option>
+                        <option value="GCP">GCP</option>
+                        <option value="Azure">Azure</option>
+                      </select>
+                    </div>
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-project-filter">Project</label>
+                      <select
+                        id="credential-audit-project-filter"
+                        value={projectId}
+                        onChange={(event) => setProjectId(event.target.value)}
+                        className="input"
+                      >
+                        <option value="">All projects</option>
+                        {projects.map((project) => (
+                          <option key={project.id} value={project.id}>
+                            {project.name}{project.code ? ` (${project.code})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-from-date">From date</label>
+                      <CalendarDateInput id="credential-audit-from-date" value={fromDate} onChange={setFromDate} />
+                    </div>
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-to-date">To date</label>
+                      <CalendarDateInput id="credential-audit-to-date" value={toDate} onChange={setToDate} />
+                    </div>
+                  </div>
+                  <div className="portal-page__actions">
+                    <button type="button" className="btn btn-secondary" onClick={fetchEntries}>
+                      Refresh
+                    </button>
+                    {hasActiveScope ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setCloudFilter('');
+                          setProjectId('');
+                          setFromDate('');
+                          setToDate('');
+                        }}
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-project-filter">Project</label>
-                  <select
-                    id="credential-audit-project-filter"
-                    value={projectId}
-                    onChange={(event) => setProjectId(event.target.value)}
-                    className="input"
-                  >
-                    <option value="">All projects</option>
-                    {projects.map((project) => (
-                      <option key={project.id} value={project.id}>
-                        {project.name}{project.code ? ` (${project.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-from-date">From date</label>
-                  <CalendarDateInput id="credential-audit-from-date" value={fromDate} onChange={setFromDate} />
-                </div>
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-to-date">To date</label>
-                  <CalendarDateInput id="credential-audit-to-date" value={toDate} onChange={setToDate} />
-                </div>
-              </div>
-              <div className="portal-page__actions">
-                <button type="button" className="btn btn-secondary" onClick={fetchEntries}>
-                  Refresh
-                </button>
-                {hasActiveScope ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      setCloudFilter('');
-                      setProjectId('');
-                      setFromDate('');
-                      setToDate('');
-                    }}
-                  >
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-            </div>
+              }
+            />
           </section>
 
           {error && <div className="alert alert-error">{error}</div>}

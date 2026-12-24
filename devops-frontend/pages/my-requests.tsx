@@ -93,6 +93,8 @@ export default function MyRequestsPage() {
             <Link href="/requests/new" className="btn btn-primary">New request</Link>
           </header>
           <AccessFilters
+            noun="request"
+            count={loading ? null : visible.length}
             query={query}
             onQuery={setQuery}
             placeholder="Search service, project, or number"

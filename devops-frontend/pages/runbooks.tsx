@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { DataTable, EmptyState, useConfirm, type DataTableColumn } from '@infragate/ui';
+import { FilterBar, options, DataTable, EmptyState, useConfirm, type DataTableColumn } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -472,28 +472,37 @@ export default function DevOpsRunbooksPage() {
               </p>
             </div>
           </div>
-          <div className="portal-form-grid runbooks__filters">
-            <label className="label">
-              Filter by project
-              <select className="input" value={libraryProjectId} onChange={(event) => setLibraryProjectId(event.target.value)}>
-                <option value="">All projects</option>
-                {projects.map((project) => (
-                  <option key={project.id} value={project.id}>{project.name} ({project.code})</option>
-                ))}
-              </select>
-            </label>
-            <label className="label">
-              Filter by service
-              <select className="input" value={libraryService} onChange={(event) => setLibraryService(event.target.value)}>
-                <option value="">All services</option>
-                {availableLibraryServices.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <FilterBar
+            noun="runbook"
+            fields={[
+              { key: 'project', label: 'Project', value: libraryProjectId, options: projects.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : project.name })), onChange: setLibraryProjectId },
+              { key: 'service', label: 'Service', value: libraryService, options: options(availableLibraryServices), onChange: setLibraryService },
+            ]}
+            old={
+              <div className="portal-form-grid runbooks__filters">
+                <label className="label">
+                  Filter by project
+                  <select className="input" value={libraryProjectId} onChange={(event) => setLibraryProjectId(event.target.value)}>
+                    <option value="">All projects</option>
+                    {projects.map((project) => (
+                      <option key={project.id} value={project.id}>{project.name} ({project.code})</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="label">
+                  Filter by service
+                  <select className="input" value={libraryService} onChange={(event) => setLibraryService(event.target.value)}>
+                    <option value="">All services</option>
+                    {availableLibraryServices.map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            }
+          />
           <div className="ig-legacy-table">
             <DataTable<Runbook>
               label="Project runbooks"

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
-import { useConfirm } from '@infragate/ui';
+import { FilterBar, options, useConfirm } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { asRecord, getString } from '../../../lib/payload';
@@ -215,79 +215,91 @@ export default function DevOpsTemplateCloudPage() {
                 </div>
               </div>
 
-              <div className="template-browser-filter template-browser-filter--dense">
-                <label className="template-browser-filter__search">
-                  <span className="template-browser-filter__label">Search</span>
-                  <input
-                    className="input template-browser-filter__input"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search service, template, environment, or status"
-                  />
-                </label>
-                <label className="template-browser-filter__field">
-                  <span className="template-browser-filter__label">Service</span>
-                  <select
-                    className="input template-browser-filter__input"
-                    value={serviceFilter}
-                    onChange={(event) => setServiceFilter(event.target.value)}
-                  >
-                    <option value="">All services</option>
-                    {serviceOptions.map((service) => (
-                      <option key={service.key} value={service.key}>
-                        {service.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="template-browser-filter__field">
-                  <span className="template-browser-filter__label">Environment</span>
-                  <select
-                    className="input template-browser-filter__input"
-                    value={environmentFilter}
-                    onChange={(event) => setEnvironmentFilter(event.target.value)}
-                  >
-                    <option value="">All environments</option>
-                    {selectedCloud.environments.map((environment) => (
-                      <option key={environment} value={environment}>
-                        {environment.toUpperCase()}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="template-browser-filter__field">
-                  <span className="template-browser-filter__label">Status</span>
-                  <select
-                    className="input template-browser-filter__input"
-                    value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value)}
-                  >
-                    <option value="">All status</option>
-                    {statusOptions.map((status) => (
-                      <option key={status} value={status}>
-                        {status.replace(/_/g, ' ')}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="template-browser-filter__actions">
-                  <span className="portal-pill">{visibleRows.length} visible</span>
-                  {(search || serviceFilter || environmentFilter || statusFilter) ? (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        setSearch('');
-                        setServiceFilter('');
-                        setEnvironmentFilter('');
-                        setStatusFilter('');
-                      }}
-                    >
-                      Clear
-                    </button>
-                  ) : null}
-                </div>
-              </div>
+              <FilterBar
+                noun="template"
+                count={loading ? null : visibleRows.length}
+                search={{ value: search, onChange: setSearch, placeholder: 'Search service, template, environment, or status' }}
+                fields={[
+                  { key: 'service', label: 'Service', value: serviceFilter, options: serviceOptions.map((service) => ({ value: service.key, label: service.label })), onChange: setServiceFilter },
+                  { key: 'environment', label: 'Environment', value: environmentFilter, options: options(selectedCloud.environments, (item) => item.toUpperCase()), onChange: setEnvironmentFilter },
+                  { key: 'status', label: 'Status', value: statusFilter, options: options(statusOptions, (item) => item.replace(/_/g, ' ')), onChange: setStatusFilter },
+                ]}
+                old={
+                  <div className="template-browser-filter template-browser-filter--dense">
+                    <label className="template-browser-filter__search">
+                      <span className="template-browser-filter__label">Search</span>
+                      <input
+                        className="input template-browser-filter__input"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder="Search service, template, environment, or status"
+                      />
+                    </label>
+                    <label className="template-browser-filter__field">
+                      <span className="template-browser-filter__label">Service</span>
+                      <select
+                        className="input template-browser-filter__input"
+                        value={serviceFilter}
+                        onChange={(event) => setServiceFilter(event.target.value)}
+                      >
+                        <option value="">All services</option>
+                        {serviceOptions.map((service) => (
+                          <option key={service.key} value={service.key}>
+                            {service.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="template-browser-filter__field">
+                      <span className="template-browser-filter__label">Environment</span>
+                      <select
+                        className="input template-browser-filter__input"
+                        value={environmentFilter}
+                        onChange={(event) => setEnvironmentFilter(event.target.value)}
+                      >
+                        <option value="">All environments</option>
+                        {selectedCloud.environments.map((environment) => (
+                          <option key={environment} value={environment}>
+                            {environment.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="template-browser-filter__field">
+                      <span className="template-browser-filter__label">Status</span>
+                      <select
+                        className="input template-browser-filter__input"
+                        value={statusFilter}
+                        onChange={(event) => setStatusFilter(event.target.value)}
+                      >
+                        <option value="">All status</option>
+                        {statusOptions.map((status) => (
+                          <option key={status} value={status}>
+                            {status.replace(/_/g, ' ')}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="template-browser-filter__actions">
+                      <span className="portal-pill">{visibleRows.length} visible</span>
+                      {(search || serviceFilter || environmentFilter || statusFilter) ? (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setSearch('');
+                            setServiceFilter('');
+                            setEnvironmentFilter('');
+                            setStatusFilter('');
+                          }}
+                        >
+                          Clear
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                }
+              />
 
               <div className="table-scroll">
                 <table className="templates-table template-tree-table">

@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
+import { FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../../context/ApiUrlContext';
 
@@ -168,24 +169,34 @@ export default function OnCallProjectTeamsPage() {
         {error ? <div className="alert alert-error">{error}</div> : null}
         {note ? <div className="alert alert-success">{note}</div> : null}
         <section className="portal-surface">
-          <div className="svc-filters">
-            <label>
-              Search
-              <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Team" />
-            </label>
-            <label>
-              Team
-              <select className="input" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}>
-                <option value="">All teams</option>
-                {teams.map((team) => <option key={team.team_id} value={team.team_id}>{known(team.team_name)}</option>)}
-              </select>
-            </label>
-            {query || teamFilter ? (
-              <div className="svc-filters__actions">
-                <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setTeamFilter(''); }}>Clear</button>
+          <FilterBar
+            noun="team"
+            count={loading ? null : visibleTeams.length}
+            search={{ value: query, onChange: setQuery, placeholder: 'Team' }}
+            fields={[
+              { key: 'team', label: 'Team', value: teamFilter, options: teams.map((team) => ({ value: String(team.team_id), label: known(team.team_name) })), onChange: setTeamFilter },
+            ]}
+            old={
+              <div className="svc-filters">
+                <label>
+                  Search
+                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Team" />
+                </label>
+                <label>
+                  Team
+                  <select className="input" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}>
+                    <option value="">All teams</option>
+                    {teams.map((team) => <option key={team.team_id} value={team.team_id}>{known(team.team_name)}</option>)}
+                  </select>
+                </label>
+                {query || teamFilter ? (
+                  <div className="svc-filters__actions">
+                    <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setTeamFilter(''); }}>Clear</button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            }
+          />
           <div className="oncall-controls">
             <label>
               Add team

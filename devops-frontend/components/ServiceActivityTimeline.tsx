@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { formatOperationalTime } from '@infragate/ui';
+import { FilterBar, formatOperationalTime } from '@infragate/ui';
 
 type TimelineEvent = {
   id?: string;
@@ -91,28 +91,37 @@ export default function ServiceActivityTimeline({
 
   return (
     <div className="service-timeline">
-      <div className="service-timeline__filters" role="group" aria-label="Timeline filters">
-        {KIND_FILTERS.map((item) => (
-          <button
-            key={item.id || 'all'}
-            type="button"
-            className={`btn btn-sm ${kind === item.id ? 'btn-primary' : 'btn-secondary'}`}
-            aria-pressed={kind === item.id}
-            onClick={() => setKind(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-        {environment ? (
-          <label className="service-timeline__env">
-            <span className="ig-sr-only">Environment</span>
-            <select className="input" aria-label="Environment" value={envFilter} onChange={(event) => setEnvFilter(event.target.value)}>
-              <option value={environment}>{environment}</option>
-              <option value="">All environments</option>
-            </select>
-          </label>
-        ) : null}
-      </div>
+      <FilterBar
+        noun="event"
+        fields={[
+          { key: 'kind', label: 'Kind', value: kind, options: KIND_FILTERS.map((item) => ({ value: item.id, label: item.label })), onChange: (value) => setKind(value as typeof kind) },
+          ...(environment ? [{ key: 'environment', label: 'Environment', value: envFilter || 'all', none: 'all', options: [{ value: environment, label: environment }, { value: 'all', label: 'All environments' }], onChange: (value: string) => setEnvFilter(value === 'all' ? '' : value) }] : []),
+        ]}
+        old={
+          <div className="service-timeline__filters" role="group" aria-label="Timeline filters">
+            {KIND_FILTERS.map((item) => (
+              <button
+                key={item.id || 'all'}
+                type="button"
+                className={`btn btn-sm ${kind === item.id ? 'btn-primary' : 'btn-secondary'}`}
+                aria-pressed={kind === item.id}
+                onClick={() => setKind(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+            {environment ? (
+              <label className="service-timeline__env">
+                <span className="ig-sr-only">Environment</span>
+                <select className="input" aria-label="Environment" value={envFilter} onChange={(event) => setEnvFilter(event.target.value)}>
+                  <option value={environment}>{environment}</option>
+                  <option value="">All environments</option>
+                </select>
+              </label>
+            ) : null}
+          </div>
+        }
+      />
       {error ? <div className="alert alert-error">{error}</div> : null}
       {loading ? <p className="work-empty">Loading activity…</p> : null}
       {!loading && !visible.length ? <p className="work-empty">No recorded deployments, configuration changes, incidents, or SLO breaches for this selection. Missing telemetry stays Unknown.</p> : null}

@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { DeploymentVerificationCard, InspectorDrawer, ReleaseReadinessCard, useConfirm, type DeploymentVerification, type ReleaseReadiness, type ReleaseReadinessCheck } from '@infragate/ui';
+import { FilterBar, type FilterField, DeploymentVerificationCard, InspectorDrawer, ReleaseReadinessCard, useConfirm, type DeploymentVerification, type ReleaseReadiness, type ReleaseReadinessCheck } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import CollectionStatus, { collectionStateFromSync } from '../../../components/CollectionStatus';
@@ -598,58 +598,18 @@ export default function DeployIntelligenceRepoPage() {
         ) : null}
 
         {section !== 'settings' ? (
-          <div className="delivery-toolbar delivery-toolbar--repo">
-            <label className="delivery-search">
-              <input
-                className="delivery-search__input"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Find pull request"
-                aria-label="Find pull request"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </label>
-            {section === 'open' ? (
-              <>
-                <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Risk">
-                  {([
-                    ['all', 'All'],
-                    ['high', 'High'],
-                    ['medium', 'Medium'],
-                    ['low', 'Low'],
-                  ] as const).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`delivery-filter delivery-filter--${id}${riskFilter === id ? ' is-active' : ''}`}
-                      onClick={() => setRiskFilter(id)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={`delivery-filter delivery-filter--overdue${overdueOnly ? ' is-active' : ''}`}
-                    onClick={() => setOverdueOnly((value) => !value)}
-                  >
-                    Overdue
-                  </button>
-                  <button
-                    type="button"
-                    className={`delivery-filter delivery-filter--pending${awaitingOwnerOnly ? ' is-active' : ''}`}
-                    onClick={() => setAwaitingOwnerOnly((value) => !value)}
-                  >
-                    Awaiting reviewer
-                  </button>
-                </div>
-                <label className="delivery-check">
-                  <input type="checkbox" checked={includeDrafts} onChange={(event) => setIncludeDrafts(event.target.checked)} />
-                  Include drafts
-                </label>
-              </>
-            ) : (
-              <details className="delivery-menu delivery-menu--action">
+          <FilterBar
+            noun="pull request"
+            count={loading ? null : visible.length}
+            search={{ value: query, onChange: setQuery, placeholder: 'Find pull request' }}
+            fields={[
+              ...(section === 'open' ? [{ key: 'risk', label: 'Risk', value: riskFilter, none: 'all', options: [{ value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' }], onChange: (value: string) => setRiskFilter(value as typeof riskFilter) },
+              { key: 'overdue', label: 'Overdue', value: overdueOnly ? '1' : '', kind: 'yes', onChange: (value: string) => setOverdueOnly(value === '1') },
+              { key: 'awaiting', label: 'Awaiting reviewer', value: awaitingOwnerOnly ? '1' : '', kind: 'yes', onChange: (value: string) => setAwaitingOwnerOnly(value === '1') },
+              { key: 'drafts', label: 'Include drafts', value: includeDrafts ? '1' : '', kind: 'yes', onChange: (value: string) => setIncludeDrafts(value === '1') }] as FilterField[] : []),
+            ]}
+            actions={section === 'open' ? null : (
+<details className="delivery-menu delivery-menu--action">
                 <summary>Import merged PR</summary>
                 <div className="delivery-menu__panel delivery-menu__panel--form">
                   <label className="label">
@@ -661,8 +621,75 @@ export default function DeployIntelligenceRepoPage() {
                   </button>
                 </div>
               </details>
-            )}
-          </div>
+)}
+            old={
+              <div className="delivery-toolbar delivery-toolbar--repo">
+                <label className="delivery-search">
+                  <input
+                    className="delivery-search__input"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Find pull request"
+                    aria-label="Find pull request"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                {section === 'open' ? (
+                  <>
+                    <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Risk">
+                      {([
+                        ['all', 'All'],
+                        ['high', 'High'],
+                        ['medium', 'Medium'],
+                        ['low', 'Low'],
+                      ] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={`delivery-filter delivery-filter--${id}${riskFilter === id ? ' is-active' : ''}`}
+                          onClick={() => setRiskFilter(id)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className={`delivery-filter delivery-filter--overdue${overdueOnly ? ' is-active' : ''}`}
+                        onClick={() => setOverdueOnly((value) => !value)}
+                      >
+                        Overdue
+                      </button>
+                      <button
+                        type="button"
+                        className={`delivery-filter delivery-filter--pending${awaitingOwnerOnly ? ' is-active' : ''}`}
+                        onClick={() => setAwaitingOwnerOnly((value) => !value)}
+                      >
+                        Awaiting reviewer
+                      </button>
+                    </div>
+                    <label className="delivery-check">
+                      <input type="checkbox" checked={includeDrafts} onChange={(event) => setIncludeDrafts(event.target.checked)} />
+                      Include drafts
+                    </label>
+                  </>
+                ) : (
+                  <details className="delivery-menu delivery-menu--action">
+                    <summary>Import merged PR</summary>
+                    <div className="delivery-menu__panel delivery-menu__panel--form">
+                      <label className="label">
+                        PR number
+                        <input className="input" value={refreshPR} onChange={(event) => setRefreshPR(event.target.value.replace(/[^\d]/g, ''))} />
+                      </label>
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={!refreshPR || refreshing} onClick={() => void importMergedPR()}>
+                        {refreshing ? 'Importing…' : 'Import'}
+                      </button>
+                    </div>
+                  </details>
+                )}
+              </div>
+            }
+          />
         ) : null}
 
         {section === 'settings' ? (

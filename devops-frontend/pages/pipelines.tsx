@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
-import { DeploymentVerificationCard, InspectorDrawer, useShownScope, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
+import { FilterBar, DeploymentVerificationCard, InspectorDrawer, useShownScope, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
 import CollectionStatus, { collectionStateFromSync } from '../components/CollectionStatus';
 import DeliveryHubNav from '../components/DeliveryHubNav';
 import DevOpsLayout from '../components/DevOpsLayout';
@@ -196,32 +196,43 @@ export default function PipelinesPage() {
           <p className="delivery-scope">Workspace environment is All. Each run shows its recorded environment.</p>
         )}
 
-        <div className="delivery-toolbar delivery-toolbar--pipe">
-          <label className="delivery-search">
-            <input
-              className="delivery-search__input"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Find run"
-              aria-label="Find run"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Pipeline state">
-            {filters.map((filter) => (
-              <button
-                key={filter.id}
-                type="button"
-                className={`delivery-filter delivery-filter--${filter.id}${stateFilter === filter.id ? ' is-active' : ''}`}
-                onClick={() => setStateFilter(filter.id)}
-              >
-                {filter.label}
-                <strong>{loading ? '—' : filter.count}</strong>
-              </button>
-            ))}
-          </div>
-        </div>
+        <FilterBar
+          noun="run"
+          count={loading ? null : visible.length}
+          total={items.length}
+          search={{ value: query, onChange: setQuery, placeholder: 'Find run' }}
+          fields={[
+            { key: 'state', label: 'State', value: stateFilter, none: 'all', options: filters.map((filter) => ({ value: filter.id, label: filter.label, count: loading ? undefined : filter.count })), onChange: (value) => setStateFilter(value as typeof stateFilter) },
+          ]}
+          old={
+            <div className="delivery-toolbar delivery-toolbar--pipe">
+              <label className="delivery-search">
+                <input
+                  className="delivery-search__input"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Find run"
+                  aria-label="Find run"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Pipeline state">
+                {filters.map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    className={`delivery-filter delivery-filter--${filter.id}${stateFilter === filter.id ? ' is-active' : ''}`}
+                    onClick={() => setStateFilter(filter.id)}
+                  >
+                    {filter.label}
+                    <strong>{loading ? '—' : filter.count}</strong>
+                  </button>
+                ))}
+              </div>
+            </div>
+          }
+        />
 
         {connecting || (!loading && !items.length) ? (
           <section className="delivery-empty-panel">

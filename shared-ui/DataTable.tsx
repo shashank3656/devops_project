@@ -207,11 +207,11 @@ export default function DataTable<T>({
 
   return (
     <div className="ig-table-wrap">
-      <table className="ig-table" aria-label={label} aria-busy={loading || undefined}>
-        <thead>
-          <tr>
+      <table className="ig-table" role="table" aria-label={label} aria-busy={loading || undefined}>
+        <thead role="rowgroup">
+          <tr role="row">
             {selectable ? (
-              <th className="ig-table__select" scope="col">
+              <th className="ig-table__select" scope="col" role="columnheader">
                 <input
                   ref={headerCheckbox}
                   type="checkbox"
@@ -228,6 +228,7 @@ export default function DataTable<T>({
                 <th
                   key={column.id}
                   scope="col"
+                  role="columnheader"
                   style={{ width: column.width, textAlign: column.align }}
                   className={column.className}
                   aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
@@ -247,7 +248,7 @@ export default function DataTable<T>({
             })}
           </tr>
         </thead>
-        <tbody onKeyDown={handleKeyDown}>
+        <tbody role="rowgroup" onKeyDown={handleKeyDown}>
           {loading && rows.length === 0
             ? Array.from({ length: skeletonRows }).map((_, index) => (
                 <tr key={`skeleton-${index}`} className="ig-table__row ig-table__row--skeleton">
@@ -265,8 +266,8 @@ export default function DataTable<T>({
               ))
             : null}
           {!loading && rows.length === 0 ? (
-            <tr>
-              <td colSpan={colSpan} className="ig-table__empty">
+            <tr role="row">
+              <td role="cell" colSpan={colSpan} className="ig-table__empty">
                 {empty || 'Nothing to show.'}
               </td>
             </tr>
@@ -280,6 +281,7 @@ export default function DataTable<T>({
             return (
               <tr
                 key={key}
+                role="row"
                 id={`ig-row-${String(key).replace(/[^A-Za-z0-9_-]/g, '-')}`}
                 ref={(el) => {
                   rowRefs.current[index] = el;
@@ -294,7 +296,7 @@ export default function DataTable<T>({
                 onFocus={() => setFocusIndex(index)}
               >
                 {selectable ? (
-                  <td className="ig-table__select" onClick={(event) => event.stopPropagation()}>
+                  <td role="cell" className="ig-table__select" onClick={(event) => event.stopPropagation()}>
                     <input
                       type="checkbox"
                       tabIndex={-1}
@@ -310,7 +312,7 @@ export default function DataTable<T>({
                   </td>
                 ) : null}
                 {columns.map((column) => (
-                  <td key={column.id} style={{ textAlign: column.align }} className={column.className}>
+                  <td key={column.id} role="cell" data-label={typeof column.header === 'string' ? column.header : undefined} style={{ textAlign: column.align }} className={column.className}>
                     {column.cell(row)}
                   </td>
                 ))}

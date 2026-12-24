@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StatusBadge, formatOperationalTime } from '@infragate/ui';
+import { FilterBar, options, StatusBadge, formatOperationalTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { incidentAddress } from '../lib/incidentEdit';
@@ -128,31 +128,41 @@ export default function IncidentReviewsPage() {
           </div>
         ) : null}
         <section className="portal-surface incident-section" aria-label="Incidents to review">
-          <div className="incident-reviews__filters">
-            <label className="label">
-              Project
-              <select className="input" value={project} onChange={(event) => filter('project_id', event.target.value)}>
-                <option value="">All projects</option>
-                {(workspace?.projects || []).map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                    {entry.code ? ` (${entry.code})` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="label">
-              State
-              <select className="input" value={status} onChange={(event) => filter('status', event.target.value)}>
-                <option value="">All states</option>
-                {STATES.map((state) => (
-                  <option key={state} value={state}>
-                    {state[0].toUpperCase() + state.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <FilterBar
+            noun="incident"
+            count={loading ? null : rows.length}
+            fields={[
+              { key: 'project', label: 'Project', value: project, options: (workspace?.projects || []).map((entry) => ({ value: String(entry.id), label: entry.code ? `${entry.name} (${entry.code})` : entry.name })), onChange: (value) => filter('project_id', value) },
+              { key: 'status', label: 'State', value: status, options: options(STATES, (item) => item[0].toUpperCase() + item.slice(1)), onChange: (value) => filter('status', value) },
+            ]}
+            old={
+              <div className="incident-reviews__filters">
+                <label className="label">
+                  Project
+                  <select className="input" value={project} onChange={(event) => filter('project_id', event.target.value)}>
+                    <option value="">All projects</option>
+                    {(workspace?.projects || []).map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                        {entry.code ? ` (${entry.code})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="label">
+                  State
+                  <select className="input" value={status} onChange={(event) => filter('status', event.target.value)}>
+                    <option value="">All states</option>
+                    {STATES.map((state) => (
+                      <option key={state} value={state}>
+                        {state[0].toUpperCase() + state.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            }
+          />
           {loading && !workspace ? <p className="work-empty">Loading incident reviews…</p> : null}
           {workspace && !rows.length ? <p className="work-empty">No incidents match these filters.</p> : null}
           <ul className="incident-list">

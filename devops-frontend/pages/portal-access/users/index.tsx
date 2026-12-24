@@ -87,6 +87,9 @@ export default function PortalUsersPage() {
           </header>
           <AccessNav />
           <AccessFilters
+            noun="person"
+            nouns="people"
+            count={loading ? null : visible.length}
             query={query}
             onQuery={setQuery}
             placeholder="Search by name"

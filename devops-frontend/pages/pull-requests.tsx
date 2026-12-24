@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import CollectionStatus, { collectionStateFromSync } from '../components/CollectionStatus';
 import DeliveryHubNav from '../components/DeliveryHubNav';
+import { FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { assignedReviewer, formatCI, formatReviewAge, formatRisk, pipelinesHref, type DeliveryCheck, type DeliveryCISummary } from '../lib/delivery';
@@ -185,61 +186,74 @@ export default function PullRequestsPage() {
           </section>
         ) : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
-        <div className="delivery-toolbar delivery-toolbar--pipe">
-          <label className="delivery-search">
-            <span className="delivery-search__label">Find pull request</span>
-            <input
-              className="delivery-search__input"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Title, repository, or author"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Risk">
-            {([
-              ['all', 'All'],
-              ['high', 'High'],
-              ['medium', 'Medium'],
-              ['low', 'Low'],
-            ] as const).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={`delivery-filter delivery-filter--${id}${riskFilter === id ? ' is-active' : ''}`}
-                onClick={() => setRiskFilter(id)}
-              >
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className={`delivery-filter delivery-filter--overdue${ageFilter === 'overdue' ? ' is-active' : ''}`}
-              onClick={() => setAgeFilter(ageFilter === 'overdue' ? 'all' : 'overdue')}
-            >
-              Overdue
-            </button>
-            <button
-              type="button"
-              className={`delivery-filter delivery-filter--pending${ageFilter === 'awaiting' ? ' is-active' : ''}`}
-              onClick={() => setAgeFilter(ageFilter === 'awaiting' ? 'all' : 'awaiting')}
-            >
-              Awaiting reviewer
-            </button>
-          </div>
-          {repos.length > 1 ? (
-            <label className="delivery-search delivery-search--repo">
-              <span className="delivery-search__label">Repository</span>
-              <select className="delivery-search__input" value={repoFilter} onChange={(event) => setRepoFilter(event.target.value)} aria-label="Repository">
-                <option value="all">All repositories</option>
-                {repos.map((name) => (
-                  <option key={name} value={name}>{name}</option>
+        <FilterBar
+          noun="pull request"
+          count={loading ? null : visible.length}
+          total={items.length}
+          search={{ value: query, onChange: setQuery, placeholder: 'Title, repository, or author' }}
+          fields={[
+            { key: 'risk', label: 'Risk', value: riskFilter, none: 'all', options: [{ value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' }], onChange: (value) => setRiskFilter(value as typeof riskFilter) },
+            { key: 'age', label: 'Waiting', value: ageFilter, none: 'all', options: [{ value: 'overdue', label: 'Overdue' }, { value: 'awaiting', label: 'Awaiting reviewer' }], onChange: (value) => setAgeFilter(value as typeof ageFilter) },
+            { key: 'repo', label: 'Repository', value: repoFilter, none: 'all', options: options(repos), onChange: setRepoFilter },
+          ]}
+          old={
+            <div className="delivery-toolbar delivery-toolbar--pipe">
+              <label className="delivery-search">
+                <span className="delivery-search__label">Find pull request</span>
+                <input
+                  className="delivery-search__input"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Title, repository, or author"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Risk">
+                {([
+                  ['all', 'All'],
+                  ['high', 'High'],
+                  ['medium', 'Medium'],
+                  ['low', 'Low'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`delivery-filter delivery-filter--${id}${riskFilter === id ? ' is-active' : ''}`}
+                    onClick={() => setRiskFilter(id)}
+                  >
+                    {label}
+                  </button>
                 ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
+                <button
+                  type="button"
+                  className={`delivery-filter delivery-filter--overdue${ageFilter === 'overdue' ? ' is-active' : ''}`}
+                  onClick={() => setAgeFilter(ageFilter === 'overdue' ? 'all' : 'overdue')}
+                >
+                  Overdue
+                </button>
+                <button
+                  type="button"
+                  className={`delivery-filter delivery-filter--pending${ageFilter === 'awaiting' ? ' is-active' : ''}`}
+                  onClick={() => setAgeFilter(ageFilter === 'awaiting' ? 'all' : 'awaiting')}
+                >
+                  Awaiting reviewer
+                </button>
+              </div>
+              {repos.length > 1 ? (
+                <label className="delivery-search delivery-search--repo">
+                  <span className="delivery-search__label">Repository</span>
+                  <select className="delivery-search__input" value={repoFilter} onChange={(event) => setRepoFilter(event.target.value)} aria-label="Repository">
+                    <option value="all">All repositories</option>
+                    {repos.map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+          }
+        />
         {loading ? <p className="delivery-empty">Loading pull requests…</p> : null}
         {!loading && items.length === 0 ? (
           <div className="delivery-empty-panel">

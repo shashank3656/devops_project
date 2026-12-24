@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { preferredOnCallTimezone } from '../../lib/onCallMonth';
@@ -163,40 +164,54 @@ export default function OnCallHandoversPage() {
         </section>
 
         <section className="portal-surface">
-          <form className="oncall-filters" onSubmit={generate}>
-            <label>
-              Team
-              <select className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
-                <option value="">All visible teams</option>
-                {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-              </select>
-            </label>
-            <label>
-              State
-              <select className="input" value={state} onChange={(event) => setState(event.target.value)}>
-                <option value="">All states</option>
-                <option value="draft">Draft</option>
-                <option value="submitted">Submitted</option>
-                <option value="acknowledged">Acknowledged</option>
-              </select>
-            </label>
-            <label>
-              Waiting for me
-              <select className="input" value={waiting ? 'me' : ''} onChange={(event) => setWaiting(event.target.value === 'me')}>
-                <option value="">Everyone</option>
-                <option value="me">Waiting for me</option>
-              </select>
-            </label>
-            <label>
-              Timezone
-              <select className="input" value={timezone} onChange={(event) => setTimezone(event.target.value)}>
-                {TIMEZONES.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-              </select>
-            </label>
-            <div className="oncall-filters__actions">
-              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>
-            </div>
-          </form>
+          <FilterBar
+            noun="handover"
+            count={loading ? null : visible.length}
+            fields={[
+              { key: 'team', label: 'Team', value: teamId, options: teams.map((team) => ({ value: String(team.id), label: team.name })), onChange: setTeamId },
+              { key: 'state', label: 'State', value: state, options: [{ value: 'draft', label: 'Draft' }, { value: 'submitted', label: 'Submitted' }, { value: 'acknowledged', label: 'Acknowledged' }], onChange: setState },
+              { key: 'waiting', label: 'Waiting for me', value: waiting ? '1' : '', kind: 'yes', onChange: (value) => setWaiting(value === '1') },
+              { key: 'timezone', label: 'Timezone', value: timezone, always: true, options: options(TIMEZONES), onChange: setTimezone },
+            ]}
+            onSubmit={generate}
+            actions={<button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>}
+            old={
+              <form className="oncall-filters" onSubmit={generate}>
+                <label>
+                  Team
+                  <select className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
+                    <option value="">All visible teams</option>
+                    {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  State
+                  <select className="input" value={state} onChange={(event) => setState(event.target.value)}>
+                    <option value="">All states</option>
+                    <option value="draft">Draft</option>
+                    <option value="submitted">Submitted</option>
+                    <option value="acknowledged">Acknowledged</option>
+                  </select>
+                </label>
+                <label>
+                  Waiting for me
+                  <select className="input" value={waiting ? 'me' : ''} onChange={(event) => setWaiting(event.target.value === 'me')}>
+                    <option value="">Everyone</option>
+                    <option value="me">Waiting for me</option>
+                  </select>
+                </label>
+                <label>
+                  Timezone
+                  <select className="input" value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+                    {TIMEZONES.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+                  </select>
+                </label>
+                <div className="oncall-filters__actions">
+                  <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>
+                </div>
+              </form>
+            }
+          />
           <p className="access-hint">A shift ends at 00:00 in the selected timezone. Generate uses the roster and approved covers.</p>
         </section>
 

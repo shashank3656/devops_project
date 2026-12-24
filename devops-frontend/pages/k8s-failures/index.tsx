@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
-import { useWorkspaceScope } from '@infragate/ui';
+import { FilterBar, useWorkspaceScope } from '@infragate/ui';
 import {
   K8sFailureCollector,
   K8sFailureRecord,
@@ -375,34 +375,45 @@ export default function K8sFailuresPage() {
             </section>
 
             <section className="kfr-panel" aria-label="Failure list">
-              <div className="kfr-filters">
-                <label>
-                  Search
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Workload, reason, pod UID"
-                  />
-                </label>
-                <label>
-                  Reason
-                  <input
-                    value={reasonFilter}
-                    onChange={(event) => setReasonFilter(event.target.value)}
-                    placeholder="Reason filter"
-                  />
-                </label>
-                <label>
-                  Completeness
-                  <select value={completenessFilter} onChange={(event) => setCompletenessFilter(event.target.value)}>
-                    <option value="">All completeness</option>
-                    <option value="complete">Capture complete</option>
-                    <option value="partial">Partial</option>
-                    <option value="enriching">Enriching</option>
-                    <option value="observed">Observed</option>
-                  </select>
-                </label>
-              </div>
+              <FilterBar
+                noun="failure"
+                count={loading ? null : filtered.length}
+                search={{ value: search, onChange: setSearch, placeholder: 'Workload, reason, pod UID' }}
+                fields={[
+                  { key: 'reason', label: 'Reason', value: reasonFilter, kind: 'text', onChange: setReasonFilter },
+                  { key: 'completeness', label: 'Completeness', value: completenessFilter, options: [{ value: 'complete', label: 'Capture complete' }, { value: 'partial', label: 'Partial' }, { value: 'enriching', label: 'Enriching' }, { value: 'observed', label: 'Observed' }], onChange: setCompletenessFilter },
+                ]}
+                old={
+                  <div className="kfr-filters">
+                    <label>
+                      Search
+                      <input
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder="Workload, reason, pod UID"
+                      />
+                    </label>
+                    <label>
+                      Reason
+                      <input
+                        value={reasonFilter}
+                        onChange={(event) => setReasonFilter(event.target.value)}
+                        placeholder="Reason filter"
+                      />
+                    </label>
+                    <label>
+                      Completeness
+                      <select value={completenessFilter} onChange={(event) => setCompletenessFilter(event.target.value)}>
+                        <option value="">All completeness</option>
+                        <option value="complete">Capture complete</option>
+                        <option value="partial">Partial</option>
+                        <option value="enriching">Enriching</option>
+                        <option value="observed">Observed</option>
+                      </select>
+                    </label>
+                  </div>
+                }
+              />
 
               {loading ? (
                 <div className="kfr-empty" role="status">Loading</div>

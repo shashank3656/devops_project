@@ -6,6 +6,10 @@ import {
   BulkBar,
   ChangeCatalogTable,
   ColumnChooser,
+  FilterBar,
+  NothingFound,
+  options,
+  useNewLook,
   CopyButton,
   EmptyState,
   FreshnessIndicator,
@@ -20,6 +24,7 @@ import {
   useWorkspaceScope,
   type ChangeCatalogRow,
   type ColumnChooserOption,
+  type FilterField,
   type LoadFailure,
   type RowKey,
   type SavedView,
@@ -54,6 +59,25 @@ const CHANGE_COLUMN_OPTIONS: ColumnChooserOption[] = [
   { id: 'type', label: 'Type' },
   { id: 'created', label: 'Created' },
   { id: 'incidents', label: 'Incidents' },
+];
+
+const CHANGE_STATUSES = [
+  { value: 'new', label: 'New' },
+  { value: 'scheduled', label: 'Scheduled' },
+  { value: 'implementing', label: 'Implementing' },
+  { value: 'implemented', label: 'Implemented' },
+  { value: 'monitoring', label: 'Monitoring' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'closed', label: 'Closed' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+const CHANGE_TYPES = [
+  { value: 'standard', label: 'Standard' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'emergency', label: 'Emergency' },
+  { value: 'preview', label: 'Preview' },
+  { value: 'flag', label: 'Feature flag' },
 ];
 
 /** Page-specific saved views only — operational dims use separate toggles (SHA-52). */
@@ -117,6 +141,7 @@ interface ChangeRow {
 }
 
 export default function ChangesCatalogPage() {
+  const newLook = useNewLook();
   const apiUrl = useApiUrl();
   const router = useRouter();
   const { scope, updateScope } = useWorkspaceScope();
@@ -417,6 +442,18 @@ export default function ChangesCatalogPage() {
     if (key === 'unassigned') setUnassigned(false);
   };
 
+  const search = { value: query, onChange: setQuery, label: 'Search changes', placeholder: 'Search repo, PR, SHA, title, summary' };
+  const filterFields: FilterField[] = [
+    { key: 'status', label: 'Status', value: statusFilter, options: CHANGE_STATUSES, onChange: setStatusFilter },
+    { key: 'type', label: 'Type', value: typeFilter, options: CHANGE_TYPES, onChange: setTypeFilter },
+    { key: 'environment', label: 'Environment', value: environmentFilter, options: options(environmentOptions), onChange: setEnvironmentFilter },
+    { key: 'awaiting', label: 'Awaiting action', kind: 'yes', value: awaiting ? '1' : '', onChange: (value) => setAwaiting(value === '1') },
+    { key: 'mine', label: 'Assigned to me', kind: 'yes', value: mine ? '1' : '', onChange: (value) => setMine(value === '1') },
+    { key: 'unassigned', label: 'Not assigned', kind: 'yes', value: unassigned ? '1' : '', onChange: (value) => setUnassigned(value === '1') },
+  ];
+  const columnMenu = <ColumnChooser storageKey={CHANGE_COLUMNS_STORAGE_KEY} options={CHANGE_COLUMN_OPTIONS} hidden={hiddenColumns} onChange={setHiddenColumns} />;
+  const freshness = <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} onRefresh={() => void load()} label="Changes" />;
+
   const runBulk = async (action: string) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     const ids = Array.from(selectedKeys).map((key) => Number(key)).filter((id) => id > 0);
@@ -529,7 +566,18 @@ export default function ChangesCatalogPage() {
           </BlockedAction>
         </BulkBar>
 
-        <section className="portal-surface">
+        <FilterBar
+          noun="change"
+          count={loading || loadFailure ? null : visible.length}
+          total={items.length}
+          search={search}
+          fields={filterFields}
+          onClear={clearChangeFilters}
+          actions={columnMenu}
+          old={null}
+        />
+        <section className={`portal-surface${newLook ? ' look-list' : ''}`}>
+          {newLook ? null : <>
           <div className="portal-surface__header">
             <div>
               <span className="portal-surface__eyebrow">Catalog</span>
@@ -544,23 +592,11 @@ export default function ChangesCatalogPage() {
               />
               <select aria-label="Filter by status" className="input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="">All status</option>
-                <option value="new">New</option>
-                <option value="scheduled">Scheduled</option>
-                <option value="implementing">Implementing</option>
-                <option value="implemented">Implemented</option>
-                <option value="monitoring">Monitoring</option>
-                <option value="resolved">Resolved</option>
-                <option value="closed">Closed</option>
-                <option value="failed">Failed</option>
-                <option value="cancelled">Cancelled</option>
+                {CHANGE_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
               <select aria-label="Filter by type" className="input" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                 <option value="">All types</option>
-                <option value="standard">Standard</option>
-                <option value="normal">Normal</option>
-                <option value="emergency">Emergency</option>
-                <option value="preview">Preview</option>
-                <option value="flag">Feature flag</option>
+                {CHANGE_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
               <select aria-label="Filter by environment" className="input" value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
                 <option value="">All envs</option>
@@ -576,14 +612,10 @@ export default function ChangesCatalogPage() {
             <span className="ig-table-toolbar__count" role="status">
               {loading ? 'Loading…' : `Showing ${visible.length} of ${items.length} change${items.length === 1 ? '' : 's'}`}
             </span>
-            <ColumnChooser
-              storageKey={CHANGE_COLUMNS_STORAGE_KEY}
-              options={CHANGE_COLUMN_OPTIONS}
-              hidden={hiddenColumns}
-              onChange={setHiddenColumns}
-            />
-            <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={loading} refreshFailed={refreshFailed} onRefresh={() => void load()} label="Changes" />
+            {columnMenu}
+            {freshness}
           </div>
+          </>}
           {loadFailure && !loading ? null : (
           <ChangeCatalogTable
             rows={visible}
@@ -595,7 +627,9 @@ export default function ChangesCatalogPage() {
             hiddenColumns={hiddenColumns}
             rowVersion={(item) => `${item.status || ''}:${item.cab_status || ''}`}
             empty={
-              hasFilters ? (
+              hasFilters && newLook ? (
+                <NothingFound nouns="changes" search={search} fields={filterFields} onClear={clearChangeFilters} />
+              ) : hasFilters ? (
                 <EmptyState
                   icon="○"
                   title="No changes match these filters"
@@ -617,6 +651,7 @@ export default function ChangesCatalogPage() {
           />
           )}
         </section>
+        {newLook ? freshness : null}
 
         <section className="portal-surface" aria-label="Webhook setup">
           <div className="portal-surface__header">

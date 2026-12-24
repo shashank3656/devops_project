@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import IamFrame from '../../components/IamFrame';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -180,43 +181,57 @@ export default function IamHomePage() {
         ) : null}
         {grantView ? null : (
         <>
-        <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
-          <label>
-            Search
-            <input
-              className="input"
-              type="search"
-              value={query}
-              placeholder="Service, permission, or person"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <label>
-            Status
-            <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="">All statuses</option>
-              {STATUS_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </label>
-          <label>
-            Environment
-            <select className="input" value={environment} onChange={(event) => setEnvironment(event.target.value)}>
-              <option value="">All environments</option>
-              {environments.map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </label>
-          <label>
-            Raised by
-            <select className="input" value={person} onChange={(event) => setPerson(event.target.value)}>
-              <option value="">Anyone</option>
-              {people.map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </label>
-          <div className="iam-filters__actions">
-            {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : null}
-            <Link href="/iam/request" className="btn btn-primary">New access request</Link>
-          </div>
-        </form>
+        <FilterBar
+          noun="request"
+          count={requests ? visible.length : null}
+          search={{ value: query, onChange: setQuery, placeholder: 'Service, permission, or person' }}
+          fields={[
+            { key: 'status', label: 'Status', value: status, options: options(STATUS_OPTIONS), onChange: setStatus },
+            { key: 'environment', label: 'Environment', value: environment, options: options(environments), onChange: setEnvironment },
+            { key: 'person', label: 'Raised by', value: person, options: options(people), onChange: setPerson },
+          ]}
+          onClear={clearFilters}
+          actions={<Link href="/iam/request" className="btn btn-primary">New access request</Link>}
+          old={
+            <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
+              <label>
+                Search
+                <input
+                  className="input"
+                  type="search"
+                  value={query}
+                  placeholder="Service, permission, or person"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+              <label>
+                Status
+                <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
+                  <option value="">All statuses</option>
+                  {STATUS_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </label>
+              <label>
+                Environment
+                <select className="input" value={environment} onChange={(event) => setEnvironment(event.target.value)}>
+                  <option value="">All environments</option>
+                  {environments.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </label>
+              <label>
+                Raised by
+                <select className="input" value={person} onChange={(event) => setPerson(event.target.value)}>
+                  <option value="">Anyone</option>
+                  {people.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </label>
+              <div className="iam-filters__actions">
+                {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : null}
+                <Link href="/iam/request" className="btn btn-primary">New access request</Link>
+              </div>
+            </form>
+          }
+        />
         <div className="portal-surface table-wrap">
           <table className="table">
             <thead>
