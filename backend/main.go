@@ -924,6 +924,7 @@ func main() {
 	http.HandleFunc("/api/admin/saved-views/", adminSavedFilterViewsHandler)
 	http.HandleFunc("/api/admin/deploy-intelligence/feed", adminDeployIntelligenceFeedHandler)
 	http.HandleFunc("/api/devops/workspace", devopsWorkspaceHandler)
+	http.HandleFunc("/api/devops/workspace/day", overviewDayHandler)
 	http.HandleFunc("/api/devops/pr-impact", devopsPRImpactHandler)
 	http.HandleFunc("/api/devops/deploy-intelligence", devopsDeployIntelligenceHandler)
 	http.HandleFunc("/api/devops/deploy-intelligence/repos", devopsDeployIntelReposHandler)

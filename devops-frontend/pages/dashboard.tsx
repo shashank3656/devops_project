@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
+import OverviewDay from '../components/OverviewDay';
+import { DoNext, GapsToClose } from '../components/OverviewWork';
 import AwaySummary from '../components/AwaySummary';
 import DevOpsLayout from '../components/DevOpsLayout';
 import ScopedLink from '../components/ScopedLink';
@@ -12,6 +14,7 @@ import {
   PORTAL_LOAD_TIMEOUT_MS,
   buildPortalApiUrl,
   portalFetch,
+  useNewLook,
   useWorkspaceScope,
   WORKSPACE_SCOPE_EVENT,
   WorkQueue,
@@ -22,6 +25,7 @@ import {
 } from '@infragate/ui';
 import { environmentMatches } from '../lib/operationalViews';
 import { readOverviewGaps, type OverviewGap } from '../lib/overviewGaps';
+import { daySentence, overviewHeading, readOverviewDay, type OverviewDay as Day } from '../lib/overviewDay';
 import { loadTicketAudience } from '../lib/ticketAudience';
 import { readRecentServices, type RecentService } from '../lib/recentServices';
 import { expireIfUnauthorized, expireSession } from '../lib/sessionExpiry';
@@ -61,6 +65,9 @@ export default function DevOpsDashboard() {
   const routerRef = useRef(router);
   routerRef.current = router;
   const apiUrl = useApiUrl();
+  const newLook = useNewLook();
+  const [day, setDay] = useState<Day | null>(null);
+  const [dayLoading, setDayLoading] = useState(true);
   const [workspace, setWorkspace] = useState<WorkspacePayload>(emptyWorkspace);
   const [loading, setLoading] = useState(true);
   const [queueLoading, setQueueLoading] = useState(true);
@@ -229,6 +236,42 @@ export default function DevOpsDashboard() {
     setRecentServices(readRecentServices());
   }, [apiUrl, loadWorkspace]);
 
+  // Only the new look has the chart. It loads on its own, so the list of work never waits for it.
+  const loadDay = useCallback(() => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!apiUrl || !token) return () => undefined;
+    let current = true;
+    const params = new URLSearchParams();
+    if (scope.projectId) params.set('project_id', scope.projectId);
+    if (scope.environment) params.set('environment', scope.environment);
+    portalFetch(buildPortalApiUrl(apiUrl, `/api/devops/workspace/day?${params}`), { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
+      .then((body) => {
+        if (!current) return;
+        setDay(readOverviewDay(body));
+        setDayLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [apiUrl, scope.environment, scope.projectId]);
+
+  useEffect(() => {
+    if (!newLook) return;
+    setDay(null);
+    setDayLoading(true);
+    let stop = loadDay();
+    const id = window.setInterval(() => {
+      stop();
+      stop = loadDay();
+    }, 45_000);
+    return () => {
+      window.clearInterval(id);
+      stop();
+    };
+  }, [loadDay, newLook]);
+
   useEffect(() => {
     const onScope = () => loadWorkspace();
     window.addEventListener(WORKSPACE_SCOPE_EVENT, onScope);
@@ -315,6 +358,35 @@ export default function DevOpsDashboard() {
     }
   };
 
+  const today = (
+    <>
+      <header className="today__head">
+        <div>
+          <h1>{overviewHeading(queueLoading || loadFailure || unavailable ? null : actionItems.length)}</h1>
+          <p>{dayLoading ? 'Loading the last 24 hours…' : daySentence(day)}</p>
+        </div>
+        <ScopedLink href="/my-work" className="btn btn-secondary">Open my work</ScopedLink>
+      </header>
+      <OverviewDay day={day} loading={dayLoading} onRetry={() => { setDayLoading(true); loadDay(); }} />
+      <div className="today__columns">
+        <section aria-labelledby="next-title">
+          <h2 id="next-title">Do next</h2>
+          {unavailable && !queueLoading && !loadFailure ? <p className="alert alert-error" role="alert">This list may be incomplete. These could not be loaded: {unavailable}.</p> : null}
+          {loadFailure && !queueLoading ? <LoadState failure={loadFailure} onRetry={() => loadWorkspace()} /> : null}
+          {queueLoading ? <WorkQueue items={[]} loading /> : null}
+          {!queueLoading && !loadFailure && actionItems.length ? <DoNext items={actionItems} onAct={(item) => void onPrimaryAction(item)} /> : null}
+          {!queueLoading && !loadFailure && !actionItems.length ? <p className="today__none">{unavailable ? 'Nothing else was found.' : 'Approvals, your incidents, handovers and failed requests show up here.'}</p> : null}
+          <FreshnessIndicator updatedAt={updatedAt} live={!loadFailure && !refreshFailed} loading={queueLoading} refreshFailed={refreshFailed} onRefresh={() => loadWorkspace()} label="Action list" />
+        </section>
+        <section aria-labelledby="gaps-title">
+          <h2 id="gaps-title">Gaps to close</h2>
+          <GapsToClose gaps={gaps} loading={loading} scoped={scoped} />
+        </section>
+      </div>
+      <AwaySummary projectId={Number(scope.projectId) || 0} />
+    </>
+  );
+
   return (
     <>
       <Head>
@@ -323,6 +395,8 @@ export default function DevOpsDashboard() {
       <DevOpsLayout>
         <div className="ops-home desk-landing">
           <FreezeBanner />
+          {newLook ? today : null}
+          {newLook ? null : <>
           <header className="ops-home__head">
             <div className="ops-home__intro">
               <p className="ops-home__eyebrow">Your control room</p>
@@ -394,6 +468,7 @@ export default function DevOpsDashboard() {
               </Link>
             ))}
           </section>
+          </>}
 
           {loading || !setupComplete ? (
             <div className="ops-card ops-card--setup-compact">
