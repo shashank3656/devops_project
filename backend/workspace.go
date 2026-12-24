@@ -968,7 +968,11 @@ func sortWorkspaceActivity(events []workspaceActivity, limit int) []workspaceAct
 	return events
 }
 
+// capWorkspaceQueue also turns a nil list into an empty one, so the API sends [] and not null.
 func capWorkspaceQueue(items []workspaceQueueItem, limit int) []workspaceQueueItem {
+	if items == nil {
+		return []workspaceQueueItem{}
+	}
 	if limit > 0 && len(items) > limit {
 		return items[:limit]
 	}

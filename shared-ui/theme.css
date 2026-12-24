@@ -7835,7 +7835,15 @@ html[data-theme] .devops-layout .work-page__head h1 {
 
 .ops-home__primary {
   background: #1c2433;
+}
+
+/* These links look like a button and a tile, so the accent link colour must not apply. */
+html[data-theme] .ops-home__primary {
   color: #fff;
+}
+
+html[data-theme] a.ops-score {
+  color: var(--ig-text);
 }
 
 .ops-spotlight {

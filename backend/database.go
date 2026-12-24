@@ -21,12 +21,14 @@ import (
 )
 
 const (
-	defaultDBHost                = "localhost"
-	defaultDBPort                = "5432"
-	defaultDBName                = "infra_portal"
-	defaultDBSSLMode             = "disable"
-	defaultDBPingTimeoutSeconds  = 5
-	defaultDBMaxOpenConns        = 25
+	defaultDBHost               = "localhost"
+	defaultDBPort               = "5432"
+	defaultDBName               = "infra_portal"
+	defaultDBSSLMode            = "disable"
+	defaultDBPingTimeoutSeconds = 5
+	// The hosted pooler refuses connection 16. Staying below that makes extra queries wait instead of fail,
+	// and leaves room for the old version while a new one starts.
+	defaultDBMaxOpenConns        = 12
 	defaultDBMaxIdleConns        = 10 // One request page uses about this many at once; reopening them is slow.
 	defaultDBConnMaxLifetimeMins = 5
 	defaultDBConnMaxIdleMins     = 2

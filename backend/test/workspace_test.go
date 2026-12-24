@@ -202,6 +202,9 @@ func TestCapWorkspaceQueue(t *testing.T) {
 	if len(got) != 2 || got[0].ID != "a" {
 		t.Fatalf("unexpected cap: %+v", got)
 	}
+	if capWorkspaceQueue(nil, 2) == nil {
+		t.Fatal("an empty list must be sent as [] and not null")
+	}
 }
 
 func TestWorkspaceEnvironmentMatches(t *testing.T) {

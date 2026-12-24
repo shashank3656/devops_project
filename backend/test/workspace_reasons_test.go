@@ -105,3 +105,10 @@ func TestOverviewScopeLimitsProjects(t *testing.T) {
 		t.Fatalf("where = %q args = %v", where, args)
 	}
 }
+
+func TestDatabasePoolStaysBelowThePoolerLimit(t *testing.T) {
+	const poolerLimit = 15
+	if defaultDBMaxOpenConns >= poolerLimit || defaultDBMaxIdleConns > defaultDBMaxOpenConns {
+		t.Fatalf("open %d idle %d: queries fail once the pooler's %d connections are used", defaultDBMaxOpenConns, defaultDBMaxIdleConns, poolerLimit)
+	}
+}
