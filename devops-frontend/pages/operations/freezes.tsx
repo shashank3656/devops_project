@@ -87,7 +87,7 @@ export default function DeploymentFreezesPage() {
     const url = buildPortalApiUrl(apiUrl, path);
     try {
       const response = await portalFetch(url, { token, timeoutMs: 12000 });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         expireSession();
         return;
       }
@@ -159,7 +159,7 @@ export default function DeploymentFreezesPage() {
         body: JSON.stringify(body),
         timeoutMs: 12000,
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         setFormError('Managers can schedule freezes. Your account does not have permission.');
         return;
       }

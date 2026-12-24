@@ -65,7 +65,7 @@ export default function CloudResourceDetailPage() {
     portalFetch(buildPortalApiUrl(apiUrl, `/api/devops/cloud/resources/${resourceId}`), { token })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           void router.replace('/login');
           return;
         }

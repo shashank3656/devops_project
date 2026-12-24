@@ -983,7 +983,7 @@ export default function DevOpsProjectDetailPage() {
           <div className="portal-page__actions">
             <Link href="/projects" className="btn btn-secondary">Back to Projects</Link>
             <Link href={project ? buildPortalHref('/runbooks', { project_id: project.id }) : '/runbooks'} className="btn btn-secondary">Runbooks</Link>
-            <Link href={project ? buildPortalHref('/promotions', { project_id: project.id }) : '/promotions'} className="btn btn-secondary">Promotion Center</Link>
+            <Link href={project ? buildPortalHref('/promotions', { project_id: project.id }) : '/promotions'} className="btn btn-secondary">Releases</Link>
           </div>
         </div>
 

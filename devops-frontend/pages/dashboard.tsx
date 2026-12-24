@@ -297,38 +297,22 @@ export default function DevOpsDashboard() {
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: '{}',
         });
-        if (!res.ok) throw new Error('Could not acknowledge');
-        setToast('Incident acknowledged');
-        loadWorkspace({ silent: true });
-        return;
-      }
-      if (kind === 'approval' && id > 0) {
-        const res = await fetch(`${apiUrl}/api/devops/requests/${id}/approve`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) throw new Error('Could not approve');
-        setToast('Request approved');
-        loadWorkspace({ silent: true });
-        return;
-      }
-      if (kind === 'change' && id > 0) {
-        const res = await fetch(`${apiUrl}/api/devops/changes/${id}/cab-approve`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: '{}',
-        });
-        if (!res.ok) {
-          await router.push(item.href);
+        if (res.status === 401) {
+          expireSession();
           return;
         }
-        setToast('Change approved');
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          setToast(typeof body?.error === 'string' && body.error ? body.error : 'The incident could not be acknowledged. Try again.');
+          return;
+        }
+        setToast('Incident acknowledged');
         loadWorkspace({ silent: true });
         return;
       }
       await router.push(item.href);
     } catch {
-      await router.push(item.href);
+      setToast('The incident could not be acknowledged. Check your connection and try again.');
     } finally {
       window.setTimeout(() => setToast(''), 4000);
     }

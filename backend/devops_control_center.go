@@ -1030,6 +1030,8 @@ func incidentFinishStatus(action string) (status string, note string, ok bool) {
 		return "closed", "Closed.", true
 	case "cancel":
 		return "cancelled", "Cancelled.", true
+	case "resolve":
+		return "resolved", "", true
 	default:
 		return "", "", false
 	}
@@ -1046,6 +1048,23 @@ func incidentCloseBlockedReason(item requestIncident, note string) string {
 	trimmed := strings.TrimSpace(note)
 	if trimmed == "" || strings.EqualFold(trimmed, "Closed.") {
 		return "recovery notes are required to close this incident"
+	}
+	return ""
+}
+
+// incidentResolveBlockedReason uses the same owner and recovery-note rules as the incident edit form.
+func incidentResolveBlockedReason(item requestIncident, note string) string {
+	switch normalizeIncidentStatus(item.Status) {
+	case "resolved", "closed", "cancelled":
+		return "This incident is already " + normalizeIncidentStatus(item.Status) + ". Refresh to see the latest state."
+	case "draft":
+		return "Submit this draft before resolving it"
+	}
+	if !incidentHasOwner(item) {
+		return "Assign an owner before resolving this incident"
+	}
+	if strings.TrimSpace(note) == "" {
+		return "recovery notes are required to resolve this incident"
 	}
 	return ""
 }
@@ -2070,6 +2089,12 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			if strings.TrimSpace(body.Note) != "" {
 				note = strings.TrimSpace(body.Note)
 			}
+			if nextStatus == "resolved" {
+				if reason := incidentResolveBlockedReason(*current, note); reason != "" {
+					writeAPIError(w, r, http.StatusBadRequest, reason, nil)
+					return
+				}
+			}
 			if nextStatus == "closed" {
 				if reason := incidentCloseBlockedReason(*current, note); reason != "" {
 					writeAPIError(w, r, http.StatusBadRequest, reason, nil)
@@ -2136,7 +2161,8 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			linkedRequest, _ = GetPRRequestByID(item.RequestID)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions,
-			"timeline": buildIncidentTimeline(*item, linkedRequest), "downstream": downstreamImpactForService(firstNonEmpty(item.Service, item.RequestService)), "status": "ok"})
+			"can_update": incidentInScope(subject, *item, authzWrite),
+			"timeline":   buildIncidentTimeline(*item, linkedRequest), "downstream": downstreamImpactForService(firstNonEmpty(item.Service, item.RequestService)), "status": "ok"})
 		return
 	}
 	if r.Method != "PATCH" {

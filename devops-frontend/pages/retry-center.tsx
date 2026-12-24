@@ -60,7 +60,7 @@ export default function DevOpsRetryCenterPage() {
       const response = await fetch(`${apiUrl}/api/devops/retry-center`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -94,7 +94,7 @@ export default function DevOpsRetryCenterPage() {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -115,7 +115,7 @@ export default function DevOpsRetryCenterPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Retry Center - OpsTrellis</title>
+        <title>Delivery retries - OpsTrellis</title>
       </Head>
       <div className="alert-page">
         <header className="work-page__head">

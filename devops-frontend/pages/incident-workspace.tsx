@@ -280,7 +280,7 @@ export default function IncidentWorkspacePage() {
       const response = await fetch(`${apiUrl}/api/devops/incident-workspace?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect(router);
         return;
       }
@@ -328,7 +328,7 @@ export default function IncidentWorkspacePage() {
         },
         body: JSON.stringify({}),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect(router);
         return;
       }
@@ -377,7 +377,7 @@ export default function IncidentWorkspacePage() {
           review_notes: form.review_notes,
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect(router);
         return;
       }
@@ -413,7 +413,7 @@ export default function IncidentWorkspacePage() {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect(router);
         return;
       }
@@ -452,7 +452,7 @@ export default function IncidentWorkspacePage() {
           </div>
           <div className="portal-page__actions">
             <Link href="/incidents" className="btn btn-secondary">Incidents</Link>
-            <Link href="/promotions" className="btn btn-secondary">Promotion Center</Link>
+            <Link href="/promotions" className="btn btn-secondary">Releases</Link>
           </div>
         </div>
 

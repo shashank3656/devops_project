@@ -462,7 +462,7 @@ func devopsNotificationsHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	_, ok := requireDevopsManager(w, r)
+	userID, ok := requireDevopsManager(w, r)
 	if !ok {
 		return
 	}
@@ -477,7 +477,12 @@ func devopsNotificationsHandler(w http.ResponseWriter, r *http.Request) {
 		r.URL.Query().Get("project_id"),
 		r.URL.Query().Get("kind"),
 	)
-	payload, err := buildDevopsNotifications(limit, offset, projectID, kind)
+	restrict, err := visibleProjectRestriction(userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "failed to fetch notifications", err)
+		return
+	}
+	payload, err := buildDevopsNotifications(limit, offset, projectID, kind, restrict)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to fetch notifications", err)
 		return
@@ -496,11 +501,16 @@ func devopsPendingApprovalsHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	_, ok := requireDevopsManager(w, r)
+	userID, ok := requireDevopsManager(w, r)
 	if !ok {
 		return
 	}
-	requests, err := GetPRRequests("", "", "", 0, "pending_devops_approval", "", "", 0, 0, nil, 100, 0, "", "", false, "", "")
+	restrict, err := visibleProjectRestriction(userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "request failed", err)
+		return
+	}
+	requests, err := listPRRequests("", "", "", 0, "pending_devops_approval", "", "", 0, 0, nil, 100, 0, "", "", false, "", "", 0, restrict)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
@@ -509,6 +519,9 @@ func devopsPendingApprovalsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if requests == nil {
 		requests = []PRRequest{}
+	}
+	for i := range requests {
+		requests[i].Config = maskConfigForAdmin(requests[i].Config)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	encodeDevopsJSON(w, map[string]interface{}{"requests": requests, "status": "ok"})
@@ -942,13 +955,39 @@ func devopsRequestDetailHandler(w http.ResponseWriter, id, viewerID int) {
 		encodeDevopsJSON(w, map[string]interface{}{"error": "request not found", "status": "error"})
 		return
 	}
-	createdByUsername := ""
-	if req.CreatedBy != nil && *req.CreatedBy > 0 {
-		names, _ := GetUsernamesByUserIDs([]int{*req.CreatedBy})
-		if names != nil {
-			createdByUsername = names[*req.CreatedBy]
-		}
-	}
+	// Each lookup is a separate database round trip, so the independent ones run together.
+	var (
+		createdByUsername   string
+		costRisk            = BuildCostRiskPreview(req)
+		approvalContext     *RequestApprovalContext
+		operation           *requestOperation
+		dependsOn           []int
+		blockedBy           []int
+		blockedByWithStatus []BlockedByItem
+		facts, scopeFacts   approvalFacts
+	)
+	runParallel(approvalQueueWorkers,
+		func() {
+			if req.CreatedBy != nil && *req.CreatedBy > 0 {
+				names, _ := GetUsernamesByUserIDs([]int{*req.CreatedBy})
+				createdByUsername = names[*req.CreatedBy]
+			}
+		},
+		func() { approvalContext = BuildRequestApprovalContext(req) },
+		func() { operation = loadRequestOperation(id) },
+		func() { dependsOn, _ = GetRequestDependencies(id) },
+		func() { blockedBy, _ = GetRequestsThatDependOn(id) },
+		func() { blockedByWithStatus, _ = GetBlockedByWithStatus(id) },
+		func() { facts.Plan = buildPlanReview(req) },
+		func() { facts.Policy = buildPolicyCheckSummary(id) },
+		func() { facts.Cost = buildRequestCostCheck(req) },
+		func() { facts.HighRiskMerge = evaluateHighRiskMergeAck(req) },
+		func() { facts.Merge, _ = latestMergeForRequest(id) },
+		func() { loadApprovalScopeFacts(&scopeFacts, req, newApprovalLookups()) },
+	)
+	scopeFacts.Plan, scopeFacts.Policy, scopeFacts.Cost = facts.Plan, facts.Policy, facts.Cost
+	scopeFacts.HighRiskMerge, scopeFacts.Merge = facts.HighRiskMerge, facts.Merge
+
 	resp := map[string]interface{}{
 		"id": req.ID, "team": req.Team, "env": req.Env, "cloud": req.Cloud, "service": req.Service,
 		"client_name": req.ClientName, "application_id": req.ApplicationID, "priority": req.Priority,
@@ -960,26 +999,24 @@ func devopsRequestDetailHandler(w http.ResponseWriter, id, viewerID int) {
 		"config":                maskConfigForAdmin(req.Config),
 		"terraform_plan_output": req.TerraformPlanOutput,
 		"jira_ticket_id":        req.JiraTicketID,
-		"cost_risk_preview":     BuildCostRiskPreview(req),
-		"approval_context":      BuildRequestApprovalContext(req),
-		"plan_review":           buildPlanReview(req),
-		"policy_checks":         buildPolicyCheckSummary(req.ID),
-		"cost_check":            buildRequestCostCheck(req),
-		"operation":             loadRequestOperation(req.ID),
+		"cost_risk_preview":     costRisk,
+		"approval_context":      approvalContext,
+		"plan_review":           facts.Plan,
+		"policy_checks":         facts.Policy,
+		"cost_check":            facts.Cost,
+		"operation":             operation,
 	}
-	dependsOn, _ := GetRequestDependencies(id)
-	blockedBy, _ := GetRequestsThatDependOn(id)
-	blockedByWithStatus, _ := GetBlockedByWithStatus(id)
 	resp["depends_on"] = dependsOn
 	resp["blocked_by"] = blockedBy
 	resp["blocked_by_with_status"] = blockedByWithStatus
-	highRiskGate := evaluateHighRiskMergeAck(req)
-	if highRiskGate.Required {
-		resp["high_risk_merge"] = highRiskGate
+	if facts.HighRiskMerge.Required {
+		resp["high_risk_merge"] = facts.HighRiskMerge
 	}
-	if lastMerge, err := latestMergeForRequest(id); err == nil && lastMerge != nil {
-		resp["last_merge"] = lastMerge
+	if facts.Merge != nil {
+		resp["last_merge"] = facts.Merge
 	}
+	resp["evidence"] = buildApprovalEvidence(scopeFacts)
+	// Delivery reads the inventory links that the cost check may have just saved, so it runs after it.
 	resp["delivery"] = buildRequestDeliveryVisibility(req)
 	if viewerID > 0 {
 		if events, err := operatorAuditEventsForResource(viewerID, "pr_request", strconv.Itoa(id), 10); err == nil {

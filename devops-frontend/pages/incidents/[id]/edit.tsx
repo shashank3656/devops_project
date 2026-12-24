@@ -246,7 +246,7 @@ export default function EditIncidentPage() {
       const response = await fetch(`${apiUrl}/api/devops/incidents`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -408,7 +408,7 @@ export default function EditIncidentPage() {
           conference_notes: conferenceNotes,
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -452,7 +452,7 @@ export default function EditIncidentPage() {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ note: statusNote.trim() }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

@@ -85,7 +85,7 @@ export default function DevOpsApprovalSLAPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           clearSessionAndRedirect();
           return null;
         }

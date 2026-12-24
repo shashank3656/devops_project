@@ -72,7 +72,7 @@ export default function GatePoliciesCatalogPage() {
       const response = await fetch(`${apiUrl}/api/devops/projects`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

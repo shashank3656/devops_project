@@ -149,11 +149,11 @@ export default function DevOpsK8sClustersPage() {
   return (
     <>
       <Head>
-        <title>K8s Clusters - OpsTrellis</title>
+        <title>Kubernetes - OpsTrellis</title>
       </Head>
       <DevOpsLayout>
         <K8sWorkspaceShell
-          title="K8s Clusters"
+          title="Kubernetes"
           subtitle="Select a cluster to see its workloads, pods and logs."
           queryState={{ project_id: projectId, environment }}
           actions={

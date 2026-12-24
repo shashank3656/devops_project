@@ -62,7 +62,7 @@ export default function DevOpsTemplatesList() {
       const res = await fetch(`${apiUrl}/api/devops/templates`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         router.replace('/login');
         return;
       }
@@ -109,14 +109,14 @@ export default function DevOpsTemplatesList() {
   return (
     <>
       <Head>
-        <title>Templates - OpsTrellis</title>
+        <title>Request templates - OpsTrellis</title>
       </Head>
       <DevOpsLayout>
         <div className="portal-page">
           <div className="portal-page__header">
             <div>
               <span className="portal-page__eyebrow">Templates</span>
-              <h1 className="portal-page__title">Template Management</h1>
+              <h1 className="portal-page__title">Request templates</h1>
               <p className="portal-page__subtitle">
                 Browse one shared template library. Open a cloud first, then drill into its services and templates.
               </p>

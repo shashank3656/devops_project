@@ -97,12 +97,13 @@ export default function DevOpsProjectOperationsPage() {
       const response = await fetch(`${apiUrl}/api/devops/projects?format=csv`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
       if (!response.ok) {
-        throw new Error('Failed to export projects');
+        const data = asRecord(await response.json().catch(() => ({})));
+        throw new Error(getString(data.error, 'Failed to export projects'));
       }
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
@@ -132,7 +133,7 @@ export default function DevOpsProjectOperationsPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           clearSessionAndRedirect();
           return null;
         }
@@ -185,7 +186,7 @@ export default function DevOpsProjectOperationsPage() {
               {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
             <Link href="/approval-sla" className="btn btn-secondary">Approval SLA</Link>
-            <Link href="/approval-center" className="btn btn-primary">Approval center</Link>
+            <Link href="/approval-center" className="btn btn-primary">Approvals</Link>
           </div>
         </div>
 

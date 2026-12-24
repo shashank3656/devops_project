@@ -50,12 +50,12 @@ export default function OnCallProjectsPage() {
 
   return (
     <DevOpsLayout>
-      <Head><title>On-call projects</title></Head>
+      <Head><title>On-call schedules</title></Head>
       <div className="portal-page">
         <div className="portal-page__header">
           <div>
             <span className="portal-page__eyebrow">On-call</span>
-            <h1 className="portal-page__title">Projects</h1>
+            <h1 className="portal-page__title">Schedules</h1>
             <p className="portal-page__subtitle">Add or remove the teams on a project, then choose who rotates on each team.</p>
           </div>
           <div className="portal-page__actions">

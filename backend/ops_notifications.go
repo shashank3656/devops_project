@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -168,8 +169,23 @@ func buildAdminNotifications(limit, offset, projectID int, kind string) (map[str
 	}, nil
 }
 
-func buildDevopsNotifications(limit, offset, projectID int, kind string) (map[string]interface{}, error) {
-	requests, err := GetPRRequests("", "", "", projectID, "pending_devops_approval", "", "", 0, 0, nil, 250, 0, "", "", false, "", "")
+// auditEntriesInProjects keeps entries for the given projects. A nil list means every project.
+func auditEntriesInProjects(entries []AuditLogEntry, projectIDs []int) []AuditLogEntry {
+	if projectIDs == nil {
+		return entries
+	}
+	kept := make([]AuditLogEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.ProjectID != nil && slices.Contains(projectIDs, *entry.ProjectID) {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
+}
+
+// buildDevopsNotifications covers only the projects in restrictProjectIDs. Nil means every project.
+func buildDevopsNotifications(limit, offset, projectID int, kind string, restrictProjectIDs []int) (map[string]interface{}, error) {
+	requests, err := listPRRequests("", "", "", projectID, "pending_devops_approval", "", "", 0, 0, nil, 250, 0, "", "", false, "", "", 0, restrictProjectIDs)
 	if err != nil {
 		log.Printf("[notifications] devops pending requests failed: %v", err)
 		requests = nil
@@ -179,6 +195,7 @@ func buildDevopsNotifications(limit, offset, projectID int, kind string) (map[st
 		log.Printf("[notifications] devops project events failed: %v", err)
 		projectEvents = nil
 	}
+	projectEvents = auditEntriesInProjects(projectEvents, restrictProjectIDs)
 
 	pendingItems := make([]OpsNotificationItem, 0, len(requests))
 	for _, req := range requests {

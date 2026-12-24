@@ -104,7 +104,7 @@ export default function IncidentRecentChanges({
     const url = buildPortalApiUrl(apiUrl, `/api/devops/incidents/${incidentId}/recent-changes`);
     try {
       const response = await portalFetch(url, { token, timeoutMs: 12000 });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         expireSession();
         return;
       }

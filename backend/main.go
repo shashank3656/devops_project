@@ -963,6 +963,7 @@ func main() {
 	http.HandleFunc("/api/devops/dashboard-stats", devopsDashboardStatsHandler)
 	http.HandleFunc("/api/devops/notifications", devopsNotificationsHandler)
 	http.HandleFunc("/api/devops/pending-approvals", devopsPendingApprovalsHandler)
+	http.HandleFunc("/api/devops/approval-queue", devopsApprovalQueueHandler)
 	http.HandleFunc("/api/devops/deployment-gate-approvals", devopsDeploymentGateApprovalsHandler)
 	http.HandleFunc("/api/devops/notification-settings", devopsNotificationSettingsHandler)
 	http.HandleFunc("/api/devops/approval-notification-analytics", devopsApprovalNotificationAnalyticsHandler)

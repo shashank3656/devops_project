@@ -236,6 +236,19 @@ export function incidentCanFinish(value: string): boolean {
   return key !== 'closed' && key !== 'cancelled';
 }
 
+/** The one action to offer next. A draft is finished on the edit page. */
+export function incidentNextAction(status: string): 'acknowledge' | 'resolve' | '' {
+  if (String(status || '').toLowerCase() === 'draft') return '';
+  const key = incidentStateValue(status);
+  if (key === 'new') return 'acknowledge';
+  return ['resolved', 'closed', 'cancelled'].includes(key) ? '' : 'resolve';
+}
+
+/** Shows an account by name. Usernames can be email addresses, so the domain is never shown. */
+export function personLabel(username: string | undefined, fallback: string): string {
+  return String(username || '').trim().split('@')[0] || fallback;
+}
+
 export function incidentStateLabel(value: string): string {
   const key = incidentStateValue(value);
   return INCIDENT_STATES.find((item) => item.value === key)?.label || value || 'New';

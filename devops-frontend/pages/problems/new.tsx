@@ -120,7 +120,7 @@ export default function NewProblemPage() {
     const loadJson = async (path: string) => {
       try {
         const response = await fetch(`${apiUrl}${path}`, { headers: authHeaders });
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           return { unauthorized: true, data: {} as Record<string, unknown> };
         }
         return { unauthorized: false, data: asRecord(await response.json().catch(() => ({}))) };
@@ -283,7 +283,7 @@ export default function NewProblemPage() {
         },
         body: JSON.stringify(payload),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -511,11 +511,11 @@ export default function NewProblemPage() {
                     ) : null}
                     {suggestedRunbooks.length ? (
                       <div>
-                        <p className="form-section__title">Guides</p>
+                        <p className="form-section__title">Runbooks</p>
                         <ul className="incident-suggest__list">
                           {suggestedRunbooks.map((item) => (
                             <li key={item.id}>
-                              <span>{item.title || 'Untitled guide'}{item.service ? ` · ${item.service}` : ''}</span>
+                              <span>{item.title || 'Untitled runbook'}{item.service ? ` · ${item.service}` : ''}</span>
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"

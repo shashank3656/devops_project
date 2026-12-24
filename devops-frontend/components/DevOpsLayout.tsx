@@ -29,6 +29,7 @@ import { isRecordDetailPath } from '../lib/scopeHref';
 import { shortEnvironmentName } from '../lib/operationalViews';
 import { readSubmissionResult, type SubmissionResult } from '../lib/submissionResult';
 import { buildBreadcrumbs } from '../lib/breadcrumbs';
+import { PAGE_TITLES, getPageTitle } from '../lib/pageTitles';
 import {
   CommandPalette,
   LoadState,
@@ -49,6 +50,7 @@ import {
   resolveActiveScope,
   scopeToQuery,
   useWorkspaceScope,
+  useConfirm,
   type MobileTab,
   type ScopeProject,
   type WorkspaceScope,
@@ -92,161 +94,6 @@ function getProfileInitials(): string {
   const parts = name.trim().split(/[\s@.]/).filter(Boolean);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase().slice(0, 2);
   return name.slice(0, 2).toUpperCase();
-}
-
-const PAGE_TITLES: Record<string, string> = {
-  '/dashboard': 'Overview',
-  '/my-work': 'My work',
-  '/environments': 'Environments',
-  '/reports-automation': 'Reports and automation',
-  '/on-call': 'On-call',
-  '/on-call/handovers': 'Handovers',
-  '/certificates': 'Certificates & domains',
-  '/external-status': 'External Status',
-  '/external-status/onboard': 'Add provider',
-  '/external-status/providers': 'Providers',
-  '/k8s-failures': 'Kubernetes failures',
-  '/k8s-failures/connect': 'Connect cluster',
-  '/connectivity': 'Connectivity',
-  '/connectivity/new': 'New diagnostic',
-  '/connectivity/agents': 'Probe agents',
-  '/connectivity/[id]': 'Diagnostic',
-  '/cleanup': 'Cleanup',
-  '/cleanup/new': 'Propose retirement',
-  '/cleanup/runs/new': 'Run cleanup scan',
-  '/cleanup/runs/[id]': 'Cleanup run',
-  '/cleanup/[id]': 'Cleanup candidate',
-  '/cleanup/plan/[id]': 'Retirement plan',
-  '/cost': 'Cost overview',
-  '/cost/accounts': 'Account spend',
-  '/cost/projects': 'Project spend',
-  '/cost/cloud': 'Cloud account spend',
-  '/cost/explorer': 'Explorer',
-  '/cost/optimization': 'Optimization',
-  '/cost/anomalies': 'Budgets & alerts',
-  '/cost/budgets': 'Budgets & alerts',
-  '/cost/budgets/new': 'Create budget',
-  '/cost/savings': 'Savings',
-  '/cost/kubernetes': 'Kubernetes cost',
-  '/cost/configuration': 'Data sources',
-  '/operations/webhooks': 'Webhooks',
-  '/operations/freezes': 'Deployment freezes',
-  '/integrations': 'Integration health',
-  '/integrations/jira': 'Jira',
-  '/integrations/jira/onboard': 'Onboard Jira',
-  '/maintenance': 'Maintenance',
-  '/service-desk': 'Service desk',
-  '/approval-center': 'Approval queue',
-  '/approval-sla': 'Approval timing',
-  '/gate-policies': 'Promotion rules',
-  '/gitops-projects': 'GitOps',
-  '/gitops-control': 'GitOps control',
-  '/project-operations': 'Project Work',
-  '/service-heatmap': 'Service Health',
-  '/k8s/onboard': 'Cluster connections',
-  '/k8s/onboard/new': 'Onboard Cluster',
-  '/k8s/pods': 'Pods',
-  '/k8s/logs': 'Logs',
-  '/k8s/events': 'Events',
-  '/k8s/namespaces': 'Namespace',
-  '/k8s/rollouts': 'Rollouts',
-  '/k8s/workloads': 'Workloads',
-  '/k8s/services': 'Services',
-  '/k8s/ingresses': 'Ingress',
-  '/k8s/secrets': 'Secrets',
-  '/k8s/configmaps': 'ConfigMaps',
-  '/k8s/storage': 'Storage',
-  '/k8s/certificates': 'TLS & Certificates',
-  '/k8s/clusters': 'K8s Cluster',
-  '/k8s': 'K8s Cluster',
-  '/iam': 'Request access',
-  '/iam/request': 'Request access',
-  '/iam/requests': 'My requests',
-  '/iam/approvals': 'Approvals',
-  '/iam/permissions': 'Permissions',
-  '/iam/audit': 'Audit',
-  '/iam/policy': 'Policy',
-  '/k8s/workspace': 'Kubernetes workspace',
-  '/runbooks': 'Guides',
-  '/incidents': 'Incidents',
-  '/incidents/[id]': 'Incident',
-  '/incidents/[id]/edit': 'Edit incident',
-  '/incidents/new': 'Create incident',
-  '/incident-workspace': 'Incident Notes',
-  '/promotions': 'Promotions',
-  '/changes': 'Changes',
-  '/changes/[id]': 'Change',
-  '/changes/new': 'Create change request',
-  '/services/[id]': 'Service',
-  '/problems/[id]': 'Problem',
-  '/projects/[id]': 'Project',
-  '/certificates/[id]': 'Certificate',
-  '/change-calendar': 'Change calendar',
-  '/release-notes': 'Release notes',
-  '/previews': 'Preview environments',
-  '/scorecards': 'Scorecards',
-  '/slos': 'SLOs',
-  '/evidence': 'Evidence',
-  '/services': 'Service inventory',
-  '/services/new': 'Add service',
-  '/problems': 'Problems',
-  '/problems/new': 'Create problem',
-  '/knowledge': 'Knowledge',
-  '/activity': 'Operator activity',
-  '/deploy-intelligence': 'Repositories',
-  '/deploy-intelligence/onboard': 'Connect repository',
-  '/pull-requests': 'Pull requests',
-  '/pipelines': 'Pipelines',
-  '/gate-approvals': 'Promotion history',
-  '/notification-settings': 'Alert Settings',
-  '/approval-notification-analytics': 'Analytics',
-  '/retry-center': 'Delivery Retries',
-  '/workload': 'Workload',
-  '/tickets': 'Requests',
-  '/templates': 'Request Templates',
-  '/projects': 'Projects',
-  '/team': 'Team',
-  '/credential-audit': 'Secrets',
-  '/security/cloud-scan': 'Cloud scan',
-  '/security/findings': 'Findings',
-  '/security/vulnerabilities': 'Vulnerabilities',
-  '/security/vulnerabilities/advisories/[id]': 'Advisory',
-  '/security/vulnerabilities/findings/[id]': 'Finding',
-  '/security/vulnerabilities/policy': 'Repository policy',
-  '/security/vulnerabilities/policy/[id]': 'Repository policy',
-  '/security/vulnerabilities/services/[id]': 'Service security',
-  '/profile': 'Profile',
-  '/my-requests': 'My requests',
-  '/requests': 'Request',
-  '/requests/new': 'New request',
-  '/my-projects': 'My projects',
-  '/my-teams': 'My teams',
-  '/portal-access': 'Portal Access',
-  '/portal-access/users': 'People',
-  '/portal-access/users/new': 'Add person',
-  '/portal-access/teams': 'Groups',
-  '/portal-access/teams/new': 'Create group',
-  '/portal-access/sso': 'Sign-in',
-  '/profile/password': 'Change password',
-  '/profile/notifications': 'Signal routing',
-  '/profile/api-keys': 'API access',
-  '/cloud-accounts': 'Cloud accounts',
-  '/cloud-resources': 'Cloud inventory',
-  '/cloud-resources/account': 'Cloud account inventory',
-};
-
-function getPageTitle(pathname: string): string {
-  if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
-  let best = '';
-  let title = 'Home';
-  for (const [path, label] of Object.entries(PAGE_TITLES)) {
-    if (path === '/dashboard') continue;
-    if ((pathname === path || pathname.startsWith(`${path}/`) || pathname.startsWith(path)) && path.length > best.length) {
-      best = path;
-      title = label;
-    }
-  }
-  return title;
 }
 
 interface PendingApprovalItem {
@@ -376,6 +223,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const [scopeProjects, setScopeProjects] = useState<ScopeProject[]>([]);
   const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
   const { scope, updateScope } = useWorkspaceScope();
+  const confirm = useConfirm();
   const navStateHydrated = useRef(false);
   const [navTooltip, setNavTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
   const notifyRef = useRef<HTMLDivElement>(null);
@@ -516,7 +364,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     })
       .then(async (response) => {
         if (cancelled) return null;
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           clearSessionAndRedirect();
           return null;
         }
@@ -565,7 +413,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (!token) return;
     fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           clearSessionAndRedirect();
           return null;
         }
@@ -649,6 +497,19 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
   };
 
+  const changeScope = async (partial: Partial<WorkspaceScope>) => {
+    if (sessionStorage.getItem('opstrellis-form-dirty') === '1') {
+      const ok = await confirm({
+        title: 'Change the workspace filter?',
+        message: 'This page has unsaved work. Changing the project or environment refreshes the fields that depend on it.',
+        confirmLabel: 'Change filter',
+        cancelLabel: 'Keep editing',
+      });
+      if (!ok) return;
+    }
+    writeScopeQuery(updateScope(partial));
+  };
+
   useEffect(() => {
     if (!apiUrl) return;
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -660,7 +521,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         headers: { Authorization: `Bearer ${currentToken}` },
       })
         .then(async (response) => {
-          if (response.status === 401 || response.status === 403) {
+          if (response.status === 401) {
             clearSessionAndRedirect();
             return null;
           }
@@ -914,9 +775,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const serviceDeskHref = '/service-desk';
 
   const serviceDeskChildren: NavChild[] = [
-    { href: '/service-desk', label: 'All requests' },
+    { href: '/service-desk', label: 'Overview' },
     { href: '/incidents', label: 'Incidents' },
-    { href: '/changes', label: 'Change requests' },
+    { href: '/changes', label: 'Changes' },
     { href: '/problems', label: 'Problems' },
     { href: '/tickets', label: 'Requests' },
     { href: '/knowledge', label: 'Knowledge' },
@@ -979,19 +840,19 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         { href: '/operations/freezes', label: 'Deployment freezes', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
-          { href: '/integrations', label: 'Health' },
+          { href: '/integrations', label: 'Integration health' },
           { href: '/integrations/jira', label: 'Jira' },
         ] },
-        { href: '/runbooks', label: 'Guides', Icon: IconBookOpen },
+        { href: '/runbooks', label: 'Runbooks', Icon: IconBookOpen },
         {
           href: '/notification-settings',
           label: 'Alerts',
           Icon: IconBell,
           children: [
-            { href: '/notification-settings', label: 'Settings' },
+            { href: '/notification-settings', label: 'Alert settings' },
             { href: '/reports-automation', label: 'Reports and automation' },
-            { href: '/retry-center', label: 'Retries' },
-            { href: '/approval-notification-analytics', label: 'Analytics' },
+            { href: '/retry-center', label: 'Delivery retries' },
+            { href: '/approval-notification-analytics', label: 'Alert analytics' },
           ],
         },
       ]
@@ -1014,7 +875,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         { href: '/operations/freezes', label: 'Deployment freezes', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
         { href: '/integrations', label: 'Integrations', Icon: IconProjects, children: [
-          { href: '/integrations', label: 'Health' },
+          { href: '/integrations', label: 'Integration health' },
           { href: '/integrations/jira', label: 'Jira' },
         ] },
         { href: '/reports-automation', label: 'Reports and automation', Icon: IconFileText },
@@ -1025,7 +886,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     Icon: IconShield,
     children: [
       { href: '/iam', label: 'Overview' },
-      { href: '/iam/request', label: 'Request' },
+      { href: '/iam/request', label: 'Request access' },
       { href: '/iam/requests', label: 'My requests' },
       { href: '/iam/approvals', label: 'Approvals' },
       { href: '/iam/permissions', label: 'Permissions' },
@@ -1034,12 +895,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     ],
   };
   const costNavItems: NavItem[] = [
-    { href: '/cost', label: 'Overview', Icon: IconFileText },
+    { href: '/cost', label: 'Cost overview', Icon: IconFileText },
     { href: '/cost/explorer', label: 'Explorer', Icon: IconFileText },
     { href: '/cost/optimization', label: 'Optimization', Icon: IconFileText },
     { href: '/cost/budgets', label: 'Budgets & alerts', Icon: IconFileText },
     { href: '/cost/savings', label: 'Savings', Icon: IconFileText },
-    { href: '/cost/kubernetes', label: 'Kubernetes', Icon: IconK8s },
+    { href: '/cost/kubernetes', label: 'Kubernetes cost', Icon: IconK8s },
     { href: '/cost/configuration', label: 'Data sources', Icon: IconFileText },
   ];
   const infrastructureNavItems: NavItem[] = [
@@ -1059,7 +920,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       { href: '/cleanup/runs/new', label: 'Run cleanup scan' },
     ] },
     { href: '/promotions', label: 'Releases', Icon: IconFileText },
-    { href: '/deploy-intelligence', label: 'Delivery', Icon: IconFileText },
+    { href: '/deploy-intelligence', label: 'Repositories', Icon: IconFileText },
   ];
   const securityNavItems: NavItem[] = isManager
     ? [
@@ -1086,7 +947,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     dailyNavItems.push({ href: '/scorecards', label: 'Scorecards', Icon: IconFileText });
   }
   if ((grants.portalAccess || grants.manager) && grants.operations && pathAllowed('/on-call', grants)) {
-    dailyNavItems.push({ href: '/on-call', label: "Today's roster", Icon: IconBell });
+    dailyNavItems.push({ href: '/on-call', label: 'On-call', Icon: IconBell });
   }
   if ((grants.portalAccess || grants.manager) && grants.cost && pathAllowed('/cost', grants)) {
     dailyNavItems.push({ href: '/cost', label: 'Cost overview', Icon: IconFileText });
@@ -1139,12 +1000,24 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     sidebarSections.push({
       title: 'Portal Access',
       items: [
-        { href: '/portal-access', label: 'Access', Icon: IconShield },
+        { href: '/portal-access', label: 'Portal Access', Icon: IconShield },
         { href: '/portal-access/users', label: 'People', Icon: IconUser },
         { href: '/portal-access/teams', label: 'Groups', Icon: IconProjects },
         { href: '/portal-access/sso', label: 'Sign-in', Icon: IconShield },
       ],
     });
+  }
+  // Managers decide approvals. Daily comes first because the queue is everyday work.
+  const approvalsVisible = isManager && pathAllowed('/approval-center', grants);
+  if (approvalsVisible) {
+    const approvalsItem: NavItem = { href: '/approval-center', label: 'Approvals', Icon: IconShield };
+    const home = sidebarSections.find((section) => section.title === 'Daily') || sidebarSections.find((section) => section.title === 'Operations');
+    if (home) {
+      const deskIndex = home.items.findIndex((item) => item.href === serviceDeskHref);
+      home.items.splice(deskIndex >= 0 ? deskIndex + 1 : home.items.length, 0, approvalsItem);
+    } else {
+      sidebarSections.push({ title: 'Approvals', items: [approvalsItem] });
+    }
   }
   const allNavItems: NavItem[] = sidebarSections.flatMap((section) => section.items);
   const k8sNavActive = pathname === '/k8s' || pathname.startsWith('/k8s/');
@@ -1210,7 +1083,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         ? 'Sign in required'
         : 'Checking session…';
   const getSidebarBadge = (href: string): string | null => {
-    if ((href === '/service-desk' || href === '/tickets') && isManager && pendingCountKnown && pendingCount > 0) {
+    if ((href === '/approval-center' || href === '/service-desk' || href === '/tickets') && isManager && pendingCountKnown && pendingCount > 0) {
       return pendingCount > 99 ? '99+' : String(pendingCount);
     }
     return null;
@@ -1249,7 +1122,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const renderNavItem = (item: NavItem) => {
     const { href, label, Icon, children } = item;
     const groupActive = itemIsActive(item);
-    const badge = getSidebarBadge(href);
+    // The waiting count sits on Approvals. Service desk carries it only when Approvals is not in the menu.
+    const badge = href === serviceDeskHref && approvalsVisible ? null : getSidebarBadge(href);
     const hasChildren = Boolean(children?.length) && !sidebarCollapsed;
     const groupOpen = openNavGroups[href] === undefined ? groupActive : Boolean(openNavGroups[href]);
 
@@ -1269,7 +1143,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           >
             <Icon className="devops-sidebar-new__icon" />
             {!sidebarCollapsed && <span className="devops-sidebar-new__label">{label}</span>}
-            {!sidebarCollapsed && badge && <span className="devops-sidebar-new__badge">{badge}</span>}
+            {!sidebarCollapsed && badge && <span className="devops-sidebar-new__badge">{badge}<span className="ig-sr-only"> waiting</span></span>}
           </Link>
           {hasChildren ? (
             <button
@@ -1305,7 +1179,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     { href: '/dashboard', label: 'Overview', Icon: IconWorkload },
     { href: '/service-desk', label: 'Service desk', Icon: IconFileText },
     { href: '/services', label: 'Service inventory', Icon: IconProjects },
-    { href: '/k8s', label: 'Infra', Icon: IconK8s },
+    { href: '/k8s', label: 'Kubernetes', Icon: IconK8s },
   ].map((tab) => ({ ...tab, href: scopedHref(tab.href), active: isNavActive(tab.href), badge: getSidebarBadge(tab.href) }));
 
   return (
@@ -1440,14 +1314,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               scope={scope}
               catalogEnvironments={catalogEnvironments}
               showFacts={isRecordDetailPath(pathname)}
-              onChange={(partial) => {
-                if (sessionStorage.getItem('opstrellis-form-dirty') === '1' && !window.confirm('This page has unsaved work. Changing the project or environment refreshes dependent fields. Continue?')) return;
-                writeScopeQuery(updateScope(partial));
-              }}
-              onClear={() => {
-                if (sessionStorage.getItem('opstrellis-form-dirty') === '1' && !window.confirm('This page has unsaved work. Clearing the project or environment refreshes dependent fields. Continue?')) return;
-                writeScopeQuery(updateScope({ projectId: '', environment: '' }));
-              }}
+              onChange={(partial) => void changeScope(partial)}
+              onClear={() => void changeScope({ projectId: '', environment: '' })}
             />
             <span className={`devops-navbar__status-chip ${isManager && pendingCountKnown && pendingCount > 0 ? 'devops-navbar__status-chip--alert' : ''}`}>
               {statusLabel}
@@ -1782,8 +1650,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           </div>
           <ScopeChips
             projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined}
-            onClearProject={() => writeScopeQuery(updateScope({ projectId: '' }))}
-            onClearEnvironment={() => writeScopeQuery(updateScope({ environment: '' }))}
+            onClearProject={() => void changeScope({ projectId: '' })}
+            onClearEnvironment={() => void changeScope({ environment: '' })}
           />
         </div>
         <main id="main-content" tabIndex={-1} className="devops-main-new ig-page">
@@ -1809,8 +1677,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         token={typeof window === 'undefined' ? null : localStorage.getItem(DEVOPS_TOKEN_KEY)}
         scope={scope}
         commands={[
-          { id: 'raise-incident', label: 'Raise incident', href: '/incidents/new', hint: 'Action' },
-          { id: 'create-change', label: 'New change', href: '/changes/new', hint: 'Action' },
+          { id: 'raise-incident', label: 'Create incident', href: '/incidents/new', hint: 'Action' },
+          { id: 'create-change', label: 'Create change request', href: '/changes/new', hint: 'Action' },
           { id: 'ack-incidents', label: 'Ack incidents…', href: '/incidents?mine=1', hint: 'Open your open incidents' },
           { id: 'approve-changes', label: 'Approve changes…', href: '/changes?mine=1&awaiting=1', hint: 'Changes awaiting approval' },
           {
@@ -1823,24 +1691,24 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             },
           },
           { id: 'getting-started', label: 'Getting started', href: '/getting-started', hint: 'Platform setup wizard' },
-          { id: 'home', label: 'Home', href: '/dashboard', hint: 'Daily overview' },
+          { id: 'home', label: 'Overview', href: '/dashboard', hint: 'Home' },
           { id: 'requests', label: 'Requests', href: '/tickets', hint: 'Service desk tickets' },
-          { id: 'approval-queue', label: 'Approval queue', href: '/approval-center', hint: 'Waiting for a decision' },
+          { id: 'approval-queue', label: 'Approvals', href: '/approval-center', hint: 'Waiting for a decision' },
           { id: 'promotion-history', label: 'Promotion history', href: '/gate-approvals', hint: 'Past promotion decisions' },
           { id: 'promotion-rules', label: 'Promotion rules', href: '/gate-policies', hint: 'What a promotion must pass' },
           { id: 'approval-timing', label: 'Approval timing', href: '/approval-sla', hint: 'How long approvals take' },
           { id: 'changes', label: 'Changes', href: '/changes', hint: 'Change requests' },
-          { id: 'deployments', label: 'Deployments', href: '/promotions', hint: 'Promotion runs' },
+          { id: 'deployments', label: 'Releases', href: '/promotions', hint: 'Promotions and deployments' },
           { id: 'k8s', label: 'Kubernetes', href: '/k8s', hint: 'Clusters and workloads' },
           { id: 'gitops', label: 'GitOps', href: '/gitops-projects', hint: 'Git-backed projects' },
           { id: 'gitops-control', label: 'GitOps control', href: '/gitops-control', hint: 'Sync and drift' },
           { id: 'projects', label: 'Projects', href: '/projects', hint: 'Project catalog' },
           { id: 'change-calendar', label: 'Change calendar', href: '/change-calendar', hint: 'Scheduled changes' },
           { id: 'release-notes', label: 'Release notes', href: '/release-notes', hint: 'What shipped' },
-          { id: 'cost', label: 'Cost', href: '/cost', hint: 'Operating bill and request estimates' },
+          { id: 'cost', label: 'Cost overview', href: '/cost', hint: 'Operating bill and request estimates' },
           { id: 'integration-health', label: 'Integration health', href: '/integrations', hint: 'Connector health and recovery' },
           { id: 'services', label: 'Service inventory', href: '/services', hint: 'Production services, observability, and findings' },
-          { id: 'slos', label: 'Service SLOs', href: '/slos', hint: 'Error and latency budgets' },
+          { id: 'slos', label: 'SLOs', href: '/slos', hint: 'Error and latency budgets' },
           { id: 'add-service', label: 'Add service', href: '/services/new', hint: 'Register a service' },
           { id: 'operator-activity', label: 'Operator activity', href: '/activity', hint: 'Recent operator actions' },
           { id: 'incidents', label: 'Incidents', href: '/incidents', hint: 'Open incidents' },
@@ -1848,7 +1716,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'problems', label: 'Problems', href: '/problems', hint: 'Problem records' },
           { id: 'create-problem', label: 'Create problem', href: '/problems/new', hint: 'Open a problem' },
           { id: 'knowledge', label: 'Knowledge', href: '/knowledge', hint: 'Articles' },
-          { id: 'delivery', label: 'Delivery', href: '/deploy-intelligence', hint: 'Repositories, pull requests, pipelines' },
+          { id: 'delivery', label: 'Repositories', href: '/deploy-intelligence', hint: 'Delivery, pull requests, pipelines' },
           { id: 'pipelines', label: 'Pipelines', href: '/pipelines', hint: 'CI runs posted onto changes' },
         ]
           .filter((command) => !user || !command.href || pathAllowed(command.href, grants))

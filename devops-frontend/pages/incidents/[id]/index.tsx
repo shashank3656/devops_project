@@ -1,12 +1,12 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import IncidentRecentChanges from '../../../components/IncidentRecentChanges';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import ITSMClock from '../../../components/ITSMClock';
-import { INCIDENT_LIFECYCLE_STEPS, INCIDENT_STATES, ITSM_PRIORITIES, IncidentSLA, incidentLifecycleStep, incidentStateValue, normalizeSLA, severityToPriority } from '../../../lib/itsm';
+import { INCIDENT_LIFECYCLE_STEPS, INCIDENT_STATES, ITSM_PRIORITIES, IncidentSLA, incidentLifecycleStep, incidentNextAction, incidentStateValue, normalizeSLA, personLabel, severityToPriority } from '../../../lib/itsm';
 import { CopyButton, RecordActionHeader, StatusBadge, StatusStepper } from '@infragate/ui';
 import { recordReference } from '../../../lib/recordRef';
 import { expireSession } from '../../../lib/sessionExpiry';
@@ -22,6 +22,7 @@ interface IncidentView {
   status: string;
   escalation_level: string;
   owner_user_id?: number | null;
+  owner_username?: string;
   caller_username?: string;
   summary: string;
   notes: string;
@@ -56,6 +57,7 @@ function normalizeIncident(raw: unknown): IncidentView {
     status: typeof item.status === 'string' ? item.status : 'open',
     escalation_level: typeof item.escalation_level === 'string' ? item.escalation_level : 'monitoring',
     owner_user_id: typeof item.owner_user_id === 'number' ? item.owner_user_id : null,
+    owner_username: typeof item.owner_username === 'string' ? item.owner_username : '',
     caller_username: typeof item.caller_username === 'string' ? item.caller_username : '',
     summary: typeof item.summary === 'string' ? item.summary : '',
     notes: typeof item.notes === 'string' ? item.notes : '',
@@ -83,6 +85,13 @@ export default function IncidentReadPage() {
   const [item, setItem] = useState<IncidentView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [canUpdate, setCanUpdate] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [recoveryNote, setRecoveryNote] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
+  const noteRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!router.isReady || incidentId <= 0) return;
@@ -94,6 +103,11 @@ export default function IncidentReadPage() {
     let cancel = false;
     setLoading(true);
     setError('');
+    setCanUpdate(false);
+    setResolving(false);
+    setRecoveryNote('');
+    setActionError('');
+    setNotice('');
     fetch(`${apiUrl}/api/devops/incidents/${incidentId}`, { headers: { Authorization: `Bearer ${token}` } })
       .then(async (response) => {
         if (response.status === 401) {
@@ -105,6 +119,7 @@ export default function IncidentReadPage() {
         if (!response.ok) {
           throw new Error(typeof body.error === 'string' ? body.error : 'Incident could not be loaded.');
         }
+        if (!cancel) setCanUpdate(body.can_update === true);
         return normalizeIncident(body.incident || body);
       })
       .then((incident) => {
@@ -128,6 +143,53 @@ export default function IncidentReadPage() {
       cancel = true;
     };
   }, [apiUrl, incidentId, router]);
+
+  useEffect(() => {
+    if (resolving) noteRef.current?.focus();
+  }, [resolving]);
+
+  const nextAction = item && canUpdate ? incidentNextAction(item.status) : '';
+
+  const runAction = async (action: 'acknowledge' | 'resolve') => {
+    if (busy) return;
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+    if (!token) {
+      expireSession();
+      return;
+    }
+    const note = recoveryNote.trim();
+    if (action === 'resolve' && !note) {
+      setActionError('Say how the service recovered before resolving.');
+      noteRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const response = await fetch(`${apiUrl}/api/devops/incidents/${incidentId}/${action}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(action === 'resolve' ? { note } : {}),
+      });
+      if (response.status === 401) {
+        expireSession();
+        return;
+      }
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.error === 'string' && body.error ? body.error : 'The incident could not be updated. Try again.');
+      }
+      setItem(normalizeIncident(body.incident));
+      setResolving(false);
+      setRecoveryNote('');
+      setNotice(action === 'resolve' ? 'Incident resolved.' : 'Incident acknowledged.');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'The incident could not be updated. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const number = item?.incident_number || (incidentId ? recordReference('INC', incidentId) : 'Incident');
 
@@ -157,11 +219,21 @@ export default function IncidentReadPage() {
               </>
             ) : null
           }
-          meta={loading ? 'Loading this incident.' : item ? (item.owner_user_id ? `Owner #${item.owner_user_id}` : 'Owner unassigned') : 'Incident record'}
+          meta={loading ? 'Loading this incident.' : item ? (item.owner_user_id ? `Owner: ${personLabel(item.owner_username, 'Name unavailable')}` : 'Unassigned') : 'Incident record'}
           actions={
             <>
+              {nextAction === 'acknowledge' ? (
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void runAction('acknowledge')}>
+                  {busy ? 'Acknowledging…' : 'Acknowledge'}
+                </button>
+              ) : null}
+              {nextAction === 'resolve' ? (
+                <button type="button" className="btn btn-primary" disabled={busy} aria-expanded={resolving} aria-controls="incident-resolve" onClick={() => setResolving(true)}>
+                  Resolve
+                </button>
+              ) : null}
               {incidentId > 0 ? (
-                <Link href={`/incidents/${incidentId}/edit`} className="btn btn-primary">
+                <Link href={`/incidents/${incidentId}/edit`} className="btn btn-secondary">
                   Edit
                 </Link>
               ) : null}
@@ -181,6 +253,50 @@ export default function IncidentReadPage() {
         ) : null}
 
         {error ? <div className="alert alert-error">{error}</div> : null}
+        <div role="status">{notice ? <div className="alert alert-success">{notice}</div> : null}</div>
+        {actionError ? <div className="alert alert-error" role="alert" id="incident-action-error">{actionError}</div> : null}
+        {resolving && nextAction === 'resolve' ? (
+          <form
+            id="incident-resolve"
+            className="portal-surface"
+            style={{ marginBottom: 16 }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void runAction('resolve');
+            }}
+          >
+            <label className="label" htmlFor="incident-recovery-note">
+              How did the service recover?
+            </label>
+            <textarea
+              ref={noteRef}
+              id="incident-recovery-note"
+              className="input"
+              rows={3}
+              value={recoveryNote}
+              onChange={(event) => setRecoveryNote(event.target.value)}
+              aria-invalid={Boolean(actionError)}
+              aria-describedby={actionError ? 'incident-action-error' : undefined}
+              placeholder="For example: rolled back CHG0000123, error rate back to normal at 14:20."
+            />
+            <div className="ig-record-header__actions" style={{ marginTop: 12 }}>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {busy ? 'Resolving…' : 'Resolve incident'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy}
+                onClick={() => {
+                  setResolving(false);
+                  setActionError('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : null}
         {loading ? <p className="work-empty">Loading incident…</p> : null}
 
         {!loading && item ? (

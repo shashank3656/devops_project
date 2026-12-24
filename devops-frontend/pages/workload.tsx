@@ -142,7 +142,7 @@ export default function DevOpsWorkload() {
     setPendingError('');
     fetch(`${apiUrl}/api/devops/pending-approvals`, { headers })
       .then(async (res) => {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           router.replace('/login');
           return;
         }
@@ -162,7 +162,7 @@ export default function DevOpsWorkload() {
     setLoading(true);
     fetch(`${apiUrl}/api/devops/workload`, { headers })
       .then((res) => {
-        if (res.status === 401 || res.status === 403) router.replace('/login');
+        if (res.status === 401) router.replace('/login');
         return res.json().catch(() => ({}));
       })
       .then((rawData) => {
@@ -181,7 +181,7 @@ export default function DevOpsWorkload() {
     if (!token) return;
     fetch(`${apiUrl}/api/devops/users`, { headers })
       .then((res) => {
-        if (res.status === 401 || res.status === 403) return null;
+        if (!res.ok) return null;
         return res.json().catch(() => ({}));
       })
       .then((rawData) => {

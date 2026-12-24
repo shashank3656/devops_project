@@ -159,7 +159,7 @@ export default function ApprovalNotificationAnalyticsPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (response) => {
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           localStorage.removeItem(DEVOPS_TOKEN_KEY);
           localStorage.removeItem(DEVOPS_USER_KEY);
           router.replace('/login');
@@ -189,7 +189,7 @@ export default function ApprovalNotificationAnalyticsPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Approval & Notification Analytics - OpsTrellis</title>
+        <title>Alert analytics - OpsTrellis</title>
       </Head>
       <div className="alert-page">
         <header className="work-page__head">

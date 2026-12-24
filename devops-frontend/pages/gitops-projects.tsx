@@ -186,7 +186,7 @@ export default function GitOpsProjectsPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (response) => {
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           router.replace('/login');
           return null;
         }

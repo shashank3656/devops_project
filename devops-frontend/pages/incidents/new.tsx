@@ -335,7 +335,7 @@ export default function NewIncidentPage() {
       const response = await fetch(`${apiUrl}/api/devops/incidents`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -373,7 +373,7 @@ export default function NewIncidentPage() {
       const response = await fetch(`${apiUrl}/api/devops/incidents?mode=preview`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -600,7 +600,7 @@ export default function NewIncidentPage() {
         },
         body: JSON.stringify(payload),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -868,11 +868,11 @@ export default function NewIncidentPage() {
                     ) : null}
                     {suggestedRunbooks.length ? (
                       <div>
-                        <p className="form-section__title">Guides</p>
+                        <p className="form-section__title">Runbooks</p>
                         <ul className="incident-suggest__list">
                           {suggestedRunbooks.map((item) => (
                             <li key={item.id}>
-                              <span>{item.title || 'Untitled guide'}{item.service ? ` · ${item.service}` : ''}</span>
+                              <span>{item.title || 'Untitled runbook'}{item.service ? ` · ${item.service}` : ''}</span>
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"

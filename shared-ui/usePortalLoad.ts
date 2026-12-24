@@ -100,11 +100,6 @@ export async function portalLoadJson<T>(
     headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
     body: init.body ? JSON.stringify(init.body) : undefined,
   });
-  if (response.status === 401 || response.status === 403) {
-    const err = new Error(`HTTP ${response.status}`);
-    (err as Error & { status?: number }).status = response.status;
-    throw err;
-  }
   if (!response.ok) {
     const err = new Error(`HTTP ${response.status}`);
     (err as Error & { status?: number }).status = response.status;

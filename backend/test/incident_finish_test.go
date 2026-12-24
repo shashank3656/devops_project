@@ -11,6 +11,10 @@ func TestIncidentFinishStatus(t *testing.T) {
 	if !ok || status != "cancelled" || note != "Cancelled." {
 		t.Fatalf("cancel = %q %q %v", status, note, ok)
 	}
+	status, note, ok = incidentFinishStatus("resolve")
+	if !ok || status != "resolved" || note != "" {
+		t.Fatalf("resolve = %q %q %v", status, note, ok)
+	}
 	if _, _, ok = incidentFinishStatus("rollback"); ok {
 		t.Fatal("rollback should stay on its own route")
 	}

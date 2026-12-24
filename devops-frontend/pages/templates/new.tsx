@@ -68,7 +68,7 @@ export default function NewDevOpsTemplate() {
           config: configStr,
         }),
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         router.replace('/login');
         return;
       }

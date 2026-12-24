@@ -145,7 +145,7 @@ async function loadScopedWorkspace(apiUrl: string, path: string, projectId: stri
   try {
     const response = await portalFetch(url, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
     const body = await response.json().catch(() => null);
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       expireSession();
       return { view: unknownWorkView(), message: '' };
     }
@@ -176,12 +176,13 @@ async function loadAssignedQueue(apiUrl: string, projectId: string, environment:
   try {
     const response = await portalFetch(url, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
     const body = await response.json().catch(() => null);
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       expireSession();
       return { view: unknownWorkView(), message: '' };
     }
     if (!response.ok) {
-      return { view: errorWorkView(), message: 'workspace request failed', failure: { label: 'my work', status: response.status, url, message: 'workspace request failed' } };
+      const message = response.status === 403 && typeof body?.error === 'string' ? body.error : 'workspace request failed';
+      return { view: errorWorkView(), message, failure: { label: 'my work', status: response.status, url, message } };
     }
     return { view: parseAssignedQueueView(body, page, pageSize), message: '' };
   } catch (err) {

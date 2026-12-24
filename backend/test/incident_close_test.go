@@ -81,3 +81,26 @@ func stringsRepeat(value string, count int) string {
 	}
 	return string(out)
 }
+
+func TestIncidentResolveBlockedReason(t *testing.T) {
+	owner := 7
+	cases := []struct {
+		name    string
+		item    requestIncident
+		note    string
+		blocked bool
+	}{
+		{"no owner", requestIncident{Status: "investigating"}, "Rolled back.", true},
+		{"no note", requestIncident{Status: "investigating", OwnerUserID: &owner}, "  ", true},
+		{"draft", requestIncident{Status: "draft", OwnerUserID: &owner}, "Rolled back.", true},
+		{"already resolved", requestIncident{Status: "resolved", OwnerUserID: &owner}, "Rolled back.", true},
+		{"closed", requestIncident{Status: "closed", OwnerUserID: &owner}, "Rolled back.", true},
+		{"acknowledged", requestIncident{Status: "acknowledged", OwnerUserID: &owner}, "Rolled back.", false},
+		{"on hold", requestIncident{Status: "on_hold", OwnerUserID: &owner}, "Rolled back.", false},
+	}
+	for _, tc := range cases {
+		if got := incidentResolveBlockedReason(tc.item, tc.note); (got != "") != tc.blocked {
+			t.Errorf("%s: reason = %q", tc.name, got)
+		}
+	}
+}
