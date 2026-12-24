@@ -50,6 +50,7 @@ import {
   resolveActiveScope,
   scopeToQuery,
   useWorkspaceScope,
+  useConfirm,
   type MobileTab,
   type ScopeProject,
   type WorkspaceScope,
@@ -222,6 +223,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const [scopeProjects, setScopeProjects] = useState<ScopeProject[]>([]);
   const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
   const { scope, updateScope } = useWorkspaceScope();
+  const confirm = useConfirm();
   const navStateHydrated = useRef(false);
   const [navTooltip, setNavTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
   const notifyRef = useRef<HTMLDivElement>(null);
@@ -493,6 +495,19 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (environment) query.environment = environment;
     else delete query.environment;
     void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
+  };
+
+  const changeScope = async (partial: Partial<WorkspaceScope>) => {
+    if (sessionStorage.getItem('opstrellis-form-dirty') === '1') {
+      const ok = await confirm({
+        title: 'Change the workspace filter?',
+        message: 'This page has unsaved work. Changing the project or environment refreshes the fields that depend on it.',
+        confirmLabel: 'Change filter',
+        cancelLabel: 'Keep editing',
+      });
+      if (!ok) return;
+    }
+    writeScopeQuery(updateScope(partial));
   };
 
   useEffect(() => {
@@ -1299,14 +1314,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               scope={scope}
               catalogEnvironments={catalogEnvironments}
               showFacts={isRecordDetailPath(pathname)}
-              onChange={(partial) => {
-                if (sessionStorage.getItem('opstrellis-form-dirty') === '1' && !window.confirm('This page has unsaved work. Changing the project or environment refreshes dependent fields. Continue?')) return;
-                writeScopeQuery(updateScope(partial));
-              }}
-              onClear={() => {
-                if (sessionStorage.getItem('opstrellis-form-dirty') === '1' && !window.confirm('This page has unsaved work. Clearing the project or environment refreshes dependent fields. Continue?')) return;
-                writeScopeQuery(updateScope({ projectId: '', environment: '' }));
-              }}
+              onChange={(partial) => void changeScope(partial)}
+              onClear={() => void changeScope({ projectId: '', environment: '' })}
             />
             <span className={`devops-navbar__status-chip ${isManager && pendingCountKnown && pendingCount > 0 ? 'devops-navbar__status-chip--alert' : ''}`}>
               {statusLabel}
@@ -1641,8 +1650,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           </div>
           <ScopeChips
             projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined}
-            onClearProject={() => writeScopeQuery(updateScope({ projectId: '' }))}
-            onClearEnvironment={() => writeScopeQuery(updateScope({ environment: '' }))}
+            onClearProject={() => void changeScope({ projectId: '' })}
+            onClearEnvironment={() => void changeScope({ environment: '' })}
           />
         </div>
         <main id="main-content" tabIndex={-1} className="devops-main-new ig-page">

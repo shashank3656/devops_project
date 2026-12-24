@@ -2,8 +2,11 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildPortalApiUrl, portalFetch } from './apiRuntime';
 import type { SupportAction, SupportArticle } from './supportTypes';
+import { nextTab } from './tabKeys';
 
 type SupportTab = 'chat' | 'docs';
+
+const SUPPORT_TABS: readonly SupportTab[] = ['chat', 'docs'];
 
 interface ChatCitation {
   number?: string;
@@ -145,6 +148,8 @@ export default function SupportHub({
   analysisContext = '',
 }: SupportHubProps) {
   const [activeTab, setActiveTab] = useState<SupportTab>(initialTab);
+  // Arrow keys move between tabs, so focus stays on the tab instead of jumping into the panel.
+  const keepTabFocusRef = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [docsQuery, setDocsQuery] = useState('');
@@ -194,6 +199,10 @@ export default function SupportHub({
 
   useEffect(() => {
     if (!open) return;
+    if (keepTabFocusRef.current) {
+      keepTabFocusRef.current = false;
+      return;
+    }
     const nextFocus = activeTab === 'chat' ? textareaRef.current : docsSearchRef.current;
     const raf = window.requestAnimationFrame(() => {
       (nextFocus || closeButtonRef.current)?.focus();
@@ -283,11 +292,32 @@ export default function SupportHub({
           <button ref={closeButtonRef} type="button" className="portal-assistant__close" onClick={onClose}>Close</button>
         </div>
         <div className="portal-assistant__tabs" role="tablist" aria-label="Support assistant tabs">
-          <button type="button" className={`portal-assistant__tab ${activeTab === 'chat' ? 'portal-assistant__tab--active' : ''}`} onClick={() => setActiveTab('chat')}>{analysisMode ? 'Cost analysis' : 'Support chat'}</button>
-          <button type="button" className={`portal-assistant__tab ${activeTab === 'docs' ? 'portal-assistant__tab--active' : ''}`} onClick={() => setActiveTab('docs')}>Help</button>
+          {SUPPORT_TABS.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              id={`portal-assistant-tab-${tab}`}
+              aria-selected={activeTab === tab}
+              aria-controls={activeTab === tab ? `portal-assistant-panel-${tab}` : undefined}
+              tabIndex={activeTab === tab ? 0 : -1}
+              className={`portal-assistant__tab ${activeTab === tab ? 'portal-assistant__tab--active' : ''}`}
+              onClick={() => setActiveTab(tab)}
+              onKeyDown={(event) => {
+                const next = nextTab(SUPPORT_TABS, tab, event.key);
+                if (!next) return;
+                event.preventDefault();
+                keepTabFocusRef.current = next !== activeTab;
+                setActiveTab(next);
+                document.getElementById(`portal-assistant-tab-${next}`)?.focus();
+              }}
+            >
+              {tab === 'docs' ? 'Help' : analysisMode ? 'Cost analysis' : 'Support chat'}
+            </button>
+          ))}
         </div>
         {activeTab === 'chat' ? (
-          <div className="portal-assistant__body portal-assistant__body--chat">
+          <div role="tabpanel" id="portal-assistant-panel-chat" aria-labelledby="portal-assistant-tab-chat" className="portal-assistant__body portal-assistant__body--chat">
             <div className="portal-assistant__messages">
               {messages.map((message) => (
                 <div key={message.id} className={`portal-assistant__message portal-assistant__message--${message.role}`}>
@@ -356,7 +386,7 @@ export default function SupportHub({
             ) : null}
           </div>
         ) : (
-          <div className="portal-assistant__body portal-assistant__body--docs">
+          <div role="tabpanel" id="portal-assistant-panel-docs" aria-labelledby="portal-assistant-tab-docs" className="portal-assistant__body portal-assistant__body--docs">
             <div className="portal-assistant__docs-toolbar">
               <input aria-label="Search help articles" ref={docsSearchRef} type="search" className="portal-assistant__docs-search" value={docsQuery} onChange={(event) => setDocsQuery(event.target.value)} placeholder="Search guides, workflows, and page help" />
               {externalDocsHref ? <a href={externalDocsHref} className="portal-assistant__link" target="_blank" rel="noreferrer">Open full docs</a> : null}
