@@ -389,13 +389,13 @@ export default function DevOpsRunbooksPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Project Runbooks - OpsTrellis</title>
+        <title>Runbooks - OpsTrellis</title>
       </Head>
       <div className="portal-page">
         <div className="portal-page__header">
           <div>
             <span className="portal-page__eyebrow">Operations Control</span>
-            <h1 className="portal-page__title">Project Runbooks</h1>
+            <h1 className="portal-page__title">Runbooks</h1>
             <p className="portal-page__subtitle">
               Attach repeatable recovery and delivery instructions to project services so tickets and projects have a standard operating guide.
             </p>

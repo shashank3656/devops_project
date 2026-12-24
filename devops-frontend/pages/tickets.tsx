@@ -766,7 +766,7 @@ export default function DevOpsTickets() {
           if (action === 'approve' && gateErr.runbookRequired) {
             const ok = await confirm({
               title: 'Runbook acknowledgment',
-              message: `${gateErr.message}\n\nAcknowledge that the production runbook is linked (or add one under Guides) and approve anyway?`,
+              message: `${gateErr.message}\n\nAcknowledge that the production runbook is linked (or add one under Runbooks) and approve anyway?`,
               confirmLabel: 'Approve anyway',
             });
             if (!ok) throw err;

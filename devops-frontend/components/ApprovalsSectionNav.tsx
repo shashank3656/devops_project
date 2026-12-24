@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 
 const TABS = [
-  { href: '/approval-center', label: 'Approval queue' },
+  { href: '/approval-center', label: 'Approvals' },
   { href: '/gate-approvals', label: 'Promotion history' },
   { href: '/gate-policies', label: 'Promotion rules' },
   { href: '/approval-sla', label: 'Approval timing' },

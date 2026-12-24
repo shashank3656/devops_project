@@ -186,7 +186,7 @@ export default function DevOpsProjectOperationsPage() {
               {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
             <Link href="/approval-sla" className="btn btn-secondary">Approval SLA</Link>
-            <Link href="/approval-center" className="btn btn-primary">Approval center</Link>
+            <Link href="/approval-center" className="btn btn-primary">Approvals</Link>
           </div>
         </div>
 

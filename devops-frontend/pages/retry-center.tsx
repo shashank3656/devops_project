@@ -115,7 +115,7 @@ export default function DevOpsRetryCenterPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Retry Center - OpsTrellis</title>
+        <title>Delivery retries - OpsTrellis</title>
       </Head>
       <div className="alert-page">
         <header className="work-page__head">

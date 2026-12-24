@@ -163,7 +163,7 @@ export default function NotificationSettingsPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Notification Settings - OpsTrellis</title>
+        <title>Alert settings - OpsTrellis</title>
       </Head>
       <div className="alert-page">
         <header className="work-page__head">

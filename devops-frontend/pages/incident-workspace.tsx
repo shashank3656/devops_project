@@ -452,7 +452,7 @@ export default function IncidentWorkspacePage() {
           </div>
           <div className="portal-page__actions">
             <Link href="/incidents" className="btn btn-secondary">Incidents</Link>
-            <Link href="/promotions" className="btn btn-secondary">Promotion Center</Link>
+            <Link href="/promotions" className="btn btn-secondary">Releases</Link>
           </div>
         </div>
 

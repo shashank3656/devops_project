@@ -189,7 +189,7 @@ export default function ApprovalNotificationAnalyticsPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Approval & Notification Analytics - OpsTrellis</title>
+        <title>Alert analytics - OpsTrellis</title>
       </Head>
       <div className="alert-page">
         <header className="work-page__head">

@@ -169,14 +169,14 @@ export default function DevOpsApprovalCenter() {
   return (
     <>
       <Head>
-        <title>Approval queue - OpsTrellis</title>
+        <title>Approvals - OpsTrellis</title>
       </Head>
       <DevOpsLayout>
         <div className="portal-page">
           <header className="portal-page__header">
             <div className="portal-page__header-main">
               <span className="portal-page__eyebrow">Review Queue</span>
-              <h1 className="portal-page__title">Requests waiting for review</h1>
+              <h1 className="portal-page__title">Approvals</h1>
               <p className="portal-page__subtitle">
                 Open requests that are waiting for platform review and check the project before you act.
               </p>

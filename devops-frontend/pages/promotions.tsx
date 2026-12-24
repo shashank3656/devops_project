@@ -568,7 +568,7 @@ export default function DevOpsPromotionsPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Promotion Center - OpsTrellis</title>
+        <title>Releases - OpsTrellis</title>
       </Head>
       <div className="portal-page">
         <div className="portal-page__header">
