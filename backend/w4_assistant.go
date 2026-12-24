@@ -81,11 +81,59 @@ func costQueryRelated(query string) bool {
 	return calcNumberPattern.MatchString(query)
 }
 
-func retrieveGroundedSources(query string, projectIDs map[int]struct{}) []groundedSource {
-	query = strings.TrimSpace(query)
-	if query == "" || DB == nil {
+type groundedCatalog struct {
+	Changes   []changeRequestRecord
+	Incidents []requestIncident
+	Runbooks  []projectRunbook
+	// linkedChange finds an incident's suspected change. Its access is checked before use.
+	linkedChange func(id int) *changeRequestRecord
+}
+
+func loadGroundedCatalog() groundedCatalog {
+	catalog := groundedCatalog{linkedChange: func(id int) *changeRequestRecord {
+		change, err := getChangeRequestByID(id)
+		if err != nil {
+			return nil
+		}
+		return change
+	}}
+	if changes, err := listChangeRequests(0, "", "", ""); err == nil {
+		catalog.Changes = changes
+	}
+	if incidents, err := listRequestIncidents(""); err == nil {
+		catalog.Incidents = incidents
+	}
+	if runbooks, err := listProjectRunbooks(0); err == nil {
+		catalog.Runbooks = runbooks
+	}
+	return catalog
+}
+
+// retrieveGroundedSources reads only what the user may open. Access comes from the user's own
+// grants, never from the request, so an unknown user gets nothing.
+func retrieveGroundedSources(query string, userID int) []groundedSource {
+	if strings.TrimSpace(query) == "" || DB == nil || userID <= 0 {
 		return nil
 	}
+	return rankGroundedSources(query, loadGroundedCatalog(), authzSubjectForUser(userID))
+}
+
+func runbookInScope(subject authzSubject, item projectRunbook) bool {
+	if subject.readsEveryRecord() {
+		return true
+	}
+	// A runbook belongs to a project, not to one environment, so any readable grant is enough.
+	for _, grant := range subject.Grants {
+		if !grant.Revoked && item.ProjectID > 0 && grant.ProjectID == item.ProjectID &&
+			grant.OrganizationID == subject.OrganizationID && actionAllowed(grant.Role, authzRead) {
+			return true
+		}
+	}
+	return false
+}
+
+func rankGroundedSources(query string, catalog groundedCatalog, subject authzSubject) []groundedSource {
+	query = strings.TrimSpace(query)
 	wantCHG := map[int]struct{}{}
 	for _, match := range chgNumberPattern.FindAllStringSubmatch(query, -1) {
 		if id, err := strconv.Atoi(match[1]); err == nil && id > 0 {
@@ -100,82 +148,70 @@ func retrieveGroundedSources(query string, projectIDs map[int]struct{}) []ground
 	}
 	tokens := tokenizeQuery(query)
 	out := []groundedSource{}
-	if changes, err := listChangeRequests(0, "", "", ""); err == nil {
-		for _, item := range changes {
-			if len(projectIDs) > 0 && (item.ProjectID == nil || !containsProjectID(projectIDs, *item.ProjectID)) {
-				continue
-			}
-			score := scoreGroundedFields(tokens, item.ChangeNumber, item.Title, item.Service, item.Repo, item.SHA, item.Summary)
-			if _, ok := wantCHG[item.ID]; ok {
-				score += 20
-			}
-			if score <= 0 {
-				continue
-			}
-			out = append(out, groundedSource{
-				Kind:        "change",
-				ID:          item.ID,
-				Number:      firstNonEmpty(item.ChangeNumber, formatChangeNumber(item.ID)),
-				Title:       firstNonEmpty(item.Title, item.Repo),
-				Href:        citationHRef("change", item.ID, item.ChangeNumber),
-				Service:     item.Service,
-				PreviousSHA: item.PreviousSHA,
-				Body:        strings.TrimSpace(item.Summary + " " + item.RollbackHint + " " + item.Status),
-				Score:       score,
-			})
+	for _, item := range filterChangesInScope(catalog.Changes, subject) {
+		score := scoreGroundedFields(tokens, item.ChangeNumber, item.Title, item.Service, item.Repo, item.SHA, item.Summary)
+		if _, ok := wantCHG[item.ID]; ok {
+			score += 20
 		}
+		if score <= 0 {
+			continue
+		}
+		out = append(out, groundedSource{
+			Kind:        "change",
+			ID:          item.ID,
+			Number:      firstNonEmpty(item.ChangeNumber, formatChangeNumber(item.ID)),
+			Title:       firstNonEmpty(item.Title, item.Repo),
+			Href:        citationHRef("change", item.ID, item.ChangeNumber),
+			Service:     item.Service,
+			PreviousSHA: item.PreviousSHA,
+			Body:        strings.TrimSpace(item.Summary + " " + item.RollbackHint + " " + item.Status),
+			Score:       score,
+		})
 	}
-	if incidents, err := listRequestIncidents(""); err == nil {
-		for _, item := range incidents {
-			if len(projectIDs) > 0 && (item.ProjectID == nil || !containsProjectID(projectIDs, *item.ProjectID)) {
-				continue
-			}
-			score := scoreGroundedFields(tokens, item.IncidentNumber, item.Summary, item.Service, item.RequestService, item.Notes)
-			if _, ok := wantINC[item.ID]; ok {
-				score += 20
-			}
-			if score <= 0 {
-				continue
-			}
-			previous := ""
-			if item.SuspectedChangeID != nil {
-				if change, err := getChangeRequestByID(*item.SuspectedChangeID); err == nil && change != nil {
-					previous = change.PreviousSHA
-				}
-			}
-			out = append(out, groundedSource{
-				Kind:        "incident",
-				ID:          item.ID,
-				Number:      firstNonEmpty(item.IncidentNumber, formatIncidentNumber(item.ID)),
-				Title:       item.Summary,
-				Href:        citationHRef("incident", item.ID, item.IncidentNumber),
-				Service:     firstNonEmpty(item.Service, item.RequestService),
-				PreviousSHA: previous,
-				Body:        strings.TrimSpace(item.Notes + " " + item.RollbackHint),
-				Score:       score,
-			})
+	for _, item := range filterIncidentsInScope(catalog.Incidents, subject) {
+		score := scoreGroundedFields(tokens, item.IncidentNumber, item.Summary, item.Service, item.RequestService, item.Notes)
+		if _, ok := wantINC[item.ID]; ok {
+			score += 20
 		}
+		if score <= 0 {
+			continue
+		}
+		previous := ""
+		if item.SuspectedChangeID != nil && catalog.linkedChange != nil {
+			if change := catalog.linkedChange(*item.SuspectedChangeID); change != nil && changeInScope(subject, *change, authzRead) {
+				previous = change.PreviousSHA
+			}
+		}
+		out = append(out, groundedSource{
+			Kind:        "incident",
+			ID:          item.ID,
+			Number:      firstNonEmpty(item.IncidentNumber, formatIncidentNumber(item.ID)),
+			Title:       item.Summary,
+			Href:        citationHRef("incident", item.ID, item.IncidentNumber),
+			Service:     firstNonEmpty(item.Service, item.RequestService),
+			PreviousSHA: previous,
+			Body:        strings.TrimSpace(item.Notes + " " + item.RollbackHint),
+			Score:       score,
+		})
 	}
-	if runbooks, err := listProjectRunbooks(0); err == nil {
-		for _, item := range runbooks {
-			if len(projectIDs) > 0 && !containsProjectID(projectIDs, item.ProjectID) {
-				continue
-			}
-			score := scoreGroundedFields(tokens, item.Title, item.Service, item.Content)
-			if score <= 0 {
-				continue
-			}
-			out = append(out, groundedSource{
-				Kind:    "runbook",
-				ID:      item.ID,
-				Number:  fmt.Sprintf("RB%d", item.ID),
-				Title:   item.Title,
-				Href:    citationHRef("runbook", item.ID, ""),
-				Service: item.Service,
-				Body:    item.Content,
-				Score:   score,
-			})
+	for _, item := range catalog.Runbooks {
+		if !runbookInScope(subject, item) {
+			continue
 		}
+		score := scoreGroundedFields(tokens, item.Title, item.Service, item.Content)
+		if score <= 0 {
+			continue
+		}
+		out = append(out, groundedSource{
+			Kind:    "runbook",
+			ID:      item.ID,
+			Number:  fmt.Sprintf("RB%d", item.ID),
+			Title:   item.Title,
+			Href:    citationHRef("runbook", item.ID, ""),
+			Service: item.Service,
+			Body:    item.Content,
+			Score:   score,
+		})
 	}
 	sortGroundedSources(out)
 	if len(out) > 6 {
@@ -221,11 +257,6 @@ func retrieveCostInsightSources(userID int, query string) []groundedSource {
 		out = out[:6]
 	}
 	return out
-}
-
-func containsProjectID(ids map[int]struct{}, id int) bool {
-	_, ok := ids[id]
-	return ok
 }
 
 func tokenizeQuery(query string) []string {
@@ -337,12 +368,8 @@ func buildGroundedAnswer(query string, sources []groundedSource) groundedAnswer 
 	return groundedAnswer{Reply: strings.TrimSpace(b.String()), Citations: citations, Rollback: rollback, Source: "grounded"}
 }
 
-func answerGroundedCopilot(body copilotRequest, userID int, portal string) groundedAnswer {
-	projectIDs := map[int]struct{}{}
-	if strings.EqualFold(portal, "user") || strings.EqualFold(body.Portal, "user") {
-		projectIDs = projectIDSet(visibleProjectIDsForUser(userID))
-	}
-	sources := retrieveGroundedSources(firstNonEmpty(body.Query, body.Title), projectIDs)
+func answerGroundedCopilot(body copilotRequest, userID int) groundedAnswer {
+	sources := retrieveGroundedSources(firstNonEmpty(body.Query, body.Title), userID)
 	sources = append(sources, retrieveCostInsightSources(userID, firstNonEmpty(body.Query, body.Title))...)
 	sortGroundedSources(sources)
 	if len(sources) > 8 {

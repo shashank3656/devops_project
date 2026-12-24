@@ -320,7 +320,7 @@ func callMCPToolAs(name string, args map[string]any, userID int) (string, error)
 		review, postmortem := incidentReviewPayload(item)
 		return marshalMCP(map[string]any{"incident": item, "review": review, "postmortem": postmortem, "rollback": item.RollbackPlan})
 	case "ask_catalog":
-		answer := buildGroundedAnswer(stringFromAny(args["query"]), retrieveGroundedSources(stringFromAny(args["query"]), nil))
+		answer := buildGroundedAnswer(stringFromAny(args["query"]), retrieveGroundedSources(stringFromAny(args["query"]), userID))
 		return marshalMCP(answer)
 	case "health_for_service":
 		payload, err := buildOpsHealth(intFromAny(args["project_id"]), stringFromAny(args["environment"]))

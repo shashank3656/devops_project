@@ -53,7 +53,7 @@ sequenceDiagram
 
 1. The browser sends `POST /api/copilot`. The caller must be signed in.
 2. The request body is `{ query, path, title, portal, context }`. The Cost analysis assistant sets `context.cost_analysis` to `true` and puts the page details in `context.cost_context`. It also sends the matching Help article title as `context.article` when one exists.
-3. The backend searches Change Requests, Incidents, and runbooks. Questions from the User portal are limited to projects that user can see.
+3. The backend searches Change Requests, Incidents, and runbooks the signed-in user may open. Access comes from the user's own grants, by the same rules as the Changes and Incidents lists. The `portal` value in the request does not change it. A user with no projects gets no project records.
 4. If the question mentions cost, spend, anomaly, saving, rightsizing, `CALC-COST`, forecast, unallocated, operating bill, Kubernetes, capacity, or request-only, the backend also loads stored Cost calculations for that user.
 5. Matching records become citations. Up to 8 sources are kept.
 6. A request to apply Terraform, Helm, or cluster changes receives a refusal. The assistant points to the Rollback action, which records an emergency CHG.

@@ -493,7 +493,7 @@ DevOps **Policies** stores lightweight Rego `deny` rules (`target=change` or `re
 ## W4 — Act, with citations
 
 ### Grounded assistant
-`POST /api/copilot` retrieves CHGs, INCs, and runbooks first. The reply names those IDs. If a linked change has `previous_sha`, it suggests that recovery. It will not apply Terraform, Helm, or cluster changes. The Support hub shows citation links. User answers stay scoped to visible projects.
+`POST /api/copilot` retrieves CHGs, INCs, and runbooks first. The reply names those IDs. If a linked change has `previous_sha`, it suggests that recovery. It will not apply Terraform, Helm, or cluster changes. The Support hub shows citation links. Answers use only records the signed-in user may open, whatever `portal` value the browser sends. Portal admins see every project.
 
 Questions about cost, spend, anomalies, savings, rightsizing, forecasts, unallocated cost, operating bill, Kubernetes capacity, or a `CALC-COST` ID also retrieve stored Cost calculations for the signed-in user. If no catalog record matches, the assistant asks for a CHG, INC, CALC-COST, service, or SHA.
 

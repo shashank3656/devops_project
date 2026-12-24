@@ -42,7 +42,7 @@ func copilotHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 		return
 	}
-	answer := answerGroundedCopilot(body, userID, body.Portal)
+	answer := answerGroundedCopilot(body, userID)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":    "ok",
