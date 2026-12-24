@@ -278,7 +278,7 @@ export default function DevOpsPromotionsPage() {
       const response = await fetch(`${apiUrl}/api/devops/promotions`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -375,7 +375,7 @@ export default function DevOpsPromotionsPage() {
           ack_reasons: reasons,
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -434,7 +434,7 @@ export default function DevOpsPromotionsPage() {
         },
         body: JSON.stringify({ note }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -499,7 +499,7 @@ export default function DevOpsPromotionsPage() {
       const freshResponse = await fetch(`${apiUrl}/api/devops/promotions`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (freshResponse.status === 401 || freshResponse.status === 403) {
+      if (freshResponse.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -531,7 +531,7 @@ export default function DevOpsPromotionsPage() {
         },
         body: JSON.stringify({}),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

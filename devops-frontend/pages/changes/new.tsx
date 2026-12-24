@@ -200,11 +200,12 @@ export default function NewChangeRequestPage() {
       fetch(`${apiUrl}/api/devops/changes?mode=preview`, { headers: { Authorization: `Bearer ${token}` } }),
     ])
       .then(async ([projectRes, serviceRes, previewRes]) => {
-        if ([projectRes, serviceRes, previewRes].some((res) => res.status === 401 || res.status === 403)) {
+        if ([projectRes, serviceRes, previewRes].some((res) => res.status === 401)) {
           clearSessionAndRedirect();
           return;
         }
         const projectData = asRecord(await projectRes.json().catch(() => ({})));
+        if (projectRes.status === 403) setError(getString(projectData.error, 'You do not have access to projects for this change.'));
         const serviceData = asRecord(await serviceRes.json().catch(() => ({})));
         const previewData = asRecord(await previewRes.json().catch(() => ({})));
         setProjects(parseProjectList(projectData.projects));
@@ -251,7 +252,7 @@ export default function NewChangeRequestPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (userRes) => {
-        if (userRes.status === 401 || userRes.status === 403) {
+        if (userRes.status === 401) {
           clearSessionAndRedirect();
           return;
         }
@@ -472,7 +473,7 @@ export default function NewChangeRequestPage() {
           status: 'new',
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

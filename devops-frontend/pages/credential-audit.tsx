@@ -118,7 +118,7 @@ export default function CredentialAuditPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           router.replace('/login');
           return null;
         }
@@ -253,7 +253,7 @@ export default function CredentialAuditPage() {
           note,
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         router.replace('/login');
         return;
       }

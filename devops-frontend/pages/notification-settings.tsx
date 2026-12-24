@@ -87,7 +87,7 @@ export default function NotificationSettingsPage() {
       const response = await fetch(`${apiUrl}/api/devops/notification-settings`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -143,7 +143,7 @@ export default function NotificationSettingsPage() {
           notify_cost: settings.notify_cost,
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

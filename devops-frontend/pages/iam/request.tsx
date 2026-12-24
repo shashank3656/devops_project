@@ -196,7 +196,7 @@ export default function IamRequestPage() {
         headers: { 'Content-Type': 'application/json', ...sessionAuthHeaders() },
         body: JSON.stringify(payload),
       });
-      if (reviewed.status === 401 || reviewed.status === 403) {
+      if (reviewed.status === 401) {
         expireSession();
         return;
       }
@@ -214,7 +214,7 @@ export default function IamRequestPage() {
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attemptKey, ...sessionAuthHeaders() },
         body: JSON.stringify({ evaluationId: evaluation.evaluationId }),
       });
-      if (created.status === 401 || created.status === 403) {
+      if (created.status === 401) {
         expireSession();
         return;
       }

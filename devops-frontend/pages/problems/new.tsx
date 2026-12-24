@@ -120,7 +120,7 @@ export default function NewProblemPage() {
     const loadJson = async (path: string) => {
       try {
         const response = await fetch(`${apiUrl}${path}`, { headers: authHeaders });
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           return { unauthorized: true, data: {} as Record<string, unknown> };
         }
         return { unauthorized: false, data: asRecord(await response.json().catch(() => ({}))) };
@@ -283,7 +283,7 @@ export default function NewProblemPage() {
         },
         body: JSON.stringify(payload),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

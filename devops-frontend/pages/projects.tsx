@@ -517,7 +517,7 @@ export default function DevOpsProjectsPage() {
           body: JSON.stringify(payload),
         },
       );
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -572,7 +572,7 @@ export default function DevOpsProjectsPage() {
           action: bulkAction,
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -601,7 +601,7 @@ export default function DevOpsProjectsPage() {
       const response = await fetch(`${apiUrl}/api/devops/projects?format=csv`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -653,7 +653,7 @@ export default function DevOpsProjectsPage() {
         },
         body: JSON.stringify({ projects: parsedProjects }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

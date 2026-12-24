@@ -216,7 +216,7 @@ export default function DevOpsRunbooksPage() {
       const response = await fetch(`${apiUrl}/api/devops/runbooks`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -302,7 +302,7 @@ export default function DevOpsRunbooksPage() {
           }),
         },
       );
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -333,12 +333,13 @@ export default function DevOpsRunbooksPage() {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
       if (!response.ok) {
-        throw new Error('Failed to delete runbook');
+        const data = asRecord(await response.json().catch(() => ({})));
+        throw new Error(getString(data.error, 'Failed to delete runbook'));
       }
       setNotice('Runbook deleted.');
       await loadData();

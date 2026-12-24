@@ -58,7 +58,7 @@ export default function EditDevOpsTemplate() {
       const res = await fetch(`${apiUrl}/api/devops/templates`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         router.replace('/login');
         return;
       }
@@ -138,7 +138,7 @@ export default function EditDevOpsTemplate() {
           config: configStr,
         }),
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         router.replace('/login');
         return;
       }

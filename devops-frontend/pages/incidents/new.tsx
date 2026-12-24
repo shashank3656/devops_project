@@ -335,7 +335,7 @@ export default function NewIncidentPage() {
       const response = await fetch(`${apiUrl}/api/devops/incidents`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -373,7 +373,7 @@ export default function NewIncidentPage() {
       const response = await fetch(`${apiUrl}/api/devops/incidents?mode=preview`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -600,7 +600,7 @@ export default function NewIncidentPage() {
         },
         body: JSON.stringify(payload),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

@@ -62,7 +62,7 @@ export default function DevOpsTemplatesList() {
       const res = await fetch(`${apiUrl}/api/devops/templates`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         router.replace('/login');
         return;
       }

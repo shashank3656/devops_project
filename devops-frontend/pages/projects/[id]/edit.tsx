@@ -146,7 +146,7 @@ export default function EditProjectPage() {
     const response = await fetch(`${apiUrl}/api/devops/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       clearSessionAndRedirect();
       return null;
     }
@@ -162,7 +162,7 @@ export default function EditProjectPage() {
 
   const fetchProjectOptions = async (token: string) => {
     const res = await fetch(`${apiUrl}/api/devops/project-options`, { headers: { Authorization: `Bearer ${token}` } });
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       clearSessionAndRedirect();
       return;
     }
@@ -181,7 +181,7 @@ export default function EditProjectPage() {
       if (!token) return;
       await fetchProjectOptions(token);
       const response = await fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -343,7 +343,7 @@ export default function EditProjectPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = asRecord(await response.json().catch(() => ({})));
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -388,7 +388,7 @@ export default function EditProjectPage() {
         },
         body: JSON.stringify(payload),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

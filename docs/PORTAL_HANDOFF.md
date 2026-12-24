@@ -10,7 +10,7 @@ This note is for the next person changing the signed-in portal (`devops-frontend
 | Theme overrides | `shared-ui/theme.css` | Layout, tables, forms, login, and the `onboard-*` / `form-section` styles. Edit `devops_project/shared-ui`, not the frontend symlink. |
 | Confirm dialog | `shared-ui/ConfirmDialog.tsx` via `useConfirm()` | Any destructive or hard-to-undo action. |
 | Production details | `devops-frontend/lib/productionConfirm.ts` | Pass project, environment, resource, and consequence into `detailLines`. Empty values render as Unknown. |
-| Session expiry | `devops-frontend/lib/sessionExpiry.ts` | `expireSession()` on 401. It remembers the page and tells login the session expired. |
+| Session expiry | `devops-frontend/lib/sessionExpiry.ts` | `expireSession()` on 401 only. A 403 means signed in but not allowed: show the server's reason and stay on the page. It remembers the page and tells login the session expired. |
 | Return path | `devops-frontend/lib/returnPath.ts` | Login, SSO callback, and two-factor verification send the user back when the path is allowed for their role. |
 | Unsaved changes | `devops-frontend/lib/useUnsavedChanges.ts` | Call `allowLeave()` only after a successful save, immediately before navigation. |
 | Submission result | `devops-frontend/lib/submissionResult.ts` | Save the created id, status, and next step before redirect. The layout shows it once. |

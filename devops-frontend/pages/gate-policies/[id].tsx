@@ -77,7 +77,7 @@ export default function GatePolicyEditorPage() {
       const response = await fetch(`${apiUrl}/api/devops/projects`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }
@@ -152,7 +152,7 @@ export default function GatePolicyEditorPage() {
           approval_rules: project.approval_rules,
         }),
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         clearSessionAndRedirect();
         return;
       }

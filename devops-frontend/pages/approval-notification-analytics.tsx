@@ -159,7 +159,7 @@ export default function ApprovalNotificationAnalyticsPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (response) => {
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           localStorage.removeItem(DEVOPS_TOKEN_KEY);
           localStorage.removeItem(DEVOPS_USER_KEY);
           router.replace('/login');

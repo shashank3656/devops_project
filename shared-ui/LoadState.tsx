@@ -27,6 +27,16 @@ export default function LoadState({
     );
   }
   if (!failure) return null;
+  if (failure.status === 403) {
+    return (
+      <div className="ig-load-state" role="alert">
+        <p>You do not have access to {failure.label}.</p>
+        <p className="ig-load-state__meta">
+          <span>{failure.message || 'Ask an administrator if you need it. You are still signed in.'}</span>
+        </p>
+      </div>
+    );
+  }
   const detail =
     failure.status === 'timed out'
       ? 'timed out'

@@ -19,9 +19,12 @@ export function expireSession(returnTo?: string) {
   navigateTo('/login');
 }
 
-/** Soft `/login` redirects leave a stale token/user and bounce back into Loading shells. */
+/**
+ * Only 401 ends a session. A 403 means signed in but not allowed: show the server's reason and stay on the page.
+ * Soft `/login` redirects leave a stale token/user and bounce back into Loading shells.
+ */
 export function expireIfUnauthorized(status: number, returnTo?: string): boolean {
-  if (status !== 401 && status !== 403) return false;
+  if (status !== 401) return false;
   expireSession(returnTo);
   return true;
 }

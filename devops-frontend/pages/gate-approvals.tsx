@@ -129,7 +129,7 @@ export default function GateApprovalsPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((response) => {
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           router.replace('/login');
           return null;
         }
@@ -168,7 +168,7 @@ export default function GateApprovalsPage() {
       const response = await fetch(`${apiUrl}/api/devops/deployment-gate-approvals?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         router.replace('/login');
         return;
       }

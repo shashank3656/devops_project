@@ -516,7 +516,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     })
       .then(async (response) => {
         if (cancelled) return null;
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           clearSessionAndRedirect();
           return null;
         }
@@ -565,7 +565,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (!token) return;
     fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => {
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
           clearSessionAndRedirect();
           return null;
         }
@@ -660,7 +660,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         headers: { Authorization: `Bearer ${currentToken}` },
       })
         .then(async (response) => {
-          if (response.status === 401 || response.status === 403) {
+          if (response.status === 401) {
             clearSessionAndRedirect();
             return null;
           }
