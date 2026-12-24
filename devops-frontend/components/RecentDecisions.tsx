@@ -6,11 +6,11 @@ import { recordReference } from '../lib/recordRef';
 import { formatDateOnly, formatStatus, type TicketRow } from '../lib/requestReview';
 import { expireSession } from '../lib/sessionExpiry';
 
+const TOKEN_KEY = 'devops_token';
 const TONES: Record<string, string> = { in_progress: 'info', completed: 'low', rejected: 'danger' };
 
 type Props = {
   apiUrl: string;
-  token: string | null;
   projectId: string;
   environment: string;
   selectedId: number;
@@ -19,13 +19,15 @@ type Props = {
 };
 
 /** Fills the Approvals page when nothing is waiting, so past requests are one click away. */
-export default function RecentDecisions({ apiUrl, token, projectId, environment, selectedId, hrefFor, onOpen }: Props) {
+export default function RecentDecisions({ apiUrl, projectId, environment, selectedId, hrefFor, onOpen }: Props) {
   const [rows, setRows] = useState<TicketRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<LoadFailure | null>(null);
   const latest = useRef(0);
 
   const load = useCallback(async () => {
+    // Read when needed: the portal renews the token on every address change, which must not reload the list.
+    const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return;
     const call = ++latest.current;
     setLoading(true);
@@ -51,7 +53,7 @@ export default function RecentDecisions({ apiUrl, token, projectId, environment,
     } finally {
       if (call === latest.current) setLoading(false);
     }
-  }, [apiUrl, environment, projectId, token]);
+  }, [apiUrl, environment, projectId]);
 
   useEffect(() => {
     void load();

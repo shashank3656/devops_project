@@ -57,7 +57,9 @@ export default function DevOpsApprovalCenter() {
   const { detailId, detailRequest, detailLoading } = review;
   const selectedId = Number(queryString(router.query, 'id')) || 0;
 
+  // The portal renews the token on every address change, so it is read here and is not a reason to reload.
   const loadQueue = useCallback(async () => {
+    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
     listSeq.current += 1;
     const seq = listSeq.current;
@@ -91,7 +93,7 @@ export default function DevOpsApprovalCenter() {
     } finally {
       if (seq === listSeq.current) setLoading(false);
     }
-  }, [apiUrl, scope.environment, scope.projectId, token]);
+  }, [apiUrl, scope.environment, scope.projectId]);
 
   const { undoQueue, pendingDecisions, decide } = useRequestDecisions({
     apiUrl,
@@ -249,7 +251,6 @@ export default function DevOpsApprovalCenter() {
               {nothingWaiting ? (
                 <RecentDecisions
                   apiUrl={apiUrl}
-                  token={token}
                   projectId={scope.projectId}
                   environment={scope.environment}
                   selectedId={selectedId}
