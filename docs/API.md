@@ -361,6 +361,7 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | POST | `/api/devops/problems/:id/journal` | manager | `{ kind, body }` | Work note or customer comment. |
 | POST | `/api/devops/problems/:id/knowledge` | manager | — | Publish a KB article from a known error. |
 | POST | `/api/devops/incidents/:id/knowledge` | reviewer | — | Draft an article from a finished incident. Returns the same article if there is one. |
+| POST | `/api/requests/describe` | signed-in | `{ text, project_id? }` | Match a description to an approved template and allowed values. Saves nothing. |
 | DELETE | `/api/workspace/away` | signed-in | — | Hide "Since you were last here" until the next time away. |
 | GET | `/api/devops/knowledge` | devops | — | Knowledge articles. One from an incident is listed only for people who can open that incident. |
 | GET | `/api/devops/knowledge/:id` | devops | — | One article. |

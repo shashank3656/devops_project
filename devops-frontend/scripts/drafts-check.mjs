@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Uses the review, handover and "since you were last here" drafts in the built portal (SHA-84, SHA-87). */
+/** Uses the review, handover and "since you were last here" drafts in the built portal and the described request (SHA-83, SHA-84, SHA-87). */
 import assert from 'node:assert/strict';
 import { openPortal, startPortal, SITE } from './portal-browser.mjs';
 
@@ -71,6 +71,32 @@ try {
     await draft.getByRole('link', { name: 'Handover' }).last().click();
     await page.getByText('Renew the certificate').first().waitFor();
     assert.ok(page.url().endsWith('#actions'));
+  });
+
+  await step('a described request fills the form and is raised only by the person', async (page, state) => {
+    await page.goto(`${SITE}/requests/new`);
+    const box = page.getByLabel('Describe what you need in your own words');
+    await box.fill('the password is hunter2', { timeout: 20000 });
+    await page.getByRole('button', { name: 'Fill in the form' }).click();
+    await page.getByText('This looks like it holds a password').waitFor();
+    await box.fill('something nice');
+    await page.getByRole('button', { name: 'Fill in the form' }).click();
+    await page.getByText('No approved template matches this.').waitFor();
+    await box.fill('an urgent database for customer invoices');
+    await page.getByRole('button', { name: 'Fill in the form' }).click();
+    await page.getByRole('link', { name: 'invoices-db' }).waitFor();
+    assert.equal(await page.locator('#catalogue-purpose').inputValue(), 'customer invoices');
+    assert.equal(await page.locator('#catalogue-engine').inputValue(), '', 'an unknown engine was filled in');
+    assert.equal(await page.locator('#request-env').inputValue(), '', 'an environment nobody named was filled in');
+    assert.equal(await page.locator('#request-cloud').inputValue(), 'aws');
+    assert.equal(await page.locator('#request-priority').inputValue(), 'high');
+    assert.equal(state.raised.length, 0);
+    await page.locator('#request-env').selectOption({ index: 1 });
+    await page.locator('#catalogue-engine').fill('postgres');
+    await page.getByRole('button', { name: 'Raise request' }).click();
+    await page.waitForURL(`${SITE}/requests/41`);
+    assert.equal(state.raised.length, 1);
+    assert.equal(state.raised[0].service, 'rds');
   });
 
   await step('what changed while away can be dismissed', async (page) => {

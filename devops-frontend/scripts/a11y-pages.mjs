@@ -24,6 +24,16 @@ const PAGES = [
   { name: 'handover', path: '/on-call/handovers/5', ready: 'Risks for the next shift' },
   { name: 'knowledge-draft', path: '/knowledge/3', ready: 'Drafted from the incident records' },
   { name: 'incident-review', path: '/incidents/4#review', ready: 'What slowed people down' },
+  {
+    name: 'request-described',
+    path: '/requests/new',
+    ready: 'Describe what you need',
+    then: async (page) => {
+      await page.getByLabel('Describe what you need in your own words').fill('an urgent database for customer invoices');
+      await page.getByRole('button', { name: 'Fill in the form' }).click();
+      await page.getByText('Still needed from you').waitFor();
+    },
+  },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
     name: 'assistant-answer',

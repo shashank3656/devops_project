@@ -101,6 +101,16 @@ Fixed rules always make a summary from the records. When a portal manager turns 
 
 A finished incident can also become a knowledge article. **Write a knowledge article** makes a draft that only reviewers see. Once published, it appears on later incidents that match by the similar-incident rules. Only people who can open the incident can read its article.
 
+## Describe a request
+
+`POST /api/requests/describe` turns a description into values for the normal request form. It saves nothing. The request is raised only when the person presses **Raise request**, and every normal check still runs.
+
+- Fixed rules match an approved template and read the project, environment, cloud, dates and purpose. A value is used only if the person may choose it on the form.
+- Every filled value names its source: your words, the template, or a policy. Anything unclear is asked as a question and left empty.
+- When **Written summaries** is on, a model may fill what the rules left open. A value is kept only if it is on the allowed list or appears in the person's own words.
+- Text that looks like it holds a password or key is refused before anything is sent on.
+- Up to three resources the person can already see are suggested, so nobody asks for a second one by accident.
+
 ## Conversation
 
 The conversation lasts while the page is open, including when the panel is closed and opened again. It ends with **Start again**, or when another record is opened. It is not stored.

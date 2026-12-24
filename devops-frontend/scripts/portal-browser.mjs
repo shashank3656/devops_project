@@ -211,6 +211,28 @@ function answer(state, method, path, body) {
     Object.assign(incident, { suspected_change_id: 7, suspected_change_number: 'CHG0000007' });
     return ok({ incident });
   }
+  if (path === '/api/me/teams') return ok({ teams: [{ id: 3, name: 'Payments', slug: 'payments' }] });
+  if (path === '/api/request' && method === 'POST') {
+    state.raised.push(body);
+    return ok({ id: 41 });
+  }
+  if (path === '/api/requests/describe') {
+    if (/password/i.test(body.text)) return { status: 400, value: { error: 'This looks like it holds a password or key. Remove it and try again. Nothing was sent on or saved.' } };
+    if (!/database/i.test(body.text)) return ok({ described: { matched: false, title: '', fields: [], questions: [], existing: [], notice: '' } });
+    return ok({ described: {
+      matched: true, title: 'Database', notice: 'Matched by fixed rules, without AI. Check every value before you raise the request.',
+      fields: [
+        { id: 'template', label: 'Template', value: 'database', shown: 'Database', from: 'text', why: 'Your words match this approved template.' },
+        { id: 'project', label: 'Project', value: '1', shown: project.name, from: 'policy', why: 'The project you are working in.' },
+        { id: 'cloud', label: 'Cloud', value: 'aws', shown: 'AWS', from: 'policy', why: `The only cloud ${project.name} uses.` },
+        { id: 'service', label: 'Service', value: 'rds', shown: 'rds', from: 'template', why: 'The usual service for this kind of request on AWS.' },
+        { id: 'purpose', label: 'Purpose', value: 'customer invoices', shown: 'customer invoices', from: 'text', why: 'Taken from your words.' },
+        { id: 'priority', label: 'Priority', value: 'high', shown: 'High', from: 'text', why: 'You said it is urgent.' },
+      ],
+      questions: [{ id: 'env', text: 'Which environment is this for?' }, { id: 'engine', text: 'Which database engine do you need, for example PostgreSQL or MySQL?' }],
+      existing: [{ title: 'invoices-db', meta: 'rds · dev · eu-west-1 · available', href: '/cloud-resources/9' }],
+    } });
+  }
   if (path === '/api/workspace/away' && method === 'DELETE') {
     state.away = false;
     return ok({});
@@ -281,7 +303,7 @@ export async function startPortal() {
 }
 
 export async function openPortal(browser, { theme = 'light', signedIn = true, width = 1440, height = 1000 } = {}) {
-  const state = { incident: sampleIncident(), notes: [], actions: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
+  const state = { incident: sampleIncident(), notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
     ({ theme: wanted, person }) => {
@@ -297,7 +319,7 @@ export async function openPortal(browser, { theme = 'light', signedIn = true, wi
     if (address.origin === SITE && address.pathname !== '/api/config') return route.continue();
     if (address.pathname === '/api/config') return route.fulfill({ json: { apiUrl: API } });
     if (!address.pathname.startsWith('/api/')) return route.abort();
-    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE' };
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, idempotency-key', 'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     let body = {};
     try {

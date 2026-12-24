@@ -17019,3 +17019,54 @@ html[data-theme] .similar-incidents__item h3 a { text-decoration: underline; tex
 @media (max-width: 1100px) {
   .incident-page .ig-status-stepper__list { flex-direction: row; }
 }
+
+.describe-request {
+  margin-bottom: 16px;
+}
+
+.describe-request form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.describe-request form > :is(label, textarea, p) {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.describe-request :is(h2, h3) {
+  margin: 16px 0 4px;
+  font-size: var(--ig-text-md);
+}
+
+.describe-request__fields {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.describe-request__fields > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+}
+
+.describe-request__fields dt,
+.describe-request__fields dd > span {
+  color: var(--ig-muted);
+}
+
+.describe-request__fields dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.describe-request__source {
+  padding: 0 6px;
+  border: 1px solid var(--ig-border);
+  border-radius: 4px;
+}
