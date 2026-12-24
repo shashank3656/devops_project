@@ -12,6 +12,7 @@ import {
   type WorkspaceScope,
 } from '@infragate/ui';
 import { ApiUrlProvider } from '../context/ApiUrlContext';
+import { followLook } from '../lib/lookChoice';
 import { purgeUnsignedDevopsSession } from '../lib/session';
 import { DEVOPS_SITE_NAME } from '../lib/site';
 import '../styles/globals.css';
@@ -30,6 +31,7 @@ type PortalAppProps = AppProps & {
 export default function PortalApp({ Component, pageProps, ssrScope }: PortalAppProps) {
   useEffect(() => {
     applyTheme();
+    return followLook();
   }, []);
   return (
     <ApiUrlProvider>

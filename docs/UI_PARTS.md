@@ -1,4 +1,4 @@
-# Shared parts and menu
+# Shared parts, look and menu
 
 ## Shared parts
 
@@ -35,6 +35,17 @@ The Approvals and incident pages use only these parts, and a test keeps it so.
 ```bash
 node scripts/style-values.mjs --lower
 ```
+
+## The new look
+
+The new colours, fonts and spacing (SHA-88) are at the end of `shared-ui/tokens.css`. They apply only when `<html>` has `data-look="new"`. Each person can turn them on under **Settings**, **Use the new look**, and off again. The choice stays in that browser.
+
+- Red, orange, green and blue mean status only. Use `--ig-accent` for actions.
+- Text is Geist and record numbers are Geist Mono. Both are in `shared-ui/fonts` with their licence, and are downloaded only by people who use the new look.
+- `tests/new-look.test.mjs` checks that every text colour can be read on every background.
+- In `theme.css`, use a `--ig-*` value and not a fixed colour, so a page follows both looks.
+
+To make it the default for everyone (SHA-97), change `DEFAULT_LOOK` in `devops-frontend/lib/lookChoice.ts` and the same word in `devops-frontend/public/theme-boot.js`. A test checks that they match.
 
 ## The menu grouped by work
 

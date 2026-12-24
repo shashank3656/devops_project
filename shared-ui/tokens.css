@@ -2,8 +2,22 @@
  * OpsTrellis tokens.
  * Dark sidebar and login on Midnight, light dashboard on Cool white, violet actions,
  * restrained teal accents. Gradients stay in the logo and login artwork only.
- * Roboto. Sidebar 208px. Header 76px. Service Status screens stay on their own layout.
+ * Text uses the computer's own font. Sidebar 208px. Header 76px. Service Status screens stay on their own layout.
+ * The new look (SHA-88) is at the end of this file. It applies only when html has data-look="new".
  */
+@font-face {
+  font-family: Geist;
+  src: url('./fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 html:root {
   --ot-midnight: #101525;
   --ot-panel-dark: #192238;
@@ -55,9 +69,9 @@ html[data-theme='light'] {
   --ig-shadow-pop: 0 12px 32px rgba(20, 32, 24, 0.08), 0 0 0 1px var(--ig-border);
   --ig-focus-ring: 0 0 0 3px rgba(109, 74, 255, 0.28);
 
-  --font-roboto: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-text: 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --ig-font: var(--font-roboto), sans-serif;
+  --ig-font: var(--font-text), sans-serif;
   --ig-mono: var(--font-mono);
 
   --ig-text-xs: 11px;
@@ -127,9 +141,9 @@ html[data-theme='dark'] {
   --ig-shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ig-border);
   --ig-focus-ring: 0 0 0 3px rgba(196, 181, 253, 0.4);
 
-  --font-roboto: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-text: 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --ig-font: var(--font-roboto), sans-serif;
+  --ig-font: var(--font-text), sans-serif;
   --ig-mono: var(--font-mono);
 
   color-scheme: dark;
@@ -137,6 +151,113 @@ html[data-theme='dark'] {
 
 .ot-fonts {
   display: contents;
-  --ig-font: var(--font-roboto), 'Segoe UI', sans-serif;
+  --ig-font: var(--font-text), 'Segoe UI', sans-serif;
   --ig-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/*
+ * The new look (SHA-88). Off by default; each person can turn it on in Settings (lib/lookChoice.ts).
+ * Panels share the page colour in light mode and are told apart by a line.
+ * Red, orange, green and blue mean status only.
+ */
+html[data-look='new'] {
+  --ot-midnight: #17122b;
+  --ot-panel-dark: #352b5c;
+  --ot-violet: #5a3ff0;
+  --ot-violet-deep: #4a30d9;
+  --ot-teal: #3fe0c5;
+  --ot-lavender: #b9acff;
+  --ot-ink: #17122b;
+  --ot-slate: #5a5470;
+  --ot-tint-violet: #eeebff;
+  --ot-tint-mint: #e3f4eb;
+  --ot-tint-blue: #e6effc;
+  --ot-tint-peach: #fdf0df;
+
+  --ig-bg: #ffffff;
+  --ig-bg-subtle: #f6f5f9;
+  --ig-surface: #ffffff;
+  --ig-surface-2: #f6f5f9;
+  --ig-surface-3: #eeecf4;
+  --ig-overlay: rgba(23, 18, 43, 0.55);
+  --ig-border: #e4e1eb;
+  --ig-border-strong: #cbc6d8;
+
+  --ig-text: #17122b;
+  --ig-text-2: #17122b;
+  --ig-muted: #5a5470;
+  --ig-faint: #5a5470;
+
+  --ig-accent: #5a3ff0;
+  --ig-accent-hover: #4a30d9;
+  --ig-accent-text: #4a30d9;
+  --ig-accent-soft: #eeebff;
+  --ig-accent-border: #cbc2ff;
+
+  --ig-success: #0b6b45;
+  --ig-success-soft: #e3f4eb;
+  --ig-warning: #8f4b00;
+  --ig-warning-soft: #fdf0df;
+  --ig-danger: #b8231a;
+  --ig-danger-soft: #fcebe9;
+  --ig-info: #1d58b8;
+  --ig-info-soft: #e6effc;
+
+  --ig-shadow-pop: 0 16px 40px rgba(23, 18, 43, 0.16), 0 0 0 1px var(--ig-border);
+  --ig-focus-ring: 0 0 0 3px rgba(90, 63, 240, 0.35);
+
+  --font-text: Geist, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --ig-text-xs: 12px;
+  --ig-text-sm: 13px;
+  --ig-text-md: 14px;
+  --ig-text-lg: 15px;
+  --ig-text-xl: 17px;
+  --ig-text-2xl: 24px;
+  --ig-text-3xl: 32px;
+
+  --ig-space-4: 20px;
+  --ig-space-6: 28px;
+  --ig-space-8: 28px;
+  --ig-space-10: 48px;
+
+  --ig-radius-sm: 8px;
+  --ig-radius: 8px;
+}
+
+html[data-look='new'][data-theme='dark'] {
+  --ot-midnight: #0b0914;
+
+  --ig-bg: #120f1e;
+  --ig-bg-subtle: #1f1a30;
+  --ig-surface: #191528;
+  --ig-surface-2: #1f1a30;
+  --ig-surface-3: #2a2440;
+  --ig-overlay: rgba(5, 4, 10, 0.64);
+  --ig-border: #322c48;
+  --ig-border-strong: #4a4268;
+
+  --ig-text: #f4f2fb;
+  --ig-text-2: #f4f2fb;
+  --ig-muted: #b1aac8;
+  --ig-faint: #b1aac8;
+
+  --ig-accent: #6a50f5;
+  --ig-accent-hover: #5a3ff0;
+  --ig-accent-text: #b9acff;
+  --ig-accent-soft: #2a2150;
+  --ig-accent-border: #5b4a9e;
+
+  --ig-success: #6fddaa;
+  --ig-success-soft: #15332a;
+  --ig-warning: #ffc078;
+  --ig-warning-soft: #3a2715;
+  --ig-danger: #ff9a90;
+  --ig-danger-soft: #3d1b20;
+  --ig-info: #93bdff;
+  --ig-info-soft: #1a2a4a;
+
+  --ig-shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--ig-border);
+  --ig-focus-ring: 0 0 0 3px rgba(185, 172, 255, 0.5);
 }

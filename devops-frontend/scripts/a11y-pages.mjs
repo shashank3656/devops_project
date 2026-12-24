@@ -48,6 +48,31 @@ const PAGES = [
   { name: 'incident-new', path: '/incidents/new', ready: 'Affected scope' },
   { name: 'work-menu', path: '/changes', ready: 'Change calendar', menu: 'work' },
   { name: 'work-menu-settings', path: '/assistant-settings', ready: 'Alert analytics', menu: 'work' },
+  { name: 'new-look-parts', path: '/ui-parts', ready: 'Evidence card', look: 'new' },
+  { name: 'new-look-overview', path: '/dashboard', ready: 'Since you were last here', look: 'new' },
+  { name: 'new-look-approvals', path: '/approval-center?id=41', ready: 'Worth asking', look: 'new' },
+  { name: 'new-look-incidents', path: '/incidents', ready: 'Checkout is slow', look: 'new' },
+  { name: 'new-look-incident', path: '/incidents/4', ready: 'What is suspected', look: 'new' },
+  {
+    name: 'new-look-settings',
+    path: '/profile',
+    ready: 'Use the new look',
+    then: async (page) => {
+      const look = () => page.evaluate(() => document.documentElement.dataset.look || 'today');
+      if ((await look()) !== 'today') throw new Error('The new look is on before anyone chose it.');
+      await page.getByRole('checkbox', { name: 'Use the new look' }).check();
+      if ((await look()) !== 'new') throw new Error('The switch did not turn the new look on.');
+      // The first thing painted after a reload must already have the new look.
+      await page.addInitScript(() => new PerformanceObserver(() => { window.firstLook ??= document.documentElement.dataset.look || 'today'; }).observe({ type: 'paint', buffered: true }));
+      await page.reload();
+      await page.getByText('Use the new look').waitFor();
+      await page.waitForFunction(() => window.firstLook);
+      if ((await page.evaluate(() => window.firstLook)) !== 'new') throw new Error('The old look showed first after a reload.');
+      await page.evaluate(() => document.fonts.ready);
+      if (!(await page.evaluate(() => [...document.fonts].some((font) => font.family.includes('Geist') && font.status === 'loaded')))) throw new Error('The Geist font did not load.');
+    },
+  },
+  { name: 'new-look-sign-in', path: '/login', ready: 'Check the work', look: 'new', signedIn: false },
   { name: 'settings', path: '/profile', ready: 'Use the menu grouped by work' },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
@@ -82,7 +107,7 @@ const PAGES = [
 ];
 
 async function check(browser, target, theme) {
-  const { page, state, close } = await openPortal(browser, { theme, menu: target.menu, signedIn: target.signedIn !== false });
+  const { page, state, close } = await openPortal(browser, { theme, menu: target.menu, look: target.look, signedIn: target.signedIn !== false });
   const problems = [];
   try {
     await page.goto(`${SITE}${target.path}`);

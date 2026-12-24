@@ -3,6 +3,8 @@ try {
   var theme = stored === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', theme);
   document.documentElement.style.colorScheme = theme;
+  // The same default as lib/lookChoice.ts.
+  if ((localStorage.getItem('opstrellis-look') || 'today') === 'new') document.documentElement.setAttribute('data-look', 'new');
 } catch (e) {}
 
 // Seed shareable workspace scope from the URL before React hydrates so
