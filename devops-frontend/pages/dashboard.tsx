@@ -393,22 +393,24 @@ export default function DevOpsDashboard() {
           </section>
 
           {loading || !setupComplete ? (
-            <details className="ops-card ops-card--setup-compact" aria-label="Platform setup">
-              <summary>
-                Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
-              </summary>
+            <div className="ops-card ops-card--setup-compact">
+              <details aria-label="Platform setup">
+                <summary>
+                  Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
+                </summary>
+                <ol className="ops-setup">
+                  {platformSteps.map((step) => (
+                    <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>
+                      <ScopedLink href={step.href}>{step.label}</ScopedLink>
+                      <small>{loading ? 'Checking…' : step.done ? 'Done' : step.detail}</small>
+                    </li>
+                  ))}
+                </ol>
+              </details>
               <ScopedLink href="/getting-started" className="btn btn-secondary btn-sm">
                 Open setup guide
               </ScopedLink>
-              <ol className="ops-setup">
-                {platformSteps.map((step) => (
-                  <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>
-                    <ScopedLink href={step.href}>{step.label}</ScopedLink>
-                    <small>{loading ? 'Checking…' : step.done ? 'Done' : step.detail}</small>
-                  </li>
-                ))}
-              </ol>
-            </details>
+            </div>
           ) : null}
 
           {serviceCount === 0 && !loading && !loadFailure ? (

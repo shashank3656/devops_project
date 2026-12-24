@@ -1561,16 +1561,18 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 aria-expanded={profileOpen}
                 aria-controls="devops-profile-menu"
                 aria-busy={!user && !sessionReady ? true : undefined}
-                aria-label={user
-                  ? `${user.username || 'Signed in'}${roleLabel ? ` ${roleLabel}` : ''}, account menu`
-                  : sessionError
-                    ? 'Account menu, session expired'
-                    : sessionReady
-                      ? 'Account menu, sign in required'
-                      : 'Account menu, checking session'}
               >
+                <span className="ig-sr-only">
+                  {user
+                    ? `${user.username || 'Signed in'}${roleLabel ? ` ${roleLabel}` : ''}, account menu`
+                    : sessionError
+                      ? 'Account menu, session expired'
+                      : sessionReady
+                        ? 'Account menu, sign in required'
+                        : 'Account menu, checking session'}
+                </span>
                 <span className="devops-navbar__avatar" aria-hidden="true">{user ? profileInitials : ''}</span>
-                <span className="devops-navbar__profile-copy">
+                <span className="devops-navbar__profile-copy" aria-hidden="true">
                   <span className="devops-navbar__profile-label">
                     {user ? user.username || 'Signed in' : <span className="ot-skeleton ot-skeleton--text" />}
                   </span>

@@ -8026,7 +8026,10 @@ html[data-theme] a.ops-score {
   color: var(--ig-faint, var(--ig-muted));
 }
 
-.ops-card--setup-compact > summary {
+.ops-card--setup-compact { display: flex; align-items: flex-start; gap: 0.65rem; }
+.ops-card--setup-compact > details { min-width: 0; padding: 5px 0; }
+
+.ops-card--setup-compact summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -8035,7 +8038,7 @@ html[data-theme] a.ops-score {
   list-style: none;
 }
 
-.ops-card--setup-compact > summary::-webkit-details-marker {
+.ops-card--setup-compact summary::-webkit-details-marker {
   display: none;
 }
 
