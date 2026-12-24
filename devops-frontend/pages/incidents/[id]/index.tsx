@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, ButtonLink, Card, Field, buttonClass, CopyButton, RecordActionHeader, StatusBadge, StatusStepper, formatOperationalTime, useConfirm } from '@infragate/ui';
+import { Button, ButtonLink, Card, Field, buttonClass, CopyButton, RecordActionHeader, Status, StatusBadge, StatusStepper, formatOperationalTime, levelOf, useConfirm, useNewLook } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import IncidentRecentChanges, { isProdLikeEnvironment } from '../../../components/IncidentRecentChanges';
 import IncidentSimilar from '../../../components/IncidentSimilar';
@@ -31,10 +31,14 @@ import {
   personLabel,
   priorityLabel,
   severityToPriority,
+  slaClockLabel,
+  slaClockTone,
+  slaWords,
   subcategoriesFor,
   type ITSMCategory,
 } from '../../../lib/itsm';
 import { asRecord, getString } from '../../../lib/payload';
+import { minutesWords } from '../../../lib/overviewDay';
 import { briefAsUpdate } from '../../../lib/recordBrief';
 import { recordReference } from '../../../lib/recordRef';
 import { expireSession } from '../../../lib/sessionExpiry';
@@ -90,6 +94,19 @@ function list<T>(value: unknown): T[] {
   return Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : [];
 }
 
+/** Where it happens and for how long, in one line. */
+function incidentPlace(item: IncidentRecord, finished: boolean): string {
+  const place = [`${item.service || 'Service unknown'}${item.environment ? ` in ${item.environment}` : ''}`, item.project_name].filter(Boolean).join(', ');
+  const started = Date.parse(item.created_at || '');
+  if (finished || !started) return `${place}.`;
+  return `${place}. Open for ${minutesWords(Math.floor((Date.now() - started) / 60_000))}.`;
+}
+
+function targetLabel(sla: IncidentRecord['sla'], kind: 'response' | 'resolve'): string {
+  const label = slaClockLabel(sla, kind);
+  return label === '—' || label === 'Stale' ? 'Unknown' : label === 'Met' ? label : label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 function readSurroundings(body: Record<string, unknown>): Surroundings {
   return {
     onCall: Array.isArray(body.on_call) ? body.on_call.filter((name): name is string => typeof name === 'string') : [],
@@ -127,6 +144,7 @@ export default function IncidentPage() {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const confirm = useConfirm();
+  const newLook = useNewLook();
   const incidentId = Number(Array.isArray(router.query.id) ? router.query.id[0] : router.query.id) || 0;
   const [item, setItem] = useState<IncidentRecord | null>(null);
   const [extra, setExtra] = useState<Extra>(NO_EXTRA);
@@ -527,6 +545,69 @@ export default function IncidentPage() {
     extra.draft.previous_sha ? `Previous version: ${extra.draft.previous_sha.slice(0, 7)}.` : '',
   ].filter(Boolean).join(' ');
 
+  const summaryCard = item ? (
+    <Card className="incident-section" aria-labelledby="incident-summary-title">
+      <h2 id="incident-summary-title" className="portal-surface__title">
+        Summary
+      </h2>
+      <dl className="incident-facts">
+        <IncidentField field="summary" label="Summary" value={item.summary} canEdit={canUpdate} onSave={saveField}>
+          {item.summary || 'No summary yet'}
+        </IncidentField>
+        <IncidentField field="notes" label="Description" kind="textarea" value={item.notes} canEdit={canUpdate} onSave={saveField}>
+          <span className="incident-text">{item.notes || 'No description yet'}</span>
+        </IncidentField>
+        <IncidentField field="status_note" label="Status update" kind="textarea" value={item.status_note} canEdit={canUpdate} onSave={saveField} placeholder="Where things stand now" suggestion={suggestion}>
+          <span className="incident-text">{item.status_note || 'None yet'}</span>
+        </IncidentField>
+        <div className="incident-field">
+          <dt>Suspected cause</dt>
+          <dd>
+            {item.suspected_change_id ? (
+              <span>
+                <Link href={`/changes/${item.suspected_change_id}`}>{item.suspected_change_number || recordReference('CHG', item.suspected_change_id)}</Link>. Not confirmed.
+              </span>
+            ) : (
+              'No change linked'
+            )}
+          </dd>
+        </div>
+        <div className="incident-field">
+          <dt>Confirmed cause</dt>
+          <dd className="incident-text">{review?.status === 'completed' && review.root_cause ? review.root_cause : 'Not confirmed'}</dd>
+        </div>
+        {extra.downstream.length ? (
+          <div className="incident-field">
+            <dt>Also affected</dt>
+            <dd>{extra.downstream.map((entry) => `${entry.service || 'Unknown'}${entry.team ? ` (${entry.team})` : ''}`).join(', ')}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {item.source === 'change_regression' ? <p className="incident-muted">Opened by the check that watches a service after a release.</p> : null}
+      {extra.rollback?.previous_sha && !extra.rollback.allowed ? <p className="incident-muted">Rollback is blocked: {extra.rollback.block_reason || 'no reason was given'}.</p> : null}
+    </Card>
+  ) : null;
+  const similarCard = item && !finished ? <IncidentSimilar incidentId={item.id} /> : null;
+  const recentCard = item ? (
+    <IncidentRecentChanges
+      incidentId={item.id}
+      linkedChangeId={item.suspected_change_id || undefined}
+      canUpdate={canUpdate}
+      turn={causeTurn}
+      onRuleOut={ruleOut}
+      onLinked={(changeId, changeNumber) => {
+        setItem((current) => (current ? { ...current, suspected_change_id: changeId, suspected_change_number: changeNumber || recordReference('CHG', changeId) } : current));
+        void load(true);
+      }}
+    />
+  ) : null;
+  const timelineCard = item ? (
+    <IncidentTimeline key={`timeline-${item.id}`} incidentId={item.id} rows={extra.timeline} canUpdate={canUpdate} onPost={postNote} />
+  ) : null;
+  // Acknowledging makes the person the owner when there is none. Later stages would go backwards.
+  const takesOwner = Boolean(item && !item.owner_user_id && ['new', 'acknowledged'].includes(incidentLifecycleStep(item.status)) && canUpdate && !draft);
+  const showAcknowledge = nextAction === 'acknowledge' || (newLook && takesOwner);
+
   return (
     <DevOpsLayout>
       <Head>
@@ -542,7 +623,13 @@ export default function IncidentPage() {
           }
           title={item?.summary.trim() || 'Incident'}
           badges={
-            item ? (
+            item && newLook ? (
+              <>
+                <Status level={levelOf('severity', severityToPriority(item.severity))}>{priorityLabel(item.severity).replace(' — ', ' ')}</Status>
+                {item.major ? <Status level="critical">Major incident</Status> : null}
+                {finished ? null : <span className={`incident-due incident-due--${slaClockTone(item.sla, item.sla?.responded_at ? 'resolve' : 'response')}`}>{slaWords(item.sla)}</span>}
+              </>
+            ) : item ? (
               <>
                 <StatusBadge kind="severity" value={severityToPriority(item.severity)} label={priorityLabel(item.severity)} />
                 <StatusBadge kind="status" value={stateKey === 'cancelled' ? 'cancelled' : incidentLifecycleStep(item.status)} label={draft ? 'Draft' : incidentStateLabel(item.status)} />
@@ -550,7 +637,7 @@ export default function IncidentPage() {
               </>
             ) : null
           }
-          meta={loading ? 'Loading this incident.' : item ? (item.owner_user_id ? `Owner: ${personLabel(item.owner_username, 'Name unavailable')}` : 'Unassigned') : 'Incident record'}
+          meta={loading && !item ? 'Loading this incident.' : item && newLook ? incidentPlace(item, finished) : item ? (item.owner_user_id ? `Owner: ${personLabel(item.owner_username, 'Name unavailable')}` : 'Unassigned') : 'Incident record'}
           actions={
             <>
               {draft && canUpdate ? (
@@ -568,14 +655,14 @@ export default function IncidentPage() {
                   {busy === 'submit' ? 'Submitting…' : 'Submit incident'}
                 </Button>
               ) : null}
-              {nextAction === 'acknowledge' ? (
-                <Button look="primary" disabled={Boolean(busy)} onClick={() => void run('acknowledge', 'acknowledge', {}, 'Incident acknowledged.')}>
-                  {busy === 'acknowledge' ? 'Acknowledging…' : 'Acknowledge'}
+              {showAcknowledge ? (
+                <Button look="primary" disabled={Boolean(busy)} onClick={() => void run('acknowledge', 'acknowledge', {}, newLook && takesOwner ? 'You own this incident now. It is acknowledged.' : 'Incident acknowledged.')}>
+                  {busy === 'acknowledge' ? (newLook && takesOwner ? 'Taking ownership…' : 'Acknowledging…') : newLook && takesOwner ? 'Take ownership' : 'Acknowledge'}
                 </Button>
               ) : null}
               {nextAction ? (
                 <Button
-                  look={nextAction === 'resolve' ? 'primary' : 'secondary'}
+                  look={nextAction === 'resolve' && !(newLook && takesOwner) ? 'primary' : 'secondary'}
                   disabled={Boolean(busy)}
                   aria-expanded={finishing === 'resolve'}
                   onClick={() => setFinishing('resolve')}
@@ -648,9 +735,7 @@ export default function IncidentPage() {
                   </div>
                 </details>
               ) : null}
-              <ButtonLink href="/incidents">
-                Back to incidents
-              </ButtonLink>
+              {newLook ? null : <ButtonLink href="/incidents">Back to incidents</ButtonLink>}
             </>
           }
         />
@@ -731,62 +816,8 @@ export default function IncidentPage() {
                   onCopy={canUpdate ? (sections) => setSuggestion((current) => ({ turn: current.turn + 1, text: briefAsUpdate(sections) })) : undefined}
                   onRuleOut={canUpdate ? ruleOut : undefined}
                 />
-                <Card className="incident-section" aria-labelledby="incident-summary-title">
-                  <h2 id="incident-summary-title" className="portal-surface__title">
-                    Summary
-                  </h2>
-                  <dl className="incident-facts">
-                    <IncidentField field="summary" label="Summary" value={item.summary} canEdit={canUpdate} onSave={saveField}>
-                      {item.summary || 'No summary yet'}
-                    </IncidentField>
-                    <IncidentField field="notes" label="Description" kind="textarea" value={item.notes} canEdit={canUpdate} onSave={saveField}>
-                      <span className="incident-text">{item.notes || 'No description yet'}</span>
-                    </IncidentField>
-                    <IncidentField field="status_note" label="Status update" kind="textarea" value={item.status_note} canEdit={canUpdate} onSave={saveField} placeholder="Where things stand now" suggestion={suggestion}>
-                      <span className="incident-text">{item.status_note || 'None yet'}</span>
-                    </IncidentField>
-                    <div className="incident-field">
-                      <dt>Suspected cause</dt>
-                      <dd>
-                        {item.suspected_change_id ? (
-                          <span>
-                            <Link href={`/changes/${item.suspected_change_id}`}>{item.suspected_change_number || recordReference('CHG', item.suspected_change_id)}</Link>. Not confirmed.
-                          </span>
-                        ) : (
-                          'No change linked'
-                        )}
-                      </dd>
-                    </div>
-                    <div className="incident-field">
-                      <dt>Confirmed cause</dt>
-                      <dd className="incident-text">{review?.status === 'completed' && review.root_cause ? review.root_cause : 'Not confirmed'}</dd>
-                    </div>
-                    {extra.downstream.length ? (
-                      <div className="incident-field">
-                        <dt>Also affected</dt>
-                        <dd>{extra.downstream.map((entry) => `${entry.service || 'Unknown'}${entry.team ? ` (${entry.team})` : ''}`).join(', ')}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                  {item.source === 'change_regression' ? <p className="incident-muted">Opened by the check that watches a service after a release.</p> : null}
-                  {extra.rollback?.previous_sha && !extra.rollback.allowed ? <p className="incident-muted">Rollback is blocked: {extra.rollback.block_reason || 'no reason was given'}.</p> : null}
-                </Card>
 
-                {finished ? null : <IncidentSimilar incidentId={item.id} />}
-
-                <IncidentRecentChanges
-                  incidentId={item.id}
-                  linkedChangeId={item.suspected_change_id || undefined}
-                  canUpdate={canUpdate}
-                  turn={causeTurn}
-                  onRuleOut={ruleOut}
-                  onLinked={(changeId, changeNumber) => {
-                    setItem((current) => (current ? { ...current, suspected_change_id: changeId, suspected_change_number: changeNumber || recordReference('CHG', changeId) } : current));
-                    void load(true);
-                  }}
-                />
-
-                <IncidentTimeline key={`timeline-${item.id}`} incidentId={item.id} rows={extra.timeline} canUpdate={canUpdate} onPost={postNote} />
+                {newLook ? <>{timelineCard}{recentCard}{summaryCard}</> : <>{summaryCard}{similarCard}{recentCard}{timelineCard}</>}
 
                 {around ? (
                   <IncidentReview
@@ -846,7 +877,7 @@ export default function IncidentPage() {
               <aside id="details" tabIndex={-1} className="incident-side" aria-label="Incident details">
                 <Card className="incident-section" aria-labelledby="incident-people-title">
                   <h2 id="incident-people-title" className="portal-surface__title">
-                    People and state
+                    {newLook ? 'People and targets' : 'People and state'}
                   </h2>
                   <dl className="incident-facts">
                     <IncidentField {...picking} field="owner_user_id" label="Owner" kind="select" value={item.owner_user_id ? String(item.owner_user_id) : ''} options={[{ value: '', label: 'Unassigned' }, ...(choices.members[String(item.team_id)] || [])]} hint={choiceHint || (item.team_id ? 'Naming an owner does not acknowledge the incident.' : 'Choose an assignment group first.')}>
@@ -859,6 +890,18 @@ export default function IncidentPage() {
                       <dt>On call now</dt>
                       <dd>{around ? around.onCall.join(', ') || 'Nobody is scheduled' : aroundFailed ? 'Unknown' : 'Loading…'}</dd>
                     </div>
+                    {newLook ? (
+                      <>
+                        <div className="incident-field">
+                          <dt>Time to respond</dt>
+                          <dd>{targetLabel(item.sla, 'response')}</dd>
+                        </div>
+                        <div className="incident-field">
+                          <dt>Time to resolve</dt>
+                          <dd>{targetLabel(item.sla, 'resolve')}</dd>
+                        </div>
+                      </>
+                    ) : null}
                     <IncidentField field="severity" label="Priority" kind="select" value={severityToPriority(item.severity)} options={ITSM_PRIORITIES} canEdit={canUpdate} onSave={saveField}>
                       {priorityLabel(item.severity)}
                     </IncidentField>
@@ -871,7 +914,9 @@ export default function IncidentPage() {
                   </dl>
                 </Card>
 
-                {item.sla ? (
+                {newLook ? similarCard : null}
+
+                {item.sla && !newLook ? (
                   <Card className="incident-section" aria-labelledby="incident-targets-title">
                     <h2 id="incident-targets-title" className="portal-surface__title">
                       Targets

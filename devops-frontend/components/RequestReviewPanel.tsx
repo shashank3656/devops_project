@@ -27,6 +27,7 @@ import {
   getStatusBadgeClass,
   groupServiceBundleByEnvironment,
   isAccessRequest,
+  type TicketDetail,
 } from '../lib/requestReview';
 import type { RequestReview } from '../lib/useRequestReview';
 
@@ -38,6 +39,7 @@ export default function RequestReviewPanel({
   outsideScope,
   pendingLabel,
   onDecide,
+  rest = false,
 }: {
   apiUrl: string;
   token: string | null;
@@ -45,11 +47,13 @@ export default function RequestReviewPanel({
   outsideScope: boolean;
   pendingLabel?: string;
   onDecide: (action: 'approve' | 'reject') => void;
+  /** Leaves out what the new Approvals page shows itself: the evidence, the plan and the decision. */
+  rest?: boolean;
 }) {
   const {
     detailId, detailRequest, detailComments, detailTimeline, detailLoading, detailError, detailNotice,
     commentBody, commentSubmitting, rejectReason, ackHighRiskMerge, ackReasons,
-    setCommentBody, setRejectReason, setAckHighRiskMerge, setAckReasons, acknowledgePlan, submitComment,
+    setCommentBody, setRejectReason, acknowledgePlan, submitComment,
   } = review;
   const detailOutsideScope = outsideScope;
   const canActOnDetail = detailRequest?.status === 'pending_devops_approval' && !outsideScope;
@@ -64,7 +68,7 @@ export default function RequestReviewPanel({
         This request is outside the current project, environment, or filters. Approvals stay off until it is back in the list.
       </div>
     ) : null}
-    {detailRequest?.evidence ? (
+    {detailRequest?.evidence && !rest ? (
       <>
         <ApprovalEvidence evidence={detailRequest.evidence} />
         <RecordBrief
@@ -92,20 +96,22 @@ export default function RequestReviewPanel({
       <div className="empty-state">Loading request…</div>
     ) : (
       <>
-        {detailError && <div className="alert alert-error">{detailError}</div>}
-        {detailNotice && <div className="devops-approval-workspace__notice">{detailNotice}</div>}
+        {detailError && !rest && <div className="alert alert-error">{detailError}</div>}
+        {detailNotice && !rest && <div className="devops-approval-workspace__notice">{detailNotice}</div>}
 
         {detailRequest ? (
           <>
             <Day2Banner operation={detailRequest.operation} />
             <DeliveryVisibilityCard delivery={detailRequest.delivery} portal="devops" />
+            {rest ? null : <>
             <PlanReviewCard review={detailRequest.plan_review} env={detailRequest.env} onAcknowledge={acknowledgePlan} />
             <PolicyChecksCard summary={detailRequest.policy_checks} />
             <CostCheckCard check={detailRequest.cost_check} />
+            </>}
           </>
         ) : null}
 
-        {detailRequest && (
+        {detailRequest && !rest && (
           <Card id="request-summary" tabIndex={-1} tight aria-label="Decision summary">
             <div className="portal-surface__header">
               <div>
@@ -374,7 +380,7 @@ export default function RequestReviewPanel({
                 <pre className="devops-approval-workspace__code">{detailRequest.config || '{}'}</pre>
               </details>
 
-              {detailRequest.terraform_plan_output && (
+              {detailRequest.terraform_plan_output && !rest && (
                 <details className="devops-approval-workspace__details">
                   <summary>Terraform plan output</summary>
                   <p className="portal-surface__subtitle" style={{ marginBottom: 8 }}>
@@ -385,7 +391,7 @@ export default function RequestReviewPanel({
               )}
             </Card>
 
-            <Card tight className="devops-approval-workspace__decision-surface">
+            {rest ? null : <Card tight className="devops-approval-workspace__decision-surface">
               <div className="portal-surface__header">
                 <div>
                   <span className="portal-surface__eyebrow">Decision Panel</span>
@@ -413,58 +419,7 @@ export default function RequestReviewPanel({
                 </p>
               </div>
 
-              {detailRequest.high_risk_merge?.required || detailRequest.last_merge ? (
-                <div className="admin-request-detail-modal__notice" style={{ marginBottom: 16 }}>
-                  <strong className="admin-request-detail-modal__notice-title">
-                    {detailRequest.high_risk_merge?.change_brief?.headline
-                      || detailRequest.last_merge?.change_brief?.headline
-                      || 'Recent merge'}
-                  </strong>
-                  <p className="admin-request-detail-modal__notice-copy">
-                    {detailRequest.high_risk_merge?.message
-                      || `Last merge PR #${detailRequest.last_merge?.pr_number} · ${detailRequest.last_merge?.risk_level} · score ${detailRequest.last_merge?.score}`}
-                  </p>
-                  {(detailRequest.high_risk_merge?.change_brief?.risk_because
-                    || detailRequest.last_merge?.change_brief?.risk_because
-                    || []).slice(0, 3).map((reason) => (
-                      <p key={reason} className="admin-request-detail-modal__notice-copy">{reason}</p>
-                    ))}
-                  {(detailRequest.high_risk_merge?.similar_merges
-                    || detailRequest.last_merge?.similar_merges
-                    || []).slice(0, 3).map((item) => (
-                      <p key={item.pr_number} className="admin-request-detail-modal__notice-copy">
-                        Similar #{item.pr_number} {item.headline || item.title || ''}
-                        {item.later_revert ? ` · later revert #${item.later_revert.pr_number}` : ''}
-                      </p>
-                    ))}
-                  {detailRequest.high_risk_merge?.ack ? (
-                    <p className="admin-request-detail-modal__notice-copy">
-                      Acknowledged by {detailRequest.high_risk_merge.ack.username || 'reviewer'}
-                      {detailRequest.high_risk_merge.ack.reasons?.length
-                        ? `: ${detailRequest.high_risk_merge.ack.reasons.join('; ')}`
-                        : ''}
-                    </p>
-                  ) : null}
-                  {canActOnDetail && detailRequest.high_risk_merge?.required ? (
-                    <>
-                      <Field look="check" className="portal-toolbar__item" style={{ flexDirection: 'row', marginTop: 8 }} label={<span>Acknowledge risks in this change brief</span>}>
-                        <input
-                          type="checkbox"
-                          checked={ackHighRiskMerge}
-                          onChange={(event) => setAckHighRiskMerge(event.target.checked)}
-                        />
-                      </Field>
-                      <textarea aria-label="Exception reasons"
-                        className="input devops-approval-workspace__textarea"
-                        rows={3}
-                        value={ackReasons}
-                        onChange={(event) => setAckReasons(event.target.value)}
-                        placeholder="Exception reasons (required)"
-                      />
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
+              <MergeNotice request={detailRequest} review={review} canAct={canActOnDetail} />
 
               <Field htmlFor="devops-reject-reason" label="Reject reason" />
               <textarea
@@ -491,7 +446,7 @@ export default function RequestReviewPanel({
                   Reject
                 </Button>
               </div>
-            </Card>
+            </Card>}
 
             <Card tight>
               <div className="portal-surface__header">
@@ -574,4 +529,61 @@ export default function RequestReviewPanel({
     )}
     </div>
   );
+}
+
+/** The merge behind this request, and the acknowledgement a risky one needs. */
+export function MergeNotice({ request: detailRequest, review, canAct }: { request: TicketDetail; review: RequestReview; canAct: boolean }) {
+  const { ackHighRiskMerge, ackReasons, setAckHighRiskMerge, setAckReasons } = review;
+  return detailRequest.high_risk_merge?.required || detailRequest.last_merge ? (
+      <div className="admin-request-detail-modal__notice" style={{ marginBottom: 16 }}>
+        <strong className="admin-request-detail-modal__notice-title">
+          {detailRequest.high_risk_merge?.change_brief?.headline
+            || detailRequest.last_merge?.change_brief?.headline
+            || 'Recent merge'}
+        </strong>
+        <p className="admin-request-detail-modal__notice-copy">
+          {detailRequest.high_risk_merge?.message
+            || `Last merge PR #${detailRequest.last_merge?.pr_number} · ${detailRequest.last_merge?.risk_level} · score ${detailRequest.last_merge?.score}`}
+        </p>
+        {(detailRequest.high_risk_merge?.change_brief?.risk_because
+          || detailRequest.last_merge?.change_brief?.risk_because
+          || []).slice(0, 3).map((reason) => (
+            <p key={reason} className="admin-request-detail-modal__notice-copy">{reason}</p>
+          ))}
+        {(detailRequest.high_risk_merge?.similar_merges
+          || detailRequest.last_merge?.similar_merges
+          || []).slice(0, 3).map((item) => (
+            <p key={item.pr_number} className="admin-request-detail-modal__notice-copy">
+              Similar #{item.pr_number} {item.headline || item.title || ''}
+              {item.later_revert ? ` · later revert #${item.later_revert.pr_number}` : ''}
+            </p>
+          ))}
+        {detailRequest.high_risk_merge?.ack ? (
+          <p className="admin-request-detail-modal__notice-copy">
+            Acknowledged by {detailRequest.high_risk_merge.ack.username || 'reviewer'}
+            {detailRequest.high_risk_merge.ack.reasons?.length
+              ? `: ${detailRequest.high_risk_merge.ack.reasons.join('; ')}`
+              : ''}
+          </p>
+        ) : null}
+        {canAct && detailRequest.high_risk_merge?.required ? (
+          <>
+            <Field look="check" className="portal-toolbar__item" style={{ flexDirection: 'row', marginTop: 8 }} label={<span>Acknowledge risks in this change brief</span>}>
+              <input
+                type="checkbox"
+                checked={ackHighRiskMerge}
+                onChange={(event) => setAckHighRiskMerge(event.target.checked)}
+              />
+            </Field>
+            <textarea aria-label="Exception reasons"
+              className="input devops-approval-workspace__textarea"
+              rows={3}
+              value={ackReasons}
+              onChange={(event) => setAckReasons(event.target.value)}
+              placeholder="Exception reasons (required)"
+            />
+          </>
+        ) : null}
+      </div>
+    ) : null;
 }

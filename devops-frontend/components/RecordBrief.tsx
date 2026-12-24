@@ -25,6 +25,7 @@ export default function RecordBrief({
   onRuleOut,
   after,
   live = true,
+  questionFirst = false,
 }: {
   kind: 'incident' | 'request' | 'review' | 'handover';
   id: number;
@@ -43,6 +44,8 @@ export default function RecordBrief({
   after?: (section: string, statement: AssistantStatement) => ReactNode;
   /** Checks for changes every minute. Off for a draft that somebody is working from. */
   live?: boolean;
+  /** Shows the question by itself, with the rest of the brief one click away. */
+  questionFirst?: boolean;
 }) {
   const apiUrl = useApiUrl();
   const headingId = useId();
@@ -136,7 +139,7 @@ export default function RecordBrief({
   };
 
   const oldPlan = Boolean(brief && planHash !== undefined && brief.planHash !== planHash);
-  const name = title.toLowerCase();
+  const name = questionFirst ? 'review brief' : title.toLowerCase();
   return (
     <Card className="record-brief" aria-labelledby={headingId} aria-busy={state === 'loading'}>
       <div className="record-brief__head">
@@ -172,8 +175,10 @@ export default function RecordBrief({
       ) : null}
       {brief ? (
         <div className="assistant-answer">
+          {questionFirst ? brief.question ? <AssistantStatements statements={[brief.question]} onOpen={open} /> : <p>No question stands out from the evidence.</p> : null}
+          <Folded when={questionFirst}>
           {brief.sections.map((section) => (
-            <div key={section.key} className="record-brief__part">
+            <div key={section.key} className="record-brief__part" data-part={section.key}>
               {section.title ? <h3>{section.title}</h3> : null}
               {section.statements.length > 0 ? (
                 <AssistantStatements
@@ -195,7 +200,7 @@ export default function RecordBrief({
               )}
             </div>
           ))}
-          {brief.question ? (
+          {brief.question && !questionFirst ? (
             <div className="record-brief__part">
               <h3>Worth asking</h3>
               <AssistantStatements statements={[brief.question]} onOpen={open} />
@@ -210,8 +215,19 @@ export default function RecordBrief({
               </Button>
             ) : null}
           </div>
+          </Folded>
         </div>
       ) : null}
     </Card>
+  );
+}
+
+function Folded({ when, children }: { when: boolean; children: ReactNode }) {
+  if (!when) return <>{children}</>;
+  return (
+    <details className="record-brief__more">
+      <summary>What this is based on</summary>
+      {children}
+    </details>
   );
 }

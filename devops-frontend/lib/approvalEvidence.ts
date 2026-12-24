@@ -1,4 +1,25 @@
 export type ApprovalRiskLevel = 'high' | 'medium' | 'unknown' | 'low';
+type PlanNumbers = { has_plan: boolean; add: number; change: number; replace: number; destroy_only: number } | null | undefined;
+
+/** What the plan does, in the order people read it. Without a plan every number is unknown, not zero. */
+export function planCounts(plan: PlanNumbers): [string, number | null][] {
+  const known = plan?.has_plan ? plan : null;
+  return [
+    ['Create', known ? Math.max(0, known.add - known.replace) : null],
+    ['Update', known ? known.change : null],
+    ['Replace', known ? known.replace : null],
+    ['Delete', known ? known.destroy_only : null],
+  ];
+}
+
+/** Risk reasons that no evidence panel already says. A panel that reads Unknown stands for what is missing. */
+export function newReasons(evidence: ApprovalEvidenceData): string[] {
+  const plain = (text: string) => text.toLowerCase().replace(/[.\s]+$/, '');
+  const said = evidence.cards.map((card) => plain(card.summary));
+  const missing = evidence.cards.some((card) => evidenceStateLabel(card.state) === 'Unknown') ? [] : evidence.risk.missing;
+  return [...evidence.risk.reasons, ...missing].filter((reason) => !said.some((text) => text.includes(plain(reason))));
+}
+
 export type EvidenceState = 'problem' | 'review' | 'unknown' | 'clear';
 
 export interface ApprovalRiskData {

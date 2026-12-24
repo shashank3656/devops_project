@@ -13,7 +13,7 @@ export function useRequestDecisions(options: {
   token: string | null;
   onStart?: () => void;
   onUndo?: (ids: number[]) => void;
-  onError: (message: string) => void;
+  onError: (message: string, ids: number[]) => void;
   onCommitted: (ids: number[]) => void;
 }) {
   const { apiUrl, token } = options;
@@ -61,7 +61,7 @@ export function useRequestDecisions(options: {
         setPendingFor(ids, null);
         latest.current.onUndo?.(ids);
       },
-      onError: (err) => latest.current.onError(err instanceof Error ? err.message : 'The change could not be applied'),
+      onError: (err) => latest.current.onError(err instanceof Error ? err.message : 'The change could not be applied', ids),
       onCommitted: () => {
         setPendingFor(ids, null);
         latest.current.onCommitted(ids);
