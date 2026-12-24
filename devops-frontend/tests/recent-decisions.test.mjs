@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { readRecentDecisions } from '../lib/recentDecisions.ts';
 
@@ -12,4 +13,13 @@ test('a bad response is a failure, not an empty list', () => {
   assert.equal(readRecentDecisions({ error: 'no' }), null);
   assert.equal(readRecentDecisions(null), null);
   assert.deepEqual(readRecentDecisions({ requests: [] }), []);
+});
+
+test('a renewed token does not reload the approval lists', () => {
+  for (const file of ['../pages/approval-center.tsx', '../components/RecentDecisions.tsx']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    const loader = source.match(/const load(?:Queue)? = useCallback\([\s\S]*?\n {2}\}, \[([^\]]*)\]\);/);
+    assert.ok(loader, file);
+    assert.doesNotMatch(loader[1], /token/, file);
+  }
 });
