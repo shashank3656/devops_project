@@ -1973,6 +1973,9 @@ html[data-theme] .login-page__card > .ig-icon-button {
   transition: background var(--ig-duration) var(--ig-ease);
 }
 
+html[data-theme] a.ig-home-queue__action,
+html[data-theme] .ig-home-queue__action { color: var(--ig-accent-on); }
+
 .ig-home-queue__row:hover .ig-home-queue__action {
   background: var(--ig-accent-hover);
 }
@@ -7622,7 +7625,7 @@ html[data-theme='light'] .devops-layout {
   --ig-text: #17233b;
   --ig-text-2: #17233b;
   --ig-muted: #58677f;
-  --ig-faint: #7d8aa0;
+  --ig-faint: #5c6a82;
   --ig-accent: #6d4aff;
   --ig-accent-hover: #5835db;
   --ig-accent-soft: #f0ebff;
@@ -7812,7 +7815,7 @@ html[data-theme] .devops-layout .work-page__head h1 {
 .ops-score small,
 .ops-action small {
   margin: 6px 0 0;
-  color: #6b7588;
+  color: var(--ig-muted);
   font-size: 14px;
 }
 
@@ -8439,7 +8442,7 @@ html[data-theme] .devops-layout .work-board {
 
 .ops-mini small,
 .ops-note span {
-  color: #6b7588;
+  color: var(--ig-muted);
   font-size: 13px;
 }
 
@@ -8564,7 +8567,7 @@ html[data-theme] .devops-layout .work-board {
   color: inherit;
 }
 
-.ops-jump small { color: #6b7588; }
+.ops-jump small { color: var(--ig-muted); }
 .ops-jump--peach { background: #fbeee4; }
 .ops-jump--lilac { background: #eee8fb; }
 .ops-jump--blue { background: #e7f0fb; }
@@ -8851,7 +8854,7 @@ html[data-theme] .devops-layout .devops-navbar__avatar {
 }
 
 html[data-theme] .devops-layout .devops-navbar__role {
-  color: #737e93;
+  color: var(--ig-muted);
 }
 
 .ops-spotlight {
@@ -11751,7 +11754,7 @@ html[data-theme] .execution-stage {
 
 html[data-theme] .execution-stage__copy {
   margin: 0 0 8px;
-  color: var(--ot-ink);
+  color: var(--ig-text);
 }
 
 html[data-theme] .execution-stage__steps {
@@ -13546,6 +13549,8 @@ html[data-theme='dark'] .sec-sev--medium { background: #3a3420; border-color: #8
   font-size: 0.65rem;
   font-weight: 700;
 }
+.ig-status-stepper__step--done .ig-status-stepper__marker { background: var(--ig-success); }
+.ig-status-stepper__step--current .ig-status-stepper__marker { background: var(--ig-info); }
 .ig-status-stepper__step--todo .ig-status-stepper__marker {
   background: transparent;
   color: var(--ig-muted);

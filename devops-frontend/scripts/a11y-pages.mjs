@@ -52,7 +52,7 @@ async function check(browser, target, theme) {
     for (const fault of found.violations) {
       if (fault.impact !== 'serious' && fault.impact !== 'critical') continue;
       const known = KNOWN.find((item) => item.page === target.name && item.rule === fault.id);
-      const line = `${fault.id}: ${fault.help}\n${fault.nodes.slice(0, 12).map((node) => `      ${node.target.join(' ')}\n        ${(node.any[0] || node.all[0] || node.none[0])?.message || ''}`).join('\n')}`;
+      const line = `${fault.id}: ${fault.help}\n${fault.nodes.slice(0, 40).map((node) => `      ${node.target.join(' ')}\n        ${(node.any[0] || node.all[0] || node.none[0])?.message || ''}`).join('\n')}`;
       if (known) console.log(`  known (${known.issue}) ${line}`);
       else problems.push(line);
     }

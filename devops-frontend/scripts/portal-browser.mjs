@@ -20,7 +20,7 @@ const user = {
 };
 const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'] };
 const request = {
-  id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending',
+  id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending_devops_approval',
   priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
   risk: { level: 'high', reasons: ['Changes production'], missing: ['Cost estimate'] },
 };
@@ -95,7 +95,7 @@ function answer(state, method, path, body) {
     return ok({ changes: [{ id: 7, change_number: 'CHG0000007', title: change.title, status: 'monitoring', author: 'dev.one', environment: 'prod', deployed_at: ago(90), relative_before: '10 min before', likely_cause: true, likely_cause_reason: 'Finished shortly before', linked_as_cause: incident.suspected_change_id === 7 }] });
   }
   if (path === '/api/devops/incidents/4/similar') {
-    return ok({ similar: [{ id: 2, incident_number: 'INC0000002', summary: 'Checkout slow after a release', reasons: ['Same service'], recovery_note: 'Rolled back.', minutes_to_resolve: 45, created_at: ago(90000) }], known_error: null, can_dismiss: true });
+    return ok({ similar: [{ id: 2, incident_number: 'INC0000002', summary: 'Checkout slow after a release', why: 'Same service', recovery_note: 'Rolled back.', minutes_to_resolve: 45, created_at: ago(90000) }], known_error: null, can_dismiss: true });
   }
   if (path === '/api/devops/incidents/4/context') {
     return ok({

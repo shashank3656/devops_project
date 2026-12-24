@@ -9,7 +9,7 @@ export function SearchTrigger({ placeholder = 'Search requests, PRs, services…
   }, []);
 
   return (
-    <button type="button" className="ig-search-trigger" onClick={openCommandPalette} aria-label="Open search">
+    <button type="button" className="ig-search-trigger" onClick={openCommandPalette} aria-label={`${placeholder} ${shortcut}`}>
       <svg className="ig-search-trigger__icon" viewBox="0 0 24 24" aria-hidden>
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />

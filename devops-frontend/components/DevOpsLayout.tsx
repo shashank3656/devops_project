@@ -1562,7 +1562,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 aria-controls="devops-profile-menu"
                 aria-busy={!user && !sessionReady ? true : undefined}
                 aria-label={user
-                  ? `Account menu for ${user?.username || 'your account'}`
+                  ? `${user.username || 'Signed in'}${roleLabel ? ` ${roleLabel}` : ''}, account menu`
                   : sessionError
                     ? 'Account menu, session expired'
                     : sessionReady

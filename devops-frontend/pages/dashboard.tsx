@@ -396,10 +396,10 @@ export default function DevOpsDashboard() {
             <details className="ops-card ops-card--setup-compact" aria-label="Platform setup">
               <summary>
                 Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
-                <ScopedLink href="/getting-started" className="btn btn-secondary btn-sm" onClick={(event) => event.stopPropagation()}>
-                  Open setup guide
-                </ScopedLink>
               </summary>
+              <ScopedLink href="/getting-started" className="btn btn-secondary btn-sm">
+                Open setup guide
+              </ScopedLink>
               <ol className="ops-setup">
                 {platformSteps.map((step) => (
                   <li key={step.key} className={loading ? undefined : step.done ? 'is-done' : undefined}>

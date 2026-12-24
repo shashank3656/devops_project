@@ -102,7 +102,7 @@ export default function IncidentReview({
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(formFrom(saved)), [form, saved]);
   useUnsavedChanges(dirty);
 
-  const use = (next: IncidentReviewRecord | null) => {
+  const accept = (next: IncidentReviewRecord | null) => {
     setSaved(next);
     setForm(formFrom(next));
     setLatest(null);
@@ -110,7 +110,7 @@ export default function IncidentReview({
   };
   // A newer saved review is shown at once, unless that would throw away what is being typed.
   useEffect(() => {
-    if (!dirty && review?.updated_at !== saved?.updated_at) use(review);
+    if (!dirty && review?.updated_at !== saved?.updated_at) accept(review);
   }, [dirty, review, saved?.updated_at]);
 
   const save = async (over: IncidentReviewRecord | null) => {
@@ -123,7 +123,7 @@ export default function IncidentReview({
     });
     setBusy('');
     if (!result.error) {
-      use(result.latest || null);
+      accept(result.latest || null);
       return;
     }
     setError(result.error);
@@ -156,7 +156,7 @@ export default function IncidentReview({
           {error}
           {latest ? (
             <div className="incident-field__actions">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => use(latest)}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => accept(latest)}>
                 Discard mine and show theirs
               </button>
               <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void save(latest)}>
