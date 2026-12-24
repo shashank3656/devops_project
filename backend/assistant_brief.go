@@ -53,6 +53,9 @@ type briefDraft struct {
 	Conflict *assistantStatement
 	Missing  *assistantStatement
 	Question assistantStatement
+	// Parts and Intro are set for a draft made of named parts instead.
+	Parts []briefPart
+	Intro string
 }
 
 func cited(text string, cites ...groundedCitation) assistantStatement {
@@ -630,6 +633,9 @@ const incidentSummaryPrompt = `You summarise an incident for someone joining lat
 	` Shape: {"known":[{"text":"...","refs":["E1"]}],"suspected":[...],"unknown":[...]}. known: at most 4 statements of what is happening, what was done, and what fixed a similar incident. If notes disagree, say that they conflict and give both sides. suspected: explain only the change named in "suspected_change", at most 1 statement. If it is empty, leave suspected empty. Never suggest a cause of your own. unknown: at most 2 things nobody has written down yet.`
 
 func (d *briefDraft) prompt() string {
+	if len(d.Parts) > 0 {
+		return d.partsPrompt()
+	}
 	if d.Task == assistantTaskApproval {
 		return approvalBriefPrompt
 	}
@@ -650,7 +656,20 @@ func (d *briefDraft) content() string {
 
 // byRules is the summary without a model. The page always has this one to show.
 func (d *briefDraft) byRules() assistantBrief {
+	if len(d.Parts) > 0 {
+		return assistantBrief{Sections: d.named(d.partsByRules())}
+	}
 	return d.assemble(d.Known, d.Suspected, d.Unknown, d.Question)
+}
+
+func (d *briefDraft) named(sections []briefSection) []briefSection {
+	for _, section := range sections {
+		for i := range section.Statements {
+			statement := section.Statements[i]
+			section.Statements[i] = cited(d.Evidence.nameText(statement.Text), statement.Citations...)
+		}
+	}
+	return sections
 }
 
 func (d *briefDraft) assemble(known, suspected, unknown []assistantStatement, question assistantStatement) assistantBrief {
@@ -675,6 +694,13 @@ func (d *briefDraft) assemble(known, suspected, unknown []assistantStatement, qu
 // read checks a model reply. It returns false when nothing in it can be used.
 func (d *briefDraft) read(raw string) (assistantBrief, bool) {
 	start, end := strings.Index(raw, "{"), strings.LastIndex(raw, "}")
+	if len(d.Parts) > 0 {
+		if start < 0 || end < start {
+			return assistantBrief{}, false
+		}
+		sections, ok := d.readParts(raw[start : end+1])
+		return assistantBrief{Sections: d.named(sections)}, ok
+	}
 	var reply briefReply
 	if start < 0 || end < start || json.Unmarshal([]byte(raw[start:end+1]), &reply) != nil {
 		return assistantBrief{}, false
@@ -721,7 +747,7 @@ func writeBrief(draft *briefDraft, model assistantModel, blocked, saved string, 
 	brief := draft.byRules()
 	brief.Outcome, brief.Notice = outcome, briefRulesNotice
 	switch outcome {
-	case assistantOutcomeOff, assistantOutcomeNoKey, assistantOutcomeUnreleased:
+	case assistantOutcomeOff, assistantOutcomeNoKey, assistantOutcomeUnreleased, assistantOutcomeNothing:
 	case assistantOutcomeLimit:
 		brief.Notice = fmt.Sprintf("You have used your %s for this hour. ", countLabel(limit, "AI summary", "AI summaries")) + briefRulesNotice
 	default:
@@ -763,5 +789,8 @@ func gatherBrief(record assistantRef, sources assistantSources) *briefDraft {
 		return nil
 	}
 	related.timeline = sources.Timeline(*item)
+	if record.Kind == "review" {
+		return incidentReviewSuggestion(*item, catalog, sources, related)
+	}
 	return incidentSummaryDraft(*item, catalog, sources, related)
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -50,15 +49,21 @@ type itsmJournalEntry struct {
 }
 
 type knowledgeArticle struct {
-	ID            int       `json:"id"`
-	ArticleNumber string    `json:"article_number"`
-	Title         string    `json:"title"`
-	Body          string    `json:"body"`
-	ProblemID     *int      `json:"problem_id,omitempty"`
-	ProblemNumber string    `json:"problem_number,omitempty"`
-	Published     bool      `json:"published"`
-	CreatedBy     *int      `json:"created_by,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID            int    `json:"id"`
+	ArticleNumber string `json:"article_number"`
+	Title         string `json:"title"`
+	Body          string `json:"body"`
+	ProblemID     *int   `json:"problem_id,omitempty"`
+	ProblemNumber string `json:"problem_number,omitempty"`
+	Published     bool   `json:"published"`
+	// IncidentID is set when the article was drafted from an incident. Only people who can open the
+	// incident can read it.
+	IncidentID     *int   `json:"incident_id,omitempty"`
+	IncidentNumber string `json:"incident_number,omitempty"`
+	CanEdit        bool   `json:"can_edit"`
+	incident       *requestIncident
+	CreatedBy      *int      `json:"created_by,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 type incidentChildRef struct {
@@ -574,9 +579,14 @@ func listKnowledgeArticles() ([]knowledgeArticle, error) {
 		return []knowledgeArticle{}, nil
 	}
 	rows, cancel, err := queryRowsWithTimeout(`
-		SELECT k.id, COALESCE(k.article_number,''), k.title, k.body, k.problem_id, COALESCE(p.problem_number,''), k.published, k.created_by, k.created_at
+		SELECT k.id, COALESCE(k.article_number,''), k.title, k.body, k.problem_id, COALESCE(p.problem_number,''), k.published, k.created_by, k.created_at,
+		       i.id, COALESCE(i.incident_number,''), i.project_id, i.owner_user_id, COALESCE(NULLIF(i.service,''), r.service, ''), COALESCE(NULLIF(i.environment,''), r.env, ''),
+		       COALESCE(i.fingerprint,''), COALESCE(i.alert_source,''), COALESCE(i.summary,''), COALESCE(m.category,''), k.incident_id
 		FROM knowledge_articles k
 		LEFT JOIN problem_records p ON p.id = k.problem_id
+		LEFT JOIN request_incidents i ON i.id = k.incident_id
+		LEFT JOIN pr_requests r ON r.id = i.request_id
+		LEFT JOIN incident_itsm m ON m.incident_id = i.id
 		ORDER BY k.created_at DESC, k.id DESC
 		LIMIT 200
 	`)
@@ -591,8 +601,10 @@ func listKnowledgeArticles() ([]knowledgeArticle, error) {
 	out := []knowledgeArticle{}
 	for rows.Next() {
 		var item knowledgeArticle
-		var problemID, createdBy sql.NullInt64
-		if err := rows.Scan(&item.ID, &item.ArticleNumber, &item.Title, &item.Body, &problemID, &item.ProblemNumber, &item.Published, &createdBy, &item.CreatedAt); err != nil {
+		var problemID, createdBy, incidentID, project, owner, source sql.NullInt64
+		var from requestIncident
+		if err := rows.Scan(&item.ID, &item.ArticleNumber, &item.Title, &item.Body, &problemID, &item.ProblemNumber, &item.Published, &createdBy, &item.CreatedAt,
+			&incidentID, &from.IncidentNumber, &project, &owner, &from.Service, &from.Environment, &from.Fingerprint, &from.AlertSource, &from.Summary, &from.Category, &source); err != nil {
 			return nil, err
 		}
 		if item.ArticleNumber == "" {
@@ -606,9 +618,19 @@ func listKnowledgeArticles() ([]knowledgeArticle, error) {
 			value := int(createdBy.Int64)
 			item.CreatedBy = &value
 		}
+		if source.Valid {
+			id := int(source.Int64)
+			item.IncidentID = &id
+		}
+		if incidentID.Valid {
+			from.ID = int(incidentID.Int64)
+			from.IncidentNumber = firstNonEmpty(from.IncidentNumber, formatIncidentNumber(from.ID))
+			from.ProjectID, from.OwnerUserID = nullIntPointer(project), nullIntPointer(owner)
+			item.IncidentNumber, item.incident = from.IncidentNumber, &from
+		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func devopsITSMCatalogHandler(w http.ResponseWriter, r *http.Request) {
@@ -630,49 +652,4 @@ func devopsITSMCatalogHandler(w http.ResponseWriter, r *http.Request) {
 		"sla":        []itsmSLAPolicy{slaPolicyForPriority("p1"), slaPolicyForPriority("p2"), slaPolicyForPriority("p3"), slaPolicyForPriority("p4")},
 		"status":     "ok",
 	})
-}
-
-func devopsKnowledgeHandler(w http.ResponseWriter, r *http.Request) {
-	enableCORS(w)
-	if r.Method == "OPTIONS" {
-		handleOptions(w, r)
-		return
-	}
-	if _, ok := requireDevopsUser(w, r); !ok {
-		return
-	}
-	if r.Method != "GET" {
-		writeMethodNotAllowed(w, r)
-		return
-	}
-	items, err := listKnowledgeArticles()
-	if err != nil {
-		writeAPIError(w, r, http.StatusInternalServerError, "failed to list knowledge articles", err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"articles": items, "status": "ok"})
-}
-
-func devopsKnowledgeDetailHandler(w http.ResponseWriter, r *http.Request) {
-	enableCORS(w)
-	if r.Method == "OPTIONS" {
-		handleOptions(w, r)
-		return
-	}
-	if _, ok := requireDevopsUser(w, r); !ok {
-		return
-	}
-	id, err := strconv.Atoi(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/devops/knowledge/"), "/"))
-	if err != nil || id <= 0 {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid article id", err)
-		return
-	}
-	item, err := getKnowledgeArticle(id)
-	if err != nil {
-		writeAPIError(w, r, http.StatusNotFound, "knowledge article not found", err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"article": item, "status": "ok"})
 }

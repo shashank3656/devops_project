@@ -49,6 +49,16 @@ export function sampleIncident() {
   };
 }
 
+function sampleHandover() {
+  return {
+    id: 5, team_name: 'Payments', timezone: 'UTC', shift_date: '2026-12-24', outgoing_name: 'sample.person', incoming_name: 'dev.one', incoming_user_id: 2, state: 'draft', revision: 1, notes: '',
+    collection_status: 'partial', missing_sections: ['Maintenance windows could not be read.'], freshness: 'Collected just now', incident_assignment: 'Incidents stay with their owners.',
+    items: [{ id: 1, source_type: 'incident', source_ref: 'INC0000004', title: 'Checkout is slow', owner_name: 'Unknown', state: 'investigating', next_action: 'Keep watching', href: '/incidents/4', critical: true, section: 'open_work' }],
+    actions: [{ id: 1, title: 'Renew the certificate', owner_name: 'dev.one', next_action: '', status: 'open', carried: true, source_ref: '' }], revisions: [], people: [{ user_id: 2, name: 'dev.one' }], delta: { added: [], removed: [], changed: [], note: '' },
+    can_edit: true, can_submit: true, can_acknowledge: false, can_cancel: true, can_reassign: false,
+  };
+}
+
 const cite = {
   incident: { kind: 'incident', id: 4, number: 'INC0000004', title: 'Checkout is slow', href: '/incidents/4' },
   change: { kind: 'change', id: 7, number: 'CHG0000007', title: change.title, href: '/changes/7' },
@@ -84,6 +94,37 @@ function briefReply(state, { record, version }) {
       sections: [{ key: 'brief', title: '', statements: [said('The plan deletes 1 resource: aws_sqs_queue.old.', place('plan', 'Plan')), said('Not written down or not received yet: a cost estimate and a rollback step.', place('cost', 'Cost')), { text: 'No link, so never shown.', citations: [] }] }],
       question: said('Who has checked that nothing still depends on aws_sqs_queue.old?', place('plan', 'Plan')),
     };
+  }
+  const draft = { answer_id: 902, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: `${record.kind} 1`, plan_hash: '', record: cite.incident };
+  if (record.kind === 'review') {
+    return {
+      ...draft,
+      sections: [
+        { key: 'impact', title: 'Impact', statements: [said('Unknown. No record states the impact.', cite.incident)] },
+        { key: 'timeline', title: 'Timeline', statements: [said('Acknowledged after 10 minutes.', cite.incident)] },
+        { key: 'suspected', title: 'What is suspected', statements: [said('Suspected, not confirmed: CHG0000007 was released before it started.', cite.change)] },
+        { key: 'helped', title: 'What helped', statements: [] },
+        { key: 'slowed', title: 'What slowed people down', statements: [said('No runbook you can open covers checkout.', cite.incident)] },
+        { key: 'actions', title: 'Suggested actions', statements: [said('Write a runbook for checkout.', cite.incident)] },
+      ],
+    };
+  }
+  if (record.kind === 'handover') {
+    const home = { kind: 'handover', id: 5, number: 'Handover', title: 'Payments', href: '/on-call/handovers/5#summary' };
+    return {
+      ...draft,
+      sections: [
+        { key: 'missing', title: 'Could not be read', statements: [said('Not checked: Maintenance windows could not be read.', home)] },
+        { key: 'open', title: 'Open work', statements: [said('Critical: Checkout is slow. State: investigating. No owner is recorded.', cite.incident)] },
+        { key: 'changed', title: 'What changed', statements: [] },
+        { key: 'risks', title: 'Risks for the next shift', statements: [said('Raise checkout pool size. State: scheduled.', cite.change)] },
+        { key: 'actions', title: 'Unfinished actions', statements: [said('Not finished: Renew the certificate.', { ...home, href: '/on-call/handovers/5#actions' })] },
+      ],
+    };
+  }
+  if (record.kind === 'overview') {
+    if (!state.away) return { hidden: true };
+    return { ...draft, sections: [{ key: 'news', title: 'Since 24 Dec 2026 08:00 UTC', statements: [said('New incident, high, still open: Checkout is slow.', cite.incident)] }] };
   }
   const next = `incident ${state.notes.length} ${state.ruledOut} ${state.incident.suspected_change_id}`;
   if (version === next) return { unchanged: true };
@@ -170,6 +211,24 @@ function answer(state, method, path, body) {
     Object.assign(incident, { suspected_change_id: 7, suspected_change_number: 'CHG0000007' });
     return ok({ incident });
   }
+  if (path === '/api/workspace/away' && method === 'DELETE') {
+    state.away = false;
+    return ok({});
+  }
+  if (path === '/api/devops/incidents/4/actions' && method === 'POST') {
+    state.actions.push({ id: 10 + state.actions.length, title: body.title, status: 'open' });
+    return ok({});
+  }
+  if (path === '/api/devops/incidents/4/knowledge') return ok({ article_id: 3, created: true });
+  if (path === '/api/devops/knowledge/3') {
+    if (method === 'PATCH') Object.assign(state.article, body);
+    return ok({ article: state.article });
+  }
+  if (path === '/api/oncall/handovers/5' || path.startsWith('/api/oncall/handovers/5/')) {
+    if (path.endsWith('/draft')) state.handover.notes = body.notes;
+    if (path.endsWith('/submit')) Object.assign(state.handover, { state: 'submitted', can_edit: false, can_submit: false });
+    return ok({ handover: state.handover });
+  }
   if (path === '/api/devops/incidents/4/resolve') {
     Object.assign(incident, { status: 'resolved', status_note: body.note });
     return ok({ incident });
@@ -178,7 +237,7 @@ function answer(state, method, path, body) {
     return ok({ changes: [{ id: 7, change_number: 'CHG0000007', title: change.title, status: 'monitoring', author: 'dev.one', environment: 'prod', deployed_at: ago(90), relative_before: '10 min before', ruled_out: state.ruledOut, likely_cause: !state.ruledOut, likely_cause_reason: 'Finished shortly before', linked_as_cause: incident.suspected_change_id === 7 }] });
   }
   if (path === '/api/devops/incidents/4/similar') {
-    return ok({ similar: [{ id: 2, incident_number: 'INC0000002', summary: 'Checkout slow after a release', why: 'Same service', recovery_note: 'Rolled back.', minutes_to_resolve: 45, created_at: ago(90000) }], known_error: null, can_dismiss: true });
+    return ok({ similar: [{ id: 2, incident_number: 'INC0000002', summary: 'Checkout slow after a release', why: 'Same service', recovery_note: 'Rolled back.', minutes_to_resolve: 45, created_at: ago(90000) }], articles: [{ id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', why: 'Same service and category' }], known_error: null, can_dismiss: true });
   }
   if (path === '/api/devops/incidents/4/context') {
     return ok({
@@ -190,7 +249,7 @@ function answer(state, method, path, body) {
   if (path === '/api/devops/incidents/4') {
     return ok({
       incident, can_update: true, review: {}, rollback: null, journal: [], downstream: { services: [{ service: 'orders', team: 'Fulfilment' }] },
-      actions: [{ id: 1, title: 'Alert on pool use', owner_username: 'dev.one', due_at: ago(-9000), status: 'implemented', evidence_ref: '' }],
+      actions: [{ id: 1, title: 'Alert on pool use', owner_username: 'dev.one', due_at: ago(-9000), status: 'implemented', evidence_ref: '' }, ...state.actions],
       timeline: [{ at: ago(80), kind: 'alert', title: 'Alert fired', detail: 'grafana: latency' }, { at: ago(70), kind: 'ack', title: 'Acknowledged', actor: 'sample.person' }, ...state.notes],
     });
   }
@@ -222,7 +281,7 @@ export async function startPortal() {
 }
 
 export async function openPortal(browser, { theme = 'light', signedIn = true, width = 1440, height = 1000 } = {}) {
-  const state = { incident: sampleIncident(), notes: [], ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
+  const state = { incident: sampleIncident(), notes: [], actions: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
     ({ theme: wanted, person }) => {

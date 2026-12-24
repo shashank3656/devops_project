@@ -13,7 +13,9 @@ export type SimilarIncident = {
 
 export type KnownError = { id: number; problem_number: string; summary: string; workaround: string; why: string };
 
-export type SimilarResult = { similar: SimilarIncident[]; knownError: KnownError | null; canDismiss: boolean };
+export type KnowledgeMatch = { id: number; article_number: string; title: string; why: string };
+
+export type SimilarResult = { articles: KnowledgeMatch[]; similar: SimilarIncident[]; knownError: KnownError | null; canDismiss: boolean };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const number = (value: unknown): number => (typeof value === 'number' ? value : 0);
@@ -23,6 +25,12 @@ export function readSimilarResult(raw: unknown): SimilarResult {
   const body = record(raw);
   const known = record(body.known_error);
   return {
+    articles: (Array.isArray(body.articles) ? body.articles : []).map(record).filter((row) => number(row.id) > 0).map((row) => ({
+      id: number(row.id),
+      article_number: text(row.article_number),
+      title: text(row.title),
+      why: text(row.why),
+    })),
     similar: (Array.isArray(body.similar) ? body.similar : []).map(record).filter((row) => number(row.id) > 0).map((row) => ({
       id: number(row.id),
       incident_number: text(row.incident_number),

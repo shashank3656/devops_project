@@ -190,6 +190,8 @@ func writeHandoverMutation(w http.ResponseWriter, r *http.Request, item handover
 	if err != nil {
 		status := http.StatusBadRequest
 		switch err {
+		case errHandoverNotes:
+			fallback = "Write a summary, or use the draft, before you submit."
 		case errHandoverDenied:
 			status = http.StatusForbidden
 		case errHandoverNotFound:

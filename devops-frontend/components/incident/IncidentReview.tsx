@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { formatOperationalTime } from '@infragate/ui';
 import { personLabel } from '../../lib/itsm';
+import { draftIntoReview, type BriefSection } from '../../lib/recordBrief';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
+import RecordBrief from '../RecordBrief';
 
 export interface IncidentReviewRecord {
   status?: string;
@@ -62,6 +64,8 @@ function formFrom(review: IncidentReviewRecord | null): ReviewForm {
 
 /** What was learned, and the work that follows from it. */
 export default function IncidentReview({
+  incidentId,
+  changed,
   open,
   onToggle,
   finished,
@@ -74,7 +78,10 @@ export default function IncidentReview({
   onSave,
   onGenerate,
   onAction,
+  onArticle,
 }: {
+  incidentId: number;
+  changed: string;
   open: boolean;
   onToggle: (open: boolean) => void;
   finished: boolean;
@@ -87,6 +94,7 @@ export default function IncidentReview({
   onSave: (form: Record<string, unknown>) => Promise<ReviewSave>;
   onGenerate: () => Promise<string>;
   onAction: (method: 'POST' | 'PATCH', id: number, body: Record<string, unknown>) => Promise<string>;
+  onArticle: () => Promise<string>;
 }) {
   const [saved, setSaved] = useState<IncidentReviewRecord | null>(review);
   const [form, setForm] = useState<ReviewForm>(() => formFrom(review));
@@ -98,6 +106,7 @@ export default function IncidentReview({
   const [due, setDue] = useState('');
   const [evidence, setEvidence] = useState<Record<number, string>>({});
   const [actionError, setActionError] = useState('');
+  const [draftUsed, setDraftUsed] = useState('');
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(formFrom(saved)), [form, saved]);
   useUnsavedChanges(dirty);
@@ -128,6 +137,18 @@ export default function IncidentReview({
     }
     setError(result.error);
     setLatest(result.latest || null);
+  };
+
+  const takeDraft = (sections: BriefSection[]) => {
+    const next = draftIntoReview(form, sections);
+    setForm(next.form);
+    setDraftUsed(next.filled ? 'The draft is in the empty fields below. Correct it, then save.' : 'Every field already has text, so nothing was changed.');
+  };
+
+  const article = async () => {
+    setBusy('article');
+    setError(await onArticle());
+    setBusy('');
   };
 
   const generate = async () => {
@@ -166,6 +187,28 @@ export default function IncidentReview({
           ) : null}
         </div>
       ) : null}
+      {open ? (
+        <RecordBrief
+          kind="review"
+          id={incidentId}
+          title="Draft from the records"
+          home="details"
+          changed={changed}
+          live={false}
+          onCopy={canReview ? takeDraft : undefined}
+          copyLabel="Use in the empty fields"
+          after={(section, statement) => {
+            if (section !== 'actions' || !canUpdate) return null;
+            const added = actions.some((item) => item.title === statement.text.slice(0, 180));
+            return (
+              <button type="button" className="record-brief__rule-out" disabled={added || Boolean(busy)} aria-label={`Add as an improvement action: ${statement.text}`} onClick={() => void act('suggested', 'POST', 0, { title: statement.text.slice(0, 180), owner_user_id: null, due_at: '' })}>
+                {added ? 'Added' : 'Add as action'}
+              </button>
+            );
+          }}
+        />
+      ) : null}
+      <p role="status">{draftUsed}</p>
       {canReview ? (
         <form
           className="incident-review__form"
@@ -211,6 +254,11 @@ export default function IncidentReview({
             <button type="button" className="btn btn-secondary" disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first.' : undefined} onClick={() => void generate()}>
               {busy === 'generate' ? 'Filling in…' : 'Fill blanks from the timeline'}
             </button>
+            {finished ? (
+              <button type="button" className="btn btn-secondary" disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first.' : undefined} onClick={() => void article()}>
+                {busy === 'article' ? 'Opening…' : 'Write a knowledge article'}
+              </button>
+            ) : null}
           </div>
         </form>
       ) : (

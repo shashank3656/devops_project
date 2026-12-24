@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addToDraft, briefAsUpdate, readBrief } from '../lib/recordBrief.ts';
+import { addToDraft, briefAsUpdate, draftIntoReview, readBrief } from '../lib/recordBrief.ts';
 
 const cite = { kind: 'change', id: 7, number: 'CHG0000007', href: '/changes/7' };
 
@@ -21,4 +21,12 @@ test('the copied update keeps the parts and leaves out empty ones', () => {
 test('typed text is kept above the summary', () => {
   assert.equal(addToDraft('  ', 'Summary'), 'Summary');
   assert.equal(addToDraft('Mine\n', 'Summary'), 'Mine\n\nSummary');
+});
+
+test('a draft goes only into empty review fields', () => {
+  const part = (key, title, ...texts) => ({ key, title, statements: texts.map((text) => ({ text, citations: [cite] })) });
+  const blank = { status: 'draft', impact_summary: 'Mine', root_cause: '', detection_summary: ' ', mitigation_summary: '', corrective_actions: '' };
+  const { form, filled } = draftIntoReview(blank, [part('impact', 'Impact', 'Unknown.'), part('suspected', 'Suspected', 'A change.'), part('helped', 'What helped'), part('slowed', 'What slowed people down', 'No runbook.'), part('actions', 'Suggested actions', 'Write one.', 'Test it.')]);
+  assert.deepEqual(form, { status: 'draft', impact_summary: 'Mine', root_cause: 'A change.', detection_summary: ' ', mitigation_summary: 'What slowed people down:\nNo runbook.', corrective_actions: 'Write one.\nTest it.' });
+  assert.equal(filled, 3);
 });

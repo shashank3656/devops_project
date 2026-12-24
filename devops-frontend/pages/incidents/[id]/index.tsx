@@ -483,6 +483,19 @@ export default function IncidentPage() {
     }
   };
 
+  const openArticle = async (): Promise<string> => {
+    const problem = 'The article could not be drafted. Try again.';
+    try {
+      const result = await call(`/api/devops/incidents/${incidentId}/knowledge`, { method: 'POST', body: {} });
+      if (!result) return 'Sign in again to do this.';
+      if (!result.ok || typeof result.body.article_id !== 'number') return getString(result.body.error, problem);
+      await router.push(`/knowledge/${result.body.article_id}`);
+      return '';
+    } catch {
+      return problem;
+    }
+  };
+
   const saveAction = async (method: 'POST' | 'PATCH', id: number, body: Record<string, unknown>): Promise<string> => {
     try {
       const result = await call(`/api/devops/incidents/${incidentId}/actions${id ? `/${id}` : ''}`, { method, body });
@@ -785,6 +798,8 @@ export default function IncidentPage() {
                 {around ? (
                   <IncidentReview
                     key={`review-${item.id}`}
+                    incidentId={item.id}
+                    changed={JSON.stringify([item, extra.timeline.length, causeTurn])}
                     open={reviewOpen}
                     onToggle={setReviewOpen}
                     finished={finished}
@@ -797,6 +812,7 @@ export default function IncidentPage() {
                     onSave={saveReview}
                     onGenerate={generateReview}
                     onAction={saveAction}
+                    onArticle={openArticle}
                   />
                 ) : null}
 

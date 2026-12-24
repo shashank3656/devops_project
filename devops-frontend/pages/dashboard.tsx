@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
+import AwaySummary from '../components/AwaySummary';
 import DevOpsLayout from '../components/DevOpsLayout';
 import ScopedLink from '../components/ScopedLink';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -332,6 +333,8 @@ export default function DevOpsDashboard() {
               <Link href={scoped('/my-work')} className="ops-home__primary">Open my work</Link>
             </div>
           </header>
+
+          <AwaySummary projectId={Number(scope.projectId) || 0} />
 
           <section className="ops-card" aria-label="Needs my action">
             <div className="ops-card__head">

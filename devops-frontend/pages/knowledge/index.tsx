@@ -12,6 +12,8 @@ interface KnowledgeRow {
   article_number: string;
   title: string;
   problem_number?: string;
+  incident_number?: string;
+  published?: boolean;
   created_at?: string;
 }
 
@@ -48,7 +50,7 @@ export default function KnowledgeIndexPage() {
           <div>
             <span className="portal-page__eyebrow">Problems</span>
             <h1 className="portal-page__title">Knowledge</h1>
-            <p className="portal-page__subtitle">Articles published from known-error problems, including the workaround and root cause.</p>
+            <p className="portal-page__subtitle">Articles written from known-error problems and finished incidents.</p>
           </div>
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
@@ -66,15 +68,15 @@ export default function KnowledgeIndexPage() {
                 <tr>
                   <th>Article</th>
                   <th>Title</th>
-                  <th>Problem</th>
+                  <th>Source</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item) => (
                   <tr key={item.id} style={{ cursor: 'pointer' }} onClick={() => void router.push(`/knowledge/${item.id}`)}>
                     <td><strong><Link href={`/knowledge/${item.id}`} onClick={(event) => event.stopPropagation()}>{item.article_number}</Link></strong></td>
-                    <td>{item.title}</td>
-                    <td>{item.problem_number || '—'}</td>
+                    <td>{item.title}{item.published === false ? ' (draft)' : ''}</td>
+                    <td>{item.problem_number || item.incident_number || '—'}</td>
                   </tr>
                 ))}
               </tbody>

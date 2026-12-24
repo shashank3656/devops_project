@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+/** Uses the review, handover and "since you were last here" drafts in the built portal (SHA-84, SHA-87). */
+import assert from 'node:assert/strict';
+import { openPortal, startPortal, SITE } from './portal-browser.mjs';
+
+const { browser, stop } = await startPortal();
+let failed = 0;
+
+async function step(name, run, options = {}) {
+  const { page, state, close } = await openPortal(browser, options);
+  try {
+    await run(page, state);
+    assert.deepEqual(state.errors, []);
+    console.log(`[drafts] ${name}: ok`);
+  } catch (error) {
+    failed += 1;
+    console.error(`[drafts] ${name}: ${error.message}`);
+  }
+  await close();
+}
+
+try {
+  await step('a review draft fills only empty fields and an action needs a person', async (page, state) => {
+    await page.goto(`${SITE}/incidents/4#review`);
+    const draft = page.getByRole('region', { name: 'Draft from the records' });
+    await draft.getByText('No record states the impact').waitFor({ timeout: 20000 });
+    assert.equal(state.actions.length, 0);
+    await page.getByLabel('Impact', { exact: true }).fill('My own words');
+    await draft.getByRole('button', { name: 'Use in the empty fields' }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('.incident-review__form textarea')].some((box) => box.value.includes('Write a runbook for checkout.')));
+    assert.equal(await page.getByLabel('Impact', { exact: true }).inputValue(), 'My own words');
+    await draft.getByRole('button', { name: /Add as an improvement action/ }).click();
+    await draft.getByText('Added', { exact: true }).waitFor();
+    assert.deepEqual(state.actions.map((item) => item.title), ['Write a runbook for checkout.']);
+  });
+
+  await step('an article is a draft until somebody publishes it', async (page, state) => {
+    state.incident.status = 'resolved';
+    await page.goto(`${SITE}/incidents/4#review`);
+    await page.getByRole('button', { name: 'Write a knowledge article' }).click({ timeout: 20000 });
+    await page.waitForURL(`${SITE}/knowledge/3`);
+    await page.getByText('Nobody else sees it until you publish it').waitFor();
+    assert.equal(state.article.published, false);
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await page.getByText('It can now appear on similar incidents').waitFor();
+    assert.equal(state.article.published, true);
+  });
+
+  await step('a published article shows on a similar incident', async (page) => {
+    await page.goto(`${SITE}/incidents/4`);
+    await page.getByRole('link', { name: 'KB0000003' }).waitFor({ timeout: 20000 });
+  });
+
+  await step('a handover needs a summary before it is submitted', async (page, state) => {
+    await page.goto(`${SITE}/on-call/handovers/5`);
+    const draft = page.getByRole('region', { name: 'Draft from the records' });
+    await draft.getByText('Maintenance windows could not be read').waitFor({ timeout: 20000 });
+    const submit = page.getByRole('button', { name: 'Submit', exact: true });
+    assert.equal(await submit.isDisabled(), true, 'an empty summary was accepted');
+    await draft.getByRole('button', { name: 'Use this draft' }).click();
+    await page.getByText('Correct it before you submit').waitFor();
+    assert.ok(state.handover.notes.includes('Critical: Checkout is slow.'));
+    const summary = page.getByRole('textbox', { name: 'Summary for the next person' });
+    await summary.fill('Watch checkout.');
+    assert.equal(await submit.isDisabled(), true, 'unsaved words would have been lost');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await page.getByText('Draft saved').waitFor();
+    await submit.click();
+    await page.getByText('Submitted.').waitFor();
+    assert.equal(state.handover.notes, 'Watch checkout.');
+    await draft.getByRole('link', { name: 'Handover' }).last().click();
+    await page.getByText('Renew the certificate').first().waitFor();
+    assert.ok(page.url().endsWith('#actions'));
+  });
+
+  await step('what changed while away can be dismissed', async (page) => {
+    await page.goto(`${SITE}/dashboard`);
+    const away = page.getByRole('region', { name: 'Since you were last here' });
+    await away.getByText('Checkout is slow').waitFor({ timeout: 20000 });
+    await away.getByRole('button', { name: 'Dismiss' }).click();
+    await away.waitFor({ state: 'detached' });
+    await page.reload();
+    await page.getByText('Approve sample-queue').first().waitFor({ timeout: 20000 });
+    assert.equal(await away.count(), 0);
+  });
+} finally {
+  await stop();
+}
+process.exit(failed ? 1 : 0);

@@ -16,11 +16,14 @@ const SHOTS = process.env.A11Y_SHOTS || '';
 
 const PAGES = [
   { name: 'sign-in', path: '/login', ready: 'Check the work', signedIn: false },
-  { name: 'overview', path: '/dashboard', ready: 'Approve sample-queue' },
+  { name: 'overview', path: '/dashboard', ready: 'Since you were last here' },
   { name: 'approvals', path: '/approval-center?id=41', ready: 'Worth asking' },
   { name: 'requests', path: '/tickets', ready: 'sample-queue' },
   { name: 'incident', path: '/incidents/4', ready: 'What is suspected' },
   { name: 'change', path: '/changes/7', ready: 'Raise checkout pool size' },
+  { name: 'handover', path: '/on-call/handovers/5', ready: 'Risks for the next shift' },
+  { name: 'knowledge-draft', path: '/knowledge/3', ready: 'Drafted from the incident records' },
+  { name: 'incident-review', path: '/incidents/4#review', ready: 'What slowed people down' },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
     name: 'assistant-answer',

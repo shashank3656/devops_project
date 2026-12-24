@@ -239,6 +239,10 @@ jobs:
         if: always()
         run: npm run check:assistant
 
+      - name: Use the drafts and describe a request
+        if: always()
+        run: npm run check:drafts
+
       - name: Upload page pictures
         if: always()
         uses: actions/upload-artifact@v7

@@ -16,6 +16,7 @@ var (
 	errHandoverConflict = errors.New("handover revision changed")
 	errHandoverState    = errors.New("handover state does not allow this action")
 	errHandoverDenied   = errors.New("handover denied")
+	errHandoverNotes    = errors.New("handover has no summary")
 )
 
 type handoverItemView struct {

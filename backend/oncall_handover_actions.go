@@ -57,6 +57,9 @@ func submitHandover(id, userID int) (handoverView, error) {
 	if row.IncomingUserID <= 0 {
 		return handoverView{}, fmt.Errorf("incoming responder is missing")
 	}
+	if strings.TrimSpace(row.Notes) == "" {
+		return handoverView{}, errHandoverNotes
+	}
 	if err := snapshotHandoverRevision(id, row.Revision, userID, "submitted", row.Notes); err != nil {
 		return handoverView{}, err
 	}

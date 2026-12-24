@@ -338,13 +338,15 @@ func writeSimilarIncidents(w http.ResponseWriter, r *http.Request, subject authz
 	var past []pastIncident
 	var problems []problemRecord
 	var dismissed map[int]bool
-	var pastErr, problemErr, dismissErr error
-	runParallel(3,
+	var articles []knowledgeArticle
+	var pastErr, problemErr, dismissErr, articleErr error
+	runParallel(4,
 		func() { past, pastErr = loadPastIncidents(subject, incident.ID) },
 		func() { problems, problemErr = listProblemRecords("", "") },
 		func() { dismissed, dismissErr = loadSimilarDismissals(incident.ID) },
+		func() { articles, articleErr = listKnowledgeArticles() },
 	)
-	for _, err := range []error{pastErr, problemErr, dismissErr} {
+	for _, err := range []error{pastErr, problemErr, dismissErr, articleErr} {
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "Similar incidents could not be loaded.", err)
 			return
@@ -355,6 +357,7 @@ func writeSimilarIncidents(w http.ResponseWriter, r *http.Request, subject authz
 		"status":      "ok",
 		"similar":     buildSimilarIncidents(incident, past, dismissed),
 		"known_error": pickKnownError(incident, visibleProblems(subject, problems)),
+		"articles":    matchKnowledge(incident, visibleKnowledge(subject, articles)),
 		"can_dismiss": incidentInScope(subject, incident, authzWrite),
 	})
 }

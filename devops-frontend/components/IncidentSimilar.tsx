@@ -7,7 +7,7 @@ import { expireSession } from '../lib/sessionExpiry';
 import { readSimilarResult, resolveTimeLabel, type SimilarIncident, type SimilarResult } from '../lib/similarIncidents';
 
 const TOKEN_KEY = 'devops_token';
-const EMPTY: SimilarResult = { similar: [], knownError: null, canDismiss: false };
+const EMPTY: SimilarResult = { articles: [], similar: [], knownError: null, canDismiss: false };
 
 /** Up to three past incidents that match by written rules, and how each was fixed (SHA-80). */
 export default function IncidentSimilar({ incidentId }: { incidentId: number }) {
@@ -95,7 +95,7 @@ export default function IncidentSimilar({ incidentId }: { incidentId: number }) 
     }
   };
 
-  const { similar, knownError, canDismiss } = result;
+  const { articles, similar, knownError, canDismiss } = result;
   const reference = (item: SimilarIncident) => item.incident_number || recordReference('INC', item.id);
 
   return (
@@ -112,7 +112,7 @@ export default function IncidentSimilar({ incidentId }: { incidentId: number }) 
             <button type="button" className="btn btn-secondary btn-sm" disabled={busyId > 0} onClick={() => void mark(dismissed, true)}>Undo</button>
           </p>
         ) : null}
-        {!loading && !failure && similar.length === 0 ? <p className="work-empty">No similar incidents found.</p> : null}
+        {!loading && !failure && similar.length === 0 && articles.length === 0 ? <p className="work-empty">No similar incidents found.</p> : null}
       </div>
       {knownError ? (
         <article className="similar-incidents__item similar-incidents__item--known">
@@ -126,6 +126,14 @@ export default function IncidentSimilar({ incidentId }: { incidentId: number }) 
           </dl>
         </article>
       ) : null}
+      {articles.map((article) => (
+        <article className="similar-incidents__item similar-incidents__item--known" key={`article-${article.id}`}>
+          <h3>
+            Article: <Link href={`/knowledge/${article.id}`}>{article.article_number}</Link> {article.title}
+          </h3>
+          <p className="similar-incidents__why">{article.why}</p>
+        </article>
+      ))}
       {similar.map((item) => (
         <article className="similar-incidents__item" key={item.id}>
           <h3><Link href={`/incidents/${item.id}`}>{reference(item)}</Link> {item.summary}</h3>

@@ -91,6 +91,16 @@ Fixed rules always make a summary from the records. When a portal manager turns 
 - When two people write opposite things within 30 minutes, both notes are shown as conflicting. This looks for common words such as "fixed" and "still failing", so it can miss a conflict.
 - **Copy as update** puts the text in the Status update box. Nothing is saved until the person saves it.
 
+**Drafts for a person to correct.** The same call and the same checks make three more, each in named parts:
+
+| Draft | Where | Notes |
+| --- | --- | --- |
+| Incident review | Review section of an incident | Impact is "Unknown" unless a record states it, and a model never writes it. No person is named as a cause. A suggested action becomes an improvement action only when someone presses **Add as action**. **Use in the empty fields** never replaces text |
+| Handover | Handover page | Sources that could not be read are listed first, and a handover with gaps is never called quiet. A handover cannot be submitted without a summary |
+| Since you were last here | Overview | Shown after four hours or more away, for projects the person can see, until dismissed. When nothing changed it is one line and no model is asked |
+
+A finished incident can also become a knowledge article. **Write a knowledge article** makes a draft that only reviewers see. Once published, it appears on later incidents that match by the similar-incident rules. Only people who can open the incident can read its article.
+
 ## Conversation
 
 The conversation lasts while the page is open, including when the panel is closed and opened again. It ends with **Start again**, or when another record is opened. It is not stored.

@@ -1478,6 +1478,7 @@ func MigrateDatabase() error {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
+	migrateKnowledgeFromIncidents()
 
 	// Migration: cloud resource inventory (BRD-07, AWS-first read model)
 	_, _ = DB.Exec(`

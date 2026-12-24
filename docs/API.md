@@ -97,7 +97,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/cost-guardrail` | user | query | Whether the filled form exceeds policy. |
 | POST | `/api/cost-estimate` | user | request-shaped body | Estimated monthly cost. |
 | POST | `/api/copilot` | signed-in | `{ query, record?: {kind,id}, history?: [{question, records}], path, title, portal, context }` | `statements[]` with citations, `unknowns[]`, `mode`, `notice`, `answer_id`. Access to every record is checked again for each question. Refuses to act. See [AI_ASSISTANT.md](./AI_ASSISTANT.md#response). |
-| POST | `/api/copilot/brief` | signed-in, record access | `{ record: {kind: incident\|request, id}, version? }` | `sections[]` of cited statements, `question` (requests), `written`, `notice`, `updated_at`, `version`, `plan_hash`, `answer_id`. `{ unchanged: true }` when `version` is still current. 404 when the caller cannot open the record. |
+| POST | `/api/copilot/brief` | signed-in, record access | `{ record: {kind: incident\|request\|review\|handover\|overview, id}, version? }` | `sections[]` of cited statements, `question` (requests), `written`, `notice`, `updated_at`, `version`, `plan_hash`, `answer_id`. `{ unchanged: true }` when `version` is still current. 404 when the caller cannot open the record. |
 | POST | `/api/copilot/feedback` | signed-in, own answer | `{ answer_id, rating: useful\|not_right, reason? }` | 404 for someone else's answer. |
 | GET | `/api/templates` | user | — | Published templates. |
 | GET | `/api/templates/:id` | user | — | Template detail / schema. |
@@ -360,8 +360,11 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | GET/DELETE | `/api/devops/problems/:id/documents/:docId` | manager | — | Download or remove. |
 | POST | `/api/devops/problems/:id/journal` | manager | `{ kind, body }` | Work note or customer comment. |
 | POST | `/api/devops/problems/:id/knowledge` | manager | — | Publish a KB article from a known error. |
-| GET | `/api/devops/knowledge` | devops | — | Knowledge articles. |
+| POST | `/api/devops/incidents/:id/knowledge` | reviewer | — | Draft an article from a finished incident. Returns the same article if there is one. |
+| DELETE | `/api/workspace/away` | signed-in | — | Hide "Since you were last here" until the next time away. |
+| GET | `/api/devops/knowledge` | devops | — | Knowledge articles. One from an incident is listed only for people who can open that incident. |
 | GET | `/api/devops/knowledge/:id` | devops | — | One article. |
+| PATCH | `/api/devops/knowledge/:id` | reviewer | `{ title?, body?, published? }` | Edit, publish or return to draft an article made from an incident. |
 | GET | `/api/devops/runbooks` | devops | — | List. |
 | POST | `/api/devops/runbooks` | manager | `{ title, body, service }` | Create. |
 | GET/PATCH/DELETE | `/api/devops/runbooks/:id` | devops / manager | — | One runbook. |

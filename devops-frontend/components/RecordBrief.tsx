@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { AssistantFeedback, AssistantStatements, buildPortalApiUrl, exactTimeTitle, formatOperationalTime, portalFetch, type AssistantCitation } from '@infragate/ui';
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { AssistantFeedback, AssistantStatements, buildPortalApiUrl, exactTimeTitle, formatOperationalTime, portalFetch, type AssistantCitation, type AssistantStatement } from '@infragate/ui';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { emptyPart, readBrief, type BriefSection, type RecordBriefData } from '../lib/recordBrief';
 import { expireSession } from '../lib/sessionExpiry';
@@ -8,7 +8,8 @@ const CHECK_EVERY_MS = 60_000;
 const TIMEOUT_MS = 30_000;
 
 /**
- * The short summary of one record (SHA-79, SHA-81). It loads on its own, so the page never waits
+ * The short summary of one record (SHA-79, SHA-81), or a draft for a person to correct (SHA-84,
+ * SHA-87). It loads on its own, so the page never waits
  * for it, and it is made again when the record changes.
  */
 export default function RecordBrief({
@@ -20,9 +21,12 @@ export default function RecordBrief({
   planHash,
   onReload,
   onCopy,
+  copyLabel = 'Copy as update',
   onRuleOut,
+  after,
+  live = true,
 }: {
-  kind: 'incident' | 'request';
+  kind: 'incident' | 'request' | 'review' | 'handover';
   id: number;
   title: string;
   /** Any text that is different once the record has changed. */
@@ -33,7 +37,12 @@ export default function RecordBrief({
   planHash?: string;
   onReload?: () => void;
   onCopy?: (sections: BriefSection[]) => void;
+  copyLabel?: string;
   onRuleOut?: (changeId: number) => Promise<string>;
+  /** Something to show after a statement, such as a button that acts on it. */
+  after?: (section: string, statement: AssistantStatement) => ReactNode;
+  /** Checks for changes every minute. Off for a draft that somebody is working from. */
+  live?: boolean;
 }) {
   const apiUrl = useApiUrl();
   const headingId = useId();
@@ -92,17 +101,18 @@ export default function RecordBrief({
   }, [load, changed]);
 
   useEffect(() => {
+    if (!live) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load(true);
     }, CHECK_EVERY_MS);
     return () => window.clearInterval(timer);
-  }, [load]);
+  }, [live, load]);
 
   /** A link to something on this page moves there instead of loading the page again. */
   const open = (event: MouseEvent, citation: AssistantCitation) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const [page, part = ''] = (citation.href || '').split('#');
-    const own = citation.kind === kind && citation.id === id;
+    const own = citation.kind === (kind === 'review' ? 'incident' : kind) && citation.id === id;
     const here = document.getElementById(part || home);
     if (!page || !own || !here) return;
     event.preventDefault();
@@ -175,7 +185,9 @@ export default function RecordBrief({
                       <button type="button" className="record-brief__rule-out" disabled={ruling} aria-label={`${change.number} is not the cause`} onClick={() => void ruleOut(change.id)}>
                         Not the cause
                       </button>
-                    ) : null;
+                    ) : (
+                      after?.(section.key, statement) ?? null
+                    );
                   }}
                 />
               ) : (
@@ -194,7 +206,7 @@ export default function RecordBrief({
             {brief.answerId > 0 ? <AssistantFeedback key={brief.answerId} onRate={rate} /> : <span />}
             {onCopy ? (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onCopy(brief.sections)}>
-                Copy as update
+                {copyLabel}
               </button>
             ) : null}
           </div>

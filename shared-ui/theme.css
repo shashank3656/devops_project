@@ -14346,6 +14346,25 @@ html[data-theme] .alert-switch input.assistant-settings__limit {
   font-size: 14px;
 }
 
+.incident-review .record-brief {
+  margin: 12px 0 16px;
+  box-shadow: none;
+}
+
+.away-summary {
+  margin-bottom: 16px;
+}
+
+.away-summary .record-brief__part h3 {
+  margin-top: 0;
+}
+
+.knowledge-editor {
+  display: grid;
+  gap: 14px;
+  max-width: 860px;
+}
+
 @media (max-width: 900px) {
   .portal-assistant {
     inset: 0;

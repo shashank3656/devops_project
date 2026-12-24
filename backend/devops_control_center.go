@@ -2037,6 +2037,10 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		handleIncidentReviewRoute(w, r, managerID, id)
 		return
 	}
+	if len(parts) == 2 && strings.EqualFold(parts[1], "knowledge") {
+		handleIncidentKnowledge(w, r, managerID, *current)
+		return
+	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "acknowledge") {
 		if r.Method != http.MethodPost {
 			writeMethodNotAllowed(w, r)

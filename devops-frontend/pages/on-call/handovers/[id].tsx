@@ -3,7 +3,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../../components/DevOpsLayout';
+import RecordBrief from '../../../components/RecordBrief';
 import { useApiUrl } from '../../../context/ApiUrlContext';
+import { addToDraft, briefAsUpdate, type BriefSection } from '../../../lib/recordBrief';
+
+const TABS = ['summary', 'open', 'risk', 'actions', 'changed', 'history'];
 
 const TOKEN_KEY = 'devops_token';
 
@@ -113,6 +117,27 @@ export default function HandoverDetailPage() {
 
   useEffect(() => { load(); }, [apiUrl, id]);
 
+  // The draft links to a part of this page, and each part is a tab.
+  useEffect(() => {
+    const go = () => {
+      const part = window.location.hash.slice(1);
+      if (TABS.includes(part)) setTab(part);
+    };
+    go();
+    window.addEventListener('hashchange', go);
+    router.events.on('hashChangeComplete', go);
+    return () => {
+      window.removeEventListener('hashchange', go);
+      router.events.off('hashChangeComplete', go);
+    };
+  }, [router.events]);
+
+  const takeDraft = (sections: BriefSection[]) => {
+    const next = addToDraft(notes, briefAsUpdate(sections));
+    setNotes(next);
+    void post('draft', { notes: next, incoming_user_id: Number(incomingUserId) || 0 }, 'The draft is saved in your summary. Correct it before you submit.');
+  };
+
   const openWork = useMemo(() => (item?.items || []).filter((row) => row.section === 'open_work'), [item]);
   const unresolvedIncidents = useMemo(() => openWork.filter((row) => row.source_type === 'incident'), [openWork]);
   const upcoming = useMemo(() => (item?.items || []).filter((row) => row.section === 'upcoming_risk'), [item]);
@@ -209,18 +234,31 @@ export default function HandoverDetailPage() {
               </div>
             ) : null}
             <div className="portal-tabs" role="tablist">
-              {['summary', 'open', 'risk', 'actions', 'changed', 'history'].map((key) => (
+              {TABS.map((key) => (
                 <button key={key} type="button" className={`btn btn-sm ${tab === key ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab(key)}>
                   {key === 'open' ? 'Unresolved incidents' : key === 'risk' ? 'Planned changes' : key === 'changed' ? 'What changed' : key[0].toUpperCase() + key.slice(1)}
                 </button>
               ))}
             </div>
+            {tab === 'summary' && (item.state === 'draft' || item.state === 'submitted') ? (
+              <RecordBrief
+                key={item.id}
+                kind="handover"
+                id={item.id}
+                title="Draft from the records"
+                home="handover-notes"
+                live={false}
+                changed={JSON.stringify([item.state, item.revision, item.items?.length, item.actions])}
+                onCopy={item.can_edit ? takeDraft : undefined}
+                copyLabel="Use this draft"
+              />
+            ) : null}
             {tab === 'summary' ? (
               <div className="handover-layout">
                 <section className="portal-surface">
-                  <h2 className="portal-surface__title">Notes</h2>
+                  <h2 className="portal-surface__title" id="handover-notes" tabIndex={-1}>Summary for the next person</h2>
                   <form onSubmit={saveDraft}>
-                    <textarea className="input" rows={6} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={!item.can_edit} />
+                    <textarea className="input" aria-labelledby="handover-notes" rows={6} value={notes} onChange={(event) => setNotes(event.target.value)} disabled={!item.can_edit} />
                     {item.can_edit ? <button type="submit" className="btn btn-secondary" disabled={saving}>Save draft</button> : null}
                   </form>
                 </section>
@@ -253,7 +291,12 @@ export default function HandoverDetailPage() {
                     </form>
                   ) : null}
                   <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void post('notify', {}, 'Shift notice sent to the incoming and outgoing people. Emails stay off the page.')}>Notify this shift</button>
-                  {item.can_submit ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void post('submit', {}, 'Submitted. Incoming acknowledgement is now required.')}>Submit</button> : null}
+                  {item.can_submit ? (
+                    <>
+                      <button type="button" className="btn btn-primary" disabled={saving || !(item.notes || '').trim() || notes.trim() !== (item.notes || '').trim()} onClick={() => void post('submit', {}, 'Submitted. Incoming acknowledgement is now required.')}>Submit</button>
+                      {notes.trim() !== (item.notes || '').trim() ? <p className="access-hint">Save your summary before you submit.</p> : !(item.notes || '').trim() ? <p className="access-hint">Write a summary, or use the draft, before you submit.</p> : null}
+                    </>
+                  ) : null}
                   {item.can_acknowledge ? (
                     <>
                       <label className="catalog-editor__toggle-label">

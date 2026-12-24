@@ -1118,6 +1118,7 @@ func main() {
 	http.HandleFunc("/api/sre/problems/verify", sreProblemVerifyHandler)
 	http.HandleFunc("/api/workspace", workspaceHandler)
 	http.HandleFunc("/api/workspace/work", workspaceWorkHandler)
+	http.HandleFunc("/api/workspace/away", awayDismissHandler)
 	http.HandleFunc("/api/workspace/services", workspaceServiceHandler)
 	http.HandleFunc("/api/automation/rules", automationRuleHandler)
 	http.HandleFunc("/api/automation/rules/disable", automationDisableHandler)
