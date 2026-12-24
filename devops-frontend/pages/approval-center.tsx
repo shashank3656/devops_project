@@ -1,40 +1,34 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { DataTable, RelativeTime, exactTimeTitle, type DataTableColumn } from '@infragate/ui';
-import { recordReference } from '../lib/recordRef';
+import {
+  LoadState,
+  UndoToaster,
+  buildPortalApiUrl,
+  portalFetch,
+  queryString,
+  scopeToQuery,
+  useWorkspaceScope,
+  type LoadFailure,
+} from '@infragate/ui';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
 import DevOpsLayout from '../components/DevOpsLayout';
+import RequestReviewPanel from '../components/RequestReviewPanel';
 import { useApiUrl } from '../context/ApiUrlContext';
+import { riskLabel, riskTone, type ApprovalRiskData } from '../lib/approvalEvidence';
 import { asRecord, getString } from '../lib/payload';
+import { recordReference } from '../lib/recordRef';
+import { formatDateOnly, formatStatus, type TicketRow } from '../lib/requestReview';
+import { expireSession } from '../lib/sessionExpiry';
+import { useRequestDecisions } from '../lib/useRequestDecisions';
+import { useRequestReview } from '../lib/useRequestReview';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
+/** Matches the breakpoint in globals.css where the list and the request become separate views. */
+const TWO_PANE_QUERY = '(min-width: 1101px)';
 
-interface ProjectSummary {
-  id: number;
-  name: string;
-  code: string;
-}
-
-interface ApprovalRequest {
-  id: number;
-  project_id?: number | null;
-  project_name?: string;
-  project_code?: string;
-  team: string;
-  env: string;
-  cloud: string;
-  service: string;
-  status: string;
-  due_status?: '' | 'overdue' | 'due_soon' | 'stale';
-  created_at: string;
-  created_by_username?: string;
-}
-
-function ticketHref(request: ApprovalRequest): string {
-  return `/tickets?id=${request.id}${request.project_id ? `&project_id=${request.project_id}` : ''}`;
-}
+type ApprovalRow = TicketRow & { risk?: ApprovalRiskData };
 
 const DUE_CHIPS: Record<string, { tone: string; label: string }> = {
   overdue: { tone: 'danger', label: 'Overdue' },
@@ -42,129 +36,137 @@ const DUE_CHIPS: Record<string, { tone: string; label: string }> = {
   stale: { tone: 'medium', label: 'Stale' },
 };
 
-const reviewColumns: DataTableColumn<ApprovalRequest>[] = [
-  {
-    id: 'request',
-    header: 'Request',
-    cell: (request) => (
-      <div className="ig-cell-stack">
-        <span className="ig-cell-title">
-          <span className="ig-mono">{recordReference('REQ', request.id)}</span> {request.service}
-        </span>
-        <span className="ig-cell-meta">{request.created_by_username || 'Unknown requester'}</span>
-      </div>
-    ),
-  },
-  {
-    id: 'project',
-    header: 'Project',
-    cell: (request) => (
-      <div className="ig-cell-stack">
-        <span>{request.project_name || 'No project'}</span>
-        <span className="ig-cell-meta">{[request.project_code, request.team].filter(Boolean).join(' · ')}</span>
-      </div>
-    ),
-  },
-  {
-    id: 'target',
-    header: 'Target',
-    cell: (request) => (
-      <span className="ig-cell-chips">
-        <span className="ig-chip">{request.env}</span>
-        <span className="ig-chip ig-chip--muted">{request.cloud}</span>
-      </span>
-    ),
-  },
-  {
-    id: 'due',
-    header: 'Due',
-    cell: (request) => {
-      const due = request.due_status ? DUE_CHIPS[request.due_status] : undefined;
-      return due ? <span className={`ig-chip ig-chip--${due.tone}`}>{due.label}</span> : <span className="ig-cell-meta">On track</span>;
-    },
-  },
-  {
-    id: 'created_at',
-    header: 'Created',
-    cell: (request) => (
-      <span className="ig-cell-meta" title={exactTimeTitle(request.created_at)}>
-        <RelativeTime value={request.created_at} />
-      </span>
-    ),
-  },
-  {
-    id: 'open',
-    header: <span className="ig-sr-only">Open</span>,
-    align: 'right',
-    cell: (request) => (
-      <Link href={ticketHref(request)} className="btn btn-secondary btn-sm">
-        Review
-      </Link>
-    ),
-  },
-];
-
 export default function DevOpsApprovalCenter() {
   const router = useRouter();
   const apiUrl = useApiUrl();
+  const { scope } = useWorkspaceScope();
   const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
-  const [requests, setRequests] = useState<ApprovalRequest[]>([]);
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [projectId, setProjectId] = useState('');
+  const [requests, setRequests] = useState<ApprovalRow[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<LoadFailure | null>(null);
+  const [actionError, setActionError] = useState('');
+  const listSeq = useRef(0);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusDetail = useRef(false);
+  const returnFocusTo = useRef<number | null>(null);
+  const autoOpened = useRef(false);
 
-  useEffect(() => {
+  const review = useRequestReview({ apiUrl, token });
+  const { detailId, detailRequest, detailLoading } = review;
+  const selectedId = Number(queryString(router.query, 'id')) || 0;
+
+  const loadQueue = useCallback(async () => {
     if (!token) return;
-    fetch(`${apiUrl}/api/devops/projects`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((rawData) => {
-        const data = asRecord(rawData);
-        setProjects(Array.isArray(data.projects) ? (data.projects as ProjectSummary[]) : []);
-      })
-      .catch(() => setProjects([]));
-  }, [apiUrl, token]);
-
-  useEffect(() => {
-    const fromQuery = typeof router.query.project_id === 'string' ? router.query.project_id : '';
-    setProjectId(fromQuery);
-  }, [router.query.project_id]);
-
-  useEffect(() => {
-    if (!token) return;
+    listSeq.current += 1;
+    const seq = listSeq.current;
     setLoading(true);
-    setError('');
+    setFailure(null);
     const params = new URLSearchParams();
-    params.set('status', 'pending_devops_approval');
-    params.set('limit', '100');
-    params.set('sort_by', 'created_at');
-    params.set('sort_order', 'desc');
-    if (projectId) params.set('project_id', projectId);
-    fetch(`${apiUrl}/api/devops/requests?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => res.json().catch(() => ({})))
-      .then((rawData) => {
-        const data = asRecord(rawData);
-        setRequests(Array.isArray(data.requests) ? (data.requests as ApprovalRequest[]) : []);
-        const nextError = getString(data.error);
-        if (nextError) setError(nextError);
-      })
-      .catch(() => setError('Failed to load approval queue'))
-      .finally(() => setLoading(false));
-  }, [apiUrl, token, projectId]);
+    if (scope.projectId) params.set('project_id', scope.projectId);
+    if (scope.environment) params.set('environment', scope.environment);
+    try {
+      const res = await portalFetch(buildPortalApiUrl(apiUrl, `/api/devops/approval-queue?${params.toString()}`), { token });
+      if (seq !== listSeq.current) return;
+      if (res.status === 401) {
+        expireSession();
+        return;
+      }
+      const data = asRecord(await res.json().catch(() => ({})));
+      if (seq !== listSeq.current) return;
+      if (!res.ok || !Array.isArray(data.requests)) {
+        setRequests([]);
+        setTotal(0);
+        setFailure({ label: 'approvals', status: res.status, message: getString(data.error) || undefined });
+        return;
+      }
+      setRequests(data.requests as ApprovalRow[]);
+      setTotal(typeof data.total_count === 'number' ? data.total_count : data.requests.length);
+    } catch {
+      if (seq !== listSeq.current) return;
+      setRequests([]);
+      setTotal(0);
+      setFailure({ label: 'approvals' });
+    } finally {
+      if (seq === listSeq.current) setLoading(false);
+    }
+  }, [apiUrl, scope.environment, scope.projectId, token]);
 
-  const summary = useMemo(() => ({
-    total: requests.length,
-    overdue: requests.filter((request) => request.due_status === 'overdue').length,
-    dueSoon: requests.filter((request) => request.due_status === 'due_soon').length,
-  }), [requests]);
+  const { undoQueue, pendingDecisions, decide } = useRequestDecisions({
+    apiUrl,
+    token,
+    onStart: () => setActionError(''),
+    onError: (message) => {
+      setActionError(message);
+      void loadQueue();
+      if (detailId) void review.load(detailId);
+    },
+    onCommitted: (ids) => {
+      void loadQueue();
+      if (detailId && ids.includes(detailId)) void review.load(detailId);
+    },
+  });
 
-  const selectedProject = useMemo(
-    () => projects.find((project) => String(project.id) === projectId) || null,
-    [projects, projectId],
+  const hrefFor = (id?: number) => ({
+    pathname: '/approval-center',
+    query: { ...scopeToQuery(scope), ...(id ? { id: String(id) } : {}) },
+  });
+
+  useEffect(() => {
+    if (!token) void router.replace('/login');
+  }, [token, router]);
+
+  useEffect(() => {
+    void loadQueue();
+  }, [loadQueue]);
+
+  // The address holds the open request, so links, Back, and refresh all work.
+  useEffect(() => {
+    if (!router.isReady || !token) return;
+    if (selectedId) {
+      autoOpened.current = true;
+      if (selectedId !== detailId) void review.load(selectedId);
+    } else if (detailId) {
+      review.clear();
+    }
+  }, [router.isReady, selectedId, token]);
+
+  // With both panes on screen, start on the first request instead of an empty pane.
+  useEffect(() => {
+    if (!router.isReady || loading || selectedId || autoOpened.current || requests.length === 0) return;
+    autoOpened.current = true;
+    if (window.matchMedia(TWO_PANE_QUERY).matches) void router.replace(hrefFor(requests[0].id), undefined, { shallow: true });
+  }, [loading, requests, router.isReady, selectedId]);
+
+  useEffect(() => {
+    if (selectedId && focusDetail.current) {
+      focusDetail.current = false;
+      headingRef.current?.focus();
+    } else if (!selectedId && returnFocusTo.current) {
+      document.getElementById(`approval-item-${returnFocusTo.current}`)?.focus();
+      returnFocusTo.current = null;
+    }
+  }, [selectedId]);
+
+  const outsideScope = Boolean(
+    detailRequest && (
+      (scope.projectId && String(detailRequest.project_id || '') !== scope.projectId) ||
+      (scope.environment && detailRequest.env.toLowerCase() !== scope.environment.toLowerCase())
+    ),
   );
-  const activeFilterCount = projectId ? 1 : 0;
+  const pendingLabel = detailRequest ? pendingDecisions[detailRequest.id] : undefined;
+  const alreadyDecided = Boolean(detailRequest && detailRequest.status !== 'pending_devops_approval');
+
+  const handleDecision = (action: 'approve' | 'reject') => {
+    if (!token || !detailRequest) return;
+    decide({
+      id: detailRequest.id,
+      action,
+      reason: review.rejectReason.trim(),
+      highRiskAcknowledged: review.ackHighRiskMerge,
+      ackReasons: review.ackReasons.split('\n').map((line) => line.trim()).filter(Boolean),
+    });
+  };
 
   return (
     <>
@@ -175,135 +177,112 @@ export default function DevOpsApprovalCenter() {
         <div className="portal-page">
           <header className="portal-page__header">
             <div className="portal-page__header-main">
-              <span className="portal-page__eyebrow">Review Queue</span>
               <h1 className="portal-page__title">Approvals</h1>
-              <p className="portal-page__subtitle">
-                Open requests that are waiting for platform review and check the project before you act.
-              </p>
-            </div>
-            <div className="portal-page__actions">
-              {projectId ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setProjectId('');
-                  }}
-                >
-                  Clear project
-                </button>
-              ) : null}
+              <p className="portal-page__subtitle">Check the evidence for each request, then approve or reject it.</p>
             </div>
           </header>
 
           <ApprovalsSectionNav />
 
-          <section className="devops-approval-strip">
-            <div className="devops-approval-pill">
-              <span className="devops-approval-pill__label">Pending</span>
-              <strong className="devops-approval-pill__value">{summary.total}</strong>
-            </div>
-            <div className="devops-approval-pill">
-              <span className="devops-approval-pill__label">Overdue</span>
-              <strong className="devops-approval-pill__value">{summary.overdue}</strong>
-            </div>
-            <div className="devops-approval-pill">
-              <span className="devops-approval-pill__label">Due soon</span>
-              <strong className="devops-approval-pill__value">{summary.dueSoon}</strong>
-            </div>
-          </section>
+          {actionError ? <div className="alert alert-error" role="alert">{actionError}</div> : null}
 
-          <section className="portal-surface portal-surface--tight devops-approval-filter-surface">
-            <div className="devops-filter-ribbon devops-filter-ribbon--compact">
-              <div className="devops-filter-ribbon__bar">
-                <label className="devops-filter-ribbon__pill">
-                  <span className="devops-filter-ribbon__key">Project</span>
-                  <select
-                    id="approval-center-project-filter"
-                    className="devops-filter-ribbon__control"
-                    value={projectId}
-                    onChange={(event) => setProjectId(event.target.value)}
-                  >
-                    <option value="">All projects</option>
-                    {projects.map((project) => (
-                      <option key={project.id} value={project.id}>
-                        {project.name}{project.code ? ` (${project.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="devops-filter-ribbon__actions">
-                  {activeFilterCount > 0 ? <span className="devops-filter-ribbon__badge">{activeFilterCount} active</span> : null}
-                  {projectId ? (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        setProjectId('');
-                      }}
-                    >
-                      Clear
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              <div className="devops-filter-ribbon__footer">
-                <span className="devops-filter-ribbon__hint">Use project scope only when you want to focus on one project at a time.</span>
-              </div>
-            </div>
-          </section>
-
-          {error ? <div className="alert alert-error">{error}</div> : null}
-          {projectId ? (
-            <div className="alert alert-info">
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span>
-                  Showing requests for{' '}
-                  <strong>
-                    {selectedProject ? `${selectedProject.name}${selectedProject.code ? ` (${selectedProject.code})` : ''}` : `project #${projectId}`}
-                  </strong>.
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => {
-                    setProjectId('');
-                  }}
-                >
-                  Clear filter
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          <section className="portal-surface portal-surface--table">
-            <div className="portal-surface__header">
-              <div>
-                <span className="portal-surface__eyebrow">Queue</span>
-                <h2 className="portal-surface__title">Requests waiting for platform review</h2>
-                <p className="portal-surface__subtitle">
-                  Open request details from here{selectedProject ? `, filtered to ${selectedProject.name}` : ''}.
-                </p>
-              </div>
-            </div>
-            <DataTable<ApprovalRequest>
-              label="Requests waiting for platform review"
-              columns={reviewColumns}
-              rows={requests}
-              rowKey={(request) => request.id}
-              loading={loading}
-              skeletonRows={6}
-              onRowOpen={(request) => router.push(ticketHref(request))}
-              rowClassName={(request) => (request.due_status === 'overdue' ? 'is-overdue' : undefined)}
-              empty={
+          <div className={`approval-review${selectedId ? ' has-selection' : ''}`}>
+            <section className="approval-review__list" aria-label="Requests waiting for approval" aria-busy={loading}>
+              <header className="approval-review__list-header">
+                <h2>Waiting for approval</h2>
+                <span>{loading && !requests.length ? 'Loading…' : failure ? '' : total > requests.length ? `${requests.length} of ${total}` : total}</span>
+              </header>
+              {failure ? <LoadState failure={failure} onRetry={() => void loadQueue()} /> : null}
+              {!loading && !failure && requests.length === 0 ? (
                 <div className="ig-table-empty">
-                  <strong>Queue is clear</strong>
-                  <p>No requests are waiting for platform review{selectedProject ? ` in ${selectedProject.name}` : ''}.</p>
+                  <strong>Nothing is waiting</strong>
+                  <p>No requests need approval{scope.projectId || scope.environment ? ' in the selected project and environment' : ''}.</p>
                 </div>
-              }
-            />
-          </section>
+              ) : null}
+              <ul>
+                {requests.map((request) => {
+                  const due = request.due_status ? DUE_CHIPS[request.due_status] : undefined;
+                  const why = request.risk?.reasons[0] || request.risk?.missing[0];
+                  return (
+                    <li key={request.id}>
+                      <Link
+                        id={`approval-item-${request.id}`}
+                        href={hrefFor(request.id)}
+                        shallow
+                        className="approval-review__item"
+                        aria-current={request.id === selectedId ? 'true' : undefined}
+                        onClick={() => {
+                          focusDetail.current = true;
+                        }}
+                      >
+                        <span className="approval-review__item-title">
+                          <strong>{request.service || 'Request'}</strong>
+                          <span className={`ig-chip ig-chip--${riskTone(request.risk?.level)}`}>{riskLabel(request.risk?.level)}</span>
+                        </span>
+                        <span className="approval-review__item-meta">
+                          {[recordReference('REQ', request.id), request.project_name, request.env, request.created_by_username].filter(Boolean).join(' · ')}
+                        </span>
+                        {why ? <span className="approval-review__item-why">{why}</span> : null}
+                        <span className="approval-review__item-meta">
+                          {request.due_date ? `Due ${formatDateOnly(request.due_date)}` : 'No due date'}
+                          {due ? <span className={`ig-chip ig-chip--${due.tone}`}>{due.label}</span> : null}
+                          {pendingDecisions[request.id] ? <span className="ig-badge ig-badge--info">{pendingDecisions[request.id]}…</span> : null}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
 
+            <section className="approval-review__detail" aria-label="Selected request">
+              {selectedId ? (
+                <>
+                  <Link
+                    href={hrefFor()}
+                    shallow
+                    className="btn btn-secondary btn-sm approval-review__back"
+                    onClick={() => {
+                      returnFocusTo.current = selectedId;
+                    }}
+                  >
+                    Back to list
+                  </Link>
+                  <header className="approval-review__detail-header">
+                    <h2 ref={headingRef} tabIndex={-1}>
+                      {recordReference('REQ', selectedId)}
+                      {detailRequest?.service ? ` · ${detailRequest.service}` : ''}
+                    </h2>
+                    {pendingLabel ? <span className="ig-badge ig-badge--info">{pendingLabel}…</span> : null}
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void review.load(selectedId)} disabled={detailLoading}>
+                      Refresh
+                    </button>
+                  </header>
+                  {alreadyDecided && detailRequest ? (
+                    <div className="alert" role="status">
+                      This request is no longer waiting for approval. Its status is {formatStatus(detailRequest.status)}.
+                    </div>
+                  ) : null}
+                  <RequestReviewPanel
+                    apiUrl={apiUrl}
+                    token={token}
+                    review={review}
+                    outsideScope={outsideScope}
+                    pendingLabel={pendingLabel}
+                    onDecide={handleDecision}
+                  />
+                </>
+              ) : (
+                <div className="empty-state">Choose a request to see its evidence.</div>
+              )}
+            </section>
+          </div>
+          <UndoToaster
+            entries={undoQueue.entries}
+            onUndo={undoQueue.undo}
+            onCommit={(id) => void undoQueue.commitNow(id)}
+            onUndoLatest={undoQueue.undoLatest}
+          />
         </div>
       </DevOpsLayout>
     </>

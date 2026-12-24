@@ -17344,3 +17344,82 @@ html.dark {
   gap: 8px 16px;
   margin-bottom: 16px;
 }
+
+/* Approvals: the waiting list beside the selected request, and the evidence cards */
+.approval-review {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.approval-review__list {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  border: 1px solid var(--ig-border);
+  border-radius: 12px;
+  background: var(--ig-surface);
+}
+.approval-review__list ul,
+.approval-evidence ul { margin: 0; padding: 0; list-style: none; }
+.approval-review__list-header,
+.approval-review__detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.approval-review__list-header { padding: 12px 16px; border-bottom: 1px solid var(--ig-border); }
+.approval-review__list-header h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.approval-review__list-header span { color: var(--ig-muted); font-size: 13px; }
+.approval-review__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ig-border);
+  border-left: 3px solid transparent;
+  color: var(--ig-text);
+  text-decoration: none;
+}
+.approval-review__item:hover,
+.approval-review__item[aria-current] { background: var(--ig-surface-2); }
+.approval-review__item[aria-current] { border-left-color: var(--ig-accent); }
+.approval-review__item:focus-visible { outline: 2px solid var(--ig-accent); outline-offset: -2px; }
+.approval-review__item-title { display: flex; justify-content: space-between; gap: 8px; }
+.approval-review__item-title .ig-chip { flex-shrink: 0; }
+.approval-review__item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ig-muted); font-size: 12px; }
+.approval-review__item-why { font-size: 13px; }
+.approval-review__detail { min-width: 0; }
+.approval-review__detail-header { margin-bottom: 16px; }
+.approval-review__detail-header h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
+.approval-review__back { display: none; }
+.approval-review .devops-approval-workspace__grid { grid-template-columns: minmax(0, 1fr); }
+.approval-review .devops-approval-workspace__decision-surface { order: -1; }
+
+.approval-evidence { display: flex; flex-direction: column; gap: 12px; }
+.approval-evidence__risk { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; }
+.approval-evidence__risk .ig-chip { flex-shrink: 0; }
+.approval-evidence__risk p { margin: 0; }
+.approval-evidence__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.approval-evidence__card {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ig-border);
+  border-radius: 10px;
+  background: var(--ig-surface);
+  font-size: 13px;
+}
+.approval-evidence__card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.approval-evidence__card h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.approval-evidence__card p { margin: 6px 0 0; }
+.approval-evidence__card li { margin-top: 4px; color: var(--ig-muted); overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+  .approval-review { grid-template-columns: minmax(0, 1fr); }
+  .approval-review__list { position: static; max-height: none; }
+  .approval-review:not(.has-selection) .approval-review__detail,
+  .approval-review.has-selection .approval-review__list { display: none; }
+  .approval-review__back { display: inline-flex; margin-bottom: 12px; }
+}

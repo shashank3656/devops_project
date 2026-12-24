@@ -1691,6 +1691,14 @@ func appendProjectIDRestriction(query string, args []any, argPos int, restrictPr
 	return query + " AND r.project_id IN (" + strings.Join(placeholders, ",") + ")", args, argPos
 }
 
+// requestOrderClause keeps requests with no due date last. PostgreSQL needs the direction before NULLS LAST.
+func requestOrderClause(column, direction string) string {
+	if column == "r.due_date" {
+		return " ORDER BY r.due_date " + direction + " NULLS LAST"
+	}
+	return " ORDER BY " + column + " " + direction
+}
+
 // GetPRRequests retrieves PR requests with optional filters. fromDate, toDate: YYYY-MM-DD for created_at range.
 func GetPRRequests(team, env, cloud string, projectID int, statusFilter, priorityFilter, search string, prID int, userIDInt int, createdByIn []int, limit, offset int, sortBy, sortOrder string, atRiskOnly bool, fromDate, toDate string) ([]PRRequest, error) {
 	return listPRRequests(team, env, cloud, projectID, statusFilter, priorityFilter, search, prID, userIDInt, createdByIn, limit, offset, sortBy, sortOrder, atRiskOnly, fromDate, toDate, 0, nil)
@@ -1810,11 +1818,7 @@ func listPRRequests(team, env, cloud string, projectID int, statusFilter, priori
 	if strings.ToLower(sortOrder) == "asc" {
 		orderDir = "ASC"
 	}
-	if sortBy == "due_date" {
-		query += " ORDER BY r.due_date NULLS LAST " + orderDir
-	} else {
-		query += " ORDER BY " + orderCol + " " + orderDir
-	}
+	query += requestOrderClause(orderCol, orderDir)
 
 	if limit > 0 {
 		query += fmt.Sprintf(" LIMIT $%d", argPos)

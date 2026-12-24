@@ -462,7 +462,7 @@ func devopsNotificationsHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	_, ok := requireDevopsManager(w, r)
+	userID, ok := requireDevopsManager(w, r)
 	if !ok {
 		return
 	}
@@ -477,7 +477,12 @@ func devopsNotificationsHandler(w http.ResponseWriter, r *http.Request) {
 		r.URL.Query().Get("project_id"),
 		r.URL.Query().Get("kind"),
 	)
-	payload, err := buildDevopsNotifications(limit, offset, projectID, kind)
+	restrict, err := visibleProjectRestriction(userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "failed to fetch notifications", err)
+		return
+	}
+	payload, err := buildDevopsNotifications(limit, offset, projectID, kind, restrict)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to fetch notifications", err)
 		return
@@ -496,11 +501,16 @@ func devopsPendingApprovalsHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	_, ok := requireDevopsManager(w, r)
+	userID, ok := requireDevopsManager(w, r)
 	if !ok {
 		return
 	}
-	requests, err := GetPRRequests("", "", "", 0, "pending_devops_approval", "", "", 0, 0, nil, 100, 0, "", "", false, "", "")
+	restrict, err := visibleProjectRestriction(userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "request failed", err)
+		return
+	}
+	requests, err := listPRRequests("", "", "", 0, "pending_devops_approval", "", "", 0, 0, nil, 100, 0, "", "", false, "", "", 0, restrict)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
@@ -509,6 +519,9 @@ func devopsPendingApprovalsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if requests == nil {
 		requests = []PRRequest{}
+	}
+	for i := range requests {
+		requests[i].Config = maskConfigForAdmin(requests[i].Config)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	encodeDevopsJSON(w, map[string]interface{}{"requests": requests, "status": "ok"})
@@ -977,9 +990,11 @@ func devopsRequestDetailHandler(w http.ResponseWriter, id, viewerID int) {
 	if highRiskGate.Required {
 		resp["high_risk_merge"] = highRiskGate
 	}
-	if lastMerge, err := latestMergeForRequest(id); err == nil && lastMerge != nil {
+	lastMerge, err := latestMergeForRequest(id)
+	if err == nil && lastMerge != nil {
 		resp["last_merge"] = lastMerge
 	}
+	resp["evidence"] = approvalEvidenceForRequest(req, lastMerge)
 	resp["delivery"] = buildRequestDeliveryVisibility(req)
 	if viewerID > 0 {
 		if events, err := operatorAuditEventsForResource(viewerID, "pr_request", strconv.Itoa(id), 10); err == nil {

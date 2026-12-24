@@ -194,7 +194,7 @@ Primary nav: Home, Requests, **ITSM**, then (managers only) Deployments, Kuberne
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Approvals | `/approval-center` | `GET /api/devops/pending-approvals`. Manager signs the ticket. |
+| Approvals | `/approval-center` | `GET /api/devops/approval-queue`. The list is sorted by risk, then due date. The selected request shows its plan, policy, cost, conflicts, runbook, and similar releases beside the decision. Risk comes from written rules, and missing evidence shows as Unknown. |
 | Promotion history | `/gate-approvals` | `GET /api/devops/deployment-gate-approvals`. Past gate decisions, including high-risk merge acknowledgements. |
 | Promotion rules | `/gate-policies`, `/gate-policies/[id]` | Who must sign for which env / risk. Used by promotions and deploy-intel. |
 | Approval timing | `/approval-sla` | `GET /api/devops/approval-sla`. How long tickets sit in each queue. |

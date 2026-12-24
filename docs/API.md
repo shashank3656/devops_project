@@ -235,12 +235,13 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | --- | --- | --- | --- | --- |
 | GET | `/api/devops/tickets` | devops | — | Tickets assigned to **me**. |
 | GET | `/api/devops/requests` | manager | `id`, `team`, `project_id`, `env`/`environment`, `cloud`, `status`, `requester`, `sort`, `at_risk` | Full queue. ScopeBar sends project and environment. |
-| GET | `/api/devops/requests/:id` | manager | — | Inspector payload includes `delivery` (CI/plan/promote snapshot). |
+| GET | `/api/devops/requests/:id` | manager | — | Inspector payload includes `delivery` (CI/plan/promote snapshot) and `evidence` (risk and six cards). |
 | POST | `/api/devops/requests/:id/approve` | manager | optional note | Approve and open GitOps PR. |
 | POST | `/api/devops/requests/:id/reject` | manager | `{ reason }` | Reject. |
 | POST | `/api/devops/requests/bulk-approve` | manager | `{ ids }` | Bulk approve. |
 | POST | `/api/devops/requests/bulk-reject` | manager | `{ ids, reason }` | Bulk reject. |
-| GET | `/api/devops/pending-approvals` | manager | — | `pending_devops_approval` only. |
+| GET | `/api/devops/pending-approvals` | manager | — | `pending_devops_approval` only, limited to projects the caller can see. Config secrets are masked. |
+| GET | `/api/devops/approval-queue` | manager | `project_id`, `environment` | Waiting requests in visible projects with a rule-based `risk` (`level`, `reasons`, `missing`), highest risk first, then earliest due date. Up to 100. |
 | GET | `/api/devops/deployment-gate-approvals` | devops | — | Gate history, including high-risk merge acks. |
 | GET | `/api/devops/approval-sla` | devops | — | Time-in-queue. |
 | GET | `/api/devops/approval-notification-analytics` | devops | — | Who was notified, who responded. |
