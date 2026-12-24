@@ -165,6 +165,11 @@ export interface QueueItem {
   tone?: Tone;
   at?: string;
   environment?: string;
+  /** One plain sentence saying why the item is in the list. */
+  reason?: string;
+  /** 1 is highest. The server sets it with the Approvals page's rules. */
+  rank?: number;
+  due_at?: string;
 }
 
 export interface PipelineStage {
@@ -369,4 +374,6 @@ export interface WorkspacePayload {
     stages: PipelineStage[];
   };
   activity?: ActivityItem[];
+  /** Sources that failed to load, so a short list is not read as "nothing waiting". */
+  unavailable?: string[];
 }

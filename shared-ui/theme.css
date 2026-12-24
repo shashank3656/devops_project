@@ -1932,6 +1932,11 @@ html[data-theme] .login-page__card > .ig-icon-button {
   color: var(--ig-text);
 }
 
+.ig-home-queue__reason {
+  font-size: var(--ig-text-sm);
+  color: var(--ig-text);
+}
+
 .ig-home-queue__meta {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -7901,6 +7906,11 @@ html[data-theme] .devops-layout .work-page__head h1 {
   line-height: 1;
 }
 
+.ops-score {
+  border: 1px solid var(--ig-border);
+  background: var(--ig-surface);
+}
+
 .ops-score--mint { background: var(--ot-tint-mint); }
 .ops-score--lilac { background: var(--ot-tint-violet); }
 .ops-score--blue { background: var(--ot-tint-blue); }
@@ -8056,6 +8066,18 @@ html[data-theme] .devops-layout .work-page__head h1 {
   gap: 12px;
   margin: 0 0 8px;
   color: var(--ot-slate);
+  font-size: 13px;
+}
+
+.ops-scores__title {
+  margin: 0;
+  color: var(--ig-text);
+  font-size: 16px;
+}
+
+.ops-card p.ops-card__sort {
+  margin: 0 0 8px;
+  color: var(--ig-muted);
   font-size: 13px;
 }
 
@@ -12806,7 +12828,7 @@ html[data-theme] .devops-layout :is(input, select, textarea, button, a):focus-vi
 }
 
 .svc-filters--inventory {
-  grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(120px, 1fr)) auto;
+  grid-template-columns: minmax(0, 1.5fr) repeat(5, minmax(110px, 1fr)) auto;
   margin-bottom: 16px;
 }
 

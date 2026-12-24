@@ -183,7 +183,7 @@ Primary nav: Home, Requests, **ITSM**, then (managers only) Deployments, Kuberne
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Home | `/dashboard` | Attention dashboard from `GET /api/devops/workspace`: needs my action, failed or blocked deliveries (including failed CHGs), recent operations, and environments I own. Freeze and on-call stay in the aside. Loading, empty, and error + retry are shown. |
+| Home | `/dashboard` | One action list from `GET /api/devops/workspace`: approvals, incidents, handovers, changes, and failed deliveries, each with a plain reason. Highest risk comes first, then the nearest deadline, then the oldest. Below it, gaps to fix (services with no owner or SLO, certificates expiring, projects with no cost data) come from `GET /api/devops/services?view=summary`. A gap that could not be checked shows Unknown. |
 | My tickets | `/tickets` | `GET /api/devops/tickets` — tickets assigned to the current user. |
 | Request list / actions | `/tickets` + inspector | `GET /api/devops/requests` (filters: id, team, cloud, status, requester, at_risk). Inspector shows **delivery** (pipeline/SHA/promote) plus plan/policy/cost checks. `POST /api/devops/requests/:id/approve` or `/reject`. Bulk approve/reject. Approve opens the GitOps PR. |
 | Workload | `/workload` | `GET /api/devops/workload`. Open / in-progress / completed-this-week by team and person. Manager only. |

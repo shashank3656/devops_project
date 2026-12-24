@@ -81,7 +81,7 @@ func TestBuildWorkspacePayloadWithoutDB(t *testing.T) {
 	DB = nil
 	defer func() { DB = saved }()
 
-	payload := buildWorkspacePayload("devops", "", "", 0)
+	payload := buildWorkspacePayload("devops", "", "", 0, nil)
 	if payload.Title != "Operations queue" {
 		t.Fatalf("title = %q", payload.Title)
 	}
