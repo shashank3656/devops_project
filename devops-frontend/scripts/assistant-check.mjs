@@ -68,7 +68,7 @@ try {
   await step('rating an answer', {}, async (page, state) => {
     await openIncident(page);
     await page.getByRole('button', { name: 'Why did this start?' }).click();
-    await page.getByRole('button', { name: 'Not right' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Not right' }).click();
     await page.getByRole('textbox', { name: 'What was wrong?' }).fill('Wrong change');
     await page.getByRole('button', { name: 'Send reason' }).click();
     await page.getByText('Your feedback is saved').waitFor();
@@ -85,7 +85,7 @@ try {
     await page.getByText('The assistant could not answer').waitFor();
     state.assistantDown = false;
     await page.getByRole('button', { name: 'Try again' }).click();
-    await page.getByText('Suspected, not confirmed').waitFor();
+    await page.getByRole('dialog').getByText('Suspected, not confirmed').waitFor();
     assert.equal(await page.getByText('The assistant could not answer').count(), 0);
     assert.equal(state.asked.at(-1).history.length, 1, 'the retried question must not count as an earlier one');
   });
@@ -101,7 +101,7 @@ try {
 
   await step('a portal manager turns written answers off', {}, async (page, state) => {
     await page.goto(`${SITE}/assistant-settings`);
-    await page.getByRole('checkbox', { name: /Written answers/ }).uncheck();
+    await page.getByRole('checkbox', { name: /^Written answers/ }).uncheck();
     const limit = page.getByLabel(/per person, per hour/);
     assert.ok(await limit.evaluate((box) => box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight) >= 24), 'the limit is too narrow to read');
     await limit.fill('0');
@@ -109,18 +109,84 @@ try {
     await page.getByLabel(/per person, per hour/).fill('12');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText('Assistant settings saved.').waitFor();
-    assert.deepEqual(state.assistant, { enabled: false, hourly_limit: 12 });
+    assert.deepEqual(state.assistant, { enabled: false, hourly_limit: 12, written_briefs: false });
     await page.getByText('75% of 8').waitFor();
     await page.getByText('Not rated yet').waitFor();
+  });
+
+  await step('the incident summary follows the record', {}, async (page, state) => {
+    await page.goto(`${SITE}/incidents/4`);
+    const summary = page.getByRole('region', { name: 'Where things stand' });
+    await summary.getByText('Suspected, not confirmed: CHG0000007').waitFor({ timeout: 20000 });
+    for (const part of ['What we know', 'What is suspected', 'Not known yet']) await summary.getByRole('heading', { name: part }).waitFor();
+
+    await page.getByLabel('Add a note').fill('Restarted the pool');
+    await page.getByRole('button', { name: 'Post note' }).click();
+    await summary.getByText('Latest note: “Restarted the pool”').waitFor();
+
+    await summary.getByRole('button', { name: 'CHG0000007 is not the cause' }).click();
+    await summary.getByText('No change is suspected yet.').waitFor();
+    const changes = page.locator('#recent-changes');
+    await changes.getByText('Not the cause', { exact: true }).first().waitFor();
+    await changes.getByRole('button', { name: 'Undo: CHG0000007 is not the cause' }).click();
+    await summary.getByText('Suspected, not confirmed: CHG0000007').waitFor();
+
+    await summary.getByRole('link', { name: 'INC0000004' }).nth(1).click();
+    await page.waitForFunction(() => document.activeElement?.id === 'timeline');
+    await summary.getByRole('button', { name: 'Useful' }).click();
+    await summary.getByText('Your feedback is saved').waitFor();
+    assert.deepEqual(state.rated.at(-1), { answer_id: 901, rating: 'useful', reason: '' });
+  });
+
+  await step('copying the summary fills a draft and saves nothing', {}, async (page, state) => {
+    await page.goto(`${SITE}/incidents/4`);
+    const summary = page.getByRole('region', { name: 'Where things stand' });
+    await summary.getByRole('button', { name: 'Copy as update' }).click({ timeout: 20000 });
+    const box = page.getByRole('textbox', { name: 'Status update' });
+    await box.waitFor();
+    const draft = await box.inputValue();
+    assert.ok(draft.startsWith('What we know:\n- Checkout is slow.') && draft.includes('Suspected, not confirmed'), draft);
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+    assert.equal(state.incident.status_note, undefined, 'the update was saved without being asked');
+    await box.fill('My own words');
+    await summary.getByRole('button', { name: 'Copy as update' }).click();
+    assert.ok((await box.inputValue()).startsWith('My own words\n\nWhat we know:'), 'typed text was lost');
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/incident-update-draft.png`, fullPage: true });
+  });
+
+  await step('the approval brief comes after the evidence and marks an old plan', {}, async (page, state) => {
+    state.briefDown = true;
+    await page.goto(`${SITE}/approval-center?id=41`);
+    const brief = page.getByRole('region', { name: 'Review brief' });
+    await brief.getByText('Everything else on this page still works').waitFor({ timeout: 20000 });
+    await page.getByRole('heading', { name: 'Policy', exact: true }).first().waitFor();
+    state.briefDown = false;
+    await brief.getByRole('button', { name: 'Try again' }).click();
+    await brief.getByText('The plan deletes 1 resource').waitFor();
+    assert.equal(await brief.getByText('No link, so never shown.').count(), 0);
+    assert.ok(!/approve|reject/i.test(await brief.innerText()), 'the brief gave a decision');
+    await brief.getByRole('link', { name: 'Plan' }).first().click();
+    await page.waitForFunction(() => document.activeElement?.id === 'evidence-plan');
+
+    // The plan the page shows is older than the one the brief was made from.
+    state.planHash = 'plan-2';
+    await page.reload();
+    await brief.getByText('Out of date').waitFor({ timeout: 20000 });
+    state.shownPlan = 'plan-2';
+    await brief.getByRole('button', { name: 'Load the latest plan' }).click();
+    await brief.getByText('Out of date').waitFor({ state: 'detached' });
   });
 
   await step('phone width', { width: 390, height: 844 }, async (page) => {
     await openIncident(page);
     await page.getByRole('button', { name: 'Why did this start?' }).click();
-    await page.getByText('Suspected, not confirmed').waitFor();
+    await page.getByRole('dialog').getByText('Suspected, not confirmed').waitFor();
     const wide = await page.evaluate(() => [...document.querySelectorAll('.portal-assistant *')].filter((node) => node.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map((node) => node.className));
     assert.deepEqual(wide, [], 'parts of the panel are cut off');
     assert.ok(await page.getByRole('button', { name: 'Send', exact: true }).isVisible());
+    await page.keyboard.press('Escape');
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.record-brief *')].filter((node) => node.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map((node) => node.className));
+    assert.deepEqual(cut, [], 'parts of the summary are cut off');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/assistant-phone.png` });
   });
 } finally {

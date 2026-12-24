@@ -832,6 +832,7 @@ func main() {
 	http.HandleFunc("/api/cost-guardrail", costGuardrailHandler)
 	http.HandleFunc("/api/copilot", copilotHandler)
 	http.HandleFunc("/api/copilot/feedback", assistantFeedbackHandler)
+	http.HandleFunc("/api/copilot/brief", assistantBriefHandler)
 	http.HandleFunc("/api/devops/assistant", assistantAdminHandler)
 	http.HandleFunc("/api/me/projects", meProjectsHandler)
 	http.HandleFunc("/api/me/projects/", meProjectDetailHandler)

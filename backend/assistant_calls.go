@@ -10,7 +10,8 @@ import (
 )
 
 // What the assistant was used for, what people thought of the answer, and the two settings portal
-// managers control. The question and the answer are never stored.
+// managers control. A question and its answer are never stored. Page summaries are kept without names,
+// see assistant_brief_http.go.
 
 const (
 	assistantDefaultHourlyLimit = 30
@@ -19,9 +20,11 @@ const (
 )
 
 type assistantSettings struct {
-	Enabled     bool       `json:"enabled"`
-	HourlyLimit int        `json:"hourly_limit"`
-	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
+	Enabled     bool `json:"enabled"`
+	HourlyLimit int  `json:"hourly_limit"`
+	// Briefs lets a model word the summaries on records. Off until the pass marks are met.
+	Briefs    bool       `json:"written_briefs"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
 
 func migrateAssistantSchema() {
@@ -66,14 +69,14 @@ func readAssistantSettings() (assistantSettings, error) {
 	if DB == nil {
 		return settings, nil
 	}
-	rows, cancel, err := queryRowsWithTimeout(`SELECT enabled, hourly_limit, updated_at FROM assistant_settings WHERE id = 1`)
+	rows, cancel, err := queryRowsWithTimeout(`SELECT enabled, hourly_limit, briefs_enabled, updated_at FROM assistant_settings WHERE id = 1`)
 	if err != nil {
 		return settings, err
 	}
 	defer cancel()
 	defer func() { _ = rows.Close() }()
 	if rows.Next() {
-		if err := rows.Scan(&settings.Enabled, &settings.HourlyLimit, &settings.UpdatedAt); err != nil {
+		if err := rows.Scan(&settings.Enabled, &settings.HourlyLimit, &settings.Briefs, &settings.UpdatedAt); err != nil {
 			return settings, err
 		}
 	}
@@ -106,8 +109,9 @@ func startAssistantCall(userID int, ask assistantQuestion, wantsModel bool, limi
 		if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('assistant_calls'), $1)`, userID); err != nil {
 			return 0, false, err
 		}
+		// Page summaries never use up the questions a person may ask.
 		used := 0
-		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM assistant_calls WHERE user_id = $1 AND model_used AND created_at > CURRENT_TIMESTAMP - INTERVAL '1 hour'`, userID).Scan(&used); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM assistant_calls WHERE user_id = $1 AND model_used AND (task = 'ask') = $2 AND created_at > CURRENT_TIMESTAMP - INTERVAL '1 hour'`, userID, ask.Task == assistantTaskAsk).Scan(&used); err != nil {
 			return 0, false, err
 		}
 		allowed = used < limit
@@ -206,7 +210,7 @@ type assistantComplaint struct {
 
 func listAssistantWeeks() ([]assistantWeek, error) {
 	rows, cancel, err := queryRowsWithTimeout(`
-		SELECT to_char(date_trunc('week', created_at), 'YYYY-MM-DD'), feature, COUNT(*), COUNT(*) FILTER (WHERE outcome = $1), COUNT(DISTINCT user_id),
+		SELECT to_char(date_trunc('week', created_at), 'YYYY-MM-DD'), feature, COUNT(*), COUNT(*) FILTER (WHERE outcome IN ($1, 'reused')), COUNT(DISTINCT user_id),
 		       COUNT(*) FILTER (WHERE feedback = 'useful'), COUNT(*) FILTER (WHERE feedback = 'not_right'), COALESCE(AVG(NULLIF(duration_ms, 0)), 0)::int
 		FROM assistant_calls WHERE created_at >= date_trunc('week', CURRENT_TIMESTAMP) - make_interval(weeks => $2)
 		GROUP BY 1, 2 ORDER BY 1 DESC, 3 DESC, 2
@@ -247,9 +251,9 @@ func listAssistantComplaints() ([]assistantComplaint, error) {
 
 func saveAssistantSettings(managerID int, settings assistantSettings) error {
 	_, err := execContext(`
-		INSERT INTO assistant_settings (id, enabled, hourly_limit, updated_by) VALUES (1, $1, $2, $3)
-		ON CONFLICT (id) DO UPDATE SET enabled = EXCLUDED.enabled, hourly_limit = EXCLUDED.hourly_limit, updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP
-	`, settings.Enabled, settings.HourlyLimit, managerID)
+		INSERT INTO assistant_settings (id, enabled, hourly_limit, updated_by, briefs_enabled) VALUES (1, $1, $2, $3, $4)
+		ON CONFLICT (id) DO UPDATE SET enabled = EXCLUDED.enabled, hourly_limit = EXCLUDED.hourly_limit, updated_by = EXCLUDED.updated_by, briefs_enabled = EXCLUDED.briefs_enabled, updated_at = CURRENT_TIMESTAMP
+	`, settings.Enabled, settings.HourlyLimit, managerID, settings.Briefs)
 	return err
 }
 
@@ -270,16 +274,25 @@ func assistantAdminHandler(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Enabled     *bool `json:"enabled"`
 			HourlyLimit *int  `json:"hourly_limit"`
+			Briefs      *bool `json:"written_briefs"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil || body.Enabled == nil || body.HourlyLimit == nil || *body.HourlyLimit < 1 || *body.HourlyLimit > assistantMaxHourlyLimit {
 			writeAPIError(w, r, http.StatusBadRequest, fmt.Sprintf("The hourly limit must be a whole number from 1 to %d.", assistantMaxHourlyLimit), err)
 			return
 		}
-		if err := saveAssistantSettings(managerID, assistantSettings{Enabled: *body.Enabled, HourlyLimit: *body.HourlyLimit}); err != nil {
+		// A page that does not know about written summaries leaves that switch as it is.
+		current, err := readAssistantSettings()
+		if body.Briefs != nil {
+			current.Briefs = *body.Briefs
+		} else if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "The assistant settings could not be saved. Try again.", err)
 			return
 		}
-		AppendAuditLog(&managerID, "assistant_settings_update", "assistant_settings", "1", fmt.Sprintf("enabled=%t hourly_limit=%d", *body.Enabled, *body.HourlyLimit))
+		if err := saveAssistantSettings(managerID, assistantSettings{Enabled: *body.Enabled, HourlyLimit: *body.HourlyLimit, Briefs: current.Briefs}); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "The assistant settings could not be saved. Try again.", err)
+			return
+		}
+		AppendAuditLog(&managerID, "assistant_settings_update", "assistant_settings", "1", fmt.Sprintf("enabled=%t hourly_limit=%d written_briefs=%t", *body.Enabled, *body.HourlyLimit, current.Briefs))
 	default:
 		writeMethodNotAllowed(w, r, http.MethodGet, http.MethodPatch, http.MethodOptions)
 		return

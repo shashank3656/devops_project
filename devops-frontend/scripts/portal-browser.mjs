@@ -23,6 +23,15 @@ const request = {
   id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending_devops_approval',
   priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
   risk: { level: 'high', reasons: ['Changes production'], missing: ['Cost estimate'] },
+  evidence: {
+    risk: { level: 'high', reasons: ['Deletes 1 resource'], missing: ['No cost estimate'] },
+    cards: [
+      { key: 'plan', title: 'Plan', state: 'review', summary: 'Deletes 1 resource.', details: ['aws_sqs_queue.old'] },
+      { key: 'policy', title: 'Policy', state: 'clear', summary: '12 checks passed.', details: [] },
+      { key: 'cost', title: 'Cost', state: 'unknown', summary: 'No estimate has been posted.', details: [] },
+    ],
+  },
+  plan_review: { has_plan: true, add: 0, change: 0, destroy: 1, replace: 0, changes: [{ address: 'aws_sqs_queue.old', action: 'destroy' }], plan_hash: 'plan-1' },
 };
 const change = {
   id: 7, change_number: 'CHG0000007', project_id: 1, project_name: project.name, project_code: project.code, service: 'checkout', environment: 'prod', title: 'Raise checkout pool size',
@@ -63,6 +72,33 @@ function assistantReply(state, body) {
   };
 }
 
+/** The short summary the server makes of one record. */
+function briefReply(state, { record, version }) {
+  const said = (text, ...citations) => ({ text, citations });
+  if (record.kind === 'request') {
+    const place = (key, title) => ({ kind: 'request', id: 41, number: title, title: `${title} evidence`, href: `/tickets?id=41#evidence-${key}` });
+    const next = `request ${state.planHash}`;
+    if (version === next) return { unchanged: true };
+    return {
+      answer_id: 900, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: next, plan_hash: state.planHash, record: { kind: 'request', id: 41, number: 'Request #41', href: '/tickets?id=41' },
+      sections: [{ key: 'brief', title: '', statements: [said('The plan deletes 1 resource: aws_sqs_queue.old.', place('plan', 'Plan')), said('Not written down or not received yet: a cost estimate and a rollback step.', place('cost', 'Cost')), { text: 'No link, so never shown.', citations: [] }] }],
+      question: said('Who has checked that nothing still depends on aws_sqs_queue.old?', place('plan', 'Plan')),
+    };
+  }
+  const next = `incident ${state.notes.length} ${state.ruledOut} ${state.incident.suspected_change_id}`;
+  if (version === next) return { unchanged: true };
+  const timeline = { ...cite.incident, href: '/incidents/4#timeline' };
+  const note = state.notes.at(-1);
+  return {
+    answer_id: 901, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: next, plan_hash: '', record: cite.incident,
+    sections: [
+      { key: 'known', title: 'What we know', statements: [said('Checkout is slow. Status: investigating.', cite.incident), ...(note ? [said(`Latest note: “${note.detail}”`, timeline)] : [])] },
+      { key: 'suspected', title: 'What is suspected', statements: state.ruledOut ? [] : [said('Suspected, not confirmed: CHG0000007 (Raise checkout pool size) was released 10 min before the incident started.', cite.change)] },
+      { key: 'unknown', title: 'Not known yet', statements: [said('The cause is not confirmed.', cite.incident)] },
+    ],
+  };
+}
+
 function answer(state, method, path, body) {
   const incident = state.incident;
   const ok = (value) => ({ status: 200, value: { status: 'ok', ...value } });
@@ -79,6 +115,15 @@ function answer(state, method, path, body) {
   }
   if (path === '/api/devops/projects') return ok({ projects: [project], owner_teams: [], portal_teams: [] });
   if (path === '/api/copilot') return state.assistantDown ? { status: 500, value: { error: 'internal' } } : ok(assistantReply(state, body));
+  if (path === '/api/copilot/brief') {
+    state.briefs += 1;
+    return state.briefDown ? { status: 500, value: { error: 'internal' } } : ok(briefReply(state, body));
+  }
+  if (path === '/api/devops/incidents/4/recent-changes/7/not-cause') {
+    state.ruledOut = method === 'POST';
+    if (state.ruledOut) Object.assign(incident, { suspected_change_id: 0, suspected_change_number: '' });
+    return ok({});
+  }
   if (path === '/api/copilot/feedback') {
     state.rated.push(body);
     return ok({});
@@ -95,7 +140,7 @@ function answer(state, method, path, body) {
   }
   if (path === '/api/devops/approval-queue') return ok({ requests: [request], total_count: 1 });
   if (path === '/api/devops/requests') return ok({ requests: [request], total_count: 1, limit: 25, offset: 0 });
-  if (path === '/api/devops/requests/41') return ok({ request });
+  if (path === '/api/devops/requests/41') return ok({ request: { ...request, plan_review: { ...request.plan_review, plan_hash: state.shownPlan || 'plan-1' } } });
   if (path === '/api/devops/requests/41/comments') return ok({ comments: [] });
   if (path === '/api/devops/requests/41/timeline') return ok({ timeline: [{ id: 1, kind: 'audit', action: 'created', details: 'Opened', username: 'dev.one', created_at: ago(3000) }] });
   if (path === '/api/devops/changes/7') return ok({ change, linked_incidents: [{ id: 4, incident_number: 'INC0000004', summary: incident.summary, severity: 'high', status: incident.status }] });
@@ -130,7 +175,7 @@ function answer(state, method, path, body) {
     return ok({ incident });
   }
   if (path === '/api/devops/incidents/4/recent-changes') {
-    return ok({ changes: [{ id: 7, change_number: 'CHG0000007', title: change.title, status: 'monitoring', author: 'dev.one', environment: 'prod', deployed_at: ago(90), relative_before: '10 min before', likely_cause: true, likely_cause_reason: 'Finished shortly before', linked_as_cause: incident.suspected_change_id === 7 }] });
+    return ok({ changes: [{ id: 7, change_number: 'CHG0000007', title: change.title, status: 'monitoring', author: 'dev.one', environment: 'prod', deployed_at: ago(90), relative_before: '10 min before', ruled_out: state.ruledOut, likely_cause: !state.ruledOut, likely_cause_reason: 'Finished shortly before', linked_as_cause: incident.suspected_change_id === 7 }] });
   }
   if (path === '/api/devops/incidents/4/similar') {
     return ok({ similar: [{ id: 2, incident_number: 'INC0000002', summary: 'Checkout slow after a release', why: 'Same service', recovery_note: 'Rolled back.', minutes_to_resolve: 45, created_at: ago(90000) }], known_error: null, can_dismiss: true });
@@ -177,7 +222,7 @@ export async function startPortal() {
 }
 
 export async function openPortal(browser, { theme = 'light', signedIn = true, width = 1440, height = 1000 } = {}) {
-  const state = { incident: sampleIncident(), notes: [], overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30 }, assistantDown: false, unknown: new Set(), errors: [] };
+  const state = { incident: sampleIncident(), notes: [], ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
     ({ theme: wanted, person }) => {

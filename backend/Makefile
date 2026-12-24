@@ -18,7 +18,7 @@ test: $(TEST_SOURCES)
 # How often the assistant is right, on made-up records. See docs/AI_ASSISTANT.md.
 assistant-eval: $(TEST_SOURCES)
 	@cp test/*_test.go .
-	@set -e; trap '$(MAKE) test-clean' EXIT; go test . -count=1 -run TestAssistantEvaluation -v
+	@set -e; trap '$(MAKE) test-clean' EXIT; go test . -count=1 -run 'TestAssistant(Brief)?Evaluation' -v
 
 test-clean:
 	@rm -f $(notdir $(TEST_SOURCES))

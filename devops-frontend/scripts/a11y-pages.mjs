@@ -17,9 +17,9 @@ const SHOTS = process.env.A11Y_SHOTS || '';
 const PAGES = [
   { name: 'sign-in', path: '/login', ready: 'Check the work', signedIn: false },
   { name: 'overview', path: '/dashboard', ready: 'Approve sample-queue' },
-  { name: 'approvals', path: '/approval-center?id=41', ready: 'sample-queue' },
+  { name: 'approvals', path: '/approval-center?id=41', ready: 'Worth asking' },
   { name: 'requests', path: '/tickets', ready: 'sample-queue' },
-  { name: 'incident', path: '/incidents/4', ready: 'Error rate is rising.' },
+  { name: 'incident', path: '/incidents/4', ready: 'What is suspected' },
   { name: 'change', path: '/changes/7', ready: 'Raise checkout pool size' },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
@@ -33,7 +33,7 @@ const PAGES = [
       await page.getByRole('textbox', { name: 'Your question' }).fill('Who approved it?');
       await page.keyboard.press('Enter');
       await page.getByText('No rollback step is recorded').waitFor();
-      await page.getByRole('button', { name: 'Not right' }).last().click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Not right' }).last().click();
       await page.getByRole('textbox', { name: 'What was wrong?' }).waitFor();
     },
   },

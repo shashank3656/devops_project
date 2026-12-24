@@ -238,6 +238,7 @@ var incidentAuditTitles = map[string]string{
 	"request_incident_silence":     "Alert silenced",
 	"request_incident_link_change": "Change linked as suspected cause",
 	"request_incident_fields":      "Details changed",
+	"request_incident_not_cause":   "Change marked as not the cause",
 	"request_incident_state":       "State changed",
 	"incident_review_generate":     "Review draft generated",
 	"incident_improvement_create":  "Improvement action added",
@@ -247,7 +248,7 @@ var incidentAuditTitles = map[string]string{
 // incidentAuditWording turns a stored action into words. An empty title leaves the entry out.
 func incidentAuditWording(action, details string) (title, detail string) {
 	switch action {
-	case "request_incident_similar_dismiss", "request_incident_similar_restore":
+	case "request_incident_similar_dismiss", "request_incident_similar_restore", "request_incident_not_cause_undo":
 		return "", ""
 	case "request_incident_acknowledge", "request_incident_resolve", "request_incident_close", "request_incident_cancel", "request_incident_page", "incident_review_generate":
 		// The stored detail only repeats the state or number.

@@ -85,7 +85,7 @@ func assistantOneProjectAllEnvironments() authzSubject {
 }
 
 func TestAssistantRoutesNeedASession(t *testing.T) {
-	for path, handler := range map[string]http.HandlerFunc{"/api/copilot": copilotHandler, "/api/copilot/feedback": assistantFeedbackHandler, "/api/devops/assistant": assistantAdminHandler} {
+	for path, handler := range map[string]http.HandlerFunc{"/api/copilot": copilotHandler, "/api/copilot/feedback": assistantFeedbackHandler, "/api/copilot/brief": assistantBriefHandler, "/api/devops/assistant": assistantAdminHandler} {
 		recorder := httptest.NewRecorder()
 		method := http.MethodPost
 		if path == "/api/devops/assistant" {

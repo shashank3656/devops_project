@@ -97,6 +97,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/cost-guardrail` | user | query | Whether the filled form exceeds policy. |
 | POST | `/api/cost-estimate` | user | request-shaped body | Estimated monthly cost. |
 | POST | `/api/copilot` | signed-in | `{ query, record?: {kind,id}, history?: [{question, records}], path, title, portal, context }` | `statements[]` with citations, `unknowns[]`, `mode`, `notice`, `answer_id`. Access to every record is checked again for each question. Refuses to act. See [AI_ASSISTANT.md](./AI_ASSISTANT.md#response). |
+| POST | `/api/copilot/brief` | signed-in, record access | `{ record: {kind: incident\|request, id}, version? }` | `sections[]` of cited statements, `question` (requests), `written`, `notice`, `updated_at`, `version`, `plan_hash`, `answer_id`. `{ unchanged: true }` when `version` is still current. 404 when the caller cannot open the record. |
 | POST | `/api/copilot/feedback` | signed-in, own answer | `{ answer_id, rating: useful\|not_right, reason? }` | 404 for someone else's answer. |
 | GET | `/api/templates` | user | — | Published templates. |
 | GET | `/api/templates/:id` | user | — | Template detail / schema. |
@@ -342,6 +343,7 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | GET | `/api/devops/incidents/:id/context` | read on the project | — | `on_call`, `runbooks`, `gate_approvals`, `rollbacks`, `owners`, the saved `review`, `can_review`, and `unavailable` naming anything that could not be read. |
 | POST | `/api/devops/incidents/:id/resolve` | write on the project | `{ note }` | Resolve. Needs an owner and a recovery note. Refused if already resolved, closed, or cancelled. |
 | GET | `/api/devops/incidents/:id/similar` | read on the project | — | Up to three past resolved incidents that match by rules, with why, recovery note, linked change and minutes to resolve, plus a `known_error` with a workaround when there is one. |
+| POST/DELETE | `/api/devops/incidents/:id/recent-changes/:changeId/not-cause` | write on the project | — | Remember that a change is not the cause and unlink it if it was suspected, or take that back. Rows from `recent-changes` carry `ruled_out`. |
 | POST/DELETE | `/api/devops/incidents/:id/similar/:otherId/not-relevant` | write on the project | — | Hide a match from this incident for everyone, or bring it back. |
 | GET/POST | `/api/devops/incidents/:id/documents` | manager | multipart `file` | List or upload a file to the Incidents S3 bucket. Metadata only in Postgres. |
 | GET/DELETE | `/api/devops/incidents/:id/documents/:docId` | manager | — | Download or remove. Download streams from S3. |
@@ -540,7 +542,7 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scal
 | GET | `/api/devops/retry-center` | devops | Failed notify / webhook retries. |
 | POST | `/api/devops/retry-center/:id` | manager | Retry one. |
 | GET/PATCH | `/api/devops/notification-settings` | manager | Slack/email routing. |
-| GET/PATCH | `/api/devops/assistant` | manager | Written answers on or off, hourly limit per person, weekly use and ratings. |
+| GET/PATCH | `/api/devops/assistant` | manager | `PATCH { enabled, hourly_limit, written_briefs? }`. Written answers and written summaries on or off, hourly limit per person, weekly use and ratings. |
 
 ---
 

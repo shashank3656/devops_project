@@ -8,6 +8,7 @@ import IncidentRecentChanges, { isProdLikeEnvironment } from '../../../component
 import IncidentSimilar from '../../../components/IncidentSimilar';
 import ITSMClock from '../../../components/ITSMClock';
 import LinkedJiraWork from '../../../components/LinkedJiraWork';
+import RecordBrief from '../../../components/RecordBrief';
 import RecordDocuments from '../../../components/RecordDocuments';
 import IncidentField from '../../../components/incident/IncidentField';
 import IncidentReview, { type ImprovementAction, type IncidentReviewRecord, type ReviewOwner, type ReviewSave } from '../../../components/incident/IncidentReview';
@@ -34,6 +35,7 @@ import {
   type ITSMCategory,
 } from '../../../lib/itsm';
 import { asRecord, getString } from '../../../lib/payload';
+import { briefAsUpdate } from '../../../lib/recordBrief';
 import { recordReference } from '../../../lib/recordRef';
 import { expireSession } from '../../../lib/sessionExpiry';
 
@@ -141,6 +143,8 @@ export default function IncidentPage() {
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [causeTurn, setCauseTurn] = useState(0);
+  const [suggestion, setSuggestion] = useState({ turn: 0, text: '' });
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const moreRef = useRef<HTMLDetailsElement>(null);
   const latest = useRef(0);
@@ -233,6 +237,7 @@ export default function IncidentPage() {
     setActionError('');
     setNotice('');
     setReviewOpen(false);
+    setSuggestion({ turn: 0, text: '' });
     placed.current = 0;
     void load(false);
     void loadAround();
@@ -434,6 +439,20 @@ export default function IncidentPage() {
       return '';
     } catch {
       return 'The note could not be posted. Try again.';
+    }
+  };
+
+  const ruleOut = async (changeId: number, undo = false): Promise<string> => {
+    const problem = 'The change could not be updated. Try again.';
+    try {
+      const result = await call(`/api/devops/incidents/${incidentId}/recent-changes/${changeId}/not-cause`, { method: undo ? 'DELETE' : 'POST' });
+      if (!result) return 'Sign in again to do this.';
+      if (!result.ok) return getString(result.body.error, problem);
+      setCauseTurn((turn) => turn + 1);
+      void load(true);
+      return '';
+    } catch {
+      return problem;
     }
   };
 
@@ -696,6 +715,16 @@ export default function IncidentPage() {
             </nav>
             <div className="incident-layout">
               <div className="incident-main">
+                <RecordBrief
+                  key={`brief-${item.id}`}
+                  kind="incident"
+                  id={item.id}
+                  title="Where things stand"
+                  home="details"
+                  changed={JSON.stringify([item, extra.timeline.length, causeTurn])}
+                  onCopy={canUpdate ? (sections) => setSuggestion((current) => ({ turn: current.turn + 1, text: briefAsUpdate(sections) })) : undefined}
+                  onRuleOut={canUpdate ? ruleOut : undefined}
+                />
                 <section className="portal-surface incident-section" aria-labelledby="incident-summary-title">
                   <h2 id="incident-summary-title" className="portal-surface__title">
                     Summary
@@ -707,7 +736,7 @@ export default function IncidentPage() {
                     <IncidentField field="notes" label="Description" kind="textarea" value={item.notes} canEdit={canUpdate} onSave={saveField}>
                       <span className="incident-text">{item.notes || 'No description yet'}</span>
                     </IncidentField>
-                    <IncidentField field="status_note" label="Status update" kind="textarea" value={item.status_note} canEdit={canUpdate} onSave={saveField} placeholder="Where things stand now">
+                    <IncidentField field="status_note" label="Status update" kind="textarea" value={item.status_note} canEdit={canUpdate} onSave={saveField} placeholder="Where things stand now" suggestion={suggestion}>
                       <span className="incident-text">{item.status_note || 'None yet'}</span>
                     </IncidentField>
                     <div className="incident-field">
@@ -743,6 +772,8 @@ export default function IncidentPage() {
                   incidentId={item.id}
                   linkedChangeId={item.suspected_change_id || undefined}
                   canUpdate={canUpdate}
+                  turn={causeTurn}
+                  onRuleOut={ruleOut}
                   onLinked={(changeId, changeNumber) => {
                     setItem((current) => (current ? { ...current, suspected_change_id: changeId, suspected_change_number: changeNumber || recordReference('CHG', changeId) } : current));
                     void load(true);

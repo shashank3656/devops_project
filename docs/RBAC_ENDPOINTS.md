@@ -79,6 +79,7 @@ Infrastructure section page `cleanup`. Project access uses `catalogEnvironmentsA
 | POST | `/api/cost/kubernetes/clusters`, cluster snapshot upload, and cluster fixture | Cost operate |
 | POST | `/api/cost/collector/snapshots` | Collector bearer token for that cluster binding |
 | POST | `/api/copilot` | Signed-in user. Every record is checked against that user's own access, including the open one and earlier ones. |
+| POST | `/api/copilot/brief` | Signed-in user who can open the incident or request |
 | POST | `/api/copilot/feedback` | The person who asked the question |
 | GET/PUT/PATCH | `/api/admin/teams/:id/cost-access` | Admin. Reads or saves each project’s Cost access for a team as `view` or `operate`. |
 

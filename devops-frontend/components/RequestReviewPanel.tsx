@@ -8,6 +8,7 @@ import {
   ResourceContextPanel,
 } from '@infragate/ui';
 import ApprovalEvidence from './ApprovalEvidence';
+import RecordBrief from './RecordBrief';
 import { recordReference } from '../lib/recordRef';
 import { approvalLevel, requestPriorityName } from '../lib/requestPriority';
 import {
@@ -59,7 +60,21 @@ export default function RequestReviewPanel({
         This request is outside the current project, environment, or filters. Approvals stay off until it is back in the list.
       </div>
     ) : null}
-    {detailRequest?.evidence ? <ApprovalEvidence evidence={detailRequest.evidence} /> : null}
+    {detailRequest?.evidence ? (
+      <>
+        <ApprovalEvidence evidence={detailRequest.evidence} />
+        <RecordBrief
+          key={`brief-${detailRequest.id}`}
+          kind="request"
+          id={detailRequest.id}
+          title="Review brief"
+          home="request-summary"
+          planHash={detailRequest.plan_review?.plan_hash || ''}
+          changed={JSON.stringify([detailRequest.updated_at, detailRequest.status, detailRequest.plan_review?.plan_hash, detailRequest.evidence])}
+          onReload={() => void review.load(detailRequest.id)}
+        />
+      </>
+    ) : null}
     {detailId ? (
       <ResourceContextPanel
         apiUrl={apiUrl}
@@ -87,7 +102,7 @@ export default function RequestReviewPanel({
         ) : null}
 
         {detailRequest && (
-          <section className="portal-surface portal-surface--tight" aria-label="Decision summary">
+          <section id="request-summary" tabIndex={-1} className="portal-surface portal-surface--tight" aria-label="Decision summary">
             <div className="portal-surface__header">
               <div>
                 <span className="portal-surface__eyebrow">Before you decide</span>

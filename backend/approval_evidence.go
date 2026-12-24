@@ -395,6 +395,21 @@ func loadApprovalFacts(req *PRRequest, lookups *approvalLookups) approvalFacts {
 	return facts
 }
 
+// loadRequestApprovalFacts loads what the request page shows for one request, together.
+func loadRequestApprovalFacts(req *PRRequest) approvalFacts {
+	facts, scope := approvalFacts{}, approvalFacts{}
+	runParallel(4,
+		func() { facts.Plan = buildPlanReview(req) },
+		func() { facts.Policy = buildPolicyCheckSummary(req.ID) },
+		func() { facts.Cost = buildRequestCostCheck(req) },
+		func() { facts.HighRiskMerge = evaluateHighRiskMergeAck(req) },
+		func() { facts.Merge, _ = lookupLatestMerge(req.ID, req, latestMergeWindow, false) },
+		func() { loadApprovalScopeFacts(&scope, req, newApprovalLookups()) },
+	)
+	scope.Plan, scope.Policy, scope.Cost, scope.HighRiskMerge, scope.Merge = facts.Plan, facts.Policy, facts.Cost, facts.HighRiskMerge, facts.Merge
+	return scope
+}
+
 // loadApprovalScopeFacts fills in what depends on the project, environment, and service.
 func loadApprovalScopeFacts(facts *approvalFacts, req *PRRequest, lookups *approvalLookups) {
 	facts.Env, facts.Service = req.Env, req.Service

@@ -36,6 +36,8 @@ const (
 	assistantOutcomeUncited    = "nothing_cited"
 	assistantOutcomeRefused    = "refused"
 	assistantOutcomeNothing    = "nothing_found"
+	assistantOutcomeUnreleased = "not_turned_on"
+	assistantOutcomeReused     = "reused"
 )
 
 type assistantTurn struct {
@@ -88,6 +90,9 @@ func (a assistantQuestion) search() string {
 
 // feature names the part of the portal the answer belongs to, for the usage page.
 func (a assistantQuestion) feature() string {
+	if a.Task != "" && a.Task != assistantTaskAsk {
+		return a.Task
+	}
 	if a.Cost {
 		return "cost"
 	}
@@ -104,7 +109,7 @@ func (a assistantQuestion) feature() string {
 
 func assistantQuestionFrom(body copilotRequest) (assistantQuestion, string) {
 	cost, _ := body.Context["cost_analysis"].(bool)
-	ask := assistantQuestion{Question: strings.TrimSpace(body.Query), Task: "ask", Cost: cost}
+	ask := assistantQuestion{Question: strings.TrimSpace(body.Query), Task: assistantTaskAsk, Cost: cost}
 	if ask.Question == "" {
 		return ask, "Write a question first."
 	}
@@ -250,7 +255,8 @@ var (
 	assistantRecordNumberPattern = regexp.MustCompile(`(?i)\b(?:CHG|INC|PRB|REQ|RB|TASK|RITM)0*\d+\b|\bCALC-COST-[A-Z0-9]+\b|#\d+`)
 	assistantMoneyPattern        = regexp.MustCompile(`[$€£]\s?\d[\d,]*(?:\.\d+)?`)
 	assistantLinkPattern         = regexp.MustCompile(`(?i)https?:|www\.|\]\(|<a\b`)
-	assistantCausePattern        = regexp.MustCompile(`(?i)\b(caused|causes|root cause|the cause|because of|due to|triggered|led to|resulted in)\b`)
+	assistantCausePattern        = regexp.MustCompile(`(?i)\b(caused|causes|root cause|the cause|because of|due to|triggered|led to|resulted in|introduced|culprit|stems from|broke)\b`)
+	assistantBlamePattern        = regexp.MustCompile(`(?i)\b(suspect\w*|likely|blame\w*|responsible|behind this)\b`)
 )
 
 // assistantTraceable reports whether every record number and amount in a text came from the facts.
@@ -267,6 +273,59 @@ func assistantTraceable(text, known string) bool {
 	return true
 }
 
+// assistantFactIndex finds a fact by the reference the model was given for it.
+type assistantFactIndex struct {
+	byRef    map[string]assistantFact
+	corpus   string
+	ruledOut map[string]bool
+}
+
+func indexAssistantFacts(evidence *assistantEvidence) assistantFactIndex {
+	index := assistantFactIndex{byRef: map[string]assistantFact{}, ruledOut: evidence.ruledOut}
+	corpus := strings.Builder{}
+	for i, fact := range evidence.Facts {
+		index.byRef[fmt.Sprintf("E%d", i+1)] = fact
+		corpus.WriteString(fact.Text + "\n" + fact.Cite.Number + "\n")
+	}
+	index.corpus = corpus.String()
+	return index
+}
+
+// trace finds the facts behind one model statement. It fails when a fact was not given, when the
+// text names a record or amount that is not in the facts, or when it blames a ruled-out change.
+func (x assistantFactIndex) trace(text string, refs []string) (string, []assistantFact, bool) {
+	text = redactSensitiveForAI(strings.Join(strings.Fields(text), " "))
+	if text == "" || len(refs) == 0 || !assistantTraceable(text, x.corpus) {
+		return "", nil, false
+	}
+	facts := []assistantFact{}
+	for _, ref := range refs {
+		fact, ok := x.byRef[strings.ToUpper(strings.TrimSpace(ref))]
+		if !ok {
+			return "", nil, false
+		}
+		facts = append(facts, fact)
+	}
+	if (assistantCausePattern.MatchString(text) || assistantBlamePattern.MatchString(text)) && !strings.Contains(strings.ToLower(text), "not the cause") {
+		for number := range x.ruledOut {
+			if strings.Contains(strings.ToUpper(text), number) || slices.ContainsFunc(facts, func(fact assistantFact) bool { return fact.Cite.Number == number }) {
+				return "", nil, false
+			}
+		}
+	}
+	return text, facts, true
+}
+
+func citationsOf(facts []assistantFact) []groundedCitation {
+	out := []groundedCitation{}
+	for _, fact := range facts {
+		if !slices.ContainsFunc(out, func(c groundedCitation) bool { return c.Number == fact.Cite.Number }) {
+			out = append(out, fact.Cite)
+		}
+	}
+	return out
+}
+
 // readAssistantReply turns the model's reply into statements, dropping any that name a fact it was
 // not given, name none, or mention a record or amount that is not in the facts.
 func readAssistantReply(raw string, ask assistantQuestion, evidence *assistantEvidence) (assistantAnswer, bool) {
@@ -281,35 +340,16 @@ func readAssistantReply(raw string, ask assistantQuestion, evidence *assistantEv
 	if start < 0 || end < start || json.Unmarshal([]byte(raw[start:end+1]), &parsed) != nil {
 		return assistantAnswer{}, false
 	}
-	corpus := strings.Builder{}
-	byRef := map[string]assistantFact{}
-	for i, fact := range evidence.Facts {
-		byRef[fmt.Sprintf("E%d", i+1)] = fact
-		corpus.WriteString(fact.Text + "\n" + fact.Cite.Number + "\n")
-	}
+	index := indexAssistantFacts(evidence)
 	answer := assistantAnswer{Mode: assistantModeAnswer, Statements: []assistantStatement{}, Unknowns: []string{}, Links: []assistantLink{}}
 	for _, item := range parsed.Statements {
-		text := redactSensitiveForAI(strings.Join(strings.Fields(item.Text), " "))
-		if text == "" || len(item.Refs) == 0 || len(answer.Statements) >= assistantStatementLimit || !assistantTraceable(text, corpus.String()) {
+		text, facts, ok := index.trace(item.Text, item.Refs)
+		if !ok || len(answer.Statements) >= assistantStatementLimit {
 			continue
 		}
-		statement := assistantStatement{Citations: []groundedCitation{}}
-		valid, confirmed, operational := true, false, false
-		for _, ref := range item.Refs {
-			fact, ok := byRef[strings.ToUpper(strings.TrimSpace(ref))]
-			if !ok {
-				valid = false
-				break
-			}
-			confirmed = confirmed || fact.Confirmed
-			operational = operational || fact.Cite.Kind != "cost_calculation"
-			if !slices.ContainsFunc(statement.Citations, func(c groundedCitation) bool { return c.Number == fact.Cite.Number }) {
-				statement.Citations = append(statement.Citations, fact.Cite)
-			}
-		}
-		if !valid {
-			continue
-		}
+		statement := assistantStatement{Citations: citationsOf(facts)}
+		confirmed := slices.ContainsFunc(facts, func(fact assistantFact) bool { return fact.Confirmed })
+		operational := slices.ContainsFunc(facts, func(fact assistantFact) bool { return fact.Cite.Kind != "cost_calculation" })
 		if operational && !confirmed && assistantCausePattern.MatchString(text) && !strings.Contains(strings.ToLower(text), "suspected") {
 			text = "Suspected, not confirmed: " + text
 		}
@@ -318,7 +358,7 @@ func readAssistantReply(raw string, ask assistantQuestion, evidence *assistantEv
 	}
 	for _, item := range parsed.Unknowns {
 		text := redactSensitiveForAI(strings.Join(strings.Fields(item), " "))
-		if text != "" && len(answer.Unknowns) < 5 && assistantTraceable(text, corpus.String()+ask.Question) {
+		if text != "" && len(answer.Unknowns) < 5 && assistantTraceable(text, index.corpus+ask.Question) {
 			answer.Unknowns = append(answer.Unknowns, evidence.nameText(text))
 		}
 	}

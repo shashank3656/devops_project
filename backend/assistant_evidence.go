@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,8 @@ type assistantFact struct {
 }
 
 type assistantGap struct {
+	// About is the number of the record with the gap.
+	About  string
 	Text   string
 	Topics string
 }
@@ -44,14 +47,23 @@ type assistantEvidence struct {
 	Gaps   []assistantGap
 	Open   *groundedCitation
 	Hidden bool
-	people []string
-	seen   map[string]bool
+	// Suspect is the change the written cause rules, or a person, point to.
+	Suspect  *assistantSuspect
+	people   []string
+	seen     map[string]bool
+	ruledOut map[string]bool
+}
+
+type assistantSuspect struct {
+	Cite groundedCitation
+	Text string
 }
 
 type assistantRequestFacts struct {
 	Request  PRRequest
 	Evidence approvalEvidence
 	Approval *RequestApprovalContext
+	Plan     planReview
 }
 
 // assistantSources says where records come from. The live portal reads the database; the answer
@@ -64,7 +76,9 @@ type assistantSources struct {
 	Problems func() []problemRecord
 	// Request returns nil when this person cannot open the request.
 	Request func(id int) *assistantRequestFacts
-	Cost    func(query string) []groundedSource
+	// RuledOut lists the changes people marked as not the cause of an incident.
+	RuledOut func(incidentID int) map[int]bool
+	Cost     func(query string) []groundedSource
 }
 
 func liveAssistantSources(userID int) assistantSources {
@@ -90,7 +104,12 @@ func liveAssistantSources(userID int) assistantSources {
 			if err != nil || !callerCanReadRequest(userID, req) {
 				return nil
 			}
-			return &assistantRequestFacts{Request: *req, Evidence: buildApprovalEvidence(loadApprovalFacts(req, newApprovalLookups())), Approval: BuildRequestApprovalContext(req)}
+			facts := loadRequestApprovalFacts(req)
+			return &assistantRequestFacts{Request: *req, Evidence: buildApprovalEvidence(facts), Approval: BuildRequestApprovalContext(req), Plan: facts.Plan}
+		},
+		RuledOut: func(incidentID int) map[int]bool {
+			ruledOut, _ := loadRuledOutChanges(incidentID)
+			return ruledOut
 		},
 		Cost: func(query string) []groundedSource { return retrieveCostInsightSources(userID, query) },
 	}
@@ -155,8 +174,8 @@ func (e *assistantEvidence) add(cite groundedCitation, topics, text string) *ass
 	return &e.Facts[len(e.Facts)-1]
 }
 
-func (e *assistantEvidence) gap(topics, text string) {
-	e.Gaps = append(e.Gaps, assistantGap{Text: text, Topics: topics})
+func (e *assistantEvidence) gap(cite groundedCitation, topics, text string) {
+	e.Gaps = append(e.Gaps, assistantGap{About: cite.Number, Text: text, Topics: topics})
 }
 
 func incidentCitation(item requestIncident) groundedCitation {
@@ -181,6 +200,21 @@ func assistantIncidentByID(catalog groundedCatalog, subject authzSubject, id int
 		}
 	}
 	return nil
+}
+
+// namesHiddenRecord reports whether a text names a change or incident this person cannot open.
+func namesHiddenRecord(text string, catalog groundedCatalog, subject authzSubject) bool {
+	for _, match := range chgNumberPattern.FindAllStringSubmatch(text, -1) {
+		if id, err := strconv.Atoi(match[1]); err == nil && assistantChangeByID(catalog, subject, id) == nil {
+			return true
+		}
+	}
+	for _, match := range incNumberPattern.FindAllStringSubmatch(text, -1) {
+		if id, err := strconv.Atoi(match[1]); err == nil && assistantIncidentByID(catalog, subject, id) == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func assistantChangeByID(catalog groundedCatalog, subject authzSubject, id int) *changeRequestRecord {
@@ -225,12 +259,12 @@ func (e *assistantEvidence) addChange(item changeRequestRecord, catalog grounded
 		}
 		e.add(cite, "approve approval approver sign signed people", text+".")
 	} else {
-		e.gap("approve approval approver sign signed", "No approval is recorded on "+cite.Number+".")
+		e.gap(cite, "approve approval approver sign signed", "No approval is recorded on "+cite.Number+".")
 	}
 	if item.WatchStartedAt != nil && !item.WatchStartedAt.IsZero() {
 		e.add(cite, "release deploy deployed live time start", "Released on "+assistantTime(*item.WatchStartedAt)+".")
 	} else {
-		e.gap("release deploy deployed live", "No release time is recorded on "+cite.Number+".")
+		e.gap(cite, "release deploy deployed live", "No release time is recorded on "+cite.Number+".")
 	}
 	if item.WatchResult != "" {
 		e.add(cite, "watch result healthy health outcome after work", "Result of the watch after release: "+assistantText(item.WatchResult)+".")
@@ -238,12 +272,12 @@ func (e *assistantEvidence) addChange(item changeRequestRecord, catalog grounded
 	if item.PolicyStatus != "" {
 		e.add(cite, "policy policies check checks passed failed rule", strings.TrimSpace(fmt.Sprintf("Policy checks: %s. %s", item.PolicyStatus, assistantText(strings.Join(item.PolicyReasons, "; ")))))
 	} else {
-		e.gap("policy policies check checks", "No policy result is recorded on "+cite.Number+".")
+		e.gap(cite, "policy policies check checks", "No policy result is recorded on "+cite.Number+".")
 	}
 	if item.CostDeltaUSD != 0 {
 		e.add(cite, "cost price spend money expensive budget", fmt.Sprintf("Estimated cost change: $%.2f a month.", item.CostDeltaUSD))
 	} else {
-		e.gap("cost price spend money expensive", "No cost change is recorded on "+cite.Number+".")
+		e.gap(cite, "cost price spend money expensive", "No cost change is recorded on "+cite.Number+".")
 	}
 	switch rollback := assistantText(firstNonEmpty(item.BackoutPlan, item.RollbackHint)); {
 	case rollback != "" || item.PreviousSHA != "":
@@ -255,7 +289,7 @@ func (e *assistantEvidence) addChange(item changeRequestRecord, catalog grounded
 			fact.PreviousSHA = item.PreviousSHA
 		}
 	default:
-		e.gap("rollback roll back undo revert", "No rollback step is recorded on "+cite.Number+".")
+		e.gap(cite, "rollback roll back undo revert", "No rollback step is recorded on "+cite.Number+".")
 	}
 	linked := 0
 	for _, incident := range catalog.Incidents {
@@ -267,7 +301,7 @@ func (e *assistantEvidence) addChange(item changeRequestRecord, catalog grounded
 		}
 	}
 	if linked == 0 {
-		e.gap("incident incidents outage broke", "No incident you can open is linked to "+cite.Number+".")
+		e.gap(cite, "incident incidents outage broke", "No incident you can open is linked to "+cite.Number+".")
 	}
 }
 
@@ -278,7 +312,7 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 	if owner := e.person(item.OwnerUsername); owner != "" {
 		e.add(cite, "owner owns assigned responsible working people", "Owner: "+owner+".")
 	} else {
-		e.gap("owner owns assigned responsible", "No owner is recorded on "+cite.Number+".")
+		e.gap(cite, "owner owns assigned responsible", "No owner is recorded on "+cite.Number+".")
 	}
 	if cause := assistantText(item.CausedBy); cause != "" {
 		if fact := e.add(cite, "cause caused reason root broke break start started fail failing", "Cause recorded by the team: "+cause+"."); fact != nil {
@@ -289,7 +323,11 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 		e.add(cite, "note notes said found tried update", "Notes: "+notes)
 	}
 	if note := assistantText(item.StatusNote); note != "" {
-		e.add(cite, "recover recovery recovered fix fixed resolve resolved", "Recovery note: "+note)
+		label := "Latest status update: "
+		if status := strings.ToLower(item.Status); status == "resolved" || status == "closed" {
+			label = "Recovery note: "
+		}
+		e.add(cite, "recover recovery recovered fix fixed resolve resolved status update", label+note)
 	}
 	entries := related.timeline
 	if len(entries) > 12 {
@@ -299,7 +337,7 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 	place.Href += "#timeline"
 	for _, entry := range entries {
 		// Changes are added below, where access to each one is checked.
-		if entry.Kind == "change" || entry.Kind == "release" || entry.Kind == "request" {
+		if entry.Kind == "change" || entry.Kind == "release" || entry.Kind == "request" || namesHiddenRecord(entry.Title+" "+entry.Detail, catalog, sources.Subject) {
 			continue
 		}
 		text := assistantTime(entry.At) + ": " + assistantText(entry.Title)
@@ -312,12 +350,19 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 		e.add(place, "timeline time happened history "+entry.Kind+" "+entry.Title, text+".")
 	}
 
-	changes := buildIncidentRecentChanges(item, filterChangesInScope(catalog.Changes, sources.Subject), time.Now().UTC())
+	changes := rankIncidentRecentChanges(item, filterChangesInScope(catalog.Changes, sources.Subject), related.ruledOut)
 	detailed := 0
+	linkedByPerson := slices.ContainsFunc(related.timeline, func(entry incidentTimelineEntry) bool {
+		return entry.Title == incidentAuditTitles["request_incident_link_change"]
+	})
 	if item.SuspectedChangeID != nil {
 		if change := assistantChangeByID(catalog, sources.Subject, *item.SuspectedChangeID); change != nil {
 			found := changeCitation(*change)
 			e.add(found, "cause caused reason suspect suspected start started fail failing broke", fmt.Sprintf("%s (%s) is linked as the suspected cause of %s. Suspected, not confirmed.", found.Number, found.Title, cite.Number))
+			e.Suspect = &assistantSuspect{Cite: found, Text: fmt.Sprintf("Suspected, not confirmed: %s (%s) is linked as the suspected cause.", found.Number, found.Title)}
+			if linkedByPerson {
+				e.Suspect.Text = fmt.Sprintf("%s (%s) was linked by the team as the suspected cause.", found.Number, found.Title)
+			}
 			e.addChange(*change, catalog, sources.Subject)
 			detailed++
 		}
@@ -331,6 +376,19 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 		if recent.LikelyCause && recent.LikelyCauseReason != "" {
 			reason = " " + assistantText(recent.LikelyCauseReason) + ". Suspected, not confirmed."
 		}
+		if recent.RuledOut {
+			if e.ruledOut == nil {
+				e.ruledOut = map[string]bool{}
+			}
+			e.ruledOut[strings.ToUpper(recent.ChangeNumber)] = true
+			if fact := e.add(changeCitation(*change), "cause caused reason ruled out", fmt.Sprintf("The team marked %s (%s) as not the cause.", recent.ChangeNumber, assistantText(recent.Title))); fact != nil {
+				fact.Confirmed = true
+			}
+			continue
+		}
+		if recent.LikelyCause && e.Suspect == nil {
+			e.Suspect = &assistantSuspect{Cite: changeCitation(*change), Text: fmt.Sprintf("Suspected, not confirmed: %s (%s) was released %s the incident started.", recent.ChangeNumber, assistantText(recent.Title), recent.RelativeBefore)}
+		}
 		e.add(changeCitation(*change), "cause caused reason change changed release released start started recent fail failing broke",
 			fmt.Sprintf("%s (%s) was released %s the incident started.%s", recent.ChangeNumber, assistantText(recent.Title), recent.RelativeBefore, reason))
 		if detailed < 2 && !recent.LinkedAsCause {
@@ -339,7 +397,7 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 		}
 	}
 	if len(changes) == 0 && detailed == 0 {
-		e.gap("cause caused reason change changed release start started recent fail failing broke", "No change you can open was released on this service shortly before it started.")
+		e.gap(cite, "cause caused reason change changed release start started recent fail failing broke", "No change you can open was released on this service shortly before it started.")
 	}
 
 	similar := buildSimilarIncidents(item, related.past, nil)
@@ -352,7 +410,7 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 		e.add(other, "similar before seen again earlier past fix fixed recover last", text)
 	}
 	if len(similar) == 0 {
-		e.gap("similar before seen again earlier past last", "No similar resolved incident was found among the ones you can open.")
+		e.gap(cite, "similar before seen again earlier past last", "No similar resolved incident was found among the ones you can open.")
 	}
 	if known := pickKnownError(item, visibleProblems(sources.Subject, related.problems)); known != nil {
 		number := firstNonEmpty(known.ProblemNumber, fmt.Sprintf("Problem %d", known.ID))
@@ -367,7 +425,7 @@ func (e *assistantEvidence) addIncident(item requestIncident, catalog groundedCa
 		}
 	}
 	if books == 0 {
-		e.gap("runbook runbooks guide steps", "No runbook you can open covers this service.")
+		e.gap(cite, "runbook runbooks guide steps", "No runbook you can open covers this service.")
 	}
 }
 
@@ -405,7 +463,7 @@ func (e *assistantEvidence) addRequest(facts assistantRequestFacts) {
 		}
 		words := topics[card.Key] + " " + card.Title + " check look approve"
 		if card.State == approvalStateUnknown {
-			e.gap(words+" missing evidence unknown", assistantText(text))
+			e.gap(cite, words+" missing evidence unknown", assistantText(text))
 			continue
 		}
 		e.add(cite, words, assistantText(text))
@@ -428,6 +486,7 @@ type assistantRelated struct {
 	timeline []incidentTimelineEntry
 	past     []pastIncident
 	problems []problemRecord
+	ruledOut map[int]bool
 }
 
 // gatherAssistantEvidence loads the open record, the records cited earlier in the conversation and
@@ -469,7 +528,8 @@ func gatherAssistantEvidence(ask assistantQuestion, sources assistantSources) *a
 	if openIncident {
 		tasks = append(tasks,
 			func() { related.past = sources.Past(ask.Record.ID) },
-			func() { related.problems = sources.Problems() })
+			func() { related.problems = sources.Problems() },
+			func() { related.ruledOut = sources.RuledOut(ask.Record.ID) })
 	}
 	runParallel(4, tasks...)
 	for i, id := range requestIDs {

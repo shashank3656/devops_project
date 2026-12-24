@@ -7,7 +7,7 @@ import { answerTime, featureName, usefulShare, type AssistantWeek } from '../lib
 import { expireSession } from '../lib/sessionExpiry';
 
 interface AssistantAdmin {
-  settings: { enabled: boolean; hourly_limit: number };
+  settings: { enabled: boolean; hourly_limit: number; written_briefs?: boolean };
   model_ready: boolean;
   weeks: AssistantWeek[];
   complaints: { feature: string; reason: string; at: string }[];
@@ -18,6 +18,7 @@ export default function AssistantSettingsPage() {
   const apiUrl = useApiUrl();
   const [data, setData] = useState<AssistantAdmin | null>(null);
   const [enabled, setEnabled] = useState(true);
+  const [briefs, setBriefs] = useState(false);
   const [limit, setLimit] = useState('');
   const [failure, setFailure] = useState<LoadFailure | null>(null);
   const [saving, setSaving] = useState(false);
@@ -34,6 +35,7 @@ export default function AssistantSettingsPage() {
         const next = body as AssistantAdmin;
         setData(next);
         setEnabled(next.settings.enabled);
+        setBriefs(next.settings.written_briefs === true);
         setLimit(String(next.settings.hourly_limit));
       }
       return { ok: response.ok, status: response.status, message: (body as { error?: string }).error };
@@ -55,7 +57,7 @@ export default function AssistantSettingsPage() {
     setSaving(true);
     setError('');
     setNotice('');
-    const result = await call({ method: 'PATCH', body: JSON.stringify({ enabled, hourly_limit: Number(limit) }) }).catch(() => ({ ok: false, message: '' }));
+    const result = await call({ method: 'PATCH', body: JSON.stringify({ enabled, hourly_limit: Number(limit), written_briefs: briefs }) }).catch(() => ({ ok: false, message: '' }));
     if (result.ok) setNotice('Assistant settings saved.');
     else setError(result.message || 'The assistant settings could not be saved. Try again.');
     setSaving(false);
@@ -109,13 +111,20 @@ export default function AssistantSettingsPage() {
                 </label>
                 <label className="alert-switch-row">
                   <span className="alert-switch">
+                    Written summaries on incidents and requests
+                    <input type="checkbox" checked={briefs} disabled={!enabled} onChange={(event) => setBriefs(event.target.checked)} />
+                  </span>
+                  <span className="alert-hint">Turn this on once the answer check has passed with your model. When off, fixed rules put the summaries together from the records.</span>
+                </label>
+                <label className="alert-switch-row">
+                  <span className="alert-switch">
                     Written answers per person, per hour
                     <input className="input assistant-settings__limit" inputMode="numeric" value={limit} aria-invalid={!validLimit} onChange={(event) => setLimit(event.target.value)} />
                   </span>
-                  <span className="alert-hint">{validLimit ? 'After this, people see the matching records until the hour has passed.' : 'Enter a whole number from 1 to 500.'}</span>
+                  <span className="alert-hint">{validLimit ? 'After this, people see the matching records until the hour has passed. Summaries have the same limit, counted separately.' : 'Enter a whole number from 1 to 500.'}</span>
                 </label>
                 <div>
-                  <button type="submit" className="btn btn-primary" disabled={saving || !validLimit || (enabled === data.settings.enabled && Number(limit) === data.settings.hourly_limit)}>
+                  <button type="submit" className="btn btn-primary" disabled={saving || !validLimit || (enabled === data.settings.enabled && briefs === (data.settings.written_briefs === true) && Number(limit) === data.settings.hourly_limit)}>
                     {saving ? 'Saving...' : 'Save'}
                   </button>
                 </div>
@@ -125,7 +134,7 @@ export default function AssistantSettingsPage() {
               <h2 id="assistant-usage" className="portal-surface__title">
                 Use by week
               </h2>
-              <p className="portal-surface__subtitle">The last 8 weeks. Questions and answers are not stored.</p>
+              <p className="portal-surface__subtitle">The last 8 weeks. Questions and answers are not stored. Written summaries are kept without people’s names, so they can be shown again.</p>
               {data.weeks.length === 0 ? (
                 <p className="empty-state">No questions have been asked yet.</p>
               ) : (
@@ -135,8 +144,8 @@ export default function AssistantSettingsPage() {
                       <tr>
                         <th scope="col">Week of</th>
                         <th scope="col">Where</th>
-                        <th scope="col">Questions</th>
-                        <th scope="col">Written answers</th>
+                        <th scope="col">Uses</th>
+                        <th scope="col">Written by AI</th>
                         <th scope="col">People</th>
                         <th scope="col">Rated useful</th>
                         <th scope="col">Average time</th>

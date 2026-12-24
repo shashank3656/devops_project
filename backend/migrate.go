@@ -1587,6 +1587,8 @@ func MigrateDatabase() error {
 	migrateIncidentTimelineSchema()
 	migrateSimilarIncidentSchema()
 	migrateAssistantSchema()
+	migrateAssistantBriefs()
+	migrateIncidentRuledOutSchema()
 	migrateRequestInventoryLinkSchema()
 	migratePreviewExpirySchema()
 	_, _ = DB.Exec(`ALTER TABLE change_requests ALTER COLUMN status SET DEFAULT 'new'`)

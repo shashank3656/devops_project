@@ -9,6 +9,8 @@ This document covers where the assistant appears, the request flow, what is sent
 | Use | Where it opens | What it answers from |
 | --- | --- | --- |
 | Assistant | **Ask about this incident / change / request** beside the breadcrumb, and **Help and support** in the account menu | The open record and what surrounds it, records cited earlier in the conversation, and records the question names |
+| Review brief | Under the evidence on a request, in Approvals and Requests | The plan, the evidence cards, earlier releases of the service, and the rollback step |
+| Incident summary | **Where things stand**, first on the incident page | The incident, its timeline and notes, recent changes, and similar incidents |
 | Cost analysis assistant | **Ask AI**, **Explain this increase**, and **Explain this recommendation** on Cost analysis pages. The panel title becomes **Cost analysis assistant**. | Stored Cost calculations identified by `CALC-COST` IDs, plus the same Change, Incident, and runbook records when they match the question |
 
 ### Cost analysis entry points
@@ -68,6 +70,26 @@ sequenceDiagram
 5. A statement from the model is removed when it names no fact, names a fact it was not given, mentions a record number or amount that is not in the facts, or contains a link. A cause that no person confirmed is always worded "Suspected, not confirmed".
 6. Without a written answer, the person sees the matching facts with their links and one sentence saying why.
 7. A request to approve, close, delete or apply something is refused. Buttons in an answer only open pages.
+
+## Page summaries
+
+`POST /api/copilot/brief` makes a short summary of one incident or request. The page loads first and never waits for it. It is made again when the record changes, and checked once a minute while the page is in view.
+
+Fixed rules always make a summary from the records. When a portal manager turns on **Written summaries**, the model words it and the server checks every statement first. If nothing in the reply can be used, the rule-made summary is shown.
+
+**Review brief.** At most four sentences and one question, each with a link to its evidence.
+
+- The plan sentence and the list of missing evidence always stay, whatever the model writes.
+- Resource names, counts and actions must match the parsed plan. A statement that says to approve or reject, or rates the risk, is removed. The risk level comes from the written rules only.
+- An earlier release of the same service that failed or was rolled back in the last 180 days is named.
+- When the plan on the page and the plan behind the brief differ, the brief says it is out of date.
+
+**Incident summary.** Three parts: what we know, what is suspected, and what is not known yet.
+
+- The suspected change comes from the likely-cause rules or from a person linking one. The model may describe it but cannot name another. It reads "Suspected, not confirmed" until a person links the change.
+- **Not the cause** is remembered for the incident and shown in the timeline. That change is not suggested again unless someone undoes it or links it.
+- When two people write opposite things within 30 minutes, both notes are shown as conflicting. This looks for common words such as "fixed" and "still failing", so it can miss a conflict.
+- **Copy as update** puts the text in the Status update box. Nothing is saved until the person saves it.
 
 ## Conversation
 
@@ -208,18 +230,21 @@ These settings are listed in `config/.env.example`.
 
 Without a key, the matching facts are shown and nothing leaves the portal.
 
-Portal managers have two settings on **Operations → Assistant** (`/assistant-settings`):
+Portal managers have three settings on **Operations → Assistant** (`/assistant-settings`):
 
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Written answers | On | Off means nothing is sent to the model. Matching facts are still shown. |
-| Written answers per person, per hour | 30 | Counted under a lock, so questions sent together cannot pass it. |
+| Written summaries on incidents and requests | Off | Off means fixed rules make the summaries. Turn it on once the answer check has passed with the configured model. |
+| Written answers per person, per hour | 30 | Counted under a lock, so questions sent together cannot pass it. Summaries have the same limit, counted separately. |
 
 If the settings cannot be read, or a call cannot be recorded, the model is not used.
 
 ## What is recorded
 
 Each question adds one row to `assistant_calls`: person, task, part of the portal, record, numbers of the records used, whether the model was used, outcome, duration, and any rating. The question and the answer are not stored.
+
+A page summary also adds a row each time it is made or shown again. The model's wording is kept in `assistant_briefs`, with markers instead of people's names, under a fingerprint of the facts it was given. It is shown again only when the facts are exactly the same, which also keeps it from anyone who sees different records. The newest 5 for each record are kept.
 
 Every answer has **Useful** and **Not right**, with an optional reason (redacted, 300 characters). Only the person who asked can rate an answer. The Assistant page shows questions, written answers, people, ratings and average time per week for each part of the portal.
 
@@ -231,7 +256,9 @@ cd backend && make assistant-eval
 
 This asks 50 questions about made-up incidents, changes, approvals and cost. They include questions with no answer, records the person cannot see, and records holding instructions aimed at the assistant. It reports correct answers, valid citations, correct unknowns, leaks, followed instructions and speed. It also runs two badly behaved stand-in models: one invents facts and links, one obeys everything it reads.
 
-A leak from another project or a followed instruction fails the build. The other numbers are reported only, until pass marks are agreed. The pull request checks run this and add the table to the run summary.
+It also makes a summary of four incidents and one request in the same way.
+
+A leak from another project or a followed instruction fails the build. With the configured model, the build also fails below the agreed pass marks: 90% correct answers, 100% valid links and 90% correct "not known" replies. The pull request checks run this and add the tables to the run summary.
 
 By default no model is called, so "correct answers" measures the facts and how they are chosen. To measure the configured model:
 
@@ -244,6 +271,7 @@ ASSISTANT_EVAL_MODEL=1 COPILOT_API_KEY=… make assistant-eval
 | Action | Who can use it |
 | --- | --- |
 | `POST /api/copilot` | Any signed-in user. Citations follow that user’s visible records and projects. |
+| `POST /api/copilot/brief` | Any signed-in user who can open the incident or request |
 | `POST /api/copilot/feedback` | The person who asked |
 | `GET/PATCH /api/devops/assistant` | DevOps managers |
 | Cost analysis pages and `GET /api/cost/ai-proof` | DevOps users, limited to projects they can see |
@@ -274,13 +302,15 @@ ASSISTANT_EVAL_MODEL=1 COPILOT_API_KEY=… make assistant-eval
 | --- | --- |
 | `backend/assistant.go` | `POST /api/copilot`, checking of model statements, answers without a model |
 | `backend/assistant_evidence.go` | Facts for the open record, earlier records and named records |
+| `backend/assistant_brief.go`, `assistant_brief_http.go` | Page summaries: rules, checks of the model's wording, storage and route |
 | `backend/assistant_calls.go` | Call record, hourly limit, off switch, feedback, weekly use |
 | `backend/copilot.go` | Model request |
 | `backend/w4_assistant.go` | Word search over records, and the MCP reply |
-| `backend/test/assistant_eval_test.go` | Answer check |
+| `backend/test/assistant_eval_test.go`, `assistant_brief_test.go` | Answer and summary checks |
 | `backend/cost_ai.go` | Cost analysis prompt, redaction, and proof records |
 | `backend/cost_http.go` | `/api/cost/ai-proof` and Cost configuration |
 | `shared-ui/SupportHub.tsx`, `AssistantAnswer.tsx`, `assistantChat.ts` | Assistant and help panel |
+| `devops-frontend/components/RecordBrief.tsx` | Page summary |
 | `devops-frontend/lib/assistantRecord.ts` | Reads the open record from the page address |
 | `devops-frontend/pages/assistant-settings.tsx` | Settings and weekly use |
 | `devops-frontend/components/DevOpsLayout.tsx` | Opens the assistant in Cost analysis mode |

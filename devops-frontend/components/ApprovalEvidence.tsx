@@ -20,7 +20,7 @@ export default function ApprovalEvidence({ evidence }: { evidence: ApprovalEvide
       </div>
       <div className="approval-evidence__cards">
         {cards.map((card) => (
-          <article key={card.key} className="approval-evidence__card">
+          <article key={card.key} id={`evidence-${card.key}`} tabIndex={-1} className="approval-evidence__card">
             <header>
               <h3>{card.title}</h3>
               <span className={`ig-chip ig-chip--${evidenceStateTone(card.state)}`}>{evidenceStateLabel(card.state)}</span>

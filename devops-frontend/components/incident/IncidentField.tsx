@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { IncidentFieldName, SaveResult } from '../../lib/incidentEdit';
+import { addToDraft } from '../../lib/recordBrief';
 
 type Option = { value: string; label: string };
 
@@ -17,6 +18,7 @@ export default function IncidentField({
   placeholder,
   onOpen,
   onSave,
+  suggestion,
 }: {
   field: IncidentFieldName;
   label: string;
@@ -30,6 +32,8 @@ export default function IncidentField({
   placeholder?: string;
   onOpen?: () => void;
   onSave: (field: IncidentFieldName, from: string, to: string) => Promise<SaveResult>;
+  /** Text to put in the box for a person to edit. A new `turn` adds it again. */
+  suggestion?: { turn: number; text: string };
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -49,6 +53,16 @@ export default function IncidentField({
       editRef.current?.focus();
     }
   }, [editing]);
+
+  const used = useRef(0);
+  useEffect(() => {
+    if (!suggestion?.turn || used.current === suggestion.turn) return;
+    used.current = suggestion.turn;
+    if (!editing) setBase(value);
+    setDraft((typed) => addToDraft(editing ? typed : value, suggestion.text));
+    setEditing(true);
+    controlRef.current?.focus();
+  }, [editing, suggestion, value]);
 
   const close = () => {
     returnFocus.current = true;

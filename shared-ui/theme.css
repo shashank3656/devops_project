@@ -14024,7 +14024,7 @@ html[data-theme] .portal-assistant .portal-assistant__tab--active {
 
 .portal-assistant .portal-assistant__hint,
 .portal-assistant .portal-assistant__escalation,
-.portal-assistant .assistant-answer__notice {
+:is(.portal-assistant, .record-brief) .assistant-answer__notice {
   margin: 0;
   color: var(--ig-muted);
   font-size: 13px;
@@ -14074,6 +14074,60 @@ html[data-theme] .assistant-answer a.assistant-answer__cite:hover {
   text-decoration: underline;
 }
 
+.record-brief {
+  display: grid;
+  gap: 12px;
+}
+
+.record-brief__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.record-brief__head h2,
+.record-brief h3,
+.record-brief p {
+  margin: 0;
+}
+
+.record-brief__time {
+  color: var(--ig-muted);
+  font-size: 13px;
+}
+
+.record-brief__part {
+  display: grid;
+  gap: 6px;
+}
+
+.record-brief h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.record-brief__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+html[data-theme] .assistant-answer .record-brief__rule-out {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ig-text);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .assistant-answer__unknowns {
   padding: 10px 12px;
   border-radius: var(--ig-radius);
@@ -14118,7 +14172,7 @@ html[data-theme] .portal-assistant textarea {
   font-size: 14px;
 }
 
-html[data-theme] .portal-assistant .assistant-answer__feedback input {
+html[data-theme] :is(.portal-assistant, .record-brief) .assistant-answer__feedback input {
   flex: 1;
   min-width: 0;
   width: auto;
@@ -14139,7 +14193,7 @@ html[data-theme] .portal-assistant .portal-assistant__ghost,
 html[data-theme] .portal-assistant .portal-assistant__link,
 html[data-theme] .portal-assistant .portal-assistant__prompt-chip,
 html[data-theme] .portal-assistant .portal-assistant__category-chip,
-html[data-theme] .portal-assistant .assistant-answer__feedback button {
+html[data-theme] :is(.portal-assistant, .record-brief) .assistant-answer__feedback button {
   min-height: 32px;
   padding: 5px 12px;
   border: 1px solid var(--ig-border-strong);
@@ -14160,8 +14214,8 @@ html[data-theme] .portal-assistant .portal-assistant__link:hover,
 html[data-theme] .portal-assistant .portal-assistant__prompt-chip:hover,
 html[data-theme] .portal-assistant .portal-assistant__category-chip:hover,
 html[data-theme] .portal-assistant .portal-assistant__category-chip--active,
-html[data-theme] .portal-assistant .assistant-answer__feedback button:hover:not(:disabled),
-html[data-theme] .portal-assistant .assistant-answer__feedback button[aria-pressed='true'] {
+html[data-theme] :is(.portal-assistant, .record-brief) .assistant-answer__feedback button:hover:not(:disabled),
+html[data-theme] :is(.portal-assistant, .record-brief) .assistant-answer__feedback button[aria-pressed='true'] {
   border-color: var(--ig-accent-border);
   background: var(--ig-accent-soft);
   color: var(--ig-accent-text);
@@ -14179,7 +14233,7 @@ html[data-theme] .portal-assistant .portal-assistant__send {
   cursor: pointer;
 }
 
-html[data-theme] .portal-assistant button:disabled {
+html[data-theme] :is(.portal-assistant, .record-brief) button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }

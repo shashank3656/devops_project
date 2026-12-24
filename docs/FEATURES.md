@@ -194,7 +194,7 @@ Primary nav: Home, Requests, **ITSM**, then (managers only) Deployments, Kuberne
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Approvals | `/approval-center` | `GET /api/devops/approval-queue`. The list is sorted by risk, then due date. The selected request shows its plan, policy, cost, conflicts, runbook, and similar releases beside the decision. Risk comes from written rules, and missing evidence shows as Unknown. |
+| Approvals | `/approval-center` | `GET /api/devops/approval-queue`. The list is sorted by risk, then due date. The selected request shows its plan, policy, cost, conflicts, runbook, and similar releases beside the decision. Risk comes from written rules, and missing evidence shows as Unknown. A short review brief follows the evidence; it never says what to decide. |
 | Promotion history | `/gate-approvals` | `GET /api/devops/deployment-gate-approvals`. Past gate decisions, including high-risk merge acknowledgements. |
 | Promotion rules | `/gate-policies`, `/gate-policies/[id]` | Who must sign for which env / risk. Used by promotions and deploy-intel. |
 | Approval timing | `/approval-sla` | `GET /api/devops/approval-sla`. How long tickets sit in each queue. |
@@ -354,7 +354,7 @@ Service desk links incidents, changes, and problems. The record pages are facts 
 | --- | --- | --- |
 | Open incidents | `/incidents` | `GET /api/devops/incidents`. Priority P1–P4, ServiceNow states, assignment group vs assignee, and response/resolve SLA clocks. |
 | New incident | `/incidents/new` | `POST /api/devops/incidents`. Caller, category/subcategory, optional parent INC, impact × urgency, work note vs customer comment. |
-| One incident | `/incidents/[id]` | Summary, recent changes, timeline and notes, owner, on-call, targets, bridge and runbooks on one page. Each field is edited in place (`PATCH /api/devops/incidents/:id/fields`) and never overwrites a newer value. The review and improvement actions open once it is resolved. The first time it becomes major, Slack is posted and today’s on-call roster is paged. |
+| One incident | `/incidents/[id]` | **Where things stand** (known, suspected, not known yet), summary, recent changes with **Link as cause** and **Not the cause**, timeline and notes, owner, on-call, targets, bridge and runbooks on one page. Each field is edited in place (`PATCH /api/devops/incidents/:id/fields`) and never overwrites a newer value. The review and improvement actions open once it is resolved. The first time it becomes major, Slack is posted and today’s on-call roster is paged. |
 | Incident reviews | `/incident-workspace` | Every review by project and state. Opens the review on the incident. |
 | Problems | `/problems`, `/problems/new`, `/problems/[id]` | Search and state filter on the list. Known error is a checkbox on the record. Recurring alerts still open a problem after three hits. Documents upload to the Incidents S3 bucket. |
 | Knowledge | `/knowledge`, `/knowledge/[id]` | Publish a KB article once the problem is a known error or has a workaround (`POST /api/devops/problems/:id/knowledge`). |
