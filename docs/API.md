@@ -564,7 +564,7 @@ Same alert secrets. PagerDuty, Grafana IRM, Opsgenie, or Zenduty payloads create
 
 ### `POST /mcp` and `GET /mcp`
 
-JSON-RPC MCP. Auth: Bearer session token or API key. Read tools: `list_changes`, `get_change`, `list_incidents`, `get_incident`, `ask_catalog`, `health_for_service`, `list_identity_findings`, `list_tickets`, `get_ticket`, `list_scorecards`. `get_change` returns `{ change, blast_radius, drift, rollback }`. `ask_catalog` cites catalog IDs and never applies. `get_incident` includes rollback and the generated review. Write tools (`GET /mcp` `write_tools`): `comment_incident`, `request_rollback`. Same freeze/CAB as the portal; terraform/kubectl apply is refused. `GET /mcp` is the discovery document.
+JSON-RPC MCP. Auth: Bearer session token or API key. Read tools: `list_changes`, `get_change`, `list_incidents`, `get_incident`, `ask_catalog`, `health_for_service`, `list_identity_findings`, `list_tickets`, `get_ticket`, `list_scorecards`. `get_change` returns `{ change, blast_radius, drift, rollback }`. `ask_catalog` cites catalog IDs, uses only records the caller may open, and never applies. `get_incident` includes rollback and the generated review. Write tools (`GET /mcp` `write_tools`): `comment_incident`, `request_rollback`. Same freeze/CAB as the portal; terraform/kubectl apply is refused. `GET /mcp` is the discovery document.
 
 ### `POST /api/webhooks/flags`
 

@@ -42,7 +42,7 @@ func copilotHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 		return
 	}
-	answer := answerGroundedCopilot(body, userID, body.Portal)
+	answer := answerGroundedCopilot(body, userID)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":    "ok",
@@ -54,7 +54,7 @@ func copilotHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func answerCopilot(body copilotRequest) (string, string) {
-	if reply, ok := callCopilotModel(0, body); ok {
+	if reply, ok := callCopilotModel(copilotSystemPrompt(body, nil), body); ok {
 		return reply, "model"
 	}
 	return fallbackCopilotReply(body), "fallback"
@@ -91,8 +91,7 @@ func fallbackCopilotReply(body copilotRequest) string {
 	return "Ask about PR production impact, blocked promotions, incidents, or the current page."
 }
 
-func callCopilotModel(userID int, body copilotRequest) (string, bool) {
-	_ = userID
+func callCopilotModel(systemPrompt string, body copilotRequest) (string, bool) {
 	apiKey := strings.TrimSpace(os.Getenv("COPILOT_API_KEY"))
 	if apiKey == "" {
 		apiKey = strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
@@ -111,7 +110,7 @@ func callCopilotModel(userID int, body copilotRequest) (string, bool) {
 	payload := map[string]interface{}{
 		"model": model,
 		"messages": []copilotMessage{
-			{Role: "system", Content: copilotCostSystemPrompt()},
+			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: copilotModelUserContent(body)},
 		},
 		"temperature": 0.2,

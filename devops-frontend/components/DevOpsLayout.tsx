@@ -1869,7 +1869,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         analysisContext={supportCostContext}
         apiUrl={apiUrl}
         token={typeof window === 'undefined' ? null : localStorage.getItem(DEVOPS_TOKEN_KEY)}
-        remapIncidentCitationLinks
         externalDocsHref={process.env.NEXT_PUBLIC_DOCS_URL || ''}
         escalationActions={[
           ...(supportEmailReady
