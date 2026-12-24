@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -157,33 +156,7 @@ func TestReviewVersionCheck(t *testing.T) {
 
 // Runs against a real Postgres when TEST_DATABASE_URL is set, as in the pull request checks.
 func TestIncidentEditsAgainstPostgres(t *testing.T) {
-	address := os.Getenv("TEST_DATABASE_URL")
-	if address == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-	// Everything lives in its own schema, so tables in the database are never touched.
-	admin, err := sql.Open("postgres", address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admin.Exec(`DROP SCHEMA IF EXISTS incident_fields_test CASCADE; CREATE SCHEMA incident_fields_test`); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_, _ = admin.Exec(`DROP SCHEMA IF EXISTS incident_fields_test CASCADE`)
-		_ = admin.Close()
-	}()
-	joiner := "?"
-	if strings.Contains(address, "?") {
-		joiner = "&"
-	}
-	db, err := sql.Open("postgres", address+joiner+"search_path=incident_fields_test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	previous := DB
-	DB = db
-	defer func() { DB = previous; _ = db.Close() }()
+	useTestSchema(t, "incident_fields_test")
 	for _, statement := range []string{
 		`CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT)`,
 		`CREATE TABLE request_incidents (id INTEGER PRIMARY KEY, summary TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', severity VARCHAR(20) NOT NULL DEFAULT 'medium',
@@ -198,12 +171,12 @@ func TestIncidentEditsAgainstPostgres(t *testing.T) {
 		`INSERT INTO users VALUES (7, 'priya')`,
 		`INSERT INTO request_incidents (id, summary, severity) VALUES (1, 'Slow', 'high')`,
 	} {
-		if _, err := db.Exec(statement); err != nil {
+		if _, err := DB.Exec(statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
 	read := func() map[string]string {
-		tx, err := db.Begin()
+		tx, err := DB.Begin()
 		if err != nil {
 			t.Fatal(err)
 		}

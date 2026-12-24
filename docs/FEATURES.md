@@ -92,7 +92,7 @@ Profile edit blocks (password, notification prefs, 2FA, API keys) use shared `Po
 | Home | `/home` | Attention dashboard from `GET /api/me/workspace`: needs my action (manager approvals, assigned tickets/incidents), failed or blocked deliveries, recent operations, and environments I own. Row click opens the existing detail. Loading, empty, and error + retry are all shown. |
 | Notifications | header + `/notifications` | `GET /api/me/notifications` (optional `since=` for badge). `POST` marks read. |
 | Command palette / search | header | `GET /api/search?q=` across requests, projects, templates. |
-| Copilot | support hub | `POST /api/copilot` for in-app help. On Cost analysis pages the same hub opens as the **Cost analysis assistant**. |
+| Assistant | **Ask about this incident / change / request**, and Help and support | Answers about the open record, follow-ups included, with a link to the record behind every statement. On Cost analysis pages the same panel opens as the **Cost analysis assistant**. |
 
 ### Infrastructure requests
 
@@ -409,6 +409,7 @@ See **Kubernetes workspace (NF-02)** above for navigation and secure onboarding.
 | Secrets / expiry | `/credential-audit` | Audit of cloud keys + expiry actions. |
 | Request templates | `/templates`… | Same catalog as Admin; DevOps can author too. |
 | Alerts settings | `/notification-settings` | Slack/email routing. |
+| Assistant | `/assistant-settings` | Written answers on or off, hourly limit, weekly use and ratings. |
 | Retries | `/retry-center` | Failed outbound webhook / notify retries. |
 | Approval notify analytics | `/approval-notification-analytics` | Who was paged, who responded. |
 | Freezes | Operations | `GET/POST /api/devops/freezes`. |
@@ -493,9 +494,11 @@ DevOps **Policies** stores lightweight Rego `deny` rules (`target=change` or `re
 ## W4 — Act, with citations
 
 ### Grounded assistant
-`POST /api/copilot` retrieves CHGs, INCs, and runbooks first. The reply names those IDs. If a linked change has `previous_sha`, it suggests that recovery. It will not apply Terraform, Helm, or cluster changes. The Support hub shows citation links. Answers use only records the signed-in user may open, whatever `portal` value the browser sends. Portal admins see every project.
+The assistant uses the record open on the page, remembers what was asked before it, and links every statement to its record. Access is checked again for every question. What the records do not hold is listed as **Not known**, and a cause nobody confirmed reads "Suspected, not confirmed". It never approves, closes, changes or applies anything.
 
-Questions about cost, spend, anomalies, savings, rightsizing, forecasts, unallocated cost, operating bill, Kubernetes capacity, or a `CALC-COST` ID also retrieve stored Cost calculations for the signed-in user. If no catalog record matches, the assistant asks for a CHG, INC, CALC-COST, service, or SHA.
+Without a written answer (no model key, turned off, over the limit, slow or failing model) it shows the matching records and says why. People can mark an answer **Useful** or **Not right**. DevOps managers have an off switch, an hourly limit per person, and weekly use and ratings on `/assistant-settings`.
+
+Questions about cost also use stored Cost calculations. See [AI_ASSISTANT.md](./AI_ASSISTANT.md) for the checks behind each answer and how they are measured.
 
 ### Cost analysis and the AI assistant
 
@@ -518,7 +521,7 @@ Incomplete billing stays **Unknown**. It is never shown as `$0`. Refreshing a pa
 
 #### Cost analysis assistant
 
-The AI buttons open the Support hub with the title **Cost analysis assistant** and the subtitle “Billed scope, period, source evidence, and stored calculations.” The browser sends `POST /api/copilot` with `context.cost_analysis` and `context.cost_context`. The context includes the selected period, basis, coverage, and the labelled CUR 2.0 source.
+The AI buttons open the assistant panel with the title **Cost analysis assistant** and the subtitle “Billed scope, period, source evidence, and stored calculations.” The browser sends `POST /api/copilot` with `context.cost_analysis` and `context.cost_context`. The context includes the selected period, basis, coverage, and the labelled CUR 2.0 source.
 
 On `/cost` and its subpages, the suggested questions are **Why is spend Unknown?** and **Why is coverage incomplete?**
 

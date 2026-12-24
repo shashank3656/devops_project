@@ -106,6 +106,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/pipelines': 'Pipelines',
   '/gate-approvals': 'Promotion history',
   '/notification-settings': 'Alert settings',
+  '/assistant-settings': 'Assistant',
   '/approval-notification-analytics': 'Alert analytics',
   '/retry-center': 'Delivery retries',
   '/workload': 'Workload',

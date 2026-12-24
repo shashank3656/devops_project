@@ -255,7 +255,7 @@ export default function IncidentPage() {
     if (!itemId) return;
     const go = () => {
       const section = window.location.hash.slice(1);
-      if (!['details', 'timeline', 'review'].includes(section)) return;
+      if (!['details', 'timeline', 'review', 'recent-changes'].includes(section)) return;
       if (section === 'review') setReviewOpen(true);
       window.requestAnimationFrame(() => {
         const target = document.getElementById(section);

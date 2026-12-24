@@ -101,6 +101,7 @@ export {
 export { default as ScorecardTable, type ScorecardRow, type ScorecardCheckRow, type ScorecardDoraRow } from './ScorecardTable';
 export { default as PortalErrorBoundary } from './PortalErrorBoundary';
 export { default as SupportHub } from './SupportHub';
+export type { AssistantRecord } from './assistantChat';
 export type { SupportAction, SupportArticle } from './supportTypes';
 export { default as ProjectHealthCard } from './ProjectHealthCard';
 export { default as SavedViews, type SavedView } from './SavedViews';

@@ -11,7 +11,14 @@ export const supportQuickPrompts = [
   'What do team, owner, assignee, and service mean?',
 ];
 
-export function supportQuickPromptsForPath(path: string) {
+const recordPrompts = {
+  incident: ['Why did this start?', 'What changed before it started?', 'Have we seen this before?', 'Is there a runbook for this?'],
+  change: ['What does this change do?', 'Who approved it?', 'How do we roll it back?', 'Did it cause an incident?'],
+  request: ['What should I check before approving?', 'Does the plan delete anything?', 'What evidence is missing?', 'Were similar releases reverted?'],
+};
+
+export function supportQuickPromptsFor(path: string, record?: keyof typeof recordPrompts) {
+  if (record) return recordPrompts[record];
   if (path === '/cost' || path.startsWith('/cost/')) {
     return COST_COPILOT_CHIPS;
   }

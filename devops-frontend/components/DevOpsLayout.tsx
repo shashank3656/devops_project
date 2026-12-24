@@ -21,7 +21,8 @@ import {
   IconUser,
 } from './Icons';
 import { SupportHub } from '@infragate/ui';
-import { supportArticles, supportQuickPromptsForPath } from '../lib/supportContent';
+import { assistantRecordFor } from '../lib/assistantRecord';
+import { supportArticles, supportQuickPromptsFor } from '../lib/supportContent';
 import { accessRequirement, homeFor, pageAllowed, pathAllowed, portalGrants } from '../lib/portalAccess';
 import { expireSession, readAccessDenied, rememberAccessDenied } from '../lib/sessionExpiry';
 import { costHref } from '../lib/cost';
@@ -197,6 +198,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const pathname = router.pathname;
+  const openRecord = assistantRecordFor(router.asPath);
   // The first render must match the server's, which has no remembered account. The effect below fills it in
   // before the browser paints, so the page never sticks on "Confirming session".
   const hydrated = useHydrated();
@@ -855,6 +857,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/integrations/jira', label: 'Jira' },
         ] },
         { href: '/runbooks', label: 'Runbooks', Icon: IconBookOpen },
+        { href: '/assistant-settings', label: 'Assistant', Icon: IconHelpCircle },
         {
           href: '/notification-settings',
           label: 'Alerts',
@@ -1661,6 +1664,20 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               {scope.environment ? ` · ${scope.environment}` : ''}
             </span>
           </div>
+          {openRecord ? (
+            <button
+              type="button"
+              className="ops-crumb__ask"
+              onClick={() => {
+                setSupportMode('help');
+                setSupportCostContext('');
+                setSupportTab('chat');
+                setSupportOpen(true);
+              }}
+            >
+              Ask about this {openRecord.kind}
+            </button>
+          ) : null}
           <ScopeChips
             projectName={typeof crumbProject?.name === 'string' ? crumbProject.name : undefined}
             onClearProject={() => void changeScope({ projectId: '' })}
@@ -1743,7 +1760,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         currentPath={pathname}
         currentTitle={pageTitle}
         articles={supportArticles}
-        quickPrompts={supportQuickPromptsForPath(pathname)}
+        quickPrompts={supportQuickPromptsFor(pathname, openRecord?.kind)}
+        record={supportMode === 'cost' ? null : openRecord}
         seedQuestion={supportSeed}
         onSeedConsumed={() => setSupportSeed('')}
         analysisMode={supportMode === 'cost'}

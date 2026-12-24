@@ -235,7 +235,7 @@ export default function IncidentRecentChanges({
   };
 
   return (
-    <section className="portal-surface" style={{ marginTop: 16 }} aria-label="Recent changes">
+    <section id="recent-changes" tabIndex={-1} className="portal-surface" style={{ marginTop: 16 }} aria-label="Recent changes">
       <div className="portal-surface__header">
         <div>
           <h2 className="portal-surface__title">Recent changes</h2>

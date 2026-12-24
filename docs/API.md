@@ -96,7 +96,8 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/golden-paths` | user | — | Suggested request paths. |
 | GET | `/api/cost-guardrail` | user | query | Whether the filled form exceeds policy. |
 | POST | `/api/cost-estimate` | user | request-shaped body | Estimated monthly cost. |
-| POST | `/api/copilot` | signed-in | `{ query, path, title, portal, context }` | Grounded reply with `citations[]` and optional `rollback`. Refuses apply. Cost questions and the Cost analysis assistant add `cost_calculation` citations for stored `CALC-COST` IDs. The assistant sends `context.cost_analysis` and `context.cost_context`. Context is sanitized before a model call. |
+| POST | `/api/copilot` | signed-in | `{ query, record?: {kind,id}, history?: [{question, records}], path, title, portal, context }` | `statements[]` with citations, `unknowns[]`, `mode`, `notice`, `answer_id`. Access to every record is checked again for each question. Refuses to act. See [AI_ASSISTANT.md](./AI_ASSISTANT.md#response). |
+| POST | `/api/copilot/feedback` | signed-in, own answer | `{ answer_id, rating: useful\|not_right, reason? }` | 404 for someone else's answer. |
 | GET | `/api/templates` | user | — | Published templates. |
 | GET | `/api/templates/:id` | user | — | Template detail / schema. |
 | GET | `/api/logs/cloud` | user | `?cloud=` | Cloud activity for the user's work. |
@@ -539,6 +540,7 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scal
 | GET | `/api/devops/retry-center` | devops | Failed notify / webhook retries. |
 | POST | `/api/devops/retry-center/:id` | manager | Retry one. |
 | GET/PATCH | `/api/devops/notification-settings` | manager | Slack/email routing. |
+| GET/PATCH | `/api/devops/assistant` | manager | Written answers on or off, hourly limit per person, weekly use and ratings. |
 
 ---
 

@@ -210,7 +210,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'reports', true)) prefixes.push('/reports-automation');
     if (pageOn(grants, 'webhooks', true)) prefixes.push('/operations/webhooks');
     if (pageOn(grants, 'jira', true)) prefixes.push('/integrations/jira');
-    if (grants.manager) prefixes.push('/runbooks', '/notification-settings', '/retry-center', '/approval-notification-analytics', '/approval-center', '/approval-sla');
+    if (grants.manager) prefixes.push('/runbooks', '/notification-settings', '/assistant-settings', '/retry-center', '/approval-notification-analytics', '/approval-center', '/approval-sla');
   }
   if (grants.infrastructure) {
     if (pageOn(grants, 'iam', true)) prefixes.push('/iam');

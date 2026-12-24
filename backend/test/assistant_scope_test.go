@@ -95,10 +95,9 @@ func TestAssistantAdminSeesEveryProject(t *testing.T) {
 }
 
 func TestAssistantUnknownCallerGetsNoRecords(t *testing.T) {
-	for _, portal := range []string{"", "user", "admin", "OpsTrellis"} {
-		answer := answerGroundedCopilot(copilotRequest{Query: "checkout", Portal: portal}, 0)
-		if len(answer.Citations) != 0 {
-			t.Fatalf("portal %q returned %+v", portal, answer.Citations)
-		}
+	sources := evalSources(authzSubject{})
+	evidence := gatherAssistantEvidence(assistantQuestion{Question: "checkout", Record: &assistantRef{Kind: "incident", ID: 30}}, sources)
+	if len(evidence.Facts) != 0 || !evidence.Hidden {
+		t.Fatalf("a caller with no grants got %+v", evidence.Facts)
 	}
 }

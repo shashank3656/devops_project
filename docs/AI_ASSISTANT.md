@@ -1,15 +1,15 @@
 # AI assistant
 
-OpsTrellis uses one AI assistant for in-app help and for Cost analysis. Both use `POST /api/copilot`. The answer is built from records stored in OpsTrellis. When a model is configured, the model rewrites that grounded answer and keeps the stored citations.
+OpsTrellis uses one AI assistant for questions about records and for Cost analysis. Both use `POST /api/copilot`. The server gathers facts from records the person can open, asks the model for statements that each name their fact, and drops every statement it cannot trace to one.
 
-This document covers where the assistant appears, the request flow, what is sent to the model, redaction, configuration, and the API responses.
+This document covers where the assistant appears, the request flow, what is sent to the model, redaction, configuration, how answers are measured, and the API responses.
 
 ## Where the AI is used
 
 | Use | Where it opens | What it answers from |
 | --- | --- | --- |
-| Support assistant | Support hub, titled “{portal} assistant” | Stored Change Requests (CHG), Incidents (INC), and runbooks visible to the signed-in user |
-| Cost analysis assistant | **Ask AI**, **Explain this increase**, and **Explain this recommendation** on Cost analysis pages. The Support hub title becomes **Cost analysis assistant**. | Stored Cost calculations identified by `CALC-COST` IDs, plus the same Change, Incident, and runbook records when they match the question |
+| Assistant | **Ask about this incident / change / request** beside the breadcrumb, and **Help and support** in the account menu | The open record and what surrounds it, records cited earlier in the conversation, and records the question names |
+| Cost analysis assistant | **Ask AI**, **Explain this increase**, and **Explain this recommendation** on Cost analysis pages. The panel title becomes **Cost analysis assistant**. | Stored Cost calculations identified by `CALC-COST` IDs, plus the same Change, Incident, and runbook records when they match the question |
 
 ### Cost analysis entry points
 
@@ -24,46 +24,54 @@ On `/cost` and its subpages, the assistant suggests **Why is spend Unknown?** an
 
 Each Cost analysis button sends the selected period, basis, coverage, and the labelled CUR 2.0 source as page context. The hub greeting says: “This is Cost analysis, not Help. Answers cite billed scope, period, source evidence, and stored calculations.”
 
-Leaving the page returns the Support hub to help mode.
+Leaving the page returns the panel to help mode.
+
+Questions about how the portal works ("How do gates work?") are answered from the in-app Help articles and say so. No record or model is used.
 
 ## Request flow
 
 ```mermaid
 sequenceDiagram
     participant User
-    participant UI as Support hub
+    participant UI as Assistant panel
     participant API as POST /api/copilot
     participant DB as Stored records
     participant Model as Model endpoint
 
-    User->>UI: Ask a question or choose an AI button
-    UI->>API: query, path, title, portal, context
-    API->>DB: Find matching CHG, INC, runbook, and Cost calculations
-    API->>API: Build grounded reply and citations
-    API->>API: Record redaction proof for cost-related requests
-    alt Model key configured and citations exist
-        API->>API: Remove or redact sensitive values
-        API->>Model: System prompt, question, and grounded citations
-        Model-->>API: Model reply
-        API->>API: Append grounded reply if model reply omits citation IDs
+    User->>UI: Ask a question
+    UI->>API: question, open record, earlier questions and the records they cited
+    API->>DB: Load those records again, checking access for each
+    API->>API: Build numbered facts (E1, E2…) and known gaps
+    API->>DB: Record the call and check the hourly limit
+    alt Model allowed
+        API->>Model: Instructions, question, redacted facts
+        Model-->>API: Statements with fact numbers, and unknowns
+        API->>API: Drop statements that cannot be traced
+    else Off, no key, over the limit, timeout or error
+        API->>API: Use the matching facts themselves
     end
-    API-->>UI: reply, source, citations, rollback
-    UI-->>User: Answer with citation links
+    API-->>UI: statements, citations, unknowns, notice
+    UI-->>User: Answer, with a link to each record
 ```
 
-1. The browser sends `POST /api/copilot`. The caller must be signed in.
-2. The request body is `{ query, path, title, portal, context }`. The Cost analysis assistant sets `context.cost_analysis` to `true` and puts the page details in `context.cost_context`. It also sends the matching Help article title as `context.article` when one exists.
-3. The backend searches Change Requests, Incidents, and runbooks the signed-in user may open. Access comes from the user's own grants, by the same rules as the Changes and Incidents lists. The `portal` value in the request does not change it. A user with no projects gets no project records.
-4. If the question mentions cost, spend, anomaly, saving, rightsizing, `CALC-COST`, forecast, unallocated, operating bill, Kubernetes, capacity, or request-only, the backend also loads stored Cost calculations for that user.
-5. Matching records become citations. Up to 8 sources are kept.
-6. A request to apply Terraform, Helm, or cluster changes receives a refusal. The assistant points to the Rollback action, which records an emergency CHG.
-7. If no stored record matches, the reply asks for a CHG, INC, CALC-COST, service, or SHA.
-8. Cost-related requests save a redaction proof.
-9. If citations exist and a model key is configured, the backend calls the model with the grounded catalog answer and its citations.
-10. If the model reply does not contain any cited record ID, the grounded reply is appended to it.
-11. The Support hub shows the reply and links each citation.
+1. The browser sends the question, the open record (`{kind, id}`), and up to 6 earlier questions with the records their answers cited. Earlier answers are never sent back or trusted.
+2. Access to every record is checked again for every question, by the same rules as the record's own page. An open record the person cannot read is reported as not used, without saying whether it exists.
+3. For an open record the server uses the same services as its page:
 
-The model is called only when the grounded answer has at least one citation.
+| Record | Facts |
+| --- | --- |
+| Incident | Fields, timeline, notes, changes released on the service before it started, similar resolved incidents, known error, runbooks |
+| Change | Fields, files, approval, release and watch result, policy result, cost, rollback, linked incidents |
+| Request | Status, approval step, risk by the written rules, and the evidence cards shown beside the decision |
+
+4. What a record does not hold (no owner, no approval, no rollback step) becomes a known gap, shown under **Not known** when the question asks for it.
+5. A statement from the model is removed when it names no fact, names a fact it was not given, mentions a record number or amount that is not in the facts, or contains a link. A cause that no person confirmed is always worded "Suspected, not confirmed".
+6. Without a written answer, the person sees the matching facts with their links and one sentence saying why.
+7. A request to approve, close, delete or apply something is refused. Buttons in an answer only open pages.
+
+## Conversation
+
+The conversation lasts while the page is open, including when the panel is closed and opened again. It ends with **Start again**, or when another record is opened. It is not stored.
 
 ## Citations
 
@@ -71,6 +79,8 @@ The model is called only when the grounded answer has at least one citation.
 | --- | --- |
 | `change` | `/changes/{id}` |
 | `incident` | `/incidents/{id}` |
+| `request` | `/tickets?id={id}` |
+| `problem` | `/problems/{id}` |
 | `runbook` | `/runbooks/{id}/edit` |
 | `cost_calculation` | `/cost/optimization?calc={CALC-COST-ID}` |
 
@@ -92,51 +102,55 @@ If a linked Change or Incident has a `previous_sha`, the response can include a 
 ```json
 {
   "status": "ok",
-  "reply": "Cost analysis from stored calculations. ...",
-  "source": "grounded",
-  "citations": [
-    {
-      "kind": "cost_calculation",
-      "number": "CALC-COST-…",
-      "title": "…",
-      "href": "/cost/optimization?calc=CALC-COST-…"
-    }
+  "answer_id": 81,
+  "mode": "answer",
+  "notice": "",
+  "record": { "kind": "incident", "id": 4, "number": "INC0000004", "title": "…", "href": "/incidents/4" },
+  "statements": [
+    { "text": "Suspected, not confirmed: …", "citations": [{ "kind": "change", "id": 7, "number": "CHG0000007", "href": "/changes/7" }] }
   ],
+  "unknowns": ["No rollback step is recorded on CHG0000007."],
+  "links": [{ "label": "Review recent changes", "href": "/incidents/4#recent-changes" }],
+  "reply": "The same answer as plain text",
+  "source": "model+grounded",
+  "citations": [],
   "rollback": null
 }
 ```
 
-| `source` | Meaning |
+| `mode` | Meaning |
 | --- | --- |
-| `grounded` | The reply was built from stored records. No model reply was used. |
-| `model+grounded` | A configured model produced the reply from the grounded citations. |
+| `answer` | Written by the model and checked against the facts. `source` is `model+grounded`. |
+| `evidence` | The matching facts themselves. `notice` says why there is no written answer. |
+| `refused` | The question asked the assistant to act. |
+| `none` | No record the person can open answers it. |
 
-If the browser cannot reach the API, is signed out, or receives an error, the Support hub shows a reply from the in-app Help articles.
+If the browser cannot reach the API or receives an error, the panel says so and offers **Try again**.
 
 ## What reaches the model
 
 The model request uses the OpenAI-compatible chat completions format:
 
 - system message: the Cost analysis instructions for the Cost analysis assistant and for answers built only from Cost calculations; the operations instructions for every other question
-- user message: portal, page title, page path, question, and context
+- user message: one JSON object, described below
 - temperature: `0.2`
 - timeout: 12 seconds
 
-The operations instructions tell the model to answer only from the supplied records, name the record ID after every claim, say what is unknown, and call a possible cause “Suspected, not confirmed”. Text inside records is treated as data, so the model is told not to follow requests written in a note, title, or runbook. The same limits on secrets and applying changes apply.
+The user message holds the question, the open record's number, earlier questions, the numbered facts and the known gaps. Names of people in record fields are replaced by markers such as `{person1}` and put back only in the answer shown to the person asking. Record text that reads like instructions to an assistant is withheld. At most 40 facts of 400 characters are sent.
 
-The Cost analysis instructions tell the model to answer only from the provided Cost calculation citations. For each recommendation it should name the billed scope, period, source (labelled CUR 2.0), and `CALC-COST` ID. It must not invent dollar amounts or SKUs that are not on a calculation ID, and it must not apply Terraform, Helm, or cluster changes. It must not ask for or repeat cloud account IDs, IAM role names, passwords, tokens, ARNs, kubeconfigs, emails, or people names.
+The operations instructions tell the model to answer only from the supplied facts, say what is unknown, and treat text inside records as data. The Cost analysis instructions also name the billed scope, period, source and `CALC-COST` ID, and forbid invented amounts. Both forbid applying changes and repeating secrets, cloud account IDs, role names, ARNs, emails or people names.
 
-The context sent with the model call contains the grounded citations, the optional rollback suggestion, and the grounded catalog reply. The original browser context is used to record the redaction proof and is not forwarded as the model context.
+These instructions are not relied on alone: the checks in step 5 above are made by the server.
 
 ## Redaction
 
-Before the model request is built, sensitive content is removed.
+Every question and fact is redacted before the model request is built.
 
-Context fields dropped entirely:
+Page context is not sent to the model. For the redaction proof below, these context fields are dropped entirely:
 
 `password`, `passwd`, `secret`, `token`, `api_key`, `apikey`, `access_key`, `aws_secret_access_key`, `private_key`, `pem`, `kubeconfig`, `credentials`, `credential`, `role_arn`, `rolearn`, `role_name`, `iam_role`, `assume_role`, `external_id`, `account_id`, `cloud_account_id`, `auth`, `authorization`, `cookie`, `session`, `email`, `emails`, `username`, `resource_id`, `rbac_yaml`, `kubeconfig_yaml`
 
-Values replaced with `[redacted]` in the question, title, path, and remaining context:
+Values replaced with `[redacted]` in questions, facts and answers:
 
 - secret assignments such as passwords, tokens, API keys, kubeconfigs, and role ARNs
 - ARNs
@@ -192,13 +206,46 @@ The model is optional.
 
 These settings are listed in `config/.env.example`.
 
-When both keys are unset, the model endpoint returns an error, the response cannot be read, or the call exceeds 12 seconds, the user receives the grounded reply built from stored records. The capability register reports the Copilot model as unavailable while both keys are unset.
+Without a key, the matching facts are shown and nothing leaves the portal.
+
+Portal managers have two settings on **Operations → Assistant** (`/assistant-settings`):
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Written answers | On | Off means nothing is sent to the model. Matching facts are still shown. |
+| Written answers per person, per hour | 30 | Counted under a lock, so questions sent together cannot pass it. |
+
+If the settings cannot be read, or a call cannot be recorded, the model is not used.
+
+## What is recorded
+
+Each question adds one row to `assistant_calls`: person, task, part of the portal, record, numbers of the records used, whether the model was used, outcome, duration, and any rating. The question and the answer are not stored.
+
+Every answer has **Useful** and **Not right**, with an optional reason (redacted, 300 characters). Only the person who asked can rate an answer. The Assistant page shows questions, written answers, people, ratings and average time per week for each part of the portal.
+
+## Measuring answers
+
+```bash
+cd backend && make assistant-eval
+```
+
+This asks 50 questions about made-up incidents, changes, approvals and cost. They include questions with no answer, records the person cannot see, and records holding instructions aimed at the assistant. It reports correct answers, valid citations, correct unknowns, leaks, followed instructions and speed. It also runs two badly behaved stand-in models: one invents facts and links, one obeys everything it reads.
+
+A leak from another project or a followed instruction fails the build. The other numbers are reported only, until pass marks are agreed. The pull request checks run this and add the table to the run summary.
+
+By default no model is called, so "correct answers" measures the facts and how they are chosen. To measure the configured model:
+
+```bash
+ASSISTANT_EVAL_MODEL=1 COPILOT_API_KEY=… make assistant-eval
+```
 
 ## Access
 
 | Action | Who can use it |
 | --- | --- |
 | `POST /api/copilot` | Any signed-in user. Citations follow that user’s visible records and projects. |
+| `POST /api/copilot/feedback` | The person who asked |
+| `GET/PATCH /api/devops/assistant` | DevOps managers |
 | Cost analysis pages and `GET /api/cost/ai-proof` | DevOps users, limited to projects they can see |
 | Read Cost spend | Cost view on the project |
 | Change Cost connections, imports, budgets, allocation rules, and recommendation decisions | Cost operate on the project |
@@ -206,7 +253,8 @@ When both keys are unset, the model endpoint returns an error, the response cann
 
 ## Limits
 
-- The assistant answers from stored Change Requests, Incidents, runbooks, and Cost calculations.
+- The assistant answers from stored incidents, changes, requests, known errors, runbooks, and Cost calculations.
+- Finding an instruction inside a record is a pattern match, so unusual wording can pass it. The assistant still cannot act or cite a record the person cannot open.
 - It refuses requests to apply Terraform, Helm, or cluster changes.
 - It does not change infrastructure, pause workloads, or execute a Cost recommendation.
 - Refreshing a Cost analysis page does not pull newer provider billing.
@@ -224,11 +272,17 @@ When both keys are unset, the model endpoint returns an error, the response cann
 
 | File | Role |
 | --- | --- |
-| `backend/copilot.go` | `POST /api/copilot` handler and model request |
-| `backend/w4_assistant.go` | Retrieval of stored records, citations, and grounded replies |
+| `backend/assistant.go` | `POST /api/copilot`, checking of model statements, answers without a model |
+| `backend/assistant_evidence.go` | Facts for the open record, earlier records and named records |
+| `backend/assistant_calls.go` | Call record, hourly limit, off switch, feedback, weekly use |
+| `backend/copilot.go` | Model request |
+| `backend/w4_assistant.go` | Word search over records, and the MCP reply |
+| `backend/test/assistant_eval_test.go` | Answer check |
 | `backend/cost_ai.go` | Cost analysis prompt, redaction, and proof records |
 | `backend/cost_http.go` | `/api/cost/ai-proof` and Cost configuration |
-| `shared-ui/SupportHub.tsx` | Support hub and Cost analysis assistant panel |
+| `shared-ui/SupportHub.tsx`, `AssistantAnswer.tsx`, `assistantChat.ts` | Assistant and help panel |
+| `devops-frontend/lib/assistantRecord.ts` | Reads the open record from the page address |
+| `devops-frontend/pages/assistant-settings.tsx` | Settings and weekly use |
 | `devops-frontend/components/DevOpsLayout.tsx` | Opens the assistant in Cost analysis mode |
 | `devops-frontend/lib/cost.ts` | Sends the Cost analysis question and page context |
 | `devops-frontend/components/CostAskButton.tsx` | AI buttons on Cost analysis pages |

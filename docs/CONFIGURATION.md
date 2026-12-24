@@ -76,7 +76,7 @@ The Cost analysis assistant and the grounded assistant share `POST /api/copilot`
 | `COPILOT_API_URL` | Chat completions endpoint. Default `https://api.openai.com/v1/chat/completions`. |
 | `COPILOT_MODEL` | Model name. Default `gpt-4o-mini`. |
 
-When both keys are unset, or the model request fails or exceeds 12 seconds, the reply comes from stored Change, Incident, runbook, and Cost calculation citations. Cost requests are sanitized before they are sent to the model. `GET /api/cost/ai-proof` reports redaction counts for cost-related requests. The request flow is described in [AI_ASSISTANT.md](./AI_ASSISTANT.md).
+When both keys are unset, or the model request fails or exceeds 12 seconds, the assistant shows the matching records and says that no written answer is available. DevOps managers can turn written answers off and set an hourly limit on `/assistant-settings`. Cost requests are sanitized before they are sent to the model. `GET /api/cost/ai-proof` reports redaction counts for cost-related requests. The request flow is described in [AI_ASSISTANT.md](./AI_ASSISTANT.md).
 
 ### Kubernetes cluster connections (DevOps)
 
