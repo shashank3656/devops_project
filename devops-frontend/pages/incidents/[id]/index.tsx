@@ -267,9 +267,14 @@ export default function IncidentPage() {
       placed.current = itemId;
       go();
     }
+    // Links inside the app change the hash without the browser's own event.
     window.addEventListener('hashchange', go);
-    return () => window.removeEventListener('hashchange', go);
-  }, [itemId]);
+    router.events.on('hashChangeComplete', go);
+    return () => {
+      window.removeEventListener('hashchange', go);
+      router.events.off('hashChangeComplete', go);
+    };
+  }, [itemId, router.events]);
 
   useEffect(() => {
     if (finishing) noteRef.current?.focus();

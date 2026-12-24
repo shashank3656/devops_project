@@ -89,8 +89,8 @@ export default function AssistantSettingsPage() {
         {data ? (
           <>
             <section className="portal-surface" aria-labelledby="assistant-controls">
-              <h2 id="assistant-controls" className="portal-surface__title">
-                Written answers
+              <h2 id="assistant-controls" className="portal-surface__title assistant-settings__head">
+                Settings
               </h2>
               {!data.model_ready ? <p className="alert-hint">No model key is set on the server, so nothing is sent to a model. People see the matching records instead.</p> : null}
               <form
@@ -160,8 +160,8 @@ export default function AssistantSettingsPage() {
               )}
               {data.complaints.length > 0 ? (
                 <>
-                  <h3>Why answers were not right</h3>
-                  <ul>
+                  <h3 className="assistant-settings__reasons-title">Why answers were not right</h3>
+                  <ul className="assistant-settings__reasons">
                     {data.complaints.map((item) => (
                       <li key={`${item.at}-${item.reason}`}>
                         {featureName(item.feature)}: {item.reason}

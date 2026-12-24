@@ -102,7 +102,9 @@ try {
   await step('a portal manager turns written answers off', {}, async (page, state) => {
     await page.goto(`${SITE}/assistant-settings`);
     await page.getByRole('checkbox', { name: /Written answers/ }).uncheck();
-    await page.getByLabel(/per person, per hour/).fill('0');
+    const limit = page.getByLabel(/per person, per hour/);
+    assert.ok(await limit.evaluate((box) => box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight) >= 24), 'the limit is too narrow to read');
+    await limit.fill('0');
     assert.ok(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), 'a limit of 0 was accepted');
     await page.getByLabel(/per person, per hour/).fill('12');
     await page.getByRole('button', { name: 'Save', exact: true }).click();

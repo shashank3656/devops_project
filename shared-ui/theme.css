@@ -14269,8 +14269,23 @@ html[data-theme] .ops-crumb__ask:hover {
   border-color: var(--ig-accent);
 }
 
-.assistant-settings__limit {
-  max-width: 120px;
+html[data-theme] .alert-switch input.assistant-settings__limit {
+  width: 88px;
+  height: 40px;
+}
+
+.assistant-settings__head {
+  margin: 0 0 12px;
+}
+
+.assistant-settings__reasons {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.assistant-settings__reasons-title {
+  margin: 20px 0 8px;
+  font-size: 14px;
 }
 
 @media (max-width: 900px) {
