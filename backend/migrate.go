@@ -1583,6 +1583,7 @@ func MigrateDatabase() error {
 	migrateIAMSchema()
 	migrateServiceGovernanceSchema()
 	migrateIncidentTimelineSchema()
+	migrateSimilarIncidentSchema()
 	migrateRequestInventoryLinkSchema()
 	migratePreviewExpirySchema()
 	_, _ = DB.Exec(`ALTER TABLE change_requests ALTER COLUMN status SET DEFAULT 'new'`)

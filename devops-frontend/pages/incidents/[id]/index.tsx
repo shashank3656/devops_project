@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useRef, useState } from 'react';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import IncidentRecentChanges from '../../../components/IncidentRecentChanges';
+import IncidentSimilar from '../../../components/IncidentSimilar';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import ITSMClock from '../../../components/ITSMClock';
 import { INCIDENT_LIFECYCLE_STEPS, INCIDENT_STATES, ITSM_PRIORITIES, IncidentSLA, incidentLifecycleStep, incidentNextAction, incidentStateValue, normalizeSLA, personLabel, severityToPriority } from '../../../lib/itsm';
@@ -365,6 +366,8 @@ export default function IncidentReadPage() {
                 );
               }}
             />
+
+            {['resolved', 'closed', 'cancelled'].includes(incidentStateValue(item.status)) ? null : <IncidentSimilar incidentId={item.id} />}
 
             {item.notes ? (
               <section className="portal-surface" style={{ marginTop: 16 }}>

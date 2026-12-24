@@ -2127,6 +2127,10 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		handleIncidentRecentChanges(w, r, *current)
 		return
 	}
+	if len(parts) >= 2 && strings.EqualFold(parts[1], "similar") {
+		handleSimilarIncidents(w, r, subject, *current, parts[2:])
+		return
+	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "link-change") {
 		handleIncidentLinkChange(w, r, managerID, id)
 		return

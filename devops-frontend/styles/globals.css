@@ -17429,3 +17429,15 @@ html.dark {
   .approval-review.has-selection .approval-review__list { display: none; }
   .approval-review .btn.approval-review__back { display: inline-flex; margin-bottom: 12px; }
 }
+
+/* Similar past incidents */
+.similar-incidents { margin-top: 16px; }
+.similar-incidents__item { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--ig-border); border-radius: 12px; }
+.similar-incidents__item--known { border-color: var(--ig-accent); }
+.similar-incidents__item h3 { margin: 0; font-size: 15px; }
+.similar-incidents__item p { margin: 4px 0 0; }
+.similar-incidents__why { color: var(--ig-muted); font-size: 13px; }
+.similar-incidents__item dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 20px; margin: 10px 0; }
+.similar-incidents__item dl > div:first-child { grid-column: 1 / -1; }
+.similar-incidents__item dt { color: var(--ig-muted); font-size: 12px; }
+.similar-incidents__item dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -216,7 +216,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | Method | Path | Auth | Query / body | What it does |
 | --- | --- | --- | --- | --- |
 | GET | `/api/devops/me` | devops | — | User + devops profile (`is_manager`). |
-| GET | `/api/devops/workspace` | devops | — | Attention Home: `needs_you`, `failed`, `pipeline`, `activity`. |
+| GET | `/api/devops/workspace` | devops | `project_id`, `environment` | Overview for visible projects: `needs_you`, `failed`, `pipeline`, `activity`. Each item has a `reason`, a `rank` (1 is highest) and a `due_at` when it has a deadline. `unavailable` names sources that failed to load. 404 for a project the caller cannot see. |
 | GET | `/api/devops/my-teams` | devops | — | Teams this DevOps user belongs to. |
 | POST | `/api/devops/teams/:id/members` | manager | `{ user_id }` | Add a DevOps teammate. |
 | GET | `/api/devops/users` | manager | — | DevOps users (workload filter). |
@@ -336,6 +336,8 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | GET | `/api/devops/incidents/:id` | manager | — | Incident plus `rollback`, `review`, `postmortem`, `journal`, children, SLA, and `can_update` for the caller. |
 | PATCH | `/api/devops/incidents/:id` | manager | status / owner / catalogs / conference | Update. In Progress meets response SLA; Resolved meets resolve SLA. |
 | POST | `/api/devops/incidents/:id/resolve` | write on the project | `{ note }` | Resolve. Needs an owner and a recovery note. Refused if already resolved, closed, or cancelled. |
+| GET | `/api/devops/incidents/:id/similar` | read on the project | — | Up to three past resolved incidents that match by rules, with why, recovery note, linked change and minutes to resolve, plus a `known_error` with a workaround when there is one. |
+| POST/DELETE | `/api/devops/incidents/:id/similar/:otherId/not-relevant` | write on the project | — | Hide a match from this incident for everyone, or bring it back. |
 | GET/POST | `/api/devops/incidents/:id/documents` | manager | multipart `file` | List or upload a file to the Incidents S3 bucket. Metadata only in Postgres. |
 | GET/DELETE | `/api/devops/incidents/:id/documents/:docId` | manager | — | Download or remove. Download streams from S3. |
 | GET/POST | `/api/devops/incidents/:id/journal` | manager | `{ kind, body }` | Work note (`work_note`) or customer comment (`comment`). |
