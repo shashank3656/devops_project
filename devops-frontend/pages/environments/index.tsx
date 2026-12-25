@@ -8,7 +8,7 @@ import {
   cloudAccountDetailHref,
   inventoryListHref,
 } from '../../lib/cloudCatalogLinks';
-import { FilterBar, options, portalFetch, queryString } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, options, portalFetch, queryString } from '@infragate/ui';
 import { isMonitoredEnvironment } from '../../lib/sreMonitoring';
 
 interface EnvironmentCatalogRow {
@@ -439,8 +439,21 @@ export default function EnvironmentsCatalogPage() {
         </section>
       ) : null}
           {loading ? <div className="empty-state">Loading environments...</div> : null}
-          {!loading && !projectFilter && !visibleFolders.length ? <div className="empty-state">{filtering ? 'No projects match these filters.' : 'No projects are visible for this scope.'}</div> : null}
-          {!loading && projectFilter && !currentFolder ? <div className="empty-state">No environments on this project.</div> : null}
+          {!loading && !projectFilter && !visibleFolders.length && filtering ? <NothingFound nouns="projects" onClear={clearFilters} /> : null}
+          {!loading && !projectFilter && !visibleFolders.length && !filtering && !error ? (
+            <EmptyState
+              title="No projects to show"
+              body="Environments belong to projects. Onboard a project, or choose a wider scope at the top of the page."
+              action={<Link href="/projects/new" className="btn btn-primary">Onboard a project</Link>}
+            />
+          ) : null}
+          {!loading && projectFilter && !currentFolder && !error ? (
+            <EmptyState
+              title="No environments on this project"
+              body="Environments are chosen when a project is set up. This project has none that you can see."
+              action={<Link href={`/projects/${projectFilter}`} className="btn btn-secondary">Open the project</Link>}
+            />
+          ) : null}
           {!loading && !projectFilter && visibleFolders.length ? (
             <ul className="svc-tree">
               {visibleFolders.map((folder) => (
@@ -491,7 +504,15 @@ export default function EnvironmentsCatalogPage() {
                   </li>
                 ))}
               </ul>
-            ) : <div className="empty-state">{filtering ? 'No environments match these filters.' : 'No environments on this project.'}</div>
+            ) : needle || environmentFilter || typeFilter ? (
+              <NothingFound nouns="environments" onClear={() => { setQuery(''); setEnvironmentFilter(''); setTypeFilter(''); }} />
+            ) : (
+              <EmptyState
+                title="No environments on this project"
+                body="Environments are chosen when a project is set up."
+                action={<Link href={`/projects/${projectFilter}`} className="btn btn-secondary">Open the project</Link>}
+              />
+            )
           ) : null}
         </section>
       </div>

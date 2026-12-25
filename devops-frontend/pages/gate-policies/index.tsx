@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
 import ApprovalsSectionNav from '../../components/ApprovalsSectionNav';
-import { FilterBar } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { asRecord, getString } from '../../lib/payload';
@@ -192,10 +192,15 @@ export default function GatePoliciesCatalogPage() {
             </div>
           </section>
         ) : visible.length === 0 ? (
-          <div className="portal-table-state portal-table-state--empty">
-            <h3 className="portal-table-state__title">No projects match</h3>
-            <p className="portal-table-state__copy">Onboard a project first, then come back to set its approval rules.</p>
-          </div>
+          projects.length ? (
+            <NothingFound nouns="projects" onClear={() => setQuery('')} />
+          ) : error ? null : (
+            <EmptyState
+              title="No projects yet"
+              body="Promotion rules belong to a project. Onboard one, then come back to set who must approve."
+              action={<Link href="/projects/new" className="btn btn-primary">Onboard a project</Link>}
+            />
+          )
         ) : (
           <section className="portal-surface portal-surface--table">
             <div className="table-scroll">

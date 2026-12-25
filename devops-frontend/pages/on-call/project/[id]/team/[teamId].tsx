@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useState } from 'react';
-import { FilterBar } from '@infragate/ui';
+import { EmptyState, FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../../../context/ApiUrlContext';
 import { formatLongDay, onCallRotationHref, timezoneCompactLabel, weekdayLong } from '../../../../../lib/onCallMonth';
@@ -292,10 +292,11 @@ export default function OnCallTeamUsersPage() {
           />
           {loading ? <div className="empty-state">Loading people...</div> : null}
           {!loading && !people.length ? (
-            <div className="empty-state" role="status">
-              <p>This team has no members yet. Add people before a rotation can be assigned.</p>
-              <Link href="/team" className="btn btn-primary">Add team members</Link>
-            </div>
+            <EmptyState
+              title="This team has no members yet"
+              body="Add people first. Then you can put them in a rotation."
+              action={<Link href="/team" className="btn btn-primary">Add team members</Link>}
+            />
           ) : null}
           {!loading && people.length ? (
             <form onSubmit={(event) => void save(event)}>

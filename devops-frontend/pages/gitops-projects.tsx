@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 
@@ -325,14 +326,11 @@ export default function GitOpsProjectsPage() {
             </section>
           ) : !data || data.projects.length === 0 ? (
             <section className="portal-surface">
-              <div className="portal-empty">
-                <p>No DevOps projects are available yet. A DevOps manager must create the project structure and grant environment access first.</p>
-                <div className="portal-form-actions" style={{ justifyContent: 'center', marginTop: '1rem' }}>
-                  <button type="button" className="btn btn-primary" onClick={openBuilder}>
-                    Open Project-Infra
-                  </button>
-                </div>
-              </div>
+              <EmptyState
+                title="No GitOps projects yet"
+                body="A DevOps manager creates the folder structure and gives access to its environments. The project then appears here."
+                action={<button type="button" className="btn btn-secondary" onClick={openBuilder}>Open Project-Infra</button>}
+              />
             </section>
           ) : (
             <>
@@ -532,7 +530,7 @@ export default function GitOpsProjectsPage() {
                       </div>
                       {selectedProject.recent_changes.length === 0 ? (
                         <div className="portal-empty">
-                          <p>No request history exists for this project yet.</p>
+                          <p>No requests for this project yet. A request appears here after someone raises one.</p>
                         </div>
                       ) : (
                         <div className="gitops-change-list">

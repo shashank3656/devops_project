@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { FilterBar, options } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { preferredOnCallTimezone } from '../../lib/onCallMonth';
@@ -217,7 +217,12 @@ export default function OnCallHandoversPage() {
 
         <section className="portal-surface portal-surface--table">
           {loading ? <div className="empty-state">Loading handovers…</div> : null}
-          {!loading && !visible.length ? <div className="empty-state">No matching handovers as of now. Generate a draft for the current shift boundary.</div> : null}
+          {!loading && !visible.length && (teamId || state || waiting) ? (
+            <NothingFound nouns="handovers" onClear={() => { setTeamId(''); setState(''); setWaiting(false); }} />
+          ) : null}
+          {!loading && !error && !visible.length && !teamId && !state && !waiting ? (
+            <EmptyState title="No handovers yet" body="Choose a team above, then select Generate draft. The draft uses the roster and approved covers." />
+          ) : null}
           {!loading && visible.length ? (
             <div className="table-wrap">
               <table className="templates-table">

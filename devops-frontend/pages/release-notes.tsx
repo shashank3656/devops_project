@@ -1,5 +1,7 @@
 import Head from 'next/head';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 
@@ -61,7 +63,13 @@ export default function ReleaseNotesPage() {
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
           {loading ? <div className="empty-state">Loading release notes...</div> : null}
-          {!loading && !payload?.items?.length ? <div className="empty-state">Nothing shipped in this window.</div> : null}
+          {!loading && !error && !payload?.items?.length ? (
+            <EmptyState
+              title="No finished changes in the last seven days"
+              body="A change appears here after it is implemented or closed."
+              action={<Link href="/changes" className="btn btn-secondary">Open changes</Link>}
+            />
+          ) : null}
           {payload?.items?.length ? (
             <table className="templates-table">
               <thead>

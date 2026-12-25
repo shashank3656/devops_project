@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import CalendarDateInput from '../components/CalendarDateInput';
-import { FilterBar, options } from '@infragate/ui';
+import { EmptyState, FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -570,9 +570,11 @@ export default function CredentialAuditPage() {
                     </button>
                   </div>
                 </div>
-                <div className="portal-empty">
-                  <p>No credential audit entries yet.</p>
-                </div>
+                <EmptyState
+                  title="No credential audit entries yet"
+                  body="An entry is added when a request creates a credential. The secret value is never shown."
+                  action={<Link href="/tickets" className="btn btn-secondary btn-sm">Open requests</Link>}
+                />
               </section>
             ) : (
             <section className="portal-surface portal-surface--table">

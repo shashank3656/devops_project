@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
+  EmptyState,
   BulkBar,
   DataTable,
   FreshnessIndicator,
@@ -737,9 +738,9 @@ export default function DevOpsProjectsPage() {
                 {exporting ? 'Exporting...' : 'Export CSV'}
               </button>
             </BlockedAction>
-            <button type="button" className="btn btn-primary" onClick={() => void router.push('/projects/new')}>
+            {loading || error || loadFailure || projects.length ? <button type="button" className="btn btn-primary" onClick={() => void router.push('/projects/new')}>
               Onboard project
-            </button>
+            </button> : null}
             <button
               type="button"
               className="btn btn-secondary"
@@ -945,10 +946,11 @@ export default function DevOpsProjectsPage() {
               onSelectionChange={(next) => setSelectedProjectIds(Array.from(next).map(Number))}
               onRowOpen={(project) => void router.push(`/projects/${project.id}`)}
               empty={
-                <div className="ig-table-empty">
-                  <strong>No projects onboarded yet</strong>
-                  <p>Onboard a project to make it requestable by its mapped teams.</p>
-                </div>
+                <EmptyState
+                  title="No projects yet"
+                  body="Onboard a project and choose its teams. Those teams can then raise requests for it."
+                  action={<Link href="/projects/new" className="btn btn-primary">Onboard project</Link>}
+                />
               }
             />
           )}

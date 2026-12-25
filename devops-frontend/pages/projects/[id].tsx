@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { ProjectHealthCard, formatOperationalTime, useConfirm, type ProjectHealth } from '@infragate/ui';
+import { EmptyState, ProjectHealthCard, formatOperationalTime, useConfirm, type ProjectHealth } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { asRecord, getString } from '../../lib/payload';
@@ -990,9 +990,9 @@ export default function DevOpsProjectDetailPage() {
         {loading ? (
           <div className="portal-surface"><div className="empty-state">Loading project...</div></div>
         ) : error ? (
-          <div className="portal-surface"><div className="empty-state">{error}</div></div>
+          <div className="portal-surface"><div className="alert alert-error" role="alert">{error}</div><Link href="/projects" className="btn btn-secondary">Back to projects</Link></div>
         ) : !project ? (
-          <div className="portal-surface"><div className="empty-state">Project not found.</div></div>
+          <EmptyState title="Project not found" body="It may have been removed, or your groups do not include it." action={<Link href="/projects" className="btn btn-secondary">Back to projects</Link>} />
         ) : (
           <>
             {actionError ? (
@@ -1829,7 +1829,7 @@ export default function DevOpsProjectDetailPage() {
                               Open runbook
                             </Link>
                           </div>
-                        )) : <div className="empty-state">No runbooks linked yet.</div>}
+                        )) : <div className="empty-state">No runbooks linked yet. <Link href="/runbooks/new">Add a runbook</Link></div>}
                       </div>
                     </article>
 
@@ -1851,7 +1851,11 @@ export default function DevOpsProjectDetailPage() {
                   <div className="project-detail__trend">
                     <span className="portal-surface__eyebrow">Release trend</span>
                     {releaseDashboard.release_trend.length === 0 ? (
-                      <div className="empty-state">No releases recorded for this project yet.</div>
+                      <EmptyState
+                        title="No releases recorded yet"
+                        body="Releases are counted from this project’s requests."
+                        action={<Link href={`/requests/new?project_id=${project.id}`} className="btn btn-secondary btn-sm">New request</Link>}
+                      />
                     ) : (() => {
                       const trendMax = Math.max(...releaseDashboard.release_trend.map((point) => point.count), 1);
                       return (
@@ -1910,7 +1914,11 @@ export default function DevOpsProjectDetailPage() {
                 </div>
               </div>
               {project.team_access.length === 0 ? (
-                <div className="empty-state">No portal teams are mapped yet.</div>
+                <EmptyState
+                  title="No teams can use this project yet"
+                  body="On the Projects page, use bulk team access to choose the teams and their environments."
+                  action={<Link href="/projects" className="btn btn-secondary btn-sm">Open projects</Link>}
+                />
               ) : (
                 <div style={{ overflowX: 'auto' }}>
                   <table className="templates-table">

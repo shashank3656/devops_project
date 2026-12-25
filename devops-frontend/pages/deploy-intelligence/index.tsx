@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { FilterBar, useConfirm } from '@infragate/ui';
+import { NothingFound, FilterBar, useConfirm } from '@infragate/ui';
 import DeliveryHubNav from '../../components/DeliveryHubNav';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import ScopedLink from '../../components/ScopedLink';
@@ -247,7 +247,7 @@ export default function DeployIntelligenceIndexPage() {
               <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">Connect repository</ScopedLink>
             </div>
           ) : visible.length === 0 ? (
-            <p className="delivery-empty">No repositories match this filter.</p>
+            <NothingFound nouns="repositories" onClear={() => { setQuery(''); setStateFilter('all'); }} />
           ) : (
             <div className="table-scroll">
               <table className="delivery-table">

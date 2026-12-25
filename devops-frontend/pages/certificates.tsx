@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { downloadCSV } from '../lib/csv';
@@ -264,7 +265,13 @@ export default function CertificatesPage() {
                   );
                 })}
               </ul>
-            ) : <div className="empty-state">No observations yet. Coverage stays Unknown until a check stores evidence.</div>
+            ) : (
+              <EmptyState
+                title="No checks recorded yet"
+                body="Coverage stays Unknown until a check stores evidence. Open an asset to run its first check."
+                action={<button type="button" className="btn btn-secondary btn-sm" onClick={() => setTab('certificate')}>Show certificates</button>}
+              />
+            )
           ) : null}
           {tab === 'collectors' ? (
             <>
@@ -289,15 +296,18 @@ export default function CertificatesPage() {
                     </li>
                   ))}
                 </ul>
-              ) : <div className="empty-state">No private collectors yet. Internal names stay Unknown until a collector posts evidence.</div>}
+              ) : <div className="empty-state">No private collectors yet. Enter a name above to create the first one. Internal names stay Unknown until a collector posts evidence.</div>}
             </>
           ) : null}
           {tab !== 'history' && tab !== 'collectors' && loading ? <div className="empty-state">Loading registered endpoints and domains…</div> : null}
           {tab !== 'history' && tab !== 'collectors' && !loading && !rows.length ? (
-            <div className="empty-state">
-              <p>No matching assets. Register an authorized public endpoint or domain. Hosted checks never collect private keys. Empty coverage stays Unknown.</p>
-              <Link href="/certificates/new" className="btn btn-primary btn-sm">Register asset</Link>
-            </div>
+            <EmptyState
+              title={tab === 'renewal' ? 'Nothing is in the renewal queue' : tab === 'domain' ? 'No domains registered yet' : 'No certificates registered yet'}
+              body={tab === 'renewal'
+                ? 'Only registered assets can appear here. An asset that is not registered stays Unknown.'
+                : 'Register a public endpoint or domain you are allowed to check. Checks never collect private keys. Until then, coverage stays Unknown.'}
+              action={<Link href="/certificates/new" className="btn btn-secondary btn-sm">Register asset</Link>}
+            />
           ) : null}
           {tab !== 'history' && tab !== 'collectors' && !loading && rows.length ? (
             <div className="table-wrap">

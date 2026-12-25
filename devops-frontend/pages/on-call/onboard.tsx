@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { FilterBar } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 
@@ -172,8 +172,14 @@ export default function OnboardOnCallProjectPage() {
                 </div>
               }
             />
-            {!teams.length ? <div className="empty-state">No teams are available for this sign-in.</div> : null}
-            {teams.length && !visibleTeams.length ? <div className="empty-state">No teams match this search.</div> : null}
+            {!teams.length && !error ? (
+              <EmptyState
+                title="No teams to choose from"
+                body="On-call is set up for teams, and you are not in one yet."
+                blockedHint="Ask an admin to add you to a group. Then come back to this page."
+              />
+            ) : null}
+            {teams.length && !visibleTeams.length ? <NothingFound nouns="teams" onClear={() => setQuery('')} /> : null}
             {visibleTeams.length ? (
               <ul className="svc-tree">
                 {visibleTeams.map((team) => (

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import CollectionStatus, { collectionStateFromSync } from '../components/CollectionStatus';
 import DeliveryHubNav from '../components/DeliveryHubNav';
-import { FilterBar, options } from '@infragate/ui';
+import { NothingFound, FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { assignedReviewer, formatCI, formatReviewAge, formatRisk, pipelinesHref, type DeliveryCheck, type DeliveryCISummary } from '../lib/delivery';
@@ -263,7 +263,7 @@ export default function PullRequestsPage() {
           </div>
         ) : null}
         {!loading && items.length > 0 && visible.length === 0 ? (
-          <p className="delivery-empty">No pull requests match this filter.</p>
+          <NothingFound nouns="pull requests" onClear={() => { setQuery(''); setRiskFilter('all'); setAgeFilter('all'); setRepoFilter('all'); }} />
         ) : null}
         {!loading && visible.length > 0 ? (
           <section className="delivery-panel">

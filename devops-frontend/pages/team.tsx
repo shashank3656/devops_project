@@ -2,6 +2,7 @@ import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { DEVOPS_SITE_NAME } from '../lib/site';
@@ -204,9 +205,11 @@ export default function DevOpsTeamPage() {
           </section>
         ) : teams.length === 0 ? (
           <section className="portal-surface">
-            <div className="portal-empty">
-              <p>You are not in any DevOps teams, or you cannot manage any.</p>
-            </div>
+            <EmptyState
+              title="No teams to manage"
+              body="You are not in a DevOps team, or you cannot manage one."
+              blockedHint="Ask an admin to add you to a DevOps group as its manager."
+            />
           </section>
         ) : (
           <div className="portal-team-layout">
@@ -259,7 +262,7 @@ export default function DevOpsTeamPage() {
                       </div>
                       {members.length === 0 ? (
                         <div className="portal-empty" style={{ padding: '18px 0 0', textAlign: 'left' }}>
-                          <p>No members yet.</p>
+                          <p>No members yet. Select Add member to add the first one.</p>
                         </div>
                       ) : (
                         <ul className="portal-member-list">
@@ -278,7 +281,7 @@ export default function DevOpsTeamPage() {
                     {onCallTeamId === team.id ? (
                       <div className="portal-stack">
                         <p className="portal-surface__subtitle">Choose who rotates. Each selected person covers one day, then the next person, through the end of the month.</p>
-                        {members.length === 0 ? <p>No members yet.</p> : (
+                        {members.length === 0 ? <p>No members yet. Select Add member to add the first one.</p> : (
                           <div className="catalog-editor__choice-row">
                             {members.map((member) => (
                               <label key={member.user_id} className="catalog-editor__toggle-label">

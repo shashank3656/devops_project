@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 
@@ -81,10 +82,11 @@ export default function EvidencePage() {
         {error ? <div className="alert alert-error">{error}</div> : null}
         {loading ? <div className="empty-state">Building pack…</div> : null}
         {!loading && !error && !pack ? (
-          <div className="empty-state">
-            <p>No evidence pack yet. A pack is built from changes, incidents, and onboarded branch checks for the last 30 days.</p>
-            <Link href="/changes" className="btn btn-primary btn-sm">Open changes</Link>
-          </div>
+          <EmptyState
+            title="No evidence pack yet"
+            body="A pack is built from the last 30 days of changes, incidents and required branch checks."
+            action={<Link href="/changes" className="btn btn-primary">Open changes</Link>}
+          />
         ) : null}
         {pack ? (
           <>

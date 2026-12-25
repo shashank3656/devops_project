@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
-import { FilterBar, formatOperationalTime } from '@infragate/ui';
+import Link from 'next/link';
+import { EmptyState, NothingFound, FilterBar, formatOperationalTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { recordReference } from '../lib/recordRef';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -716,9 +717,15 @@ export default function DevOpsWorkload() {
                 <p>Loading workload...</p>
               </div>
             ) : filteredWorkload.length === 0 ? (
-              <div className="portal-empty">
-                <p>{workload.length === 0 ? 'No in-progress tickets.' : 'No tickets match the selected filters.'}</p>
-              </div>
+              workload.length ? (
+                <NothingFound nouns="requests" onClear={() => { setFilterUserId(''); setFilterStatus(''); }} />
+              ) : (
+                <EmptyState
+                  title="No requests in progress"
+                  body="A request appears here after someone starts work on it."
+                  action={<Link href="/tickets" className="btn btn-secondary">Open requests</Link>}
+                />
+              )
             ) : (
               <div className="table-wrap">
                 <table>

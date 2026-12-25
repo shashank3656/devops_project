@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import {
+  EmptyState,
   BulkBar,
   ColumnChooser,
   DataTable,
@@ -863,7 +864,13 @@ export default function DevOpsTickets() {
                   onSortChange={handleSortChange}
                   rowClassName={(req) => (pendingDecisions[req.id] ? 'is-pending' : undefined)}
                   rowVersion={(req) => req.status}
-                  empty={newLook && hasActiveFilters ? <NothingFound nouns="requests" search={searchBox} fields={filterFields} onClear={clearFilters} /> :
+                  empty={newLook && hasActiveFilters ? <NothingFound nouns="requests" search={searchBox} fields={filterFields} onClear={clearFilters} /> : !hasActiveFilters ? (
+                    <EmptyState
+                      title="No requests yet"
+                      body="A request for access, a resource or a release appears here after someone raises it."
+                      action={<Link href="/requests/new" className="btn btn-secondary btn-sm">New request</Link>}
+                    />
+                  ) :
                     <div className="ig-table-empty">
                       <strong>No requests match these filters</strong>
                       <p>Clear a filter or two to bring the queue back.</p>

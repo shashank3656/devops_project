@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { asRecord, getString } from '../../../lib/payload';
@@ -202,9 +203,7 @@ export default function ViewDevOpsTemplate() {
             </>
           ) : (
             <section className="portal-surface">
-              <div className="portal-empty">
-                <p>Template details are unavailable.</p>
-              </div>
+              <EmptyState title="This template could not be shown" body="It may have been removed, or it did not load." action={<Link href="/templates" className="btn btn-secondary">Back to templates</Link>} />
             </section>
           )}
         </div>

@@ -294,6 +294,7 @@ export function NothingFound({ nouns, search, fields = [], back, onClear }: { no
           return <Button key={field.key} small onClick={() => field.onChange(noFilter(field))}>Remove {filterWords(field)}{typeof more === 'number' ? ` (shows ${more})` : ''}</Button>;
         })}
         {onClear && used.length + (search?.value ? 1 : 0) > 1 ? <Button small look="ghost" onClick={onClear}>Clear all</Button> : null}
+        {onClear && !used.length && !search?.value ? <Button small onClick={onClear}>Clear filters</Button> : null}
       </div>
     </div>
   );

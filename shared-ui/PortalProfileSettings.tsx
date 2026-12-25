@@ -494,7 +494,7 @@ export default function PortalProfileSettings({
         {apiKeysLoading ? (
           <div className="empty-state profile-page__api-state">Loading keys...</div>
         ) : apiKeys.length === 0 ? (
-          <div className="empty-state profile-page__api-state">No API keys yet.</div>
+          <div className="empty-state profile-page__api-state">No API keys yet. Enter a name above, then select Create API key.</div>
         ) : (
           <div className="table-wrap profile-page__table-wrap">
             <table>

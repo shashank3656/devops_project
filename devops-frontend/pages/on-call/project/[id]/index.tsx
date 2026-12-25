@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
-import { FilterBar } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../../context/ApiUrlContext';
 
@@ -200,7 +200,7 @@ export default function OnCallProjectTeamsPage() {
           <div className="oncall-controls">
             <label>
               Add team
-              <select className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)} disabled={loading}>
+              <select id="on-call-add-team" className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)} disabled={loading}>
                 <option value="">{loading ? 'Loading teams…' : catalog.length ? 'Select a team' : 'No teams loaded'}</option>
                 {available.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
               </select>
@@ -216,8 +216,14 @@ export default function OnCallProjectTeamsPage() {
               <p>Loading project…</p>
             </div>
           ) : null}
-          {!loading && !teams.length ? <div className="empty-state">No teams are on this project call yet.</div> : null}
-          {!loading && teams.length && !visibleTeams.length ? <div className="empty-state">No teams match this filter.</div> : null}
+          {!loading && !error && !teams.length ? (
+            <EmptyState
+              title="No teams are on call for this project yet"
+              body="Choose a team in Add team above. Then add its people and a schedule."
+              action={<button type="button" className="btn btn-secondary" onClick={() => document.getElementById('on-call-add-team')?.focus()}>Choose a team</button>}
+            />
+          ) : null}
+          {!loading && teams.length && !visibleTeams.length ? <NothingFound nouns="teams" onClear={() => { setQuery(''); setTeamFilter(''); }} /> : null}
           {!loading && visibleTeams.length ? (
             <ul className="svc-tree">
               {visibleTeams.map((team) => (

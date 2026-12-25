@@ -5,7 +5,7 @@ import AccessFilters from '../components/AccessFilters';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { sessionAuthHeaders } from '../lib/portalAccess';
-import { CopyButton, formatCalendarDate, formatOperationalTime } from '@infragate/ui';
+import { EmptyState, NothingFound, CopyButton, formatCalendarDate, formatOperationalTime } from '@infragate/ui';
 import { recordReference } from '../lib/recordRef';
 import { requestPriorityName } from '../lib/requestPriority';
 
@@ -90,7 +90,7 @@ export default function MyRequestsPage() {
               <h1>Your requests</h1>
               <p>Open a request to see who approves it next. Priority chooses the DevOps level: low is L1, medium L2, high L3, critical L4.</p>
             </div>
-            <Link href="/requests/new" className="btn btn-primary">New request</Link>
+            {loading || failed || items.length ? <Link href="/requests/new" className="btn btn-primary">New request</Link> : null}
           </header>
           <AccessFilters
             noun="request"
@@ -130,12 +130,13 @@ export default function MyRequestsPage() {
             </div>
           ) : null}
           {!loading && !failed && items.length === 0 ? (
-            <section className="ops-caught">
-              <h2>No requests yet.</h2>
-              <p>When you raise a request, it shows up here with its environment and status.</p>
-            </section>
+            <EmptyState
+              title="No requests yet"
+              body="Raise a request and it appears here with who approves it next."
+              action={<Link href="/requests/new" className="btn btn-primary">New request</Link>}
+            />
           ) : null}
-          {!loading && items.length > 0 && visible.length === 0 ? <p className="work-empty">No requests match this search.</p> : null}
+          {!loading && items.length > 0 && visible.length === 0 ? <NothingFound nouns="requests" onClear={() => { setQuery(''); setStatus('all'); setPriority('all'); }} /> : null}
           {!loading && visible.length > 0 ? (
             <div className="table-wrap">
               <table>

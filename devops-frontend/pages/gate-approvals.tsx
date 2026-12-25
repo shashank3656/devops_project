@@ -4,7 +4,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import CalendarDateInput from '../components/CalendarDateInput';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
-import { FilterBar, options, formatOperationalTime , useNewLook } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, options, formatOperationalTime , useNewLook } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -219,6 +219,15 @@ export default function GateApprovalsPage() {
   const hasActiveFilters = Boolean(
     projectId || targetEnvironment || stateFilter || approver.trim() || fromDate || toDate || expiresWithinDays
   );
+  const clearFilters = () => {
+    setProjectId('');
+    setTargetEnvironment('');
+    setStateFilter('');
+    setApprover('');
+    setFromDate('');
+    setToDate('');
+    setExpiresWithinDays('');
+  };
 
   return (
     <>
@@ -260,15 +269,7 @@ export default function GateApprovalsPage() {
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => {
-                  setProjectId('');
-                  setTargetEnvironment('');
-                  setStateFilter('');
-                  setApprover('');
-                  setFromDate('');
-                  setToDate('');
-                  setExpiresWithinDays('');
-                }}
+                onClick={clearFilters}
               >
                 Clear filters
               </button>
@@ -403,8 +404,14 @@ export default function GateApprovalsPage() {
 
             {loading ? (
               <div className="empty-state">Loading deployment gate approvals...</div>
-            ) : approvals.length === 0 ? (
-              <div className="empty-state">No gate approvals match the current filters.</div>
+            ) : approvals.length === 0 && hasActiveFilters ? (
+              <NothingFound nouns="promotion decisions" onClear={clearFilters} />
+            ) : approvals.length === 0 && !error ? (
+              <EmptyState
+                title="No promotion decisions yet"
+                body="Each approval of a promotion is listed here with who gave it and when it expires."
+                action={<Link href="/promotions" className="btn btn-secondary">Open promotions</Link>}
+              />
             ) : (
               <div className="table-wrap">
                 <table className="credential-audit-table">

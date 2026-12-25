@@ -166,7 +166,7 @@ export default function IamHomePage() {
               </thead>
               <tbody>
                 {grants === null ? <tr><td colSpan={4}>Loading grants…</td></tr> : visibleGrants.length === 0 ? (
-                  <tr><td colSpan={4}>No grants in this view.</td></tr>
+                  <tr><td colSpan={4}>No grants in this view. Access appears here after a request is approved.</td></tr>
                 ) : visibleGrants.map((item) => (
                   <tr key={item.id}>
                     <td>{item.accessNumber || item.roleName || 'Grant'}</td>
@@ -248,7 +248,7 @@ export default function IamHomePage() {
               {requests === null ? (
                 <tr><td colSpan={6}>Loading requests…</td></tr>
               ) : visible.length === 0 ? (
-                <tr><td colSpan={6}>{filtering ? 'No requests match these filters.' : 'No access requests yet.'}</td></tr>
+                <tr><td colSpan={6}>{filtering ? 'No requests match these filters.' : 'No access requests yet. Select New access request to raise the first one.'}</td></tr>
               ) : visible.map((item) => (
                 <tr key={item.id}>
                   <td>{statusLabel(item.status || '')}</td>

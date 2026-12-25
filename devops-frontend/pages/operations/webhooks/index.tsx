@@ -11,7 +11,7 @@ import {
   webhookUseLabel,
   webhookUsePath,
 } from '../../../lib/inboundWebhooks';
-import { FilterBar, PageHeader } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, PageHeader } from '@infragate/ui';
 
 const TOKEN_KEY = 'devops_token';
 const USER_KEY = 'devops_user';
@@ -191,7 +191,7 @@ export default function WebhooksPage() {
           eyebrow="Operations"
           title="Webhooks"
           subtitle="Each pipeline or monitor gets its own secret. Send that value in the X-CI-Secret header. The saved value is never shown again."
-          actions={<Link href="/operations/webhooks/new" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>Create webhook</Link>}
+          actions={loading || error || sources.length ? <Link href="/operations/webhooks/new" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>Create webhook</Link> : undefined}
         />
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
@@ -250,12 +250,15 @@ export default function WebhooksPage() {
             }
           />
           {loading ? <div className="empty-state">Loading webhooks...</div> : sources.length === 0 ? (
-            <div className="empty-state">
-              <p>No webhooks yet.</p>
-              <Link href="/operations/webhooks/new" className="btn btn-primary">Create webhook</Link>
-            </div>
+            error ? null : (
+              <EmptyState
+                title="No webhooks yet"
+                body="Create one for each pipeline or monitor. It can then open changes or incidents here."
+                action={<Link href="/operations/webhooks/new" className="btn btn-primary">Create webhook</Link>}
+              />
+            )
           ) : visible.length === 0 ? (
-            <div className="empty-state">No webhooks match this filter.</div>
+            <NothingFound nouns="webhooks" onClear={clearFilters} />
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="templates-table">

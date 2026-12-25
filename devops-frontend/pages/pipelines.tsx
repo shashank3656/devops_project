@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
-import { FilterBar, DeploymentVerificationCard, InspectorDrawer, useShownScope, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
+import { NothingFound, FilterBar, DeploymentVerificationCard, InspectorDrawer, useShownScope, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
 import CollectionStatus, { collectionStateFromSync } from '../components/CollectionStatus';
 import DeliveryHubNav from '../components/DeliveryHubNav';
 import DevOpsLayout from '../components/DevOpsLayout';
@@ -253,7 +253,7 @@ export default function PipelinesPage() {
         ) : null}
         {loading ? <p className="delivery-empty">Loading pipelines…</p> : null}
         {!loading && items.length > 0 && visible.length === 0 ? (
-          <p className="delivery-empty">No pipelines match this filter.</p>
+          <NothingFound nouns="pipelines" onClear={() => { setQuery(''); setStateFilter('all'); }} />
         ) : null}
 
         {visible.length ? (

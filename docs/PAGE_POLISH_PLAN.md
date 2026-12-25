@@ -19,7 +19,7 @@ Every page was opened in the new look, dark, 1440 px wide, with sample records, 
 | 2 | Kubernetes: first-cluster guide, tabs, count tiles, calmer labels | `/k8s` | Done |
 | 3 | Shared form styles: stars, sections, text boxes, tick boxes, button row | All forms | Done |
 | 4 | Shared empty message style, title size, spacing, cost page colours | All pages | Done |
-| 5 | Turn the plain empty messages into `EmptyState` with a first action | The pages that still use `empty-state`, `portal-empty` or `work-empty` | To do |
+| 5 | Turn the plain empty messages into `EmptyState` with a first action | The pages that still use `empty-state`, `portal-empty` or `work-empty` | Done |
 | 6 | One main button per page | See the list below | To do |
 | 7 | Shorter forms: rare fields under "More details", less help text, name and purpose first | `/changes/new`, `/incidents/new`, `/requests/new`, `/services/new`, `/cloud-accounts/new`, `/k8s/onboard/new` | To do |
 | 8 | Long multi-step forms use the same step bar and footer | `/projects/new`, `/connectivity/new`, `/k8s-failures/connect`, `/cleanup/runs/new` | To do |

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import {
+  EmptyState,
   normalizeScopeProjects,
   useWorkspaceScope,
   type ScopeProject,
@@ -632,10 +633,12 @@ export default function ConnectivityAgentsPage() {
         {!hasAgents && !loading && !(canManage && showRegister) && (
           <section className="cnet-section">
             <h2>Registered agents</h2>
-            <div className="cnet-empty">
-              <h3>No agents connected</h3>
-              <p>Connect an agent to run checks from your network. Static analysis can still be used when a provider adapter is enabled.</p>
-            </div>
+            <EmptyState
+              title="No agents connected"
+              body="An agent runs checks from inside your network. Static analysis can still be used when a provider adapter is enabled."
+              blockedHint={canManage ? undefined : 'Ask someone with operator access to register the first agent.'}
+              action={canManage ? <button type="button" className="btn btn-primary" onClick={() => setShowRegister(true)}>Register an agent</button> : undefined}
+            />
           </section>
         )}
 

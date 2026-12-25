@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { JIRA_RELATIONSHIPS, jiraHealthLabel, jiraHealthTone, type JiraConnection, type JiraFieldOwnership, type JiraRemediationRule, type JiraSpace, type JiraSyncPolicy } from '../../../lib/jira';
-import { buildPortalApiUrl, parsePortalNumericId, portalFetch } from '@infragate/ui';
+import { EmptyState, buildPortalApiUrl, parsePortalNumericId, portalFetch } from '@infragate/ui';
 
 const TOKEN_KEY = 'devops_token';
 type Screen = 'overview' | 'mappings' | 'access' | 'sync' | 'activity';
@@ -283,7 +283,7 @@ export default function JiraConnectionPage() {
   }
 
   if (!id) {
-    return <DevOpsLayout><p className="work-empty">Unknown connection.</p></DevOpsLayout>;
+    return <DevOpsLayout><EmptyState title="Jira connection not found" body="This address does not name a connection." action={<Link href="/integrations/jira" className="btn btn-secondary">Back to Jira</Link>} /></DevOpsLayout>;
   }
 
   return (

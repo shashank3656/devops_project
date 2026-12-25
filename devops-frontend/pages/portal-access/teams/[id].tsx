@@ -488,7 +488,7 @@ export default function GroupAccessPage() {
               <section className="portal-surface group-card">
                 <h2 className="access-form__title">People</h2>
                 <p className="access-hint">{groupRoleHint(team.team_type || '')} Adding, removing, and role changes save immediately.</p>
-                {members.length === 0 ? <p className="work-empty">No one is in this group yet.</p> : (
+                {members.length === 0 ? <p className="work-empty">No one is in this group yet. Choose a person below to add the first one.</p> : (
                   <ul className="access-members">
                     {members.map((member) => (
                       <li key={member.user_id}>

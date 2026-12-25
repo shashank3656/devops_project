@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { FilterBar, formatOperationalTime } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, formatOperationalTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { sessionRole } from '../components/deskClient';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -73,6 +73,8 @@ export default function MaintenancePage() {
     });
   }, [items, query, status]);
 
+  const noneYet = !loading && !error && !filtering && !items.length;
+
   return (
     <DevOpsLayout>
       <Head><title>Maintenance</title></Head>
@@ -83,7 +85,7 @@ export default function MaintenancePage() {
             <h1 className="portal-page__title">Maintenance</h1>
             <p className="portal-page__subtitle">A planned window is approved by the creator’s manager, then a DevOps manager, then an admin.</p>
           </div>
-          {canWrite ? <Link href="/maintenance/new" className="btn btn-primary">Create</Link> : null}
+          {canWrite && !noneYet ? <Link href="/maintenance/new" className="btn btn-primary">Create</Link> : null}
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
@@ -115,11 +117,14 @@ export default function MaintenancePage() {
             }
           />
           {loading ? <div className="empty-state">Loading maintenance...</div> : null}
-          {!loading && !visible.length ? (
-            <div className="empty-state">
-              <p>{filtering ? 'No maintenance matches this filter.' : 'No maintenance windows yet. A planned window is approved before it runs. It does not patch production.'}</p>
-              {!filtering && canWrite ? <Link href="/maintenance/new" className="btn btn-primary btn-sm">Create window</Link> : null}
-            </div>
+          {!loading && !visible.length && filtering ? <NothingFound nouns="windows" onClear={() => { setQuery(''); setStatus(''); }} /> : null}
+          {noneYet ? (
+            <EmptyState
+              title="No maintenance windows yet"
+              body="Plan a window and it is approved before it runs. A window does not patch production by itself."
+              blockedHint={canWrite ? undefined : 'You have view-only access. Ask a contributor to plan the first window.'}
+              action={canWrite ? <Link href="/maintenance/new" className="btn btn-primary">Create window</Link> : undefined}
+            />
           ) : null}
           {visible.length ? (
             <table className="templates-table">

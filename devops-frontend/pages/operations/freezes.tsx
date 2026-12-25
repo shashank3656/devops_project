@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { FreshnessIndicator, LoadState, buildPortalApiUrl, portalFetch, useWorkspaceScope, type LoadFailure } from '@infragate/ui';
+import { EmptyState, FreshnessIndicator, LoadState, buildPortalApiUrl, portalFetch, useWorkspaceScope, type LoadFailure } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { FALLBACK_ENVIRONMENTS, shortEnvironmentName } from '../../lib/operationalViews';
@@ -177,6 +177,8 @@ export default function DeploymentFreezesPage() {
     }
   };
 
+  const noneYet = !loading && !failure && !buckets.active.length && !buckets.upcoming.length && !buckets.past.length;
+
   const renderList = (title: string, items: FreezeRow[]) => (
     <section className="portal-surface" style={{ marginTop: 16 }}>
       <div className="portal-surface__header">
@@ -186,7 +188,7 @@ export default function DeploymentFreezesPage() {
         </div>
       </div>
       {items.length === 0 ? (
-        <p className="work-empty">No freezes in this group.</p>
+        <p className="work-empty">Nothing here now.</p>
       ) : (
         <ul className="work-list">
           {items.map((row) => (
@@ -222,7 +224,7 @@ export default function DeploymentFreezesPage() {
           <div className="portal-page__actions">
             <FreshnessIndicator updatedAt={updatedAt} live={!failure} loading={loading} onRefresh={() => void load()} label="Freezes" />
             <Link href="/changes/new" className="btn btn-secondary">Create change</Link>
-            {canScheduleFreeze() ? (
+            {canScheduleFreeze() && (!noneYet || scheduling) ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -280,9 +282,20 @@ export default function DeploymentFreezesPage() {
         {loading && !rows.length ? <p className="work-empty">Loading freezes…</p> : null}
         {!loading || rows.length ? (
           <>
-            {renderList('Active', buckets.active)}
-            {renderList('Upcoming', buckets.upcoming)}
-            {renderList('Past', buckets.past)}
+            {noneYet ? (
+              <EmptyState
+                title="No deployment freezes in this scope"
+                body="A freeze stops deployments to one environment between two times."
+                blockedHint={canScheduleFreeze() ? undefined : 'Only managers can schedule a freeze. Ask a DevOps manager if you need one.'}
+                action={canScheduleFreeze() && !scheduling ? <button type="button" className="btn btn-primary" onClick={() => setScheduling(true)}>Schedule freeze</button> : undefined}
+              />
+            ) : (
+              <>
+                {renderList('Active', buckets.active)}
+                {renderList('Upcoming', buckets.upcoming)}
+                {renderList('Past', buckets.past)}
+              </>
+            )}
           </>
         ) : null}
       </div>

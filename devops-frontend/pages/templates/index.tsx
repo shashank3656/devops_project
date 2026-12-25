@@ -121,9 +121,9 @@ export default function DevOpsTemplatesList() {
                 Browse one shared template library. Open a cloud first, then drill into its services and templates.
               </p>
             </div>
-            <Link href="/templates/new" className="btn btn-primary">
+            {loading || error || templates.length ? <Link href="/templates/new" className="btn btn-primary">
               New template
-            </Link>
+            </Link> : null}
           </div>
 
           <section className="portal-surface">
@@ -153,11 +153,13 @@ export default function DevOpsTemplatesList() {
               </div>
             </div>
           ) : templates.length === 0 ? (
-            <div className="portal-surface">
-              <div className="portal-empty">
-                <p>No templates exist yet.</p>
-              </div>
-            </div>
+            error ? null : (
+              <EmptyState
+                title="No saved templates yet"
+                body="A template fills in a request, so people do not start from an empty form."
+                action={<Link href="/templates/new" className="btn btn-primary">New template</Link>}
+              />
+            )
           ) : (
             <section className="portal-surface">
               <div className="portal-surface__header">

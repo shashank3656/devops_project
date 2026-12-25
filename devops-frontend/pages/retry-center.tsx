@@ -1,5 +1,7 @@
 import Head from 'next/head';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -142,7 +144,13 @@ export default function DevOpsRetryCenterPage() {
           {loading ? (
             <div className="empty-state">Loading failed deliveries...</div>
           ) : failures.length === 0 ? (
-            <div className="empty-state">No delivery failures recorded.</div>
+            error ? null : (
+              <EmptyState
+                title="No failed deliveries recorded"
+                body="An alert or webhook that could not be sent appears here, so you can send it again."
+                action={<Link href="/notification-settings" className="btn btn-secondary">Check notification settings</Link>}
+              />
+            )
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="templates-table">

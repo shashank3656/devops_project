@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { FilterBar } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 
@@ -49,6 +49,8 @@ export default function OnCallProjectsPage() {
   const needle = query.trim().toLowerCase();
   const visible = projects.filter((project) => !needle || `${project.name} ${project.code}`.toLowerCase().includes(needle));
 
+  const noneYet = !loading && !error && !query && !visible.length;
+
   return (
     <DevOpsLayout>
       <Head><title>On-call schedules</title></Head>
@@ -60,7 +62,7 @@ export default function OnCallProjectsPage() {
             <p className="portal-page__subtitle">Add or remove the teams on a project, then choose who rotates on each team.</p>
           </div>
           <div className="portal-page__actions">
-            <Link href="/on-call/onboard" className="btn btn-primary">Onboard project</Link>
+            {noneYet ? null : <Link href="/on-call/onboard" className="btn btn-primary">Onboard project</Link>}
             <Link href="/on-call" className="btn btn-secondary">Back to on-call</Link>
           </div>
         </div>
@@ -85,7 +87,14 @@ export default function OnCallProjectsPage() {
             }
           />
           {loading ? <div className="empty-state">Loading projects...</div> : null}
-          {!loading && !visible.length ? <div className="empty-state">{query ? 'No projects match this search.' : 'No projects are visible for this scope.'}</div> : null}
+          {!loading && !visible.length && query ? <NothingFound nouns="projects" onClear={() => setQuery('')} /> : null}
+          {noneYet ? (
+            <EmptyState
+              title="No on-call projects to show"
+              body="Choose a project and the teams that answer for it. Then add people and a schedule."
+              action={<Link href="/on-call/onboard" className="btn btn-primary">Onboard project</Link>}
+            />
+          ) : null}
           {!loading && visible.length ? (
             <ul className="svc-tree">
               {visible.map((project) => (

@@ -10,7 +10,7 @@ import { CHANGE_DRAFT_KEY } from '../../lib/returnPath';
 import { ITSM_PRIORITIES } from '../../lib/itsm';
 import { asRecord, getString } from '../../lib/payload';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
-import { buildPortalApiUrl, portalFetch, readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
+import { EmptyState, buildPortalApiUrl, portalFetch, readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
 import { expireSession } from '../../lib/sessionExpiry';
 import { focusField } from '../../lib/focusField';
 import { saveSubmissionResult } from '../../lib/submissionResult';
@@ -581,11 +581,11 @@ export default function NewChangeRequestPage() {
           ) : (
             <form onSubmit={(event) => void submit(event)}>
               {!services.length ? (
-                <div className="empty-state">
-                  Add a service first. The service dropdown is filled from the Service inventory.
-                  {' '}
-                  <ScopedLink href="/services/new">Create a service</ScopedLink>
-                </div>
+                <EmptyState
+                  title="Add a service first"
+                  body="A change is always for one service, and there are none to choose here yet."
+                  action={<ScopedLink href="/services/new" className="btn btn-secondary btn-sm">Add a service</ScopedLink>}
+                />
               ) : null}
               <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
               <fieldset className="form-section">

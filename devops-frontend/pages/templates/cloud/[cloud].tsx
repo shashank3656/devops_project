@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
-import { FilterBar, options, useConfirm } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, options, useConfirm } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { asRecord, getString } from '../../../lib/payload';
@@ -179,9 +179,9 @@ export default function DevOpsTemplateCloudPage() {
               <Link href="/templates" className="btn btn-secondary">
                 Back to clouds
               </Link>
-              <Link href="/templates/new" className="btn btn-primary">
+              {loading || error || selectedCloud ? <Link href="/templates/new" className="btn btn-primary">
                 New template
-              </Link>
+              </Link> : null}
             </div>
           </div>
 
@@ -198,11 +198,13 @@ export default function DevOpsTemplateCloudPage() {
               </div>
             </div>
           ) : !selectedCloud ? (
-            <div className="portal-surface">
-              <div className="portal-empty">
-                <p>No templates are available for this cloud.</p>
-              </div>
-            </div>
+            error ? null : (
+              <EmptyState
+                title="No templates for this cloud yet"
+                body="Add the first one, or go back and choose another cloud."
+                action={<Link href="/templates/new" className="btn btn-primary">New template</Link>}
+              />
+            )
           ) : (
             <section className="portal-surface">
               <div className="portal-surface__header">
@@ -354,9 +356,7 @@ export default function DevOpsTemplateCloudPage() {
                     {visibleRows.length === 0 ? (
                       <tr>
                         <td colSpan={7}>
-                          <div className="portal-empty">
-                            <p>No templates match the current filters.</p>
-                          </div>
+                          <NothingFound nouns="templates" onClear={() => { setSearch(''); setServiceFilter(''); setEnvironmentFilter(''); setStatusFilter(''); }} />
                         </td>
                       </tr>
                     ) : null}

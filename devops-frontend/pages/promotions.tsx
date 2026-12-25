@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { formatOperationalTime, useConfirm } from '@infragate/ui';
+import { EmptyState, NothingFound, formatOperationalTime, useConfirm } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { confirmGuardedDay2Action, notifyDay2ActionComplete } from '../lib/guardedDay2Action';
@@ -661,9 +661,13 @@ export default function DevOpsPromotionsPage() {
           {loading ? (
             <div className="empty-state">Loading promotion candidates...</div>
           ) : filteredItems.length === 0 ? (
-            <div className="empty-state">
-              {hasActiveFilters ? 'No promotion candidates match the current filters.' : 'No promotable requests available.'}
-            </div>
+            hasActiveFilters ? <NothingFound nouns="promotions" onClear={() => void router.push('/promotions')} /> : error ? null : (
+              <EmptyState
+                title="Nothing is ready to promote"
+                body="A request appears here when it can move to its next environment."
+                action={<Link href="/tickets" className="btn btn-secondary">Open requests</Link>}
+              />
+            )
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table className="templates-table">

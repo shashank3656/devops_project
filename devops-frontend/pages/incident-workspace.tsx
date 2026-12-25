@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FilterBar, options, StatusBadge, formatOperationalTime } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, options, StatusBadge, formatOperationalTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { incidentAddress } from '../lib/incidentEdit';
@@ -164,7 +164,21 @@ export default function IncidentReviewsPage() {
             }
           />
           {loading && !workspace ? <p className="work-empty">Loading incident reviews…</p> : null}
-          {workspace && !rows.length ? <p className="work-empty">No incidents match these filters.</p> : null}
+          {workspace && !rows.length && (project || status) ? (
+            <NothingFound nouns="incidents" onClear={() => {
+              const query = { ...router.query };
+              delete query.project_id;
+              delete query.status;
+              void router.replace({ pathname: '/incident-workspace', query }, undefined, { shallow: true });
+            }} />
+          ) : null}
+          {workspace && !rows.length && !project && !status ? (
+            <EmptyState
+              title="No incidents to review"
+              body="An incident appears here after someone reports it. Its review starts from there."
+              action={<Link href="/incidents" className="btn btn-secondary">Open incidents</Link>}
+            />
+          ) : null}
           <ul className="incident-list">
             {rows.map((row) => (
               <li key={row.id}>

@@ -1,6 +1,6 @@
 import Head from 'next/head';
 import { useCallback, useEffect, useState } from 'react';
-import { buildPortalApiUrl, formatCalendarDate, LoadState, portalFetch, type LoadFailure } from '@infragate/ui';
+import { EmptyState, buildPortalApiUrl, formatCalendarDate, LoadState, portalFetch, type LoadFailure } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { answerTime, featureName, usefulShare, type AssistantWeek } from '../lib/assistantUsage';
@@ -136,7 +136,7 @@ export default function AssistantSettingsPage() {
               </h2>
               <p className="portal-surface__subtitle">The last 8 weeks. Questions and answers are not stored. Written summaries are kept without people’s names, so they can be shown again.</p>
               {data.weeks.length === 0 ? (
-                <p className="empty-state">No questions have been asked yet.</p>
+                <EmptyState title="No questions have been asked yet" body="Open Ask OpsTrellis on any page and ask one. The weekly counts appear here after that." />
               ) : (
                 <div className="ig-table-wrap" tabIndex={0} role="region" aria-labelledby="assistant-usage">
                   <table className="ig-table">

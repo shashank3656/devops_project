@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { InspectorDrawer, useWorkspaceScope } from '@infragate/ui';
+import { EmptyState, NothingFound, InspectorDrawer, useWorkspaceScope } from '@infragate/ui';
 import CollectionStatus, { collectionStateLabel, type CollectionState } from '../../components/CollectionStatus';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -249,10 +249,14 @@ export default function IntegrationHealthPage() {
 
         {loading ? <div className="empty-state">Loading integration health...</div> : null}
         {!loading && !families.length && !error ? (
-          <div className="empty-state">No connector families are included for your group.</div>
+          <EmptyState
+            title="No connectors to show"
+            body="Your group does not include any connectors in this scope."
+            blockedHint="Ask an admin to give your group access to the connectors you need."
+          />
         ) : null}
         {!loading && families.length && !visibleFamilies.length ? (
-          <div className="empty-state">No connectors match this status. Click the tile again to show every connector.</div>
+          <NothingFound nouns="connectors" onClear={() => setStateFilter('')} />
         ) : null}
 
         {!loading ? visibleFamilies.map((family) => {
