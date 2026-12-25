@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"log"
-	"net/http"
 	"strconv"
 	"strings"
 )
@@ -23,9 +22,9 @@ func sendSlackNotificationToWebhook(webhookURL, text string, blocks []map[string
 		log.Printf("[Slack] marshal: %v", err)
 		return
 	}
-	resp, err := http.Post(strings.TrimSpace(webhookURL), "application/json", bytes.NewReader(body))
+	resp, err := webhookClient.Post(strings.TrimSpace(webhookURL), "application/json", bytes.NewReader(body))
 	if err != nil {
-		log.Printf("[Slack] POST failed: %v", err)
+		log.Printf("[Slack] POST failed: %v", withoutAddress(err))
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()

@@ -31,11 +31,11 @@ func migrateEnvironmentCatalogSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS env_type VARCHAR(32) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_region VARCHAR(80) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_cluster_name VARCHAR(160) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS owners_json TEXT NOT NULL DEFAULT '[]'`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS cloud_account_id INTEGER REFERENCES cloud_accounts(id) ON DELETE SET NULL`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS env_type VARCHAR(32) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_region VARCHAR(80) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_cluster_name VARCHAR(160) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS owners_json TEXT NOT NULL DEFAULT '[]'`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS cloud_account_id INTEGER REFERENCES cloud_accounts(id) ON DELETE SET NULL`)
 }
 
 func devopsEnvironmentCatalogHandler(w http.ResponseWriter, r *http.Request) {

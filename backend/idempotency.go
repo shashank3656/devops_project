@@ -15,7 +15,7 @@ func migrateAPIIdempotencySchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS api_idempotency (
 			id SERIAL PRIMARY KEY,
 			user_id INTEGER NOT NULL,

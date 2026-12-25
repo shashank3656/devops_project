@@ -1341,7 +1341,8 @@ func setRoleHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
 	}
-	if _, ok := requireAdmin(w, r); !ok {
+	actorID, ok := requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	// Parse user ID from path: /api/users/123/role
@@ -1364,7 +1365,7 @@ func setRoleHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "role required (viewer, contributor, admin)", err)
 		return
 	}
-	if err := UpdateUserRole(targetID, body.Role); err != nil {
+	if err := recordedAccessChange(auditActor(actorID), "user_role_update", "user", strconv.Itoa(targetID), "role="+body.Role, func() error { return UpdateUserRole(targetID, body.Role) }); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
 		return
 	}
@@ -1390,7 +1391,8 @@ func setVerifiedHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
 	}
-	if _, ok := requireAdmin(w, r); !ok {
+	actorID, ok := requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/users/")
@@ -1405,7 +1407,7 @@ func setVerifiedHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid user id", nil)
 		return
 	}
-	if err := SetUserVerified(targetID); err != nil {
+	if err := recordedAccessChange(auditActor(actorID), "user_verify", "user", strconv.Itoa(targetID), "", func() error { return SetUserVerified(targetID) }); err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to set verified", nil)
 		return
 	}

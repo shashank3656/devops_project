@@ -185,7 +185,19 @@ func authorizeJob(subject authzSubject, job durableJob) error {
 	return nil
 }
 
-func claimJob(subject authzSubject, id int, owner string, now time.Time) (jobView, error) {
+// jobChangesLock lets one claim or result change jobs at a time, so two workers never get the same job.
+const jobChangesLock = "durable jobs"
+
+func claimJob(subject authzSubject, id int, owner string, now time.Time) (view jobView, err error) {
+	err = withDatabaseLock(jobChangesLock, func() error {
+		var changeErr error
+		view, changeErr = claimJobUnlocked(subject, id, owner, now)
+		return changeErr
+	})
+	return view, err
+}
+
+func claimJobUnlocked(subject authzSubject, id int, owner string, now time.Time) (jobView, error) {
 	current, err := loadDurableJob(id)
 	if err != nil {
 		return jobView{}, err
@@ -217,7 +229,16 @@ func claimJob(subject authzSubject, id int, owner string, now time.Time) (jobVie
 	return next.Public(true), nil
 }
 
-func failJob(subject authzSubject, id int, token, reason string, now time.Time) (jobView, error) {
+func failJob(subject authzSubject, id int, token, reason string, now time.Time) (view jobView, err error) {
+	err = withDatabaseLock(jobChangesLock, func() error {
+		var changeErr error
+		view, changeErr = failJobUnlocked(subject, id, token, reason, now)
+		return changeErr
+	})
+	return view, err
+}
+
+func failJobUnlocked(subject authzSubject, id int, token, reason string, now time.Time) (jobView, error) {
 	current, err := loadDurableJob(id)
 	if err != nil {
 		return jobView{}, err
@@ -235,7 +256,16 @@ func failJob(subject authzSubject, id int, token, reason string, now time.Time) 
 	return next.Public(false), nil
 }
 
-func completeJob(subject authzSubject, id int, token string, now time.Time) (jobView, error) {
+func completeJob(subject authzSubject, id int, token string, now time.Time) (view jobView, err error) {
+	err = withDatabaseLock(jobChangesLock, func() error {
+		var changeErr error
+		view, changeErr = completeJobUnlocked(subject, id, token, now)
+		return changeErr
+	})
+	return view, err
+}
+
+func completeJobUnlocked(subject authzSubject, id int, token string, now time.Time) (jobView, error) {
 	current, err := loadDurableJob(id)
 	if err != nil {
 		return jobView{}, err
@@ -368,7 +398,7 @@ func migrateJobSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jobs (
 			id SERIAL PRIMARY KEY,
 			record_id INTEGER NOT NULL UNIQUE REFERENCES outbox_records(id) ON DELETE CASCADE,
@@ -386,7 +416,7 @@ func migrateJobSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS job_attempts (
 			id SERIAL PRIMARY KEY,
 			job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
@@ -397,7 +427,7 @@ func migrateJobSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jobs_project_state ON jobs(project_id, state)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jobs_project_state ON jobs(project_id, state)`)
 }
 
 func loadDurableJobFromDB(id int) (durableJob, error) {

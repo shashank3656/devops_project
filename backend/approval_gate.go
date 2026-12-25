@@ -347,7 +347,7 @@ func migrateApprovalSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS approval_subjects (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -363,7 +363,7 @@ func migrateApprovalSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS promotion_executions (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -371,7 +371,7 @@ func migrateApprovalSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS promotion_exceptions (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

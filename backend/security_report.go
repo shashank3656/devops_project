@@ -166,7 +166,7 @@ func migrateSecurityReportSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS security_reports (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -182,7 +182,7 @@ func migrateSecurityReportSchema() {
 			UNIQUE (connection_id, repository, commit_sha, adapter_version)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS security_report_findings (
 			id SERIAL PRIMARY KEY,
 			report_id INTEGER NOT NULL,

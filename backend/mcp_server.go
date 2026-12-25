@@ -408,16 +408,14 @@ func lookupIncidentForMCP(id int, number string) (*requestIncident, error) {
 	if number == "" {
 		return nil, fmt.Errorf("id or incident_number is required")
 	}
-	items, err := listRequestIncidents("")
-	if err != nil {
-		return nil, err
+	if id, err := strconv.Atoi(number); err == nil {
+		return getRequestIncidentByID(id)
 	}
-	for i := range items {
-		if strings.EqualFold(items[i].IncidentNumber, number) || strconv.Itoa(items[i].ID) == number {
-			return &items[i], nil
-		}
+	item, err := findIncidentByNumber(number)
+	if err == nil && item == nil {
+		err = fmt.Errorf("incident not found")
 	}
-	return nil, fmt.Errorf("incident not found")
+	return item, err
 }
 
 func marshalMCP(value any) (string, error) {

@@ -324,7 +324,7 @@ func migrateChangeSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS lifecycle_changes (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

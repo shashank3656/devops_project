@@ -101,16 +101,11 @@ func resolveLinkedIncidentID(id int, number string) int {
 	if trimmed == "" {
 		return 0
 	}
-	items, err := listRequestIncidents("")
-	if err != nil {
+	item, err := findIncidentByNumber(trimmed)
+	if err != nil || item == nil {
 		return 0
 	}
-	for _, item := range items {
-		if strings.EqualFold(item.IncidentNumber, trimmed) {
-			return item.ID
-		}
-	}
-	return 0
+	return item.ID
 }
 
 func userCanAuthorizeChange(userID int) bool {
@@ -290,17 +285,11 @@ func changeBriefFromChangeRequest(item changeRequestRecord) *deployIntelChangeBr
 }
 
 func listIncidentsForChange(id int) []requestIncident {
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`i.suspected_change_id = $1`, id)
 	if err != nil {
 		return nil
 	}
-	out := []requestIncident{}
-	for _, item := range items {
-		if item.SuspectedChangeID != nil && *item.SuspectedChangeID == id {
-			out = append(out, item)
-		}
-	}
-	return out
+	return items
 }
 
 func formatProblemNumber(id int) string {

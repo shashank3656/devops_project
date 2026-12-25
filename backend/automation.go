@@ -251,7 +251,7 @@ func migrateAutomationSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS automation_rules (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -263,7 +263,7 @@ func migrateAutomationSchema() {
 			UNIQUE (project_id, environment, trigger_name, action_name, version)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS automation_runs (
 			id SERIAL PRIMARY KEY,
 			rule_id INTEGER NOT NULL,
@@ -280,7 +280,7 @@ func migrateAutomationSchema() {
 			UNIQUE (project_id, environment, execution_key)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS automation_notifications (
 			id SERIAL PRIMARY KEY,
 			run_id INTEGER NOT NULL,

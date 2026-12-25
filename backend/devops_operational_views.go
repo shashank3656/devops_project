@@ -972,7 +972,7 @@ func buildOpsCommandCenterPayload(projectID int) (*opsCommandCenterPayload, erro
 		payload.AttentionPromotions = payload.AttentionPromotions[:8]
 	}
 
-	incidents, err := listRequestIncidents("")
+	incidents, err := findIncidents(`LOWER(TRIM(COALESCE(i.status, ''))) <> 'resolved' AND ($1 = 0 OR i.project_id = $1)`, max(projectID, 0))
 	if err != nil {
 		return nil, err
 	}

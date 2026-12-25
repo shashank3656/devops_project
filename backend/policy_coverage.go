@@ -249,7 +249,7 @@ func migrateCoverageSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS native_findings (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -265,7 +265,7 @@ func migrateCoverageSchema() {
 			UNIQUE (project_id, source, source_finding_id)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS coverage_gaps (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

@@ -15,8 +15,8 @@ func migrateCostAccessSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`ALTER TABLE project_team_access ADD COLUMN IF NOT EXISTS cost_access TEXT NOT NULL DEFAULT 'operate'`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE project_team_access ADD COLUMN IF NOT EXISTS cost_access TEXT NOT NULL DEFAULT 'operate'`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_ai_proofs (
 			id SERIAL PRIMARY KEY,
 			user_id INTEGER NOT NULL DEFAULT 0,
@@ -28,7 +28,7 @@ func migrateCostAccessSchema() {
 			cost_path BOOLEAN NOT NULL DEFAULT FALSE
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_ai_proofs_user ON cost_ai_proofs(user_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_ai_proofs_user ON cost_ai_proofs(user_id, created_at DESC)`)
 }
 
 func normalizeCostAccess(value string) string {
@@ -196,7 +196,7 @@ func adminTeamCostAccessHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 		return
 	}
-	if err := saveTeamCostAccess(id, body.Projects); err != nil {
+	if err := recordedAccessChange(&adminID, "team_cost_access", "team", strconv.Itoa(id), team.Name, func() error { return saveTeamCostAccess(id, body.Projects) }); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAPIError(w, r, http.StatusBadRequest, "That project was not found.", nil)
 			return
@@ -204,7 +204,6 @@ func adminTeamCostAccessHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "Cost access could not be saved", err)
 		return
 	}
-	AppendAuditLog(&adminID, "team_cost_access", "team", strconv.Itoa(id), team.Name)
 	payload, loadErr := loadTeamCostAccessPayload(id)
 	if loadErr != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Cost access could not be loaded", loadErr)

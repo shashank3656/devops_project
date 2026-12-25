@@ -132,7 +132,7 @@ func syncSLOBudgetFreezes() {
 }
 
 func emergencyIncidentBypassesFreeze(projectID *int, service, environment string) bool {
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`NOT (` + incidentIsClosedSQL + `)`)
 	if err != nil {
 		return false
 	}

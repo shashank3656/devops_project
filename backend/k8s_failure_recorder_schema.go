@@ -175,7 +175,7 @@ func migrateK8sFailureRecorderSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS k8s_failure_collectors (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -197,12 +197,12 @@ func migrateK8sFailureRecorderSchema() {
 			UNIQUE (project_id, cluster_uid)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_project ON k8s_failure_collectors(project_id)`)
-	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS owner_team_id INTEGER`)
-	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS namespace_mappings_json TEXT NOT NULL DEFAULT '[]'`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_owner_team ON k8s_failure_collectors(owner_team_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_project ON k8s_failure_collectors(project_id)`)
+	tableChange(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS owner_team_id INTEGER`)
+	tableChange(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS namespace_mappings_json TEXT NOT NULL DEFAULT '[]'`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_owner_team ON k8s_failure_collectors(owner_team_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS k8s_failure_records (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -238,11 +238,11 @@ func migrateK8sFailureRecorderSchema() {
 			UNIQUE (project_id, cluster_uid, namespace, pod_uid, container_name, execution_key)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_records_project_time ON k8s_failure_records(project_id, occurred_at DESC)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_records_workload ON k8s_failure_records(project_id, workload)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_records_completeness ON k8s_failure_records(completeness)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_records_project_time ON k8s_failure_records(project_id, occurred_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_records_workload ON k8s_failure_records(project_id, workload)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_records_completeness ON k8s_failure_records(completeness)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS k8s_failure_evidence (
 			id SERIAL PRIMARY KEY,
 			failure_id INTEGER NOT NULL,
@@ -257,9 +257,9 @@ func migrateK8sFailureRecorderSchema() {
 			UNIQUE (failure_id, kind, checksum)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_evidence_failure ON k8s_failure_evidence(failure_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_evidence_failure ON k8s_failure_evidence(failure_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS k8s_failure_correlations (
 			id SERIAL PRIMARY KEY,
 			failure_id INTEGER NOT NULL,
@@ -272,9 +272,9 @@ func migrateK8sFailureRecorderSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_correlations_failure ON k8s_failure_correlations(failure_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_correlations_failure ON k8s_failure_correlations(failure_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS k8s_failure_incident_links (
 			id SERIAL PRIMARY KEY,
 			failure_id INTEGER NOT NULL,
@@ -285,9 +285,9 @@ func migrateK8sFailureRecorderSchema() {
 			UNIQUE (failure_id, internal_incident_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_incident_links_failure ON k8s_failure_incident_links(failure_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_incident_links_failure ON k8s_failure_incident_links(failure_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS k8s_failure_activity (
 			id SERIAL PRIMARY KEY,
 			failure_id INTEGER NOT NULL,
@@ -297,11 +297,11 @@ func migrateK8sFailureRecorderSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_activity_failure ON k8s_failure_activity(failure_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_activity_failure ON k8s_failure_activity(failure_id)`)
 
-	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS token_hash TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS checkpoint_rv TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS spool_drops INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS last_retention_at TIMESTAMP`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_token ON k8s_failure_collectors(token_hash)`)
+	tableChange(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS token_hash TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS checkpoint_rv TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS spool_drops INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE k8s_failure_collectors ADD COLUMN IF NOT EXISTS last_retention_at TIMESTAMP`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_k8s_failure_collectors_token ON k8s_failure_collectors(token_hash)`)
 }

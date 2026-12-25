@@ -38,14 +38,14 @@ func migrateOncallDutySchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS project_oncall (
 			project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
 			enabled BOOLEAN NOT NULL DEFAULT FALSE,
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_roster (
 			team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
 			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -53,15 +53,15 @@ func migrateOncallDutySchema() {
 			PRIMARY KEY (team_id, user_id)
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE project_oncall ADD COLUMN IF NOT EXISTS teams_set BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE project_oncall ADD COLUMN IF NOT EXISTS teams_set BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS project_oncall_teams (
 			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 			team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
 			PRIMARY KEY (project_id, team_id)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_cover_requests (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -73,9 +73,9 @@ func migrateOncallDutySchema() {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE oncall_cover_requests ADD COLUMN IF NOT EXISTS cover_end_date DATE`)
-	_, _ = DB.Exec(`UPDATE oncall_cover_requests SET cover_end_date = cover_date WHERE cover_end_date IS NULL`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE oncall_cover_requests ADD COLUMN IF NOT EXISTS cover_end_date DATE`)
+	tableChange(`UPDATE oncall_cover_requests SET cover_end_date = cover_date WHERE cover_end_date IS NULL`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_team_settings (
 			team_id INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
 			timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',

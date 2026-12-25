@@ -37,6 +37,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/cost/kubernetes': 'Kubernetes cost',
   '/cost/configuration': 'Data sources',
   '/operations/webhooks': 'Webhooks',
+  '/operations/webhooks/outgoing': 'Outgoing webhooks',
   '/operations/freezes': 'Deployment freezes',
   '/integrations': 'Integration health',
   '/integrations/jira': 'Jira',

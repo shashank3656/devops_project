@@ -15,14 +15,14 @@ func migrateExternalStatusPhase23Schema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_channels JSONB NOT NULL DEFAULT '["in_app"]'::jsonb`)
-	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_digest BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_maintenance BOOLEAN NOT NULL DEFAULT TRUE`)
-	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS recipients_text TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_at TIMESTAMP`)
-	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_by INTEGER REFERENCES users(id) ON DELETE SET NULL`)
-	_, _ = DB.Exec(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_by_name TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_channels JSONB NOT NULL DEFAULT '["in_app"]'::jsonb`)
+	tableChange(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_digest BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS notify_maintenance BOOLEAN NOT NULL DEFAULT TRUE`)
+	tableChange(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS recipients_text TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_at TIMESTAMP`)
+	tableChange(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_by INTEGER REFERENCES users(id) ON DELETE SET NULL`)
+	tableChange(`ALTER TABLE external_status_subscriptions ADD COLUMN IF NOT EXISTS paused_by_name TEXT NOT NULL DEFAULT ''`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_incident_links (
 			id SERIAL PRIMARY KEY,
 			external_incident_id INTEGER NOT NULL REFERENCES external_status_incidents(id) ON DELETE CASCADE,
@@ -33,9 +33,9 @@ func migrateExternalStatusPhase23Schema() {
 			UNIQUE(external_incident_id, internal_incident_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_incident_links_external ON external_status_incident_links(external_incident_id)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_incident_links_internal ON external_status_incident_links(internal_incident_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_incident_links_external ON external_status_incident_links(external_incident_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_incident_links_internal ON external_status_incident_links(internal_incident_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_activity (
 			id SERIAL PRIMARY KEY,
 			external_incident_id INTEGER REFERENCES external_status_incidents(id) ON DELETE CASCADE,
@@ -46,7 +46,7 @@ func migrateExternalStatusPhase23Schema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_activity_incident ON external_status_activity(external_incident_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_activity_incident ON external_status_activity(external_incident_id)`)
 }
 
 func serveExternalStatusPhase23Routes(w http.ResponseWriter, r *http.Request, userID int, rest string) bool {

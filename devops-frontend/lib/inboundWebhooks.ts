@@ -5,6 +5,7 @@ export const WEBHOOK_USES = [
   { id: 'alertmanager', label: 'Alertmanager', path: '/api/webhooks/alerts', hint: 'Prometheus Alertmanager.' },
   { id: 'generic_log', label: 'Logs', path: '/api/webhooks/alerts', hint: 'A log tool that posts when it finds a problem.' },
   { id: 'zenduty', label: 'Zenduty', path: '/api/webhooks/zenduty', hint: 'Incidents raised in Zenduty.' },
+  { id: 'status', label: 'Outside status', path: '/api/devops/external-status/ingress/aws-health', hint: 'Health events from AWS or Azure.' },
 ] as const;
 
 export type WebhookUse = (typeof WEBHOOK_USES)[number]['id'];
@@ -27,7 +28,10 @@ export function webhookAddresses(kind: string): { path: string; use: string }[] 
   const found: { path: string; use: string }[] = [];
   webhookUses(kind).forEach((use) => {
     const path = WEBHOOK_USES.find((item) => item.id === use)?.path || '/api/webhooks/alerts';
-    if (!found.some((item) => item.path === path)) found.push({ path, use });
+    const paths = use === 'status' ? [path, '/api/devops/external-status/ingress/azure-service-health'] : [path];
+    paths.forEach((item) => {
+      if (!found.some((entry) => entry.path === item)) found.push({ path: item, use });
+    });
   });
   return found;
 }
@@ -35,6 +39,7 @@ export function webhookAddresses(kind: string): { path: string; use: string }[] 
 export function webhookSample(kind: string) {
   if (kind === 'change') return WEBHOOK_CHANGE_SAMPLE;
   if (kind === 'zenduty') return WEBHOOK_ZENDUTY_SAMPLE;
+  if (kind === 'status') return '';
   return WEBHOOK_INCIDENT_SAMPLE;
 }
 

@@ -4,7 +4,7 @@ func migrateOncallHandoverSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_handovers (
 			id SERIAL PRIMARY KEY,
 			team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
@@ -34,9 +34,9 @@ func migrateOncallHandoverSchema() {
 			UNIQUE (team_id, shift_end_at)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_oncall_handovers_state ON oncall_handovers(state, shift_end_at)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_oncall_handovers_incoming ON oncall_handovers(incoming_user_id, state)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_oncall_handovers_state ON oncall_handovers(state, shift_end_at)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_oncall_handovers_incoming ON oncall_handovers(incoming_user_id, state)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_handover_revisions (
 			id SERIAL PRIMARY KEY,
 			handover_id INTEGER NOT NULL REFERENCES oncall_handovers(id) ON DELETE CASCADE,
@@ -50,7 +50,7 @@ func migrateOncallHandoverSchema() {
 			UNIQUE (handover_id, revision)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_handover_items (
 			id SERIAL PRIMARY KEY,
 			handover_id INTEGER NOT NULL REFERENCES oncall_handovers(id) ON DELETE CASCADE,
@@ -69,8 +69,8 @@ func migrateOncallHandoverSchema() {
 			collected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_oncall_handover_items_handover ON oncall_handover_items(handover_id, section)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_oncall_handover_items_handover ON oncall_handover_items(handover_id, section)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_handover_actions (
 			id SERIAL PRIMARY KEY,
 			handover_id INTEGER NOT NULL REFERENCES oncall_handovers(id) ON DELETE CASCADE,
@@ -87,8 +87,8 @@ func migrateOncallHandoverSchema() {
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_oncall_handover_actions_status ON oncall_handover_actions(handover_id, status)`)
-	_, _ = DB.Exec(`ALTER TABLE ops_notification_settings ADD COLUMN IF NOT EXISTS notify_handovers BOOLEAN NOT NULL DEFAULT TRUE`)
-	_, _ = DB.Exec(`ALTER TABLE oncall_handovers ADD COLUMN IF NOT EXISTS incidents_reassigned INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE oncall_handovers ADD COLUMN IF NOT EXISTS incident_reassign_note TEXT NOT NULL DEFAULT ''`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_oncall_handover_actions_status ON oncall_handover_actions(handover_id, status)`)
+	tableChange(`ALTER TABLE ops_notification_settings ADD COLUMN IF NOT EXISTS notify_handovers BOOLEAN NOT NULL DEFAULT TRUE`)
+	tableChange(`ALTER TABLE oncall_handovers ADD COLUMN IF NOT EXISTS incidents_reassigned INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE oncall_handovers ADD COLUMN IF NOT EXISTS incident_reassign_note TEXT NOT NULL DEFAULT ''`)
 }

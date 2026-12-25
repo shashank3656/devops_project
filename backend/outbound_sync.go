@@ -176,7 +176,7 @@ func migrateOutboundSyncSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS outbound_sync_gates (
 			project_id INTEGER NOT NULL,
 			environment TEXT NOT NULL,
@@ -184,7 +184,7 @@ func migrateOutboundSyncSchema() {
 			PRIMARY KEY (project_id, environment)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS outbound_sync_attempts (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

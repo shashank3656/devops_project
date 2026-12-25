@@ -15,3 +15,10 @@ test('each address is listed once, however many uses share it', () => {
     { path: '/api/webhooks/zenduty', use: 'zenduty' },
   ]);
 });
+
+test('outside status has one address for each cloud', () => {
+  assert.deepEqual(webhookAddresses('status').map((item) => item.path), [
+    '/api/devops/external-status/ingress/aws-health',
+    '/api/devops/external-status/ingress/azure-service-health',
+  ]);
+});

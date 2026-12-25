@@ -259,7 +259,7 @@ func migrateArtifactSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS artifact_sboms (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -271,7 +271,7 @@ func migrateArtifactSchema() {
 			UNIQUE (project_id, digest)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS artifact_components (
 			id SERIAL PRIMARY KEY,
 			sbom_id INTEGER NOT NULL,
@@ -280,7 +280,7 @@ func migrateArtifactSchema() {
 			purl TEXT NOT NULL DEFAULT ''
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS artifact_exposures (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -290,7 +290,7 @@ func migrateArtifactSchema() {
 			UNIQUE (project_id, digest, environment)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS artifact_findings (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

@@ -695,23 +695,9 @@ func inboundWebhookSecretValid(secret string) bool {
 	if expected != "" && subtleConstantTimeEq(expected, secret) {
 		return true
 	}
-	if DB == nil {
-		return false
-	}
-	rows, err := DB.Query(`
-		SELECT COALESCE(secret,'') FROM inbound_webhook_sources
-		WHERE enabled = TRUE AND COALESCE(secret,'') <> ''
-	`)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var stored string
-		if err := rows.Scan(&stored); err != nil {
-			return false
-		}
-		if subtleConstantTimeEq(strings.TrimSpace(stored), secret) {
+	// Only a webhook made for outside status may send it. A pipeline or alert secret is refused.
+	for _, stored := range listEnabledInboundWebhookSecrets("status") {
+		if subtleConstantTimeEq(stored, secret) {
 			return true
 		}
 	}

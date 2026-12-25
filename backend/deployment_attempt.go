@@ -179,7 +179,7 @@ func migrateDeploymentSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS deployment_attempts (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

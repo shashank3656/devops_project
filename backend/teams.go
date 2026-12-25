@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"log"
-	"net/http"
 	"strconv"
 	"strings"
 )
@@ -40,9 +39,9 @@ func sendTeamsNotificationToWebhook(webhookURL, text string) {
 		log.Printf("[Teams] marshal: %v", err)
 		return
 	}
-	resp, err := http.Post(strings.TrimSpace(webhookURL), "application/json", bytes.NewReader(body))
+	resp, err := webhookClient.Post(strings.TrimSpace(webhookURL), "application/json", bytes.NewReader(body))
 	if err != nil {
-		log.Printf("[Teams] POST: %v", err)
+		log.Printf("[Teams] POST: %v", withoutAddress(err))
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()

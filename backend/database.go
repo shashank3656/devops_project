@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -409,7 +410,8 @@ type TeamMember struct {
 type OutboundWebhook struct {
 	ID        int       `json:"id"`
 	URL       string    `json:"url"`
-	Secret    string    `json:"-"`      // never returned in list
+	Secret    string    `json:"-"` // never returned in list
+	HasSecret bool      `json:"has_secret"`
 	Events    string    `json:"events"` // comma-separated: approved, pr_created, rejected, assigned
 	Enabled   bool      `json:"enabled"`
 	CreatedAt time.Time `json:"created_at"`
@@ -432,9 +434,55 @@ func GetOutboundWebhooks() ([]OutboundWebhook, error) {
 		if err := rows.Scan(&w.ID, &w.URL, &w.Secret, &w.Events, &w.Enabled, &w.CreatedAt, &w.UpdatedAt); err != nil {
 			return nil, err
 		}
+		w.HasSecret = w.Secret != ""
+		w.Secret = ""
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// getOutboundWebhook reads one webhook with its secret, ready to send. It returns nil when there is none.
+func getOutboundWebhook(id int) (*OutboundWebhook, error) {
+	if DB == nil {
+		return nil, errors.New("database not available")
+	}
+	var w OutboundWebhook
+	var stored string
+	err := queryRowContext(`SELECT id, url, COALESCE(secret,''), events, enabled, created_at, updated_at FROM outbound_webhooks WHERE id = $1`, id).
+		Scan(&w.ID, &w.URL, &stored, &w.Events, &w.Enabled, &w.CreatedAt, &w.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if w.Secret, err = openWebhookSecret(stored); err != nil {
+		return nil, fmt.Errorf("the saved secret could not be read. Save a new secret for this webhook: %w", err)
+	}
+	w.HasSecret = w.Secret != ""
+	return &w, nil
+}
+
+// findOutboundWebhook reads one webhook without its secret.
+func findOutboundWebhook(id int) (*OutboundWebhook, error) {
+	list, err := GetOutboundWebhooks()
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].ID == id {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}
+
+func savedWebhookFor(address string) int {
+	var id int
+	if err := queryRowContext(`SELECT id FROM outbound_webhooks WHERE url = $1 ORDER BY id LIMIT 1`, address).Scan(&id); err != nil {
+		return 0
+	}
+	return id
 }
 
 // GetEnabledOutboundWebhooksForEvent returns webhooks that are enabled and subscribe to the event
@@ -442,7 +490,7 @@ func GetEnabledOutboundWebhooksForEvent(event string) ([]OutboundWebhook, error)
 	if DB == nil {
 		return nil, nil
 	}
-	rows, err := DB.Query(`SELECT id, url, COALESCE(secret,''), events FROM outbound_webhooks WHERE enabled = TRUE`)
+	rows, err := DB.Query(`SELECT id, url, events FROM outbound_webhooks WHERE enabled = TRUE`)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +498,7 @@ func GetEnabledOutboundWebhooksForEvent(event string) ([]OutboundWebhook, error)
 	var out []OutboundWebhook
 	for rows.Next() {
 		var w OutboundWebhook
-		if err := rows.Scan(&w.ID, &w.URL, &w.Secret, &w.Events); err != nil {
+		if err := rows.Scan(&w.ID, &w.URL, &w.Events); err != nil {
 			return nil, err
 		}
 		for _, e := range strings.Split(w.Events, ",") {
@@ -468,15 +516,20 @@ func CreateOutboundWebhook(url, secret, events string) (*OutboundWebhook, error)
 	if events == "" {
 		events = "approved,pr_created,rejected"
 	}
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return nil, err
+	}
 	var w OutboundWebhook
-	err := DB.QueryRow(
+	err = DB.QueryRow(
 		`INSERT INTO outbound_webhooks (url, secret, events) VALUES ($1, $2, $3)
 		 RETURNING id, url, events, enabled, created_at, updated_at`,
-		strings.TrimSpace(url), strings.TrimSpace(secret), strings.TrimSpace(events),
+		strings.TrimSpace(url), sealed, strings.TrimSpace(events),
 	).Scan(&w.ID, &w.URL, &w.Events, &w.Enabled, &w.CreatedAt, &w.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
+	w.HasSecret = sealed != ""
 	return &w, nil
 }
 
@@ -489,9 +542,13 @@ func UpdateOutboundWebhook(id int, url, secret, events string, enabled bool) err
 		)
 		return err
 	}
-	_, err := DB.Exec(
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return err
+	}
+	_, err = DB.Exec(
 		`UPDATE outbound_webhooks SET url = $1, secret = $2, events = $3, enabled = $4, updated_at = CURRENT_TIMESTAMP WHERE id = $5`,
-		strings.TrimSpace(url), strings.TrimSpace(secret), strings.TrimSpace(events), enabled, id,
+		strings.TrimSpace(url), sealed, strings.TrimSpace(events), enabled, id,
 	)
 	return err
 }
@@ -2893,14 +2950,44 @@ type AuditLogEntry struct {
 
 // AppendAuditLog records an admin action (no-op if DB is nil)
 func AppendAuditLog(adminUserID *int, action, resourceType, resourceID, details string) {
-	if DB == nil {
-		return
+	if err := saveAuditLog(adminUserID, action, resourceType, resourceID, details); err != nil {
+		log.Printf("[Audit] NOT SAVED: action=%s %s=%s: %v", action, resourceType, resourceID, err)
 	}
-	_, _ = DB.Exec(
+}
+
+func saveAuditLog(adminUserID *int, action, resourceType, resourceID, details string) error {
+	if DB == nil {
+		return nil
+	}
+	if _, err := DB.Exec(
 		"INSERT INTO admin_audit_log (admin_user_id, action, resource_type, resource_id, details) VALUES ($1, $2, $3, $4, $5)",
 		adminUserID, action, resourceType, resourceID, details,
-	)
+	); err != nil {
+		return err
+	}
 	mirrorAdminAuditToOperatorLog(adminUserID, action, resourceType, resourceID, details)
+	return nil
+}
+
+// auditActor is empty for break-glass access, which has no user.
+func auditActor(userID int) *int {
+	if userID <= 0 {
+		return nil
+	}
+	return &userID
+}
+
+// recordedAccessChange writes the audit entry before it changes who can do what. Without an entry there is no change.
+// A change that fails after its entry gets a second entry that says so.
+func recordedAccessChange(actor *int, action, resourceType, resourceID, details string, change func() error) error {
+	if err := saveAuditLog(actor, action, resourceType, resourceID, details); err != nil {
+		return fmt.Errorf("the audit log could not be written, so nothing was changed: %w", err)
+	}
+	err := change()
+	if err != nil {
+		AppendAuditLog(actor, action+"_failed", resourceType, resourceID, details)
+	}
+	return err
 }
 
 // GetAuditLogs returns recent audit log entries with optional filters (action, date range from/to YYYY-MM-DD)

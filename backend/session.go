@@ -315,14 +315,14 @@ func migrateRevokedSessionsSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS revoked_sessions (
 			jti VARCHAR(64) PRIMARY KEY,
 			expires_at TIMESTAMP NOT NULL
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_revoked_sessions_expires ON revoked_sessions(expires_at)`)
-	_, _ = DB.Exec(`DELETE FROM revoked_sessions WHERE expires_at <= NOW()`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_revoked_sessions_expires ON revoked_sessions(expires_at)`)
+	tableChange(`DELETE FROM revoked_sessions WHERE expires_at <= NOW()`)
 }
 
 func loadRevokedSessions() {

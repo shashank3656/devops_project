@@ -272,7 +272,7 @@ func dispatchIAMAccessWorkflows(dispatches []iamAccessDispatch) error {
 		req.Header.Set("Authorization", "Bearer "+GitHubToken)
 		req.Header.Set("Accept", "application/vnd.github+json")
 		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := httpClient.Do(req)
 		if err != nil {
 			return err
 		}

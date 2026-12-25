@@ -23,7 +23,7 @@ func drainQueuedMonitorBatches() {
 	if DB == nil {
 		return
 	}
-	for i := 0; i < 8; i++ {
+	for i := 0; i < 8 && !apiStopping.Load(); i++ {
 		var batchID int
 		var monitorCSV string
 		err := queryRowContext(`
@@ -49,7 +49,9 @@ func drainQueuedMonitorBatches() {
 			}
 			monitors = append(monitors, *item)
 		}
+		finish := startWork(monitorWork, batchID)
 		runMonitorBatch(batchID, monitors)
+		finish()
 	}
 }
 

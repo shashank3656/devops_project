@@ -162,7 +162,7 @@ func upsertProblemFromIncident(incident requestIncident) (*problemRecord, error)
 		return nil, nil
 	}
 	now := time.Now()
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`TRIM(COALESCE(i.fingerprint, '')) = $1`, strings.TrimSpace(incident.Fingerprint))
 	if err != nil {
 		return nil, err
 	}

@@ -266,6 +266,15 @@ func devopsNotificationSettingsHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid notification settings payload", err)
 			return
 		}
+		for _, address := range []string{body.SlackWebhookURL, body.TeamsWebhookURL, body.WebhookURL} {
+			if strings.TrimSpace(address) == "" {
+				continue
+			}
+			if err := checkWebhookAddress(address); err != nil {
+				writeAPIError(w, r, http.StatusBadRequest, err.Error(), nil)
+				return
+			}
+		}
 		settings, err := upsertOpsNotificationSettings(managerID, body)
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to save notification settings", err)

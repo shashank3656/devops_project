@@ -275,7 +275,7 @@ func migrateCleanupSchema() {
 		return
 	}
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_inventory_snapshots (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -289,9 +289,9 @@ func migrateCleanupSchema() {
 			scanned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_snapshots_project ON cleanup_inventory_snapshots(project_id, scanned_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_snapshots_project ON cleanup_inventory_snapshots(project_id, scanned_at DESC)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_candidates (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -322,14 +322,14 @@ func migrateCleanupSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE cleanup_candidates ADD COLUMN IF NOT EXISTS cloud_account_id INTEGER`)
-	_, _ = DB.Exec(`ALTER TABLE cleanup_candidates ADD COLUMN IF NOT EXISTS cleanup_run_id INTEGER`)
-	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_candidates_dedupe
+	tableChange(`ALTER TABLE cleanup_candidates ADD COLUMN IF NOT EXISTS cloud_account_id INTEGER`)
+	tableChange(`ALTER TABLE cleanup_candidates ADD COLUMN IF NOT EXISTS cleanup_run_id INTEGER`)
+	tableChange(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_candidates_dedupe
 		ON cleanup_candidates(provider, account_id, region, resource_id, rule_id)
 		WHERE review_state NOT IN ('kept', 'ineligible')`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_candidates_project ON cleanup_candidates(project_id, review_state, updated_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_candidates_project ON cleanup_candidates(project_id, review_state, updated_at DESC)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_runs (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -350,9 +350,9 @@ func migrateCleanupSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_runs_project ON cleanup_runs(project_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_runs_project ON cleanup_runs(project_id, created_at DESC)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_run_account_results (
 			id SERIAL PRIMARY KEY,
 			run_id INTEGER NOT NULL REFERENCES cleanup_runs(id) ON DELETE CASCADE,
@@ -368,9 +368,9 @@ func migrateCleanupSchema() {
 			scanned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_run_results_run ON cleanup_run_account_results(run_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_run_results_run ON cleanup_run_account_results(run_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_dependency_checks (
 			id SERIAL PRIMARY KEY,
 			candidate_id INTEGER NOT NULL REFERENCES cleanup_candidates(id) ON DELETE CASCADE,
@@ -382,9 +382,9 @@ func migrateCleanupSchema() {
 			checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_deps_candidate ON cleanup_dependency_checks(candidate_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_deps_candidate ON cleanup_dependency_checks(candidate_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_ownership_decisions (
 			id SERIAL PRIMARY KEY,
 			candidate_id INTEGER NOT NULL REFERENCES cleanup_candidates(id) ON DELETE CASCADE,
@@ -395,9 +395,9 @@ func migrateCleanupSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_decisions_candidate ON cleanup_ownership_decisions(candidate_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_decisions_candidate ON cleanup_ownership_decisions(candidate_id, created_at DESC)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_retirement_plans (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -429,9 +429,9 @@ func migrateCleanupSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_plans_project ON cleanup_retirement_plans(project_id, status, updated_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_plans_project ON cleanup_retirement_plans(project_id, status, updated_at DESC)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_execution_attempts (
 			id SERIAL PRIMARY KEY,
 			plan_id INTEGER NOT NULL REFERENCES cleanup_retirement_plans(id) ON DELETE CASCADE,
@@ -452,9 +452,9 @@ func migrateCleanupSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_attempts_plan ON cleanup_execution_attempts(plan_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_attempts_plan ON cleanup_execution_attempts(plan_id, created_at DESC)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_schedules (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -471,9 +471,9 @@ func migrateCleanupSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_schedules_project_env ON cleanup_schedules(project_id, environment)`)
+	tableChange(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_schedules_project_env ON cleanup_schedules(project_id, environment)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cleanup_activity (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -485,10 +485,10 @@ func migrateCleanupSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cleanup_activity_project ON cleanup_activity(project_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cleanup_activity_project ON cleanup_activity(project_id, created_at DESC)`)
 
 	// Existing demo fixtures must not claim complete evidence or inflate trust signals.
-	_, _ = DB.Exec(`
+	tableChange(`
 		UPDATE cleanup_candidates
 		SET evidence_complete = FALSE,
 		    evidence_summary = CASE
@@ -508,7 +508,7 @@ func migrateCleanupSchema() {
 		   OR COALESCE(snapshot_json,'') ILIKE '%"fixture": true%'
 	`)
 	// Non-fixture rows with incomplete evidence must not claim continuous inactivity in the reason.
-	_, _ = DB.Exec(`
+	tableChange(`
 		UPDATE cleanup_candidates
 		SET reason = CASE
 		      WHEN resource_type = 'static_address' THEN
@@ -530,7 +530,7 @@ func migrateCleanupSchema() {
 		  AND COALESCE(snapshot_json,'') NOT ILIKE '%"fixture":true%'
 		  AND COALESCE(snapshot_json,'') NOT ILIKE '%"fixture": true%'
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		UPDATE cleanup_dependency_checks
 		SET status = 'unknown',
 		    detail = CASE

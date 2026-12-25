@@ -258,7 +258,7 @@ func migrateWebhookInboxSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS webhook_inbox (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -275,7 +275,7 @@ func migrateWebhookInboxSchema() {
 			UNIQUE (project_id, event_id)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS webhook_records (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -287,12 +287,12 @@ func migrateWebhookInboxSchema() {
 			UNIQUE (project_id, external_id)
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE webhook_inbox ADD COLUMN IF NOT EXISTS service_alias VARCHAR(200) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE webhook_inbox ADD COLUMN IF NOT EXISTS processing_state VARCHAR(32) NOT NULL DEFAULT 'accepted'`)
-	_, _ = DB.Exec(`ALTER TABLE webhook_records ADD COLUMN IF NOT EXISTS service_id INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE webhook_records ADD COLUMN IF NOT EXISTS mapping_version INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE webhook_records ADD COLUMN IF NOT EXISTS approval_state VARCHAR(32) NOT NULL DEFAULT 'pending'`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE webhook_inbox ADD COLUMN IF NOT EXISTS service_alias VARCHAR(200) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE webhook_inbox ADD COLUMN IF NOT EXISTS processing_state VARCHAR(32) NOT NULL DEFAULT 'accepted'`)
+	tableChange(`ALTER TABLE webhook_records ADD COLUMN IF NOT EXISTS service_id INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE webhook_records ADD COLUMN IF NOT EXISTS mapping_version INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE webhook_records ADD COLUMN IF NOT EXISTS approval_state VARCHAR(32) NOT NULL DEFAULT 'pending'`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS webhook_mappings (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -304,7 +304,7 @@ func migrateWebhookInboxSchema() {
 			UNIQUE (project_id, alias, version)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS webhook_quarantine (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -314,7 +314,7 @@ func migrateWebhookInboxSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS webhook_replays (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

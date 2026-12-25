@@ -192,7 +192,12 @@ export default function WebhooksPage() {
           eyebrow="Operations"
           title="Webhooks"
           subtitle="Each pipeline or monitor gets its own secret. Send that value in the X-CI-Secret header. The saved value is never shown again."
-          actions={loading || error || sources.length ? <Link href="/operations/webhooks/new" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>Create webhook</Link> : undefined}
+          actions={(
+            <>
+              <Link href="/operations/webhooks/outgoing" className="btn btn-secondary" style={{ whiteSpace: 'nowrap' }}>Outgoing webhooks</Link>
+              {loading || error || sources.length ? <Link href="/operations/webhooks/new" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>Create webhook</Link> : null}
+            </>
+          )}
         />
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
@@ -306,14 +311,14 @@ export default function WebhooksPage() {
             <p className="portal-surface__subtitle">
               {use === 'change'
                 ? 'POST after a merge. repo and sha are required.'
-                : 'POST when a monitor fires. A title opens the incident. Send status resolved when it clears.'}
+                : use === 'status' ? 'POST the event as the cloud sends it. Add ?provider_id= with the number of the provider in Outside status.' : 'POST when a monitor fires. A title opens the incident. Send status resolved when it clears.'}
             </p>
             <p className="changes-page__webhook-url"><code>{origin}{path}</code></p>
             <div className="request-actions">
               <button type="button" className="btn btn-secondary" onClick={() => void copy(`url ${path}`, `${origin}${path}`)}>{copied === `url ${path}` ? 'Copied' : 'Copy URL'}</button>
-              <button type="button" className="btn btn-secondary" onClick={() => void copy(`body ${path}`, webhookSample(use))}>{copied === `body ${path}` ? 'Copied' : 'Copy sample'}</button>
+              {webhookSample(use) ? <button type="button" className="btn btn-secondary" onClick={() => void copy(`body ${path}`, webhookSample(use))}>{copied === `body ${path}` ? 'Copied' : 'Copy sample'}</button> : null}
             </div>
-            <pre className="code-block">{webhookSample(use)}</pre>
+            {webhookSample(use) ? <pre className="code-block">{webhookSample(use)}</pre> : null}
           </section>
         )) : null}
       </div>

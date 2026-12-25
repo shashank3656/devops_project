@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -76,10 +77,21 @@ func jiraWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "ignored": true, "note": "Older Jira event was skipped."})
 		return
 	}
-	_ = markJiraEventProcessed(eventID)
-	_, _ = enqueueJiraIssueRefresh(conn.ID, 0, cloudID, payload.Issue.ID, "jira_webhook")
+	if err := queueJiraEvent(conn.ID, cloudID, payload.Issue.ID); err != nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "the event was not saved. Send it again", err)
+		return
+	}
+	// It is marked only after it was queued. If this fails, Jira sends it again and the queue keeps one refresh.
+	if err := markJiraEventProcessed(eventID); err != nil {
+		log.Printf("[Jira] event %s was queued but not marked: %v", eventID, err)
+	}
 	insertJiraAudit(conn.ID, 0, "webhook", "", 0, cloudID, payload.Issue.ID, "queued", payload.WebhookEvent)
 	_ = writeJSONResponse(w, http.StatusAccepted, map[string]any{"status": "ok"})
+}
+
+var queueJiraEvent = func(connectionID int, cloudID, issueID string) error { // replaceable in tests
+	_, err := enqueueJiraIssueRefresh(connectionID, 0, cloudID, issueID, "jira_webhook")
+	return err
 }
 
 func jiraWebhookIsStale(eventUnixMilli int64, remoteUpdated time.Time) bool {

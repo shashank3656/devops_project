@@ -471,7 +471,7 @@ func migrateSREIncidentSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS sre_incidents (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -488,7 +488,7 @@ func migrateSREIncidentSchema() {
 			UNIQUE (project_id, source, fingerprint)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS sre_incident_timeline (
 			id SERIAL PRIMARY KEY,
 			incident_id INTEGER NOT NULL,
@@ -500,7 +500,7 @@ func migrateSREIncidentSchema() {
 			UNIQUE (incident_id, event_key)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS sre_incident_runbooks (
 			id SERIAL PRIMARY KEY,
 			incident_id INTEGER NOT NULL,
@@ -509,7 +509,7 @@ func migrateSREIncidentSchema() {
 			UNIQUE (incident_id, name)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS sre_incident_reviews (
 			id SERIAL PRIMARY KEY,
 			incident_id INTEGER NOT NULL UNIQUE,
@@ -519,7 +519,7 @@ func migrateSREIncidentSchema() {
 			proven_cause TEXT NOT NULL
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS sre_incident_followups (
 			id SERIAL PRIMARY KEY,
 			incident_id INTEGER NOT NULL,

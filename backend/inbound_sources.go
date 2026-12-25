@@ -49,6 +49,8 @@ func normalizeInboundSourceKind(kind string) string {
 		return "zenduty"
 	case "pagerduty", "pd":
 		return "pagerduty"
+	case "status":
+		return "status"
 	default:
 		return ""
 	}
@@ -109,7 +111,7 @@ func listEnabledInboundWebhookSecrets(kind string) []string {
 		if err := rows.Scan(&secret); err != nil {
 			continue
 		}
-		if trimmed := strings.TrimSpace(secret); trimmed != "" {
+		if trimmed := readableWebhookSecret(secret); trimmed != "" {
 			out = append(out, trimmed)
 		}
 	}
@@ -151,7 +153,7 @@ func createInboundWebhookSource(kind, name, secret string, projectID *int) (*inb
 	kind = normalizeInboundSourceKinds(kind)
 	name = strings.TrimSpace(name)
 	if kind == "" {
-		return nil, errInboundSource("kind must be change, grafana, alertmanager, generic_log, alert, or zenduty")
+		return nil, errInboundSource("kind must be change, grafana, alertmanager, generic_log, alert, zenduty, pagerduty, or status")
 	}
 	if name == "" {
 		return nil, errInboundSource("name is required")
@@ -159,13 +161,17 @@ func createInboundWebhookSource(kind, name, secret string, projectID *int) (*inb
 	if strings.TrimSpace(secret) == "" {
 		return nil, errInboundSource("X-CI-Secret is required")
 	}
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return nil, err
+	}
 	var item inboundWebhookSource
 	var storedSecret string
-	err := DB.QueryRow(`
+	err = DB.QueryRow(`
 		INSERT INTO inbound_webhook_sources (kind, name, secret, project_id)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id, kind, name, COALESCE(secret,''), enabled, project_id, created_at, updated_at
-	`, kind, name, strings.TrimSpace(secret), projectID).Scan(&item.ID, &item.Kind, &item.Name, &storedSecret, &item.Enabled, &item.ProjectID, &item.CreatedAt, &item.UpdatedAt)
+	`, kind, name, sealed, projectID).Scan(&item.ID, &item.Kind, &item.Name, &storedSecret, &item.Enabled, &item.ProjectID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -187,11 +193,15 @@ func updateInboundWebhookSource(id int, kind, name, secret string, enabled bool,
 		`, kind, name, enabled, projectID, id)
 		return err
 	}
-	_, err := DB.Exec(`
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return err
+	}
+	_, err = DB.Exec(`
 		UPDATE inbound_webhook_sources
 		SET kind = $1, name = $2, secret = $3, enabled = $4, project_id = $5, updated_at = CURRENT_TIMESTAMP
 		WHERE id = $6
-	`, kind, name, strings.TrimSpace(secret), enabled, projectID, id)
+	`, kind, name, sealed, enabled, projectID, id)
 	return err
 }
 

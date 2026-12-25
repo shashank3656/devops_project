@@ -56,7 +56,7 @@ func runIncidentEscalationCycle(now time.Time) {
 	if DB == nil {
 		return
 	}
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`NOT (` + incidentIsClosedSQL + `) AND i.created_at > CURRENT_TIMESTAMP - INTERVAL '48 hours'`)
 	if err != nil {
 		log.Printf("[Escalation] list failed: %v", err)
 		return

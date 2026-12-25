@@ -378,7 +378,7 @@ func migrateSecurityGateSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS security_gate_policies (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -390,7 +390,7 @@ func migrateSecurityGateSchema() {
 			UNIQUE (project_id, version)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS security_gate_decisions (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -406,7 +406,7 @@ func migrateSecurityGateSchema() {
 			UNIQUE (project_id, repository, commit_sha, policy_version)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS security_gate_findings (
 			id SERIAL PRIMARY KEY,
 			decision_id INTEGER NOT NULL,
@@ -417,7 +417,7 @@ func migrateSecurityGateSchema() {
 			classification VARCHAR(16) NOT NULL
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS security_gate_overrides (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

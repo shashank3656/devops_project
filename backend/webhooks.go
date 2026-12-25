@@ -78,11 +78,6 @@ func FireWebhookApproveURL(event string, payload map[string]interface{}) {
 		payload = make(map[string]interface{})
 	}
 	payload["event"] = event
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-	_ = body
 	enqueueJob("webhook", WebhookJob{
 		URL:     WebhookApproveURL,
 		Event:   event,
@@ -111,10 +106,10 @@ func FireOutboundWebhooks(event string, payload map[string]interface{}) {
 	}
 	for _, w := range webhooks {
 		enqueueJob("webhook", WebhookJob{
-			URL:     w.URL,
-			Event:   event,
-			Secret:  w.Secret,
-			Payload: payload,
+			URL:       w.URL,
+			Event:     event,
+			WebhookID: w.ID,
+			Payload:   payload,
 		})
 	}
 }

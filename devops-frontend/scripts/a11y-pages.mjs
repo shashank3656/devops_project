@@ -144,6 +144,7 @@ const PAGES = [
     },
   },
   { name: 'new-look-webhooks', path: '/operations/webhooks', ready: 'Change request, Grafana', look: 'new', then: async (page) => page.getByRole('button', { name: 'Sample' }).first().click() },
+  { name: 'new-look-outgoing-webhooks', path: '/operations/webhooks/outgoing', ready: 'Request approved', look: 'new', then: async (page) => page.getByRole('button', { name: 'Edit' }).first().click() },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
     name: 'assistant-answer',

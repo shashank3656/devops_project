@@ -237,7 +237,7 @@ func migrateOutboxSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS outbox_records (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -250,7 +250,7 @@ func migrateOutboxSchema() {
 			UNIQUE (project_id, idempotency_key)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS event_outbox (
 			id VARCHAR(40) PRIMARY KEY,
 			version INTEGER NOT NULL,
@@ -267,7 +267,7 @@ func migrateOutboxSchema() {
 			UNIQUE (project_id, idempotency_key)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_event_outbox_project ON event_outbox(project_id, idempotency_key)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_event_outbox_project ON event_outbox(project_id, idempotency_key)`)
 }
 
 func saveOutboxPairToDB(pair outboxPair) (outboxPair, bool, error) {

@@ -231,6 +231,7 @@ func sectionForPath(path string) string {
 		strings.HasPrefix(path, "/api/devops/notification-settings"),
 		strings.HasPrefix(path, "/api/devops/approval-notification-analytics"),
 		strings.HasPrefix(path, "/api/devops/inbound-sources"),
+		strings.HasPrefix(path, "/api/devops/outbound-webhooks"),
 		strings.HasPrefix(path, "/api/devops/integrations/jira"),
 		strings.HasPrefix(path, "/api/devops/external-status"),
 		strings.HasPrefix(path, "/api/devops/k8s-failures"),
@@ -425,7 +426,7 @@ func migrateSectionGrantsSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`ALTER TABLE teams ADD COLUMN IF NOT EXISTS section_grants TEXT`)
+	tableChange(`ALTER TABLE teams ADD COLUMN IF NOT EXISTS section_grants TEXT`)
 }
 
 func withSectionGate(next http.Handler) http.Handler {
@@ -529,11 +530,10 @@ func adminTeamGrantsHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 		return
 	}
-	if err := saveTeamSectionGrants(id, grants); err != nil {
+	if err := recordedAccessChange(&adminID, "team_grants_update", "team", strconv.Itoa(id), team.Name, func() error { return saveTeamSectionGrants(id, grants) }); err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "section access could not be saved", err)
 		return
 	}
-	AppendAuditLog(&adminID, "team_grants_update", "team", strconv.Itoa(id), team.Name)
 	encodeAdminTeamJSON(w, map[string]interface{}{"grants": grants, "grants_saved": true, "status": "ok"})
 }
 

@@ -576,7 +576,7 @@ func migrateEpisodeSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS alert_episodes (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -599,7 +599,7 @@ func migrateEpisodeSchema() {
 			UNIQUE (project_id, connection_id, fingerprint, sequence)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS alert_episode_events (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -610,7 +610,7 @@ func migrateEpisodeSchema() {
 			UNIQUE (project_id, event_id)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS sre_problems (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -631,7 +631,7 @@ func migrateEpisodeSchema() {
 			UNIQUE (project_id, connection_id, external_id)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS sre_problem_links (
 			problem_id INTEGER NOT NULL,
 			incident_id INTEGER NOT NULL,

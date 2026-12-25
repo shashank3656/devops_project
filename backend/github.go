@@ -20,7 +20,7 @@ func CheckGitHubConnectivity() (ok bool, err error) {
 	}
 	ctx := context.Background()
 	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: GitHubToken})
-	tc := oauth2.NewClient(ctx, ts)
+	tc := gitHubHTTPClient(ctx, ts)
 	client := github.NewClient(tc)
 	_, _, err = client.Repositories.Get(ctx, GitHubOwner, GitHubRepo)
 	if err != nil {
@@ -53,7 +53,7 @@ func createGitHubPROn(identity gitHubRepoIdentity, branchName, filePath string, 
 	ts := oauth2.StaticTokenSource(
 		&oauth2.Token{AccessToken: GitHubToken},
 	)
-	tc := oauth2.NewClient(ctx, ts)
+	tc := gitHubHTTPClient(ctx, ts)
 	client := github.NewClient(tc)
 
 	title, bodyStr := buildInfrastructurePRTitleAndBody(branchName, filePath, applicationID)
@@ -678,7 +678,7 @@ func createGitHubPRWithFilesOn(identity gitHubRepoIdentity, branchName string, f
 	ts := oauth2.StaticTokenSource(
 		&oauth2.Token{AccessToken: GitHubToken},
 	)
-	tc := oauth2.NewClient(ctx, ts)
+	tc := gitHubHTTPClient(ctx, ts)
 	client := github.NewClient(tc)
 
 	baseRef, _, err := client.Git.GetRef(

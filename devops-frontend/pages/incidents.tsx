@@ -78,6 +78,7 @@ function slaBadgeClass(tone: ReturnType<typeof slaClockTone>): string | undefine
 const INCIDENT_SORTS: Record<string, string> = { '': 'Last updated', priority: 'Priority', oldest: 'Oldest first' };
 const INCIDENT_COLUMNS_STORAGE_KEY = 'incident-columns';
 const INCIDENT_POLL_MS = 45_000;
+const CLOSED_STEP = 200;
 const INCIDENT_COLUMN_OPTIONS: ColumnChooserOption[] = [
   { id: 'service', label: 'Service' },
   { id: 'owner', label: 'Owner' },
@@ -304,6 +305,8 @@ export default function DevOpsIncidentsPage() {
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [membersByTeam, setMembersByTeam] = useState<Record<number, TeamMemberOption[]>>({});
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [closedShown, setClosedShown] = useState(CLOSED_STEP);
+  const [closedTotal, setClosedTotal] = useState(0);
   const [requestId, setRequestId] = useState('');
   const [teamId, setTeamId] = useState('');
   const [severity, setSeverity] = useState('medium');
@@ -736,7 +739,7 @@ export default function DevOpsIncidentsPage() {
     [hiddenColumns, incidentQueueColumns],
   );
 
-  const loadData = async (silent = false) => {
+  const loadData = async (silent = false, closed = closedShown) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) {
       clearSessionAndRedirect();
@@ -748,7 +751,8 @@ export default function DevOpsIncidentsPage() {
     }
     // Every state is loaded and filtered on the page. The server compares its own words ("investigating"),
     // so asking it for "in_progress" left those incidents out.
-    const listUrl = buildPortalApiUrl(apiUrl, '/api/devops/incidents');
+    // Every open incident comes, with the newest closed ones.
+    const listUrl = buildPortalApiUrl(apiUrl, `/api/devops/incidents?closed=${closed}`);
     try {
       const response = await portalFetch(listUrl, { token, timeoutMs: PORTAL_LOAD_TIMEOUT_MS });
       if (response.status === 401) {
@@ -757,13 +761,14 @@ export default function DevOpsIncidentsPage() {
       }
       const data = asRecord(await response.json().catch(() => ({})));
       if (storedIsAdmin()) {
-        const adminResponse = await portalFetch(buildPortalApiUrl(apiUrl, '/api/admin/incidents'), {
+        const adminResponse = await portalFetch(buildPortalApiUrl(apiUrl, `/api/admin/incidents?closed=${closed}`), {
           token,
           timeoutMs: PORTAL_LOAD_TIMEOUT_MS,
         });
         if (adminResponse.ok) {
           const adminData = asRecord(await adminResponse.json().catch(() => ({})));
           data.incidents = adminData.incidents;
+          data.closed_total = adminData.closed_total;
         }
       }
       if (!response.ok && !Array.isArray(data.incidents)) {
@@ -783,6 +788,7 @@ export default function DevOpsIncidentsPage() {
       setTeams(normalizeTeams(data.teams));
       setMembersByTeam(normalizeMembersByTeam(data.team_members_by_team));
       setIncidents(normalizeIncidents(data.incidents));
+      setClosedTotal(Number(data.closed_total) || 0);
       hasLoadedIncidents.current = true;
       setUpdatedAt(new Date());
       setLoadFailure(null);
@@ -850,7 +856,7 @@ export default function DevOpsIncidentsPage() {
       if (document.visibilityState === 'visible') void loadData(true);
     }, INCIDENT_POLL_MS);
     return () => window.clearInterval(id);
-  }, [apiUrl]);
+  }, [apiUrl, closedShown]);
 
   const resetForm = () => {
     setEditingId(null);
@@ -1272,6 +1278,12 @@ export default function DevOpsIncidentsPage() {
             onRowOpen={(incident) => setPreview(incident)}
           />
           )}
+          {closedTotal > closedShown && !loading && !loadFailure ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 12 }}>
+              <span>The list and its counts hold every open incident and the newest {closedShown} of {closedTotal} closed ones.</span>
+              <Button small onClick={() => { const next = closedShown + CLOSED_STEP; setClosedShown(next); void loadData(true, next); }}>Show older ones</Button>
+            </div>
+          ) : null}
         </Card>
         {newLook ? freshness : null}
         <InspectorDrawer

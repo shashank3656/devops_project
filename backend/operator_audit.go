@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"regexp"
 	"slices"
@@ -62,7 +63,7 @@ func migrateOperatorAuditSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS devops_operator_audit_log (
 			id SERIAL PRIMARY KEY,
 			actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -77,9 +78,9 @@ func migrateOperatorAuditSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_devops_operator_audit_created ON devops_operator_audit_log(created_at DESC)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_devops_operator_audit_project ON devops_operator_audit_log(project_id, created_at DESC)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_devops_operator_audit_resource ON devops_operator_audit_log(resource_type, resource_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_devops_operator_audit_created ON devops_operator_audit_log(created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_devops_operator_audit_project ON devops_operator_audit_log(project_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_devops_operator_audit_resource ON devops_operator_audit_log(resource_type, resource_id, created_at DESC)`)
 }
 
 func sanitizeOperatorAuditSummary(raw string) string {
@@ -132,14 +133,16 @@ func insertOperatorAudit(row operatorAuditRow) {
 	if result == "" {
 		result = "success"
 	}
-	_, _ = DB.Exec(`
+	if _, err := DB.Exec(`
 		INSERT INTO devops_operator_audit_log (
 			actor_user_id, team_slug, project_id, environment,
 			resource_type, resource_id, action, result, summary
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 	`, actor, strings.TrimSpace(row.TeamSlug), project, strings.TrimSpace(row.Environment),
 		strings.TrimSpace(row.ResourceType), strings.TrimSpace(row.ResourceID),
-		strings.TrimSpace(row.Action), result, sanitizeOperatorAuditSummary(row.Summary))
+		strings.TrimSpace(row.Action), result, sanitizeOperatorAuditSummary(row.Summary)); err != nil {
+		log.Printf("[Audit] operator log NOT SAVED: action=%s: %v", row.Action, err)
+	}
 }
 
 func enrichOperatorAuditContext(actorUserID *int, action, resourceType, resourceID, details string) operatorAuditRow {

@@ -685,9 +685,11 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/sso/sync", adminSSOSyncHandler)
 	mux.HandleFunc("/api/admin/sso/audit", adminSSOAuditHandler)
 	mux.HandleFunc("/api/admin/webhooks", adminWebhooksHandler)
-	mux.HandleFunc("/api/admin/webhooks/", adminWebhookDetailHandler)
+	mux.HandleFunc("/api/admin/webhooks/", adminWebhooksHandler)
 	mux.HandleFunc("/api/admin/inbound-sources", adminInboundSourcesHandler)
 	mux.HandleFunc("/api/admin/inbound-sources/", adminInboundSourceDetailHandler)
+	mux.HandleFunc("/api/devops/outbound-webhooks", devopsOutboundWebhooksHandler)
+	mux.HandleFunc("/api/devops/outbound-webhooks/", devopsOutboundWebhooksHandler)
 	mux.HandleFunc("/api/devops/inbound-sources", devopsInboundSourcesHandler)
 	mux.HandleFunc("/api/devops/inbound-sources/", devopsInboundSourceDetailHandler)
 	mux.HandleFunc("/api/devops/integrations/health", integrationHealthHandler)
@@ -1055,6 +1057,9 @@ func main() {
 		startIncidentEscalationWorker()
 		startApprovalRecovery()
 		startLateRequestCheck()
+		startWorkRecovery()
+		startSavedEventCleanup()
+		startMessageSender()
 	}
 	InitRuntimeResilience()
 
@@ -1124,7 +1129,7 @@ func main() {
 	log.Println("  GET  /health         - Health check")
 	log.Println("  GET  /api-docs       - Swagger UI")
 
-	if err := http.ListenAndServe(addr, withCORS(withBrowserCSRF(withCanonicalWebhookPath(withObservability(withRecovery(withSectionGate(http.DefaultServeMux))))))); err != nil {
+	if err := serveUntilStopped(newServer(addr, withCORS(withRequestLimits(withBrowserCSRF(withCanonicalWebhookPath(withObservability(withRecovery(withSectionGate(http.DefaultServeMux))))))))); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }

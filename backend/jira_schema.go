@@ -4,7 +4,7 @@ func migrateJiraIntegrationSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_connections (
 			id SERIAL PRIMARY KEY,
 			tenant_key TEXT NOT NULL DEFAULT 'default',
@@ -25,10 +25,10 @@ func migrateJiraIntegrationSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_connections_owner ON jira_connections(owner_user_id)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_connections_cloud ON jira_connections(cloud_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_connections_owner ON jira_connections(owner_user_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_connections_cloud ON jira_connections(cloud_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_connection_secrets (
 			connection_id INTEGER PRIMARY KEY REFERENCES jira_connections(id) ON DELETE CASCADE,
 			access_token_enc TEXT NOT NULL DEFAULT '',
@@ -40,7 +40,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_oauth_states (
 			state TEXT PRIMARY KEY,
 			connection_id INTEGER NOT NULL REFERENCES jira_connections(id) ON DELETE CASCADE,
@@ -50,7 +50,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_spaces (
 			id SERIAL PRIMARY KEY,
 			connection_id INTEGER NOT NULL REFERENCES jira_connections(id) ON DELETE CASCADE,
@@ -67,9 +67,9 @@ func migrateJiraIntegrationSchema() {
 			UNIQUE(connection_id, jira_project_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_spaces_key ON jira_spaces(connection_id, jira_project_key)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_spaces_key ON jira_spaces(connection_id, jira_project_key)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_space_access (
 			id SERIAL PRIMARY KEY,
 			space_id INTEGER NOT NULL REFERENCES jira_spaces(id) ON DELETE CASCADE,
@@ -82,7 +82,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_mappings (
 			id SERIAL PRIMARY KEY,
 			space_id INTEGER NOT NULL REFERENCES jira_spaces(id) ON DELETE CASCADE,
@@ -98,7 +98,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_issues (
 			id SERIAL PRIMARY KEY,
 			connection_id INTEGER NOT NULL REFERENCES jira_connections(id) ON DELETE CASCADE,
@@ -121,9 +121,9 @@ func migrateJiraIntegrationSchema() {
 			UNIQUE(cloud_id, issue_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_issues_key ON jira_issues(cloud_id, issue_key)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_issues_key ON jira_issues(cloud_id, issue_key)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_issue_links (
 			id SERIAL PRIMARY KEY,
 			source_type TEXT NOT NULL,
@@ -137,10 +137,10 @@ func migrateJiraIntegrationSchema() {
 			UNIQUE(source_type, source_id, source_key, cloud_id, issue_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_issue_links_source ON jira_issue_links(source_type, source_id, source_key)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_issue_links_issue ON jira_issue_links(cloud_id, issue_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_issue_links_source ON jira_issue_links(source_type, source_id, source_key)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_issue_links_issue ON jira_issue_links(cloud_id, issue_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_sync_operations (
 			id SERIAL PRIMARY KEY,
 			operation_id TEXT NOT NULL UNIQUE,
@@ -162,9 +162,9 @@ func migrateJiraIntegrationSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_ops_state ON jira_sync_operations(state, next_attempt_at)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_ops_state ON jira_sync_operations(state, next_attempt_at)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_webhook_registrations (
 			id SERIAL PRIMARY KEY,
 			connection_id INTEGER NOT NULL REFERENCES jira_connections(id) ON DELETE CASCADE,
@@ -176,7 +176,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_audit_events (
 			id SERIAL PRIMARY KEY,
 			connection_id INTEGER,
@@ -191,16 +191,16 @@ func migrateJiraIntegrationSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_audit_created ON jira_audit_events(created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_audit_created ON jira_audit_events(created_at DESC)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_processed_events (
 			event_id TEXT PRIMARY KEY,
 			processed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_oauth_apps (
 			tenant_key TEXT PRIMARY KEY DEFAULT 'default',
 			client_id TEXT NOT NULL DEFAULT '',
@@ -213,7 +213,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_suggestion_dismissals (
 			source_type TEXT NOT NULL,
 			source_id INTEGER NOT NULL DEFAULT 0,
@@ -225,7 +225,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_comment_posts (
 			operation_id TEXT PRIMARY KEY,
 			cloud_id TEXT NOT NULL DEFAULT '',
@@ -236,7 +236,7 @@ func migrateJiraIntegrationSchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS jira_remediation_rules (
 			id SERIAL PRIMARY KEY,
 			space_id INTEGER NOT NULL REFERENCES jira_spaces(id) ON DELETE CASCADE,
@@ -253,8 +253,8 @@ func migrateJiraIntegrationSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_jira_remediation_source ON jira_remediation_rules(source_type, enabled)`)
-	_, _ = DB.Exec(`ALTER TABLE jira_connections ADD COLUMN IF NOT EXISTS owner_account_id TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE jira_connections ADD COLUMN IF NOT EXISTS sync_policy_json TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS remote_updated_at TIMESTAMP`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_jira_remediation_source ON jira_remediation_rules(source_type, enabled)`)
+	tableChange(`ALTER TABLE jira_connections ADD COLUMN IF NOT EXISTS owner_account_id TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE jira_connections ADD COLUMN IF NOT EXISTS sync_policy_json TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE jira_issues ADD COLUMN IF NOT EXISTS remote_updated_at TIMESTAMP`)
 }

@@ -263,7 +263,7 @@ func buildProjectReleaseCore(project ProjectCatalog) (*projectReleaseDashboard, 
 		displayPromotions = displayPromotions[:5]
 	}
 
-	incidentItems, err := listRequestIncidents("")
+	incidentItems, err := findIncidents(`i.project_id = $1 OR r.project_id = $1`, project.ID)
 	if err != nil {
 		return nil, err
 	}

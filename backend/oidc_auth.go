@@ -171,7 +171,7 @@ func fetchOIDCDiscovery(issuer string) (oidcDiscovery, error) {
 	if issuer == "" {
 		return oidcDiscovery{}, fmt.Errorf("OIDC_ISSUER is not configured")
 	}
-	resp, err := http.Get(issuer + "/.well-known/openid-configuration")
+	resp, err := httpClient.Get(issuer + "/.well-known/openid-configuration")
 	if err != nil {
 		return oidcDiscovery{}, err
 	}
@@ -337,7 +337,7 @@ func fetchOIDCUserInfo(endpoint, accessToken string) (map[string]interface{}, er
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -683,7 +683,7 @@ func fetchJWKS(jwksURL string) (jwksDocument, error) {
 		return cached, nil
 	}
 	jwksCacheLock.Unlock()
-	resp, err := http.Get(jwksURL)
+	resp, err := httpClient.Get(jwksURL)
 	if err != nil {
 		return jwksDocument{}, err
 	}

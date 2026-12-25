@@ -43,6 +43,7 @@ func TestSectionForPath(t *testing.T) {
 		"/api/cost/tree":                        "cost",
 		"/api/cost/connections":                 "cost",
 		"/api/devops/inbound-sources":           "operations",
+		"/api/devops/outbound-webhooks/4/test":  "operations",
 		"/api/devops/freezes":                   "sre",
 		"/api/devops/integrations/jira":         "operations",
 		"/api/devops/integrations/health":       "integrations-health",

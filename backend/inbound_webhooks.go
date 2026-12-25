@@ -179,7 +179,7 @@ func listEnabledInboundCredentials(kind string) []inboundCredential {
 		if err := rows.Scan(&secret, &projectID); err != nil {
 			continue
 		}
-		cred := inboundCredential{Secret: strings.TrimSpace(secret)}
+		cred := inboundCredential{Secret: readableWebhookSecret(secret)}
 		if projectID.Valid && projectID.Int64 > 0 {
 			cred.ProjectID = int(projectID.Int64)
 		}
@@ -784,6 +784,18 @@ func changeWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// alertResult is the answer for one alert of a call.
+type alertResult struct {
+	Position       int    `json:"position"`
+	Title          string `json:"title"`
+	Fingerprint    string `json:"fingerprint"`
+	Result         string `json:"result"`
+	IncidentNumber string `json:"incident_number,omitempty"`
+	Error          string `json:"error,omitempty"`
+}
+
+var saveAlert = upsertAlertIncident // replaceable in tests
+
 func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
 	if r.Method == "OPTIONS" {
@@ -813,12 +825,8 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "no alerts in payload", nil)
 		return
 	}
-	for i := range events {
-		if err := bindAlertWorker(&events[i], connection); err != nil {
-			writeAPIError(w, r, http.StatusForbidden, "worker cannot leave its connection project", nil)
-			return
-		}
-	}
+	results := make([]alertResult, len(events))
+	failed, refused := 0, 0
 	created := 0
 	updated := 0
 	resolved := 0
@@ -826,11 +834,23 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	silenced := 0
 	maintenanceMuted := 0
 	incidents := make([]requestIncident, 0, len(events))
-	for _, event := range events {
-		item, action, err := upsertAlertIncident(event)
+	for i, event := range events {
+		results[i] = alertResult{Position: i + 1, Title: event.Title, Fingerprint: event.Fingerprint}
+		if err := bindAlertWorker(&event, connection); err != nil {
+			refused++
+			results[i].Result, results[i].Error = "refused", "This webhook belongs to another project."
+			continue
+		}
+		item, action, err := saveAlert(event)
 		if err != nil {
-			writeAPIError(w, r, http.StatusInternalServerError, "failed to record incident", err)
-			return
+			failed++
+			log.Printf("[Alert Webhook] alert %d of %d was not saved: %v", i+1, len(events), err)
+			results[i].Result, results[i].Error = "failed", "This alert was not saved. Send it again."
+			continue
+		}
+		results[i].Result = action
+		if item != nil {
+			results[i].IncidentNumber = item.IncidentNumber
 		}
 		if item == nil {
 			// Suppressed by an active maintenance window (recorded on the window, no INC opened).
@@ -868,10 +888,22 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 			silenced++
 		}
 	}
-	log.Printf("[Alert Webhook] events=%d created=%d updated=%d resolved=%d skipped_sev1=%d silenced=%d", len(events), created, updated, resolved, skippedResolve, silenced)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":               "ok",
+	log.Printf("[Alert Webhook] events=%d created=%d updated=%d resolved=%d skipped_sev1=%d silenced=%d refused=%d failed=%d", len(events), created, updated, resolved, skippedResolve, silenced, refused, failed)
+	status, code := "ok", http.StatusOK
+	switch {
+	case failed > 0:
+		// The sender tries again. Alerts that were saved are counted once more on their open incident, not opened again.
+		status, code = "partial", http.StatusInternalServerError
+	case refused == len(events):
+		status, code = "error", http.StatusForbidden
+	case refused > 0:
+		status, code = "partial", http.StatusMultiStatus
+	}
+	_ = writeJSONResponse(w, code, map[string]interface{}{
+		"status":               status,
+		"results":              results,
+		"refused":              refused,
+		"failed":               failed,
 		"created":              created,
 		"updated":              updated,
 		"resolved":             resolved,

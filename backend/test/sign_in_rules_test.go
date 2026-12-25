@@ -59,7 +59,7 @@ func postJSON(handler http.HandlerFunc, method, path, token, address string, bod
 
 func TestSchemaStepsAreInOrder(t *testing.T) {
 	for i, step := range schemaSteps {
-		if step.Number != i+1 || step.Name == "" || step.SQL == "" {
+		if step.Number != i+1 || step.Name == "" || (step.SQL == "" && step.Run == nil) {
 			t.Fatalf("step %d is out of order or empty: %+v", i+1, step)
 		}
 	}
@@ -70,7 +70,7 @@ func TestSchemaStepsAgainstPostgres(t *testing.T) {
 	if err := withSchemaLock(prepareSchema); err != nil {
 		t.Fatalf("a second start: %v", err)
 	}
-	err := runSchemaSteps([]schemaStep{{9001, "fine", `CREATE TABLE step_a (id INT)`}, {9002, "broken", `CREATE TABLE step_b (id INT); ALTER TABLE no_such_table ADD COLUMN x INT`}, {9003, "never", `CREATE TABLE step_c (id INT)`}})
+	err := runSchemaSteps([]schemaStep{{Number: 9001, Name: "fine", SQL: `CREATE TABLE step_a (id INT)`}, {Number: 9002, Name: "broken", SQL: `CREATE TABLE step_b (id INT); ALTER TABLE no_such_table ADD COLUMN x INT`}, {Number: 9003, Name: "never", SQL: `CREATE TABLE step_c (id INT)`}})
 	if err == nil || !strings.Contains(err.Error(), "9002") {
 		t.Fatalf("the broken step was not named: %v", err)
 	}
