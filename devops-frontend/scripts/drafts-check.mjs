@@ -104,7 +104,8 @@ try {
     const main = page.getByRole('navigation', { name: 'Primary' });
     await page.goto(`${SITE}/profile`);
     const choice = page.getByLabel('Use the menu grouped by work');
-    await choice.check({ timeout: 20000 });
+    await choice.waitFor({ timeout: 20000 });
+    assert.ok(await choice.isChecked(), 'the menu grouped by work is the default');
     await main.getByRole('link', { name: 'Settings and access' }).waitFor();
     assert.equal(await main.getByRole('link').count(), 18);
     await main.getByRole('link', { name: 'Knowledge' }).click();
@@ -113,9 +114,21 @@ try {
     assert.equal(await tabs.getByRole('link', { name: 'Knowledge' }).getAttribute('aria-current'), 'page');
     await page.getByRole('button', { name: 'Create new' }).click();
     await page.getByRole('menuitem', { name: 'Create problem' }).waitFor();
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto(`${SITE}/assistant-settings`);
+    const open = main.getByRole('link', { name: 'Settings and access' });
+    await open.waitFor();
+    await page.waitForFunction(() => {
+      const menu = document.querySelector('nav[aria-label="Primary"]');
+      const link = menu?.querySelector('[aria-current="page"]');
+      return link && link.getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom;
+    }, null, { timeout: 5000 });
     await page.goto(`${SITE}/profile`);
     await choice.uncheck({ timeout: 20000 });
     await main.getByRole('button', { name: 'Daily' }).waitFor();
+    await page.reload();
+    await main.getByRole('button', { name: 'Daily' }).waitFor();
+    assert.equal(await choice.isChecked(), false, 'the choice stays after a reload');
   });
 
   await step('a dialog keeps focus inside and gives it back', async (page) => {

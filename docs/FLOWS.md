@@ -106,7 +106,7 @@ Person pickers on the form show usernames.
 
 ## On-call
 
-On-call is who answers for a project’s teams on a given day. It lives under **Operations → On-call** (`/on-call`).
+On-call is who answers for a project’s teams on a given day. It lives under **On-call** (`/on-call`).
 
 ### Landing
 
@@ -156,7 +156,7 @@ An approved cover is who is on call for that date, ahead of the rotation.
 
 ## IAM access
 
-IAM access is a cloud access request. It is not an incident. The number looks like `AR-…`. The screens are under **Infrastructure → IAM**.
+IAM access is a cloud access request. It is not an incident. The number looks like `AR-…`. The screens are under **Cloud → IAM**.
 
 | Page | What it is |
 | --- | --- |
@@ -201,7 +201,7 @@ Maintenance is a planned window for one service. It is not the older notice prev
 
 ### Landing
 
-**Operations → Maintenance** (`/maintenance`) is a list. **Create** opens `/maintenance/new`. A row opens `/maintenance/[id]`.
+**Maintenance** (`/maintenance`) is a list. **Create** opens `/maintenance/new`. A row opens `/maintenance/[id]`.
 
 The list can be searched by number, project, or service, and filtered by status. A row that is waiting on the signed-in person says **Needs your decision**.
 
@@ -250,7 +250,7 @@ Someone who is only the assigned manager can open Maintenance even when their gr
 
 ## Kubernetes access
 
-Kubernetes is opened from **Infrastructure → Kubernetes**. Who can see a cluster, and who can change it, is set on the group in **Portal Access → Groups**.
+Kubernetes is opened from **Kubernetes**. Who can see a cluster, and who can change it, is set on the group in **Portal Access → Groups**.
 
 There are two levels:
 
@@ -277,7 +277,7 @@ Adding a project from this control also creates the group’s project link. Choo
 
 ## Webhooks
 
-**Operations → Webhooks** (`/operations/webhooks`) is the inbound source list.
+**Settings and access → Webhooks** (`/operations/webhooks`) is the inbound source list.
 
 Filters: search, use (change, alert, grafana, alertmanager, generic log, Zenduty), project (including any project), and status Ready or Off. Clear resets them.
 

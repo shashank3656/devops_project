@@ -31,7 +31,7 @@ const onScreen = async (page, locator) => {
   return Boolean(box) && box.y >= 0 && box.y + box.height <= height;
 };
 
-const PAGES = [['/dashboard', 'Last 24 hours'], ['/incidents', 'Late emails'], ['/incidents/4', 'Where things stand'], ['/approval-center?id=41', 'Worth asking first'], ['/tickets', 'sample-queue'], ['/changes', 'Raise checkout pool size'], ['/services', 'Service inventory'], ['/alert-suggestions?alert=40', 'Would still fire']];
+const PAGES = [['/dashboard', 'Last 24 hours'], ['/incidents', 'Late emails'], ['/incidents/4', 'Where things stand'], ['/approval-center?id=41', 'Worth asking first'], ['/tickets', 'sample-queue'], ['/changes', 'Raise checkout pool size'], ['/services', 'Registered services'], ['/alert-suggestions?alert=40', 'Would still fire']];
 
 const steps = [
   ...PAGES.map(([path, ready]) => [`${path} fits every width`, LAPTOP, async (page) => {

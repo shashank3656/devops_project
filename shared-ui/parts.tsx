@@ -192,8 +192,16 @@ export function Tabs<T extends string>({ items, current, onSelect, label, classN
 
 /** Tabs that open other pages of the same section. `current` is the address of the open one. */
 export function TabLinks({ items, current, label, className }: { items: readonly { href: string; label: ReactNode }[]; current: string; label: string; className?: string }) {
+  const list = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // On a narrow screen the row scrolls, so bring the open tab into view.
+    const row = list.current;
+    const open = row?.querySelector('[aria-current]');
+    if (!row || !open || row.scrollWidth <= row.clientWidth) return;
+    row.scrollLeft += open.getBoundingClientRect().left - row.getBoundingClientRect().left - 24;
+  }, [current]);
   return (
-    <nav className={join('ig-k8s-tabs', className)} aria-label={label}>
+    <nav ref={list} className={join('ig-k8s-tabs', className)} aria-label={label}>
       {items.map((item) => (
         <Link key={item.href} href={item.href} className={current === item.href ? 'is-active' : ''} aria-current={current === item.href ? 'page' : undefined}>
           {item.label}

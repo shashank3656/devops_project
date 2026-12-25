@@ -251,7 +251,7 @@ These settings are listed in `config/.env.example`.
 
 Without a key, the matching facts are shown and nothing leaves the portal.
 
-Portal managers have three settings on **Operations → Assistant** (`/assistant-settings`):
+Portal managers have three settings on **Settings and access → Assistant** (`/assistant-settings`):
 
 | Setting | Default | Effect |
 | --- | --- | --- |

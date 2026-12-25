@@ -246,6 +246,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const navStateHydrated = useRef(false);
   const [navTooltip, setNavTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
   const notifyRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
   const notifyButtonRef = useRef<HTMLButtonElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
@@ -1079,6 +1080,17 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (activeSection) setOpenSections((current) => ({ ...current, [activeSection.title]: true }));
   }, [pathname]);
 
+  // On a short window the open entry can be further down the menu, so bring it into view.
+  useEffect(() => {
+    const menu = menuRef.current;
+    const open = menu?.querySelector('[aria-current="page"]');
+    if (!menu || !open) return;
+    const box = menu.getBoundingClientRect();
+    const place = open.getBoundingClientRect();
+    if (place.bottom > box.bottom) menu.scrollTop += place.bottom - box.bottom + 12;
+    else if (place.top < box.top) menu.scrollTop -= box.top - place.top + 12;
+  }, [pathname, Boolean(user), menuChoice]);
+
   useEffect(() => {
     if (!sessionReady || !user) return;
     const next = portalGrants(user);
@@ -1267,7 +1279,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           )}
         </div>
         <div className="devops-sidebar-new__body">
-          <nav className="devops-sidebar-new__nav" aria-label="Primary">
+          <nav className="devops-sidebar-new__nav" aria-label="Primary" ref={menuRef}>
             {user
               ? sidebarSections.filter((section) => section.items.length > 0).map((section) => {
                   const active = section.items.some((item) => itemIsActive(item));

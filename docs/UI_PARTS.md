@@ -78,6 +78,6 @@ The default is `DEFAULT_LOOK` in `devops-frontend/lib/lookChoice.ts`. The same c
 
 `devops-frontend/lib/workMenu.ts` holds the regrouped menu: 18 entries for someone with full access, with related pages as tabs. Page addresses and access rules do not change. Entries a person may not open, and empty groups, are left out.
 
-Today's menu is still the default. Each person can try the new one under **Settings**, **Use the menu grouped by work**, and turn it off again. To make it the default for everyone, set `DEFAULT_MENU` to `'work'` in `devops-frontend/lib/menuChoice.ts`.
+It is the default. Each person can go back to the longer menu under **Settings**, **Use the menu grouped by work**. To undo the default for everyone, set `DEFAULT_MENU` to `'today'` in `devops-frontend/lib/menuChoice.ts`.
 
 `tests/work-menu.test.mjs` compares the menu with the list of pages, so a new page without a place in the menu fails the build.

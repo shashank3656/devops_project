@@ -145,7 +145,7 @@ export default function IamHomePage() {
       <IamFrame title="IAM" lede="A request stays New until review, then In progress. Approval moves it to Provisioning until the access file is applied, then Active. Rejected and Cancelled stop the grant.">
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         {grantError ? <div className="alert alert-error" role="alert">{grantError}</div> : null}
-        <div className="service-360__tabs" role="group" aria-label="Access review">
+        <div className="work-kinds" role="group" aria-label="Access review">
           <button type="button" aria-pressed={grantView === ''} className={grantView === '' ? 'is-selected' : ''} onClick={() => setGrantView('')}>Requests</button>
           <button type="button" aria-pressed={grantView === 'active'} className={grantView === 'active' ? 'is-selected' : ''} onClick={() => setGrantView('active')}>Active grants</button>
           <button type="button" aria-pressed={grantView === 'expiring'} className={grantView === 'expiring' ? 'is-selected' : ''} onClick={() => setGrantView('expiring')}>Expiring soon</button>

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { useMenuChoice } from '../lib/menuChoice';
 
 const LINKS = [
   { href: '/portal-access', label: 'Overview' },
@@ -10,6 +11,8 @@ const LINKS = [
 
 export default function AccessNav() {
   const { pathname } = useRouter();
+  const menu = useMenuChoice();
+  if (menu === 'work') return null; // The menu's own tabs hold these pages.
   return (
     <nav className="ops-tabs access-nav" aria-label="Portal access">
       {LINKS.map((link) => {

@@ -54,6 +54,7 @@ const PAGES = [
     },
   },
   { name: 'incident-new', path: '/incidents/new', ready: 'Affected scope' },
+  { name: 'long-menu', path: '/changes', ready: 'New change', menu: 'today' },
   { name: 'work-menu', path: '/changes', ready: 'Change calendar', menu: 'work' },
   { name: 'work-menu-settings', path: '/assistant-settings', ready: 'Alert analytics', menu: 'work' },
   { name: 'new-look-parts', path: '/ui-parts', ready: 'Evidence card', look: 'new' },
