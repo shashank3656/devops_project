@@ -8,7 +8,7 @@ export default function ChangePasswordPage() {
 
   return (
     <ProfileGate title="Change password">
-      {({ user, token, notify, setUser }) => (
+      {({ user, token, notify, setUser, onNewToken }) => (
         <>
           <header className="portal-page__header">
             <div className="portal-page__header-main">
@@ -25,6 +25,7 @@ export default function ChangePasswordPage() {
             focus="password"
             onUserPatch={(patch) => setUser((prev) => (prev ? { ...prev, ...patch } : prev))}
             onNotify={notify}
+            onNewToken={onNewToken}
           />
         </>
       )}

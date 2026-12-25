@@ -47,7 +47,9 @@ var openAddresses = map[string]string{
 
 	"POST /api/auth/login":             "before sign-in",
 	"POST /api/auth/signup":            "before sign-in",
+	"GET /api/auth/oidc/start":         "before sign-in",
 	"GET /api/auth/oidc/callback":      "before sign-in",
+	"POST /api/auth/oidc/exchange":     "before sign-in",
 	"POST /api/auth/forgot-password":   "before sign-in",
 	"POST /api/auth/reset-password":    "before sign-in",
 	"POST /api/auth/verify-2fa":        "before sign-in",
@@ -208,4 +210,12 @@ func TestAnUnrelatedPersonCannotOpenARequest(t *testing.T) {
 	if canAcknowledgePRImpact(owner, mine) {
 		t.Error("the requester can acknowledge their own risk")
 	}
+}
+
+// useFakeDB answers every query with nothing found.
+func useFakeDB(t *testing.T) {
+	t.Helper()
+	before := DB
+	DB = sql.OpenDB(emptyConnector{})
+	t.Cleanup(func() { DB = before })
 }

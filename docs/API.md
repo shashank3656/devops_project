@@ -49,13 +49,14 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 
 | Method | Path | Auth | Body / query | What it does |
 | --- | --- | --- | --- | --- |
-| POST | `/api/auth/signup` | none | `{ username, email, password }` | Legacy route. Prefer Portal Access invites; the portal UI has no Sign up page. `otp_for_testing` is returned only when `ALLOW_TEST_OTP=true` and `APP_ENV` is not production. |
+| POST | `/api/auth/signup` | none | — | Closed: always **403**. Accounts are created by an administrator under Portal Access. |
 | POST | `/api/auth/login` | none | `{ username, password, portal? }` | `username` accepts email or username. Returns `{ token, user }`. If email 2FA is enabled (`totp_enabled`), returns `{ requires_otp, pending_2fa_token, email_hint }` and sends the OTP via **SMTP** (synchronous). Blocked when portal SSO is required (except admin). |
 | POST | `/api/auth/resend-2fa` | none | `{ pending_2fa_token }` | Issues a new OTP email for an in-progress login challenge. Returns a new `pending_2fa_token`. |
 | GET | `/api/public/sso/options` | none | `?portal=user\|devops` | `{ enabled, mode, provider, login_url }`. OIDC login_url defaults to `/api/auth/oidc/start`. |
 | GET | `/api/auth/oidc/start` | none | `?portal=` | Redirects to the IdP. |
-| GET | `/api/auth/oidc/callback` | none | `code`, `state` | Exchanges the code and redirects to the portal `/login?sso_token=`. |
-| POST | `/api/auth/sso/login` | `X-SSO-Auth-Secret` if set | directory user JSON | Existing JIT/SSO session mint (IdP adapters). |
+| GET | `/api/auth/oidc/callback` | none | `code`, `state` | Needs the cookie set by `/start`. Redirects to the portal `/login?sso_code=` (one use, 1 minute) or `?sso_error=`. |
+| POST | `/api/auth/oidc/exchange` | none | `{ code, verifier }` | Swaps the code for a session. Only the page that started the sign-in has the verifier. |
+| POST | `/api/auth/sso/login` | `X-SSO-Auth-Secret` (refused when `SSO_AUTH_SHARED_SECRET` is not set) | directory user JSON | Existing JIT/SSO session mint (IdP adapters). |
 | POST | `/api/auth/workload/github` | GitHub OIDC JWT | Bearer token or `{ token }` | Verifies Actions OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Then assumes `AWS_WORKLOAD_ROLE_ARN` with `repo:` subject. Response `exchange` may include short-lived creds; they are not persisted. The repository must be in `WORKLOAD_ALLOWED_REPOSITORIES` (403 otherwise). |
 | POST | `/api/auth/workload/gitlab` | GitLab OIDC JWT | Bearer token or `{ token }` | Verifies GitLab CI OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Same cloud-role exchange using `project:` subject. The repository must be in `WORKLOAD_ALLOWED_REPOSITORIES` (403 otherwise). |
 | POST | `/api/auth/forgot-password` | none | `{ email }` (email or username) | Sends a reset link valid for one hour. Always answers 200 with the same message, whether or not the account exists. |
@@ -69,7 +70,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | POST | `/api/change-password` | user | `{ current_password, new_password }` | Change password. |
 | GET | `/api/me/2fa` | user | — | 2FA status. |
 | POST | `/api/me/2fa` | user | enable payload | Enable 2FA. |
-| DELETE | `/api/me/2fa` | user | — | Disable 2FA. |
+| DELETE | `/api/me/2fa` | user | `{ password }` | Disable 2FA. Like enabling, it signs out the other sessions, sends a notice and returns a new `token`. |
 | GET | `/api/me/api-keys` | session only | — | List automation keys. |
 | POST | `/api/me/api-keys` | session only | `{ name, scopes }` | Create a key (secret shown once). |
 | DELETE | `/api/me/api-keys/:id` | session only | — | Revoke a key. |

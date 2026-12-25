@@ -3,7 +3,6 @@ package main
 import (
 	"crypto"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
@@ -25,9 +24,11 @@ const githubActionsIssuer = "https://token.actions.githubusercontent.com"
 const gitlabOIDCIssuerDefault = "https://gitlab.com"
 
 type oidcStatePayload struct {
-	Portal string `json:"portal"`
-	Nonce  string `json:"nonce"`
-	Exp    int64  `json:"exp"`
+	Portal  string `json:"portal"`
+	Nonce   string `json:"nonce"`
+	Browser string `json:"browser"` // SHA-256 of the cookie of the browser that started
+	Page    string `json:"page"`    // SHA-256 of a value the sign-in page keeps
+	Exp     int64  `json:"exp"`
 }
 
 type oidcDiscovery struct {
@@ -121,15 +122,13 @@ func portalFrontendURL(portal string) string {
 	}
 }
 
-func encodeOIDCState(portal string) (string, error) {
-	nonce := make([]byte, 12)
-	if _, err := rand.Read(nonce); err != nil {
-		return "", err
-	}
+func encodeOIDCState(portal, nonce, browser, page string) (string, error) {
 	payload := oidcStatePayload{
-		Portal: normalizePortalName(portal),
-		Nonce:  base64.RawURLEncoding.EncodeToString(nonce),
-		Exp:    time.Now().Add(10 * time.Minute).Unix(),
+		Portal:  normalizePortalName(portal),
+		Nonce:   nonce,
+		Browser: browser,
+		Page:    page,
+		Exp:     time.Now().Add(10 * time.Minute).Unix(),
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -221,6 +220,12 @@ func oidcStartHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusForbidden, "admin portal uses local break-glass login", nil)
 		return
 	}
+	// Without the page's value the finished sign-in cannot be picked up. Start from the page.
+	page := r.URL.Query().Get("page")
+	if !pageChallengePattern.MatchString(page) {
+		http.Redirect(w, r, portalFrontendURL(portal)+"/login", http.StatusFound)
+		return
+	}
 	settings, err := loadSSOSettings()
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to load sso settings", err)
@@ -240,12 +245,19 @@ func oidcStartHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusServiceUnavailable, err.Error(), err)
 		return
 	}
-	state, err := encodeOIDCState(portal)
+	verifier, err := randomURLValue()
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to start oidc login", err)
 		return
 	}
-	http.Redirect(w, r, cfg.AuthCodeURL(state), http.StatusFound)
+	nonce := sha256Hex("nonce " + verifier)
+	state, err := encodeOIDCState(portal, nonce, sha256Hex(verifier), page)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "failed to start oidc login", err)
+		return
+	}
+	setOIDCCookie(w, verifier, oidcCookieSeconds)
+	http.Redirect(w, r, cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("nonce", nonce)), http.StatusFound)
 }
 
 func oidcCallbackHandler(w http.ResponseWriter, r *http.Request) {
@@ -267,6 +279,12 @@ func oidcCallbackHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
 		return
 	}
+	verifier, sameBrowser := oidcVerifierFromBrowser(r, state)
+	if !sameBrowser {
+		writeAPIError(w, r, http.StatusBadRequest, "this sign-in was started in another browser, start again", nil)
+		return
+	}
+	setOIDCCookie(w, "", -1)
 	code := strings.TrimSpace(r.URL.Query().Get("code"))
 	if code == "" {
 		writeAPIError(w, r, http.StatusBadRequest, "missing authorization code", nil)
@@ -282,35 +300,32 @@ func oidcCallbackHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusServiceUnavailable, err.Error(), err)
 		return
 	}
-	token, err := cfg.Exchange(r.Context(), code)
+	token, err := cfg.Exchange(r.Context(), code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		writeAPIError(w, r, http.StatusUnauthorized, "failed to exchange oidc code", err)
 		return
 	}
-	claims, err := fetchOIDCUserInfo(discovery.UserInfoURL, token.AccessToken)
+	rawID, _ := token.Extra("id_token").(string)
+	claims, err := checkedIDToken(rawID, firstNonEmpty(discovery.Issuer, oidcIssuer()), oidcClientID(), state.Nonce, time.Now())
 	if err != nil {
-		if rawID, ok := token.Extra("id_token").(string); ok && rawID != "" {
-			claims, err = decodeJWTPayloadUnverified(rawID)
-		}
-	}
-	if err != nil || claims == nil {
 		writeAPIError(w, r, http.StatusUnauthorized, "failed to read oidc identity", err)
 		return
 	}
-	email := firstNonEmpty(stringFromAny(claims["email"]), stringFromAny(claims["preferred_username"]))
-	sub := firstNonEmpty(stringFromAny(claims["sub"]), email)
-	name := firstNonEmpty(stringFromAny(claims["preferred_username"]), stringFromAny(claims["name"]), strings.Split(email, "@")[0])
-	groups := stringSliceFromAny(claims["groups"])
-	session, user, loginErr := completeOIDCPortalLogin(state.Portal, email, name, sub, groups, claims)
+	if info, infoErr := fetchOIDCUserInfo(discovery.UserInfoURL, token.AccessToken); infoErr == nil {
+		claims = withUserInfo(claims, info)
+	}
+	userID, loginErr := completeOIDCPortalLogin(state.Portal, claims)
 	if loginErr != nil {
-		writeAPIError(w, r, http.StatusForbidden, loginErr.Error(), loginErr)
+		AppendAuditLog(nil, "sso-login-denied", "sso", state.Portal, loginErr.Error())
+		http.Redirect(w, r, ssoReturnURL(state.Portal, "sso_error", loginErr.Error()), http.StatusFound)
 		return
 	}
-	redirect := portalFrontendURL(state.Portal) + "/login?sso_token=" + url.QueryEscape(session)
-	if user != nil && user.Username != "" {
-		redirect += "&sso_user=" + url.QueryEscape(user.Username)
+	loginCode, err := saveSSOLoginCode(userID, state.Page)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "failed to finish sign-in", err)
+		return
 	}
-	http.Redirect(w, r, redirect, http.StatusFound)
+	http.Redirect(w, r, ssoReturnURL(state.Portal, "sso_code", loginCode), http.StatusFound)
 }
 
 func fetchOIDCUserInfo(endpoint, accessToken string) (map[string]interface{}, error) {
@@ -337,74 +352,60 @@ func fetchOIDCUserInfo(endpoint, accessToken string) (map[string]interface{}, er
 	return claims, nil
 }
 
-func completeOIDCPortalLogin(portal, email, username, externalID string, groups []string, claims map[string]interface{}) (string, *User, error) {
+func completeOIDCPortalLogin(portal string, claims map[string]interface{}) (int, error) {
 	if DB == nil {
-		return "", nil, fmt.Errorf("database not available")
+		return 0, fmt.Errorf("database not available")
 	}
 	settings, err := loadSSOSettings()
 	if err != nil {
-		return "", nil, err
+		return 0, err
 	}
-	if normalizeSSOProvider(settings.Provider) == "none" {
-		settings.Provider = "oidc"
-	} else {
-		settings.Provider = "oidc"
-	}
+	settings.Provider = "oidc"
 	if ssoModeForPortal(settings, portal) == ssoModeDisabled {
-		return "", nil, fmt.Errorf("sso login is disabled for this portal")
-	}
-	if claims == nil {
-		claims = map[string]interface{}{}
+		return 0, fmt.Errorf("sso login is disabled for this portal")
 	}
 	if err := validateSSOClaims(settings, claims); err != nil {
-		return "", nil, err
+		return 0, err
 	}
 	policy := parseSSOPolicy(settings)
+	email, emailVerified := oidcEmail(claims)
+	if email == "" {
+		return 0, fmt.Errorf("oidc identity did not include an email")
+	}
+	username := firstNonEmpty(stringFromAny(claims["preferred_username"]), stringFromAny(claims["name"]), strings.Split(email, "@")[0])
 	user := ssoDirectoryUser{
-		ExternalID: strings.TrimSpace(externalID),
-		Username:   sanitizeUsername(username),
-		Email:      strings.TrimSpace(strings.ToLower(email)),
-		Groups:     normalizeGroupList(groups),
-		Claims:     claims,
-		Role:       "viewer",
+		ExternalID:      strings.TrimSpace(stringFromAny(claims["sub"])),
+		Username:        sanitizeUsername(username),
+		Email:           email,
+		EmailUnverified: !emailVerified,
+		Groups:          normalizeGroupList(stringSliceFromAny(claims["groups"])),
+		Claims:          claims,
+		Role:            "viewer",
 	}
 	if portal == "devops" {
 		user.UserType = "devops_user"
 	} else {
 		user.UserType = "portal_user"
 	}
-	if user.ExternalID == "" {
-		user.ExternalID = user.Email
-	}
 	if user.Username == "" {
 		user.Username = sanitizeUsername(strings.Split(user.Email, "@")[0])
 	}
-	if user.Email == "" {
-		return "", nil, fmt.Errorf("oidc identity did not include an email")
-	}
 	if existingID, findErr := findSSOUserByProviderExternalID("oidc", user.ExternalID); findErr != nil && existingID == 0 && !settings.JITProvisionEnabled {
 		if idByEmail, _, _, emailErr := findUserByEmail(user.Email); emailErr != nil || idByEmail == 0 {
-			return "", nil, fmt.Errorf("jit provisioning is disabled. run directory sync first")
+			return 0, fmt.Errorf("jit provisioning is disabled. run directory sync first")
 		}
 	}
 	userID, action, err := upsertSSODirectoryUser(settings, policy, user, settings.JITProvisionEnabled)
 	if err != nil {
-		return "", nil, err
+		return 0, err
 	}
 	if userID <= 0 {
-		return "", nil, fmt.Errorf("sso user not allowed")
+		return 0, fmt.Errorf("sso user not allowed")
 	}
-	fullUser, err := GetUserByID(userID)
-	if err != nil || fullUser == nil {
-		return "", nil, fmt.Errorf("failed to load user")
-	}
-	token := generateToken(userID)
-	if token == "" {
-		return "", nil, fmt.Errorf("failed to issue session")
-	}
+	forgetPersonState(userID)
 	AppendUserActivity(&userID, "sso_login", "user", fmt.Sprintf("%d", userID), fmt.Sprintf("provider=oidc portal=%s action=%s", portal, action))
 	AppendAuditLog(nil, "sso-login-success", "sso", fmt.Sprintf("%d", userID), fmt.Sprintf("provider=oidc portal=%s action=%s", portal, action))
-	return token, fullUser, nil
+	return userID, nil
 }
 
 func decodeJWTPayloadUnverified(token string) (map[string]interface{}, error) {

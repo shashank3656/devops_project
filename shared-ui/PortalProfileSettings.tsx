@@ -40,12 +40,15 @@ function defaultNotify(message: string, kind: 'success' | 'error') {
   void kind;
 }
 
+const MIN_PASSWORD_LENGTH = 12;
+
 export default function PortalProfileSettings({
   apiUrl,
   token,
   user,
   onUserPatch,
   onNotify = defaultNotify,
+  onNewToken,
   focus,
 }: {
   apiUrl: string;
@@ -53,6 +56,8 @@ export default function PortalProfileSettings({
   user: PortalProfileAccount;
   onUserPatch?: (patch: Partial<PortalProfileAccount>) => void;
   onNotify?: PortalProfileNotify;
+  /** A password or two-step change signs out every other session. This one gets a new token. */
+  onNewToken?: (token: string) => void;
   focus?: 'password' | 'notifications' | 'api' | 'account';
 }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -71,6 +76,8 @@ export default function PortalProfileSettings({
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [totpEnabled, setTotpEnabled] = useState(Boolean(user.totp_enabled));
   const [totpToggling, setTotpToggling] = useState(false);
+  const [askTotpPassword, setAskTotpPassword] = useState(false);
+  const [totpPassword, setTotpPassword] = useState('');
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs | null>(null);
   const [notifLoaded, setNotifLoaded] = useState(false);
   const [notifPrefsSaving, setNotifPrefsSaving] = useState(false);
@@ -107,8 +114,8 @@ export default function PortalProfileSettings({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      onNotify('New password must be at least 6 characters', 'error');
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      onNotify(`New password must be at least ${MIN_PASSWORD_LENGTH} characters`, 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -125,7 +132,8 @@ export default function PortalProfileSettings({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.status === 'ok') {
-        onNotify('Password updated successfully', 'success');
+        if (typeof data.token === 'string' && data.token) onNewToken?.(data.token);
+        onNotify('Password updated. Your other sessions were signed out.', 'success');
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
@@ -222,19 +230,22 @@ export default function PortalProfileSettings({
   };
 
   const handleToggle2FA = async (enable: boolean) => {
-    if (enable && !confirm('Enable 2FA? You will receive an email OTP on each login.')) return;
-    if (!enable && !confirm('Disable 2FA? You will no longer need an OTP to log in.')) return;
+    if (enable && !confirm('Turn on two-step sign-in? You will get a code by email at each sign-in.')) return;
     setTotpToggling(true);
     try {
       const res = await portalFetch(buildPortalApiUrl(apiUrl, '/api/me/2fa'), {
         method: enable ? 'POST' : 'DELETE',
         token,
+        ...(enable ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: totpPassword }) }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        if (typeof data.token === 'string' && data.token) onNewToken?.(data.token);
+        setAskTotpPassword(false);
+        setTotpPassword('');
         setTotpEnabled(enable);
         onUserPatch?.({ totp_enabled: enable });
-        onNotify(enable ? '2FA enabled' : '2FA disabled', 'success');
+        onNotify(enable ? 'Two-step sign-in is on. Your other sessions were signed out.' : 'Two-step sign-in is off. Your other sessions were signed out.', 'success');
       } else {
         onNotify(typeof data.error === 'string' ? data.error : 'Failed to update 2FA', 'error');
       }
@@ -343,7 +354,7 @@ export default function PortalProfileSettings({
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
                 autoComplete="new-password"
               />
             </div>
@@ -355,7 +366,7 @@ export default function PortalProfileSettings({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
                 autoComplete="new-password"
               />
             </div>
@@ -429,16 +440,44 @@ export default function PortalProfileSettings({
             {totpEnabled ? 'Enabled' : 'Disabled'}
           </span>
         </div>
-        <div className="portal-form-actions">
-          <button
-            type="button"
-            onClick={() => handleToggle2FA(!totpEnabled)}
-            disabled={totpToggling}
-            className="btn btn-secondary"
+        {totpEnabled && askTotpPassword ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleToggle2FA(false);
+            }}
           >
-            {totpToggling ? 'Updating...' : totpEnabled ? 'Disable 2FA' : 'Enable 2FA'}
-          </button>
-        </div>
+            <label className="label" htmlFor="profile-2fa-password">Your password</label>
+            <input
+              id="profile-2fa-password"
+              type="password"
+              className="input"
+              value={totpPassword}
+              onChange={(e) => setTotpPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+            <div className="portal-form-actions">
+              <button type="submit" className="btn btn-danger" disabled={totpToggling || !totpPassword}>
+                {totpToggling ? 'Updating...' : 'Turn off'}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => { setAskTotpPassword(false); setTotpPassword(''); }}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="portal-form-actions">
+            <button
+              type="button"
+              onClick={() => (totpEnabled ? setAskTotpPassword(true) : void handleToggle2FA(true))}
+              disabled={totpToggling}
+              className="btn btn-secondary"
+            >
+              {totpToggling ? 'Updating...' : totpEnabled ? 'Disable 2FA' : 'Enable 2FA'}
+            </button>
+          </div>
+        )}
       </section> : null}
 
       {show('api') ? <section className="portal-surface" id="profile-api-keys">

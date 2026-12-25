@@ -239,7 +239,7 @@ func signSessionToken(userID int) (string, error) {
 	if userID <= 0 {
 		return "", fmt.Errorf("invalid user id")
 	}
-	now := sessionNow().Unix()
+	now := sessionStart(userID)
 	return signSessionClaims(sessionClaims{
 		UserID: userID,
 		Iat:    now,
@@ -461,6 +461,13 @@ func validateToken(token string) (int, error) {
 	}
 	if sessionRevoked(claims.JTI) {
 		return 0, fmt.Errorf("session revoked")
+	}
+	state, err := personMayAct(claims.UserID)
+	if err != nil {
+		return 0, err
+	}
+	if claims.Iat < state.ValidFrom {
+		return 0, fmt.Errorf("session expired, please sign in again")
 	}
 	return claims.UserID, nil
 }

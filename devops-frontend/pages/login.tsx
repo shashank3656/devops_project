@@ -9,6 +9,7 @@ import { homeFor, pathAllowed, portalGrants } from '../lib/portalAccess';
 import { consumeReturn, readChangeDraft, safeReturnPath } from '../lib/returnPath';
 import { clearAuthNotice, peekAuthNotice } from '../lib/sessionExpiry';
 import { isSignedSessionToken } from '../lib/session';
+import { companySignInUrl, finishCompanySignIn } from '../lib/ssoSignIn';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const DEVOPS_USER_KEY = 'devops_user';
@@ -52,6 +53,7 @@ export default function DevOpsLogin() {
   const [accessSent, setAccessSent] = useState(false);
   const [accessSending, setAccessSending] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const returnedFromSSO = useRef(false);
 
   useEffect(() => {
     setDraftSaved(readChangeDraft() || sessionStorage.getItem('opstrellis-auth-draft') === '1' || Boolean(sessionStorage.getItem('opstrellis-request-draft') || sessionStorage.getItem('opstrellis-incident-draft')));
@@ -64,11 +66,27 @@ export default function DevOpsLogin() {
   }, []);
 
   useEffect(() => {
-    const token = typeof router.query.sso_token === 'string' ? router.query.sso_token : '';
-    if (!token || !isSignedSessionToken(token)) return;
-    localStorage.setItem(DEVOPS_TOKEN_KEY, token);
-    router.replace(consumeReturn());
-  }, [router, router.query.sso_token]);
+    const query = new URLSearchParams(window.location.search);
+    const code = query.get('sso_code');
+    const problem = query.get('sso_error');
+    if (!code && !problem) return;
+    // Taken out of the address at once, so it is not in the history or used again.
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    returnedFromSSO.current = true;
+    if (problem || !code) {
+      setError(`Company sign-in did not finish: ${problem || 'no answer'}.`);
+      return;
+    }
+    setLoading(true);
+    finishCompanySignIn(apiUrl, code)
+      .then(async (token) => {
+        if (token && isSignedSessionToken(token)) await finishDevOpsSession(token);
+        else setError('This company sign-in has ended. Start it again.');
+      })
+      .catch(() => setError('OpsTrellis could not finish company sign-in right now.'))
+      .finally(() => setLoading(false));
+    // Runs once, for the address the page was opened with.
+  }, []);
 
   useEffect(() => {
     fetch(`${apiUrl}/api/public/sso/options?portal=devops`)
@@ -92,8 +110,8 @@ export default function DevOpsLogin() {
 
   useEffect(() => {
     // Only force redirect when policy is explicitly required.
-    if (sso.enabled && sso.mode === 'required' && sso.login_url) {
-      window.location.assign(sso.login_url);
+    if (sso.enabled && sso.mode === 'required' && sso.login_url && !returnedFromSSO.current) {
+      companySignInUrl(sso.login_url).then((url) => window.location.assign(url), () => setError('Company sign-in could not start in this browser.'));
     }
   }, [sso.enabled, sso.mode, sso.login_url]);
 
@@ -103,7 +121,7 @@ export default function DevOpsLogin() {
       setError('SSO login is enabled but no SSO login URL is configured by admin.');
       return;
     }
-    window.location.assign(sso.login_url);
+    companySignInUrl(sso.login_url).then((url) => window.location.assign(url), () => setError('Company sign-in could not start in this browser.'));
   };
 
   const finishDevOpsSession = async (sessionToken: string) => {
@@ -193,7 +211,7 @@ export default function DevOpsLogin() {
           setError('That username and password did not match. Check them and try again.');
           passwordRef.current?.focus();
         } else if (loginRes.status === 429) {
-          setError('Too many sign-in attempts. Wait a minute, then try again.');
+          setError('Too many failed sign-in attempts. Wait 15 minutes, then try again.');
         } else if (loginRes.status === 403) {
           setError('Your account cannot sign in here. Ask your administrator to check your access.');
         } else {

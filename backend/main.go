@@ -742,6 +742,7 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/auth/sso/login", authSSOLoginHandler)
 	mux.HandleFunc("/api/auth/oidc/start", oidcStartHandler)
 	mux.HandleFunc("/api/auth/oidc/callback", oidcCallbackHandler)
+	mux.HandleFunc("/api/auth/oidc/exchange", oidcExchangeHandler)
 	mux.HandleFunc("/api/auth/workload/github", workloadGitHubHandler)
 	mux.HandleFunc("/api/auth/workload/gitlab", workloadGitLabHandler)
 	mux.HandleFunc("/api/public/sso/options", publicSSOOptionsHandler)
@@ -1145,9 +1146,8 @@ func main() {
 		log.Println("ALLOW_START_WITHOUT_DB=true, continuing without database - database-backed features will fail")
 	} else {
 		// Run migration to update schema if needed
-		if err := MigrateDatabase(); err != nil {
-			log.Printf("Warning: Database migration failed: %v", err)
-			log.Println("Continuing - some features may not work correctly")
+		if err := withSchemaLock(prepareSchema); err != nil {
+			log.Fatalf("Start-up stopped: %v", err)
 		}
 		// Verify user_activity table exists (for admin activity feed)
 		if DB != nil {

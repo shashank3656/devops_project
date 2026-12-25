@@ -2566,41 +2566,6 @@ func GetUserByVerificationToken(token string) (int, error) {
 	return userID, nil
 }
 
-// GetUserIDByIDAndOTP returns user ID if user exists and OTP matches and is not expired (for 2FA)
-func GetUserIDByIDAndOTP(userID int, otp string) (int, error) {
-	if userID <= 0 || otp == "" {
-		return 0, nil
-	}
-	var id int
-	err := DB.QueryRow(
-		"SELECT id FROM users WHERE id = $1 AND verification_token = $2 AND verification_token_expires_at > NOW()",
-		userID, otp,
-	).Scan(&id)
-	if err == sql.ErrNoRows {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return id, nil
-}
-
-// GetUserIDByEmailAndOTP returns user ID if email and OTP match and are not expired
-func GetUserIDByEmailAndOTP(email, otp string) (int, error) {
-	var userID int
-	err := DB.QueryRow(
-		"SELECT id FROM users WHERE email = $1 AND verification_token = $2 AND verification_token_expires_at > NOW()",
-		email, otp,
-	).Scan(&userID)
-	if err == sql.ErrNoRows {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return userID, nil
-}
-
 // SetUserVerified sets verified=true and clears verification token for user ID
 func SetUserVerified(userID int) error {
 	_, err := DB.Exec(
@@ -2619,7 +2584,7 @@ func UpdateUserTotpEnabled(userID int, enabled bool) error {
 // SetUserVerificationToken sets verification token and expiry for user ID
 func SetUserVerificationToken(userID int, token string, expiresAt time.Time) error {
 	_, err := DB.Exec(
-		"UPDATE users SET verification_token = $1, verification_token_expires_at = $2 WHERE id = $3",
+		"UPDATE users SET verification_token = $1, verification_token_expires_at = $2, verification_tries = 0 WHERE id = $3",
 		token, expiresAt, userID,
 	)
 	return err
