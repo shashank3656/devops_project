@@ -142,7 +142,6 @@ export {
   workspacePageState,
   workspaceQuery,
   workspaceScopeBlock,
-  workspaceScopeChoice,
   workspaceServiceBlock,
   workspaceServiceKey,
   type WorkKind,

@@ -253,17 +253,42 @@ try {
     await waitSent(page, sent);
   });
 
-  // With a project chosen this page keeps rewriting its address, so sending is not checked here.
-  await step('the report and automation forms open and ask for a project first', async (page) => {
-    await page.goto(`${SITE}/reports-automation`);
+  await step('the report and automation forms send the chosen project', async (page) => {
+    const sent = [];
+    await page.route('**/api/automation/**', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, json: {} });
+    });
+    const failure = page.getByText('automation request failed');
+    await page.goto(`${SITE}/reports-automation?project_id=1&environment=prod`);
     await page.getByRole('button', { name: 'Save rule' }).click({ timeout: 20000 });
-    await page.locator('.alert-error, [role="alert"]').filter({ hasText: /project/i }).first().waitFor();
-    assert.equal(await page.getByLabel('Source id').isVisible(), false);
+    await failure.first().waitFor();
     await page.getByText('Record a notification').click();
     await page.getByLabel('Source id').fill('12');
-    await page.getByText('Draft and publish').click();
-    await page.getByLabel('Reviewer').fill('5');
+    await page.getByRole('button', { name: 'Record notification' }).click();
+    for (let tries = 0; tries < 50 && sent.length < 2; tries += 1) await page.waitForTimeout(100);
+    assert.equal(sent.length, 2);
+    holds(sent[0], { project_id: 1, environment: 'prod', trigger: 'assignment', action: 'notify' });
+    holds(sent[1], { project_id: 1, source_kind: 'finding', source_id: '12', result: 'delivered', depth: 0 });
   });
+
+  for (const path of ['/my-work', '/reports-automation']) {
+    await step(`${path} settles on one address while a project is chosen`, async (page) => {
+      await page.goto(`${SITE}${path}?project_id=1&environment=prod`);
+      await page.locator('h1').waitFor();
+      await page.goto(`${SITE}${path}#waiting-on-you`);
+      await page.waitForURL(/project_id=1/);
+      await page.waitForTimeout(500);
+      let changes = 0;
+      page.on('framenavigated', () => { changes += 1; });
+      await page.waitForTimeout(1500);
+      assert.equal(changes, 0, 'the address keeps changing');
+      const address = new URL(page.url());
+      assert.equal(address.search, '?project_id=1&environment=prod');
+      assert.equal(address.hash, '#waiting-on-you');
+    });
+  }
 } finally {
   await stop();
 }

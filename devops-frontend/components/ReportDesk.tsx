@@ -25,8 +25,9 @@ import {
   reportPublishBlock,
   type AutomationRuleView,
   type ReportViewModel,
+  useWorkspaceScope,
 } from '@infragate/ui';
-import { actorId, deskCall, sessionRole, useDeskScope } from './deskClient';
+import { actorId, deskCall, sessionRole } from './deskClient';
 
 function staticError(body: unknown, fallback: string): string {
   const message = deskErrorText(body);
@@ -35,7 +36,7 @@ function staticError(body: unknown, fallback: string): string {
 
 export default function ReportDesk() {
   const apiUrl = useApiUrl();
-  const scope = useDeskScope();
+  const { scope } = useWorkspaceScope();
   const role = sessionRole();
   const [metric, setMetric] = useState<(typeof REPORT_METRICS)[number]>('delivery');
   const [view, setView] = useState<ReportViewModel | null>(null);

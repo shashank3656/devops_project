@@ -19,6 +19,7 @@ import {
   parseWorkView,
   portalFetch,
   unknownWorkView,
+  useShownScope,
   useWorkspaceScope,
   workKind,
   workKindLabel,
@@ -27,7 +28,6 @@ import {
   workspaceFailure,
   workspaceFullyScoped,
   workspaceQuery,
-  workspaceScopeChoice,
   workspaceServiceBlock,
   type LoadFailure,
   type WorkKind,
@@ -248,8 +248,6 @@ export function MyWorkSummary() {
 }
 
 export function MyWorkDesk({
-  projectId,
-  environment,
   kind,
   service,
   page,
@@ -260,8 +258,6 @@ export function MyWorkDesk({
   onPage,
   onPageSize,
 }: {
-  projectId: string;
-  environment: string;
   kind: string;
   service: string;
   page: number;
@@ -273,8 +269,9 @@ export function MyWorkDesk({
   onPageSize: (size: WorkPageSize) => void;
 }) {
   const apiUrl = useApiUrl();
-  const { scope } = useWorkspaceScope();
-  const chosen = workspaceScopeChoice(projectId, environment, scope.projectId, scope.environment);
+  // The top bar keeps the address and the scope the same, so this page only reads the scope.
+  const { scope: chosen } = useWorkspaceScope();
+  const shown = useShownScope();
   const scoped = workspaceFullyScoped(chosen.projectId, chosen.environment);
   const [pageView, setPageView] = useState<WorkView>(hiddenWorkView());
   const [workView, setWorkView] = useState<WorkView>(hiddenWorkView());
@@ -387,7 +384,8 @@ export function MyWorkDesk({
   const shownWork = workView;
   const shownMessage = shownPage.state === 'error' ? message : '';
   const serviceActive = scoped && Boolean(service);
-  const allProjects = !/^[1-9]\d*$/.test(chosen.projectId);
+  const allProjects = !/^[1-9]\d*$/.test(shown.projectId);
+  const shownScoped = workspaceFullyScoped(shown.projectId, shown.environment);
   // Use the work request loading flag only — pageView can stay non-ready while the assigned list is already usable.
   const summaryBusy = loading;
   const decisionCount = shownWork.items.filter((item) => /review|approv/i.test(item.state) || /review|approv/i.test(item.label)).length;
@@ -415,7 +413,7 @@ export function MyWorkDesk({
       <header className="work-page__head">
         <div>
           <h1>My work</h1>
-          <p>{scoped ? 'Requests, changes and incidents assigned to you in this environment.' : `Requests, changes and incidents assigned to you ${allProjects ? 'in all projects' : 'in every environment of this project'}. Use the top bar to narrow this list.`}</p>
+          <p>{shownScoped ? 'Requests, changes and incidents assigned to you in this environment.' : `Requests, changes and incidents assigned to you ${allProjects ? 'in all projects' : 'in every environment of this project'}. Use the top bar to narrow this list.`}</p>
         </div>
         {shownWork.items.length ? <ScopedLink href="/service-desk" className="btn btn-secondary">Open service desk</ScopedLink> : null}
       </header>
@@ -445,7 +443,7 @@ export function MyWorkDesk({
           <FilterBar
             noun="item"
             count={loading || loadFailure ? null : shownWork.total}
-            search={scoped ? { value: draftService, onChange: setDraftService, label: 'Find one service', placeholder: 'Find one service' } : undefined}
+            search={shownScoped ? { value: draftService, onChange: setDraftService, label: 'Find one service', placeholder: 'Find one service' } : undefined}
             fields={[
               { key: 'kind', label: 'Type', value: selectedKind, options: WORK_KINDS.map((item) => ({ value: item, label: PLAIN_KIND[item], count: shownPage.sections.find((entry) => entry.kind === item)?.count })), onChange: (value) => onKind(value as typeof selectedKind) },
             ]}
@@ -471,7 +469,7 @@ export function MyWorkDesk({
                     );
                   })}
                 </div>
-                {scoped ? (
+                {shownScoped ? (
                   <label className="work-lookup__field">
                     Find one service
                     <input

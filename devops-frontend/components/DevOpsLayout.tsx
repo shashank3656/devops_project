@@ -507,7 +507,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (!(stored.projectId || stored.environment)) return;
     updateScope(stored);
     if (!recordDetailPage) {
-      void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) } }, undefined, { shallow: true });
+      // Keep the part after #, so a link to one section of a page still goes there.
+      const hash = window.location.hash;
+      void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) }, ...(hash ? { hash } : {}) }, undefined, { shallow: true });
     }
   }, [router.isReady, router.asPath, router.pathname]);
 

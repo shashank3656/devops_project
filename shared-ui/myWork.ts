@@ -82,16 +82,6 @@ export function workspaceFullyScoped(projectId: string, environment: string): bo
   return workspaceScopeBlock(projectId, environment) === '';
 }
 
-export function workspaceScopeChoice(
-  linkedProject: string,
-  linkedEnvironment: string,
-  scopeProject: string,
-  scopeEnvironment: string,
-): { projectId: string; environment: string } {
-  if (linkedProject || linkedEnvironment) return { projectId: linkedProject, environment: linkedEnvironment };
-  return { projectId: scopeProject, environment: scopeEnvironment };
-}
-
 export function workspaceServiceBlock(service: string): string {
   if (service.trim() === '') return 'One service is required.';
   if (!workspaceServiceKey(service)) return DESK_REJECTED_MESSAGE;
