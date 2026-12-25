@@ -51,7 +51,7 @@ func findIncidentByExternalRef(provider, externalID string) (*requestIncident, e
 	if provider == "" || externalID == "" {
 		return nil, fmt.Errorf("external ref required")
 	}
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`LOWER(TRIM(COALESCE(i.external_id, ''))) = $1`, strings.ToLower(externalID))
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +397,7 @@ func pushPagerDutyIncident(item requestIncident) {
 	req.Header.Set("Authorization", "Token token="+key)
 	req.Header.Set("Accept", "application/vnd.pagerduty+json;version=2")
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Printf("[IRM] pagerduty push failed: %v", err)
 		return
@@ -427,7 +427,7 @@ func pushGrafanaIncident(item requestIncident) {
 	}
 	req.Header.Set("Authorization", token)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Printf("[IRM] grafana push failed: %v", err)
 		return
@@ -457,7 +457,7 @@ func pushOpsgenieIncident(item requestIncident) {
 	}
 	req.Header.Set("Authorization", "GenieKey "+key)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Printf("[IRM] opsgenie push failed: %v", err)
 		return
@@ -486,7 +486,7 @@ func pushZendutyIncident(item requestIncident) {
 	}
 	req.Header.Set("Authorization", "Token "+key)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Printf("[IRM] zenduty push failed: %v", err)
 		return

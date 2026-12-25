@@ -6,6 +6,7 @@ import type { QueueItem, Tone } from './types';
 const KIND_LABELS: Record<string, string> = {
   approval: 'Approval',
   incident: 'Incident',
+  access: 'Access',
   pr_risk: 'PR risk',
   freeze: 'Freeze',
   coverage: 'Coverage',
@@ -21,6 +22,7 @@ const KIND_LABELS: Record<string, string> = {
 const KIND_TONES: Record<string, Tone> = {
   approval: 'medium',
   incident: 'high',
+  access: 'danger',
   freeze: 'danger',
   coverage: 'medium',
   rejected: 'danger',
@@ -35,6 +37,7 @@ const KIND_TONES: Record<string, Tone> = {
 const URGENCY_RANK: Record<string, number> = {
   freeze: 0,
   incident: 1,
+  access: 1,
   blocked: 2,
   failed: 3,
   approval: 4,

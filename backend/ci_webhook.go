@@ -5,11 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"strings"
 )
+
+// ciWebhookMaxBytes leaves room for a long plan and its cost report.
+const ciWebhookMaxBytes = 16 << 20
 
 func encodeCIWebhookJSON(w http.ResponseWriter, payload interface{}) {
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
@@ -30,14 +34,13 @@ func ciWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	if CIWebhookSecret != "" {
-		secret := r.Header.Get("X-CI-Secret")
-		if secret != CIWebhookSecret {
-			log.Printf("[CI Webhook] invalid or missing secret")
-			writeAPIError(w, r, http.StatusUnauthorized, "invalid secret", nil)
-			return
-		}
+	// Without a secret on our side nobody can prove they are the pipeline, so everything is refused.
+	if CIWebhookSecret == "" || !secretEqual(strings.TrimSpace(r.Header.Get("X-CI-Secret")), CIWebhookSecret) {
+		log.Printf("[CI Webhook] invalid or missing secret")
+		writeAPIError(w, r, http.StatusUnauthorized, "invalid secret", nil)
+		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, ciWebhookMaxBytes)
 	var payload struct {
 		RequestID     int    `json:"request_id"`
 		ApplicationID string `json:"application_id"`
@@ -90,7 +93,9 @@ func ciWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	if shouldMarkRequestCompletedFromCIStatus(normalizedStatus) && req.Status != "completed" {
 		if !requestHasVerificationEvidence(req) {
 			recordRequestActivityOnce(req.CreatedBy, req.ID, "request_verification_missing", "completion withheld")
-		} else if err := UpdatePRRequestStatus(req.ID, "completed"); err != nil {
+		} else if err := moveRequest(requestMove{ID: req.ID, From: []string{"in_progress", "pending"}, To: "completed"}); errors.Is(err, errRequestMoved) {
+			recordRequestActivityOnce(req.CreatedBy, req.ID, "request_completion_skipped", "status="+req.Status)
+		} else if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to mark request completed", err)
 			return
 		} else {

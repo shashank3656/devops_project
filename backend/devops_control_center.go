@@ -355,7 +355,52 @@ func listAssignedRequestIncidents(userID int, statusFilter string) ([]requestInc
 	return listRequestIncidentsFiltered(statusFilter, &userID, false)
 }
 
+const incidentIsClosedSQL = "LOWER(TRIM(COALESCE(i.status, ''))) IN ('resolved', 'closed', 'cancelled', 'canceled')"
+
 func listRequestIncidentsFiltered(statusFilter string, ownerUserID *int, includeDraft bool) ([]requestIncident, error) {
+	args := []any{}
+	whereParts := []string{}
+	if trimmedStatus := strings.TrimSpace(statusFilter); trimmedStatus != "" {
+		args = append(args, trimmedStatus)
+		whereParts = append(whereParts, fmt.Sprintf("i.status = $%d", len(args)))
+	}
+	if ownerUserID != nil && *ownerUserID > 0 {
+		args = append(args, *ownerUserID)
+		whereParts = append(whereParts, fmt.Sprintf("i.owner_user_id = $%d", len(args)))
+	}
+	if !includeDraft {
+		whereParts = append(whereParts, "COALESCE(i.status, '') <> 'draft'")
+	}
+	clause := ""
+	if len(whereParts) > 0 {
+		clause = ` WHERE ` + strings.Join(whereParts, " AND ")
+	}
+	return queryIncidents(clause+` ORDER BY i.updated_at DESC, i.created_at DESC`, args...)
+}
+
+// findIncidents reads only the incidents that match the condition, newest update first.
+func findIncidents(condition string, args ...any) ([]requestIncident, error) {
+	return queryIncidents(` WHERE `+condition+` ORDER BY i.updated_at DESC, i.created_at DESC`, args...)
+}
+
+func firstIncident(items []requestIncident, err error) (*requestIncident, error) {
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	return &items[0], nil
+}
+
+func findIncidentByNumber(number string) (*requestIncident, error) {
+	number = strings.ToLower(strings.TrimSpace(number))
+	if number == "" {
+		return nil, nil
+	}
+	id, _ := strconv.Atoi(strings.TrimPrefix(number, "inc")) // An older record may have no number yet.
+	return firstIncident(findIncidents(`LOWER(i.incident_number) = $1 OR (i.id = $2 AND COALESCE(i.incident_number, '') = '')`, number, id))
+}
+
+// queryIncidents reads incidents. The clause comes after FROM, and its values are always arguments.
+func queryIncidents(clause string, args ...any) ([]requestIncident, error) {
 	if DB == nil {
 		return []requestIncident{}, nil
 	}
@@ -375,24 +420,7 @@ func listRequestIncidentsFiltered(statusFilter string, ownerUserID *int, include
 		LEFT JOIN teams t ON t.id = i.team_id
 		LEFT JOIN users u ON u.id = i.owner_user_id
 		LEFT JOIN change_requests chg ON chg.id = i.suspected_change_id
-	`
-	args := []any{}
-	whereParts := []string{}
-	if trimmedStatus := strings.TrimSpace(statusFilter); trimmedStatus != "" {
-		args = append(args, trimmedStatus)
-		whereParts = append(whereParts, fmt.Sprintf("i.status = $%d", len(args)))
-	}
-	if ownerUserID != nil && *ownerUserID > 0 {
-		args = append(args, *ownerUserID)
-		whereParts = append(whereParts, fmt.Sprintf("i.owner_user_id = $%d", len(args)))
-	}
-	if !includeDraft {
-		whereParts = append(whereParts, "COALESCE(i.status, '') <> 'draft'")
-	}
-	if len(whereParts) > 0 {
-		query += ` WHERE ` + strings.Join(whereParts, " AND ")
-	}
-	query += ` ORDER BY i.updated_at DESC, i.created_at DESC`
+	` + clause
 	rows, cancel, err := queryRowsWithTimeout(query, args...)
 	if err != nil {
 		if strings.Contains(err.Error(), "does not exist") {
@@ -464,119 +492,23 @@ func listRequestIncidentsFiltered(statusFilter string, ownerUserID *int, include
 // listRequestIncidentsForWorkspace loads a bounded set of open incidents for Overview.
 // The full listRequestIncidentsFiltered scan is too expensive for /api/devops/workspace.
 func listRequestIncidentsForWorkspace(projectID, limit int) ([]requestIncident, error) {
-	if DB == nil {
-		return []requestIncident{}, nil
-	}
 	if limit <= 0 {
 		limit = 40
 	}
-	query := `
-		SELECT i.id, COALESCE(i.incident_number,''), i.request_id, i.project_id, COALESCE(p.name,''), COALESCE(p.code,''),
-		       COALESCE(r.team,''), COALESCE(NULLIF(i.environment,''), r.env, ''), COALESCE(NULLIF(i.service,''), r.service, ''), COALESCE(r.cloud,''), COALESCE(r.status,''),
-		       i.team_id, COALESCE(t.name,''),
-		       i.severity, i.status, i.escalation_level, i.owner_user_id, COALESCE(u.username,''), COALESCE(i.summary,''), COALESCE(i.notes,''),
-		       COALESCE(i.source,'ticket'), COALESCE(i.fingerprint,''), COALESCE(i.alert_source,''), COALESCE(i.dashboard_url,''),
-		       i.suspected_change_id, COALESCE(chg.change_number,''), COALESCE(i.service,''), COALESCE(i.environment,''), COALESCE(i.occurrence_count,1), i.last_seen_at,
-		       i.created_by, i.created_at, i.updated_at,
-		       COALESCE(i.major, false), COALESCE(i.status_note,''), COALESCE(i.slack_thread,''), i.problem_id, i.silenced_until,
-		       COALESCE(i.external_provider,''), COALESCE(i.external_id,'')
-		FROM request_incidents i
-		LEFT JOIN pr_requests r ON r.id = i.request_id
-		LEFT JOIN projects p ON p.id = i.project_id
-		LEFT JOIN teams t ON t.id = i.team_id
-		LEFT JOIN users u ON u.id = i.owner_user_id
-		LEFT JOIN change_requests chg ON chg.id = i.suspected_change_id
-		WHERE LOWER(COALESCE(i.status, '')) NOT IN ('closed', 'resolved', 'draft')
-	`
-	args := []any{}
-	if projectID > 0 {
-		args = append(args, projectID)
-		query += fmt.Sprintf(" AND i.project_id = $%d", len(args))
-	}
-	args = append(args, limit)
-	query += fmt.Sprintf(" ORDER BY i.updated_at DESC, i.created_at DESC LIMIT $%d", len(args))
-	rows, cancel, err := queryRowsWithTimeout(query, args...)
-	if err != nil {
-		if strings.Contains(err.Error(), "does not exist") {
-			return []requestIncident{}, nil
-		}
-		return nil, err
-	}
-	defer cancel()
-	defer func() { _ = rows.Close() }()
-	out := []requestIncident{}
-	for rows.Next() {
-		var item requestIncident
-		var requestID, rowProjectID, incidentTeamID, incidentOwnerUserID, createdBy, suspectedChangeID, problemID sql.NullInt64
-		var lastSeen, silencedUntil sql.NullTime
-		if err := rows.Scan(
-			&item.ID, &item.IncidentNumber, &requestID, &rowProjectID, &item.ProjectName, &item.ProjectCode,
-			&item.RequestTeam, &item.RequestEnv, &item.RequestService, &item.RequestCloud, &item.RequestStatus,
-			&incidentTeamID, &item.TeamName,
-			&item.Severity, &item.Status, &item.EscalationLevel, &incidentOwnerUserID, &item.OwnerUsername, &item.Summary, &item.Notes,
-			&item.Source, &item.Fingerprint, &item.AlertSource, &item.DashboardURL,
-			&suspectedChangeID, &item.SuspectedChangeNumber, &item.Service, &item.Environment, &item.OccurrenceCount, &lastSeen,
-			&createdBy, &item.CreatedAt, &item.UpdatedAt,
-			&item.Major, &item.StatusNote, &item.SlackThread, &problemID, &silencedUntil,
-			&item.ExternalProvider, &item.ExternalID,
-		); err != nil {
-			return nil, err
-		}
-		if requestID.Valid {
-			item.RequestID = int(requestID.Int64)
-		}
-		if suspectedChangeID.Valid {
-			value := int(suspectedChangeID.Int64)
-			item.SuspectedChangeID = &value
-		}
-		if lastSeen.Valid {
-			item.LastSeenAt = &lastSeen.Time
-		}
-		if rowProjectID.Valid {
-			value := int(rowProjectID.Int64)
-			item.ProjectID = &value
-		}
-		if incidentTeamID.Valid {
-			value := int(incidentTeamID.Int64)
-			item.TeamID = &value
-		}
-		if incidentOwnerUserID.Valid {
-			value := int(incidentOwnerUserID.Int64)
-			item.OwnerUserID = &value
-		}
-		if createdBy.Valid {
-			value := int(createdBy.Int64)
-			item.CreatedBy = &value
-		}
-		if problemID.Valid {
-			value := int(problemID.Int64)
-			item.ProblemID = &value
-		}
-		if silencedUntil.Valid {
-			item.SilencedUntil = &silencedUntil.Time
-		}
-		if strings.TrimSpace(item.IncidentNumber) == "" {
-			item.IncidentNumber = formatIncidentNumber(item.ID)
-		}
-		out = append(out, item)
-	}
-	return hydrateIncidentsITSM(out), nil
+	return queryIncidents(`
+		WHERE LOWER(COALESCE(i.status, '')) NOT IN ('closed', 'resolved', 'draft') AND ($1 = 0 OR i.project_id = $1)
+		ORDER BY i.updated_at DESC, i.created_at DESC LIMIT $2`, max(projectID, 0), limit)
 }
 
 func getRequestIncidentByRequestID(requestID int) (*requestIncident, error) {
 	if requestID <= 0 {
 		return nil, fmt.Errorf("request id is required")
 	}
-	items, err := listRequestIncidents("")
-	if err != nil {
-		return nil, err
+	item, err := firstIncident(findIncidents(`i.request_id = $1`, requestID))
+	if err == nil && item == nil {
+		err = fmt.Errorf("incident not found")
 	}
-	for _, item := range items {
-		if item.RequestID == requestID {
-			return &item, nil
-		}
-	}
-	return nil, fmt.Errorf("incident not found")
+	return item, err
 }
 
 func listPortalIncidentTeams() ([]Team, error) {
@@ -760,43 +692,33 @@ func getRequestIncidentByID(id int) (*requestIncident, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("incident not found")
 	}
-	items, err := listRequestIncidents("")
-	if err != nil {
-		return nil, err
+	item, err := firstIncident(findIncidents(`i.id = $1`, id))
+	if err == nil && item == nil {
+		err = fmt.Errorf("incident not found")
 	}
-	for _, item := range items {
-		if item.ID == id {
-			return &item, nil
-		}
-	}
-	return nil, fmt.Errorf("incident not found")
+	return item, err
 }
 
 func findOpenAlertIncident(source, fingerprint string) (*requestIncident, error) {
-	items, err := listRequestIncidents("")
-	if err != nil {
-		return nil, err
-	}
-	needleSource := strings.ToLower(strings.TrimSpace(source))
-	needlePrint := strings.TrimSpace(fingerprint)
-	for i := range items {
-		item := items[i]
-		if strings.TrimSpace(item.Fingerprint) != needlePrint {
-			continue
-		}
-		if strings.ToLower(strings.TrimSpace(item.AlertSource)) != needleSource && strings.ToLower(strings.TrimSpace(item.Source)) != needleSource {
-			continue
-		}
-		status := strings.ToLower(strings.TrimSpace(item.Status))
-		if status == "resolved" || status == "closed" {
-			continue
-		}
-		return &item, nil
-	}
-	return nil, nil
+	return firstIncident(findIncidents(`
+		TRIM(COALESCE(i.fingerprint, '')) = $1
+		AND $2 IN (LOWER(TRIM(COALESCE(i.alert_source, ''))), LOWER(TRIM(COALESCE(i.source, 'ticket'))))
+		AND LOWER(TRIM(COALESCE(i.status, ''))) NOT IN ('resolved', 'closed')`,
+		strings.TrimSpace(fingerprint), strings.ToLower(strings.TrimSpace(source))))
 }
 
-func upsertAlertIncident(event parsedAlertEvent) (*requestIncident, string, error) {
+// upsertAlertIncident saves one alert. The same alert arriving twice at the same moment waits, so it opens one incident.
+func upsertAlertIncident(event parsedAlertEvent) (item *requestIncident, action string, err error) {
+	name := "alert:" + strings.ToLower(strings.TrimSpace(event.Source)) + ":" + strings.TrimSpace(event.Fingerprint)
+	err = withDatabaseLock(name, func() error {
+		var saveErr error
+		item, action, saveErr = saveAlertIncident(event)
+		return saveErr
+	})
+	return item, action, err
+}
+
+func saveAlertIncident(event parsedAlertEvent) (*requestIncident, string, error) {
 	if DB == nil {
 		return nil, "", fmt.Errorf("database not available")
 	}
@@ -1090,6 +1012,46 @@ func incidentIsActive(status string) bool {
 	}
 }
 
+// countOpenIncidents is the number beside Incidents in the menu, the same as in the heading of that page.
+// countOpenIncidentsFor counts in the database, grouped by what decides who may see an incident.
+func countOpenIncidentsFor(subject authzSubject) (int, error) {
+	if DB == nil {
+		return 0, nil
+	}
+	rows, cancel, err := queryRowsWithTimeout(`
+		SELECT i.project_id, i.owner_user_id, COALESCE(i.environment, ''), COALESCE(r.env, ''), COALESCE(i.status, ''), COUNT(*)
+		FROM request_incidents i LEFT JOIN pr_requests r ON r.id = i.request_id
+		WHERE NOT (` + incidentIsClosedSQL + `)
+		GROUP BY 1, 2, 3, 4, 5`)
+	if err != nil {
+		return 0, err
+	}
+	defer cancel()
+	defer func() { _ = rows.Close() }()
+	open := 0
+	for rows.Next() {
+		var item requestIncident
+		count := 0
+		if err := rows.Scan(&item.ProjectID, &item.OwnerUserID, &item.Environment, &item.RequestEnv, &item.Status, &count); err != nil {
+			return 0, err
+		}
+		if incidentIsActive(item.Status) && incidentInScope(subject, item, authzRead) {
+			open += count
+		}
+	}
+	return open, rows.Err()
+}
+
+func countOpenIncidents(items []requestIncident) int {
+	open := 0
+	for _, item := range items {
+		if incidentIsActive(item.Status) {
+			open++
+		}
+	}
+	return open
+}
+
 func incidentBlocksPromotion(item requestIncident) bool {
 	if !incidentIsActive(item.Status) {
 		return false
@@ -1133,6 +1095,9 @@ func updateAlertIncidentByID(id int, teamID *int, severity, status, escalationLe
 		    summary = $7, notes = $8, updated_at = CURRENT_TIMESTAMP
 		WHERE id = $1
 	`, id, teamAny, severity, status, escalationLevel, ownerAny, strings.TrimSpace(summary), strings.TrimSpace(notes))
+	if isUniqueViolation(err) {
+		return nil, fmt.Errorf("another open incident already covers this alert")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1276,9 +1241,17 @@ func revokeProjectAccessOverride(id int, revokedBy *int) error {
 func listPromotionCenterItems() ([]promotionCenterItem, error) {
 	rows, cancel, err := queryRowsWithTimeout(`
 		SELECT r.id, r.project_id, COALESCE(p.name,''), COALESCE(p.code,''), COALESCE(r.team,''), COALESCE(r.env,''), COALESCE(r.cloud,''),
-		       COALESCE(r.service,''), COALESCE(r.status,''), COALESCE(r.client_name,''), r.updated_at
+		       COALESCE(r.service,''), COALESCE(r.status,''), COALESCE(r.client_name,''), r.updated_at,
+		       moved.id, COALESCE(moved.env,''), COALESCE(moved.status,'')
 		FROM pr_requests r
 		LEFT JOIN projects p ON p.id = r.project_id
+		LEFT JOIN LATERAL (
+			SELECT n.id, n.env, n.status
+			FROM pr_requests n
+			WHERE n.linked_request_id = r.id
+			ORDER BY n.created_at DESC
+			LIMIT 1
+		) moved ON TRUE
 		WHERE COALESCE(r.status,'') IN ('completed', 'in_progress')
 		  AND LOWER(COALESCE(r.env,'')) NOT IN ('prod', 'production')
 		ORDER BY r.updated_at DESC
@@ -1292,35 +1265,32 @@ func listPromotionCenterItems() ([]promotionCenterItem, error) {
 	out := []promotionCenterItem{}
 	for rows.Next() {
 		var item promotionCenterItem
-		var projectID sql.NullInt64
-		if err := rows.Scan(&item.RequestID, &projectID, &item.ProjectName, &item.ProjectCode, &item.Team, &item.Environment, &item.Cloud, &item.Service, &item.Status, &item.ClientName, &item.UpdatedAt); err != nil {
+		var projectID, promotedID sql.NullInt64
+		if err := rows.Scan(&item.RequestID, &projectID, &item.ProjectName, &item.ProjectCode, &item.Team, &item.Environment, &item.Cloud, &item.Service, &item.Status, &item.ClientName, &item.UpdatedAt,
+			&promotedID, &item.LatestPromotedEnv, &item.LatestPromotedStatus); err != nil {
 			return nil, err
 		}
 		if projectID.Valid {
 			value := int(projectID.Int64)
 			item.ProjectID = &value
 		}
-		item.NextEnvironment = nextEnv(item.Environment)
-		var promotedID sql.NullInt64
-		err := queryRowContext(`
-			SELECT id, COALESCE(env,''), COALESCE(status,'')
-			FROM pr_requests
-			WHERE linked_request_id = $1
-			ORDER BY created_at DESC
-			LIMIT 1
-		`, item.RequestID).Scan(&promotedID, &item.LatestPromotedEnv, &item.LatestPromotedStatus)
-		if err == nil && promotedID.Valid {
+		if promotedID.Valid {
 			value := int(promotedID.Int64)
 			item.LatestPromotedID = &value
 		}
 		out = append(out, item)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	setNextEnvironments(out)
 	return out, nil
 }
 
 func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error {
+	projectCache := make(map[int]*ProjectCatalog)
 	projectGateCache := make(map[int]*projectReleaseDashboard)
-	projectExistsCache := make(map[int]bool)
+	mergeChecks := make([]func(), 0, len(items))
 
 	for index := range items {
 		targetEnvironment := items[index].NextEnvironment
@@ -1347,27 +1317,17 @@ func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error 
 		}
 
 		projectID := *items[index].ProjectID
-		dashboard, cached := projectGateCache[projectID]
-		projectExists, hasExistsValue := projectExistsCache[projectID]
+		project, cached := projectCache[projectID]
 		if !cached {
-			project, err := getProjectCatalogByID(projectID)
+			loaded, err := getProjectCatalogByID(projectID)
 			if err != nil {
 				return err
 			}
-			projectExists = project != nil
-			projectExistsCache[projectID] = projectExists
-			if projectExists {
-				builtDashboard, err := buildProjectReleaseDashboard(*project)
-				if err != nil {
-					return err
-				}
-				dashboard = builtDashboard
-			}
-			projectGateCache[projectID] = dashboard
-			hasExistsValue = true
+			project = loaded
+			projectCache[projectID] = project
 		}
 
-		if hasExistsValue && !projectExists {
+		if project == nil {
 			items[index].Gate = buildPromotionGateDecision(
 				targetEnvironment,
 				nil,
@@ -1378,10 +1338,24 @@ func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error 
 			continue
 		}
 
-		gate := findDeploymentGateEnvironment(dashboard.DeploymentGates, targetEnvironment)
+		var gate *deploymentGateEnvironment
+		if projectListsEnvironment(*project, targetEnvironment) {
+			dashboard, built := projectGateCache[projectID]
+			if !built {
+				loaded, err := buildProjectReleaseCore(*project)
+				if err != nil {
+					return err
+				}
+				dashboard = loaded
+				projectGateCache[projectID] = dashboard
+			}
+			gate = findDeploymentGateEnvironment(dashboard.DeploymentGates, targetEnvironment)
+		}
 		if gate == nil {
 			items[index].Gate = buildUngatedPromotionDecision(targetEnvironment)
-			applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+			mergeChecks = append(mergeChecks, func() {
+				applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+			})
 			continue
 		}
 		approval, err := getActiveDeploymentGateApproval(items[index].RequestID, targetEnvironment, items[index].UpdatedAt)
@@ -1394,9 +1368,14 @@ func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error 
 		}
 		items[index].Gate = buildPromotionGateDecision(targetEnvironment, gate, approval, "", false)
 		items[index].Gate.ApprovalHistory = history
-		applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+		mergeChecks = append(mergeChecks, func() {
+			applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+		})
 	}
 
+	if len(mergeChecks) > 0 && hasRecentHighRiskMerge(highRiskMergeWindow) {
+		runParallel(4, mergeChecks...)
+	}
 	return nil
 }
 
@@ -1406,7 +1385,7 @@ func evaluatePromotionGateForRequest(req *PRRequest) (*promotionGateDecision, er
 	}
 	if !requestHasVerificationEvidence(req) {
 		decision := buildPromotionGateDecision(
-			nextEnv(req.Env),
+			nextReleaseEnvironment(req.ProjectID, req.Env),
 			nil,
 			nil,
 			"Resource verification is required before promotion. A pull request or approval is not enough.",
@@ -1416,7 +1395,7 @@ func evaluatePromotionGateForRequest(req *PRRequest) (*promotionGateDecision, er
 		return decision, nil
 	}
 
-	targetEnvironment := nextEnv(req.Env)
+	targetEnvironment := nextReleaseEnvironment(req.ProjectID, req.Env)
 	if strings.TrimSpace(targetEnvironment) == "" {
 		return buildPromotionGateDecision(
 			req.Env,
@@ -1451,7 +1430,7 @@ func evaluatePromotionGateForRequest(req *PRRequest) (*promotionGateDecision, er
 		), nil
 	}
 
-	dashboard, err := buildProjectReleaseDashboard(*project)
+	dashboard, err := buildProjectReleaseCore(*project)
 	if err != nil {
 		return nil, err
 	}
@@ -1486,7 +1465,10 @@ func approvePromotionGateAsDevops(requestID int, userID int, note string, expire
 	if req.Status != "completed" && req.Status != "in_progress" {
 		return nil, nil, fmt.Errorf("only completed or in-progress requests can be reviewed for promotion")
 	}
-	nextEnvironment := nextEnv(req.Env)
+	nextEnvironment, err := releaseStep(req.ProjectID, req.Env)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the project's environments could not be read. Try again in a minute")
+	}
 	if nextEnvironment == "" {
 		return nil, nil, fmt.Errorf("request is already at the highest environment")
 	}
@@ -1541,7 +1523,10 @@ func revokePromotionGateAsDevops(requestID int, userID int, note string) (*deplo
 	if req == nil {
 		return nil, nil, fmt.Errorf("request not found")
 	}
-	nextEnvironment := nextEnv(req.Env)
+	nextEnvironment, err := releaseStep(req.ProjectID, req.Env)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the project's environments could not be read. Try again in a minute")
+	}
 	if nextEnvironment == "" {
 		return nil, nil, fmt.Errorf("request is already at the highest environment")
 	}
@@ -1575,14 +1560,17 @@ func promoteRequestAsDevops(requestID int, userID int) (*PRRequest, *promotionGa
 	if !requestHasVerificationEvidence(req) {
 		return nil, nil, nil, fmt.Errorf("resource verification is required before promotion. A pull request or approval is not enough")
 	}
-	nextEnvironment := nextEnv(req.Env)
+	nextEnvironment, err := releaseStep(req.ProjectID, req.Env)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("the project's environments could not be read. Try again in a minute")
+	}
 	if nextEnvironment == "" {
 		return nil, nil, nil, fmt.Errorf("request is already at the highest environment")
 	}
-	if strings.EqualFold(nextEnvironment, "prod") {
-		if reason := activeFreezeReason(); reason != "" && !emergencyBypassesFreeze(req.Service, nextEnvironment) {
-			return nil, nil, nil, fmt.Errorf("production freeze is active: %s", reason)
-		}
+	if held := releaseHeldReason(req.ProjectID, nextEnvironment, req.Service); held != "" {
+		return nil, nil, nil, fmt.Errorf("releases to %s are held: %s", nextEnvironment, held)
+	}
+	if isProductionEnvironment(nextEnvironment) {
 		brief := loadOrBuildPRImpact(req)
 		if strings.EqualFold(brief.RiskLevel, "high") && !brief.Acknowledged {
 			return nil, nil, nil, fmt.Errorf("high-risk PR impact brief must be acknowledged before promoting to prod")
@@ -1699,30 +1687,7 @@ func retryOpsDeliveryFailure(id int) (*opsDeliveryFailure, error) {
 	if lastRetryAt.Valid {
 		failure.LastRetryAt = &lastRetryAt.Time
 	}
-	var retryErr error
-	switch failure.JobType {
-	case "webhook":
-		var job WebhookJob
-		if err := json.Unmarshal([]byte(failure.Payload), &job); err != nil {
-			retryErr = err
-			break
-		}
-		retryErr = executeWebhookJob(job)
-	case "notification_email":
-		var job NotificationEmailJob
-		if err := json.Unmarshal([]byte(failure.Payload), &job); err != nil {
-			retryErr = err
-			break
-		}
-		user, err := GetUserByID(job.UserID)
-		if err != nil || user == nil || user.Email == "" {
-			retryErr = fmt.Errorf("email recipient not available")
-			break
-		}
-		retryErr = SendEmail(user.Email, job.Subject, job.Body)
-	default:
-		retryErr = fmt.Errorf("unsupported retry type %s", failure.JobType)
-	}
+	retryErr := sendQueuedMessage(outboundMessage{Kind: failure.JobType, Payload: failure.Payload})
 	if retryErr != nil {
 		_, _ = execContext(`
 			UPDATE ops_delivery_failures
@@ -1875,7 +1840,16 @@ func devopsIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		items, err := listRequestIncidents(strings.TrimSpace(r.URL.Query().Get("status")))
+		if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("mode")), "count") {
+			open, err := countOpenIncidentsFor(authzSubjectForUser(managerID))
+			if err != nil {
+				writeAPIError(w, r, http.StatusInternalServerError, "failed to count incidents", err)
+				return
+			}
+			_ = writeJSONResponse(w, http.StatusOK, map[string]any{"open": open, "status": "ok"})
+			return
+		}
+		items, closedTotal, err := listIncidentsForRequest(r)
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to list incidents", err)
 			return
@@ -1901,6 +1875,7 @@ func devopsIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"incidents":            items,
+			"closed_total":         closedTotal,
 			"teams":                teams,
 			"team_members_by_team": membersByTeam,
 			"callers":              callers,
@@ -1968,6 +1943,11 @@ func devopsIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		if body.RequestID <= 0 {
 			item, err = createStandaloneIncident(body.TeamID, severity, normalizedStatus, body.EscalationLevel, body.OwnerUserID, body.Summary, body.Notes, &managerID, body.ProjectID, body.Service, body.Environment)
 		} else {
+			linked, readErr := GetPRRequestByID(body.RequestID)
+			if readErr != nil || linked == nil || !callerCanOpenRequest(managerID, linked) {
+				writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
+				return
+			}
 			item, err = createOrUpdateRequestIncident(body.RequestID, body.TeamID, severity, normalizedStatus, body.EscalationLevel, body.OwnerUserID, body.Summary, body.Notes, &managerID)
 		}
 		if err != nil {
@@ -2200,7 +2180,7 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions,
 			"can_update": incidentInScope(subject, item, authzWrite),
-			"timeline":   timeline, "downstream": downstream, "status": "ok"})
+			"timeline":   timeline, "downstream": downstream, "paging": incidentPagingSummary(id), "status": "ok"})
 		return
 	}
 	if r.Method != "PATCH" {
@@ -2353,12 +2333,15 @@ func devopsAccessOverridesHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusBadRequest, "expires_at must be an RFC3339 datetime", err)
 			return
 		}
-		item, err := createProjectAccessOverride(body.ProjectID, body.UserID, body.Environments, body.Permission, body.Reason, expiresAt, &managerID)
+		var item *projectAccessOverride
+		err = recordedAccessChange(&managerID, "project_access_override_create", "project", strconv.Itoa(body.ProjectID), fmt.Sprintf("user_id=%d", body.UserID), func() (createErr error) {
+			item, createErr = createProjectAccessOverride(body.ProjectID, body.UserID, body.Environments, body.Permission, body.Reason, expiresAt, &managerID)
+			return createErr
+		})
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
 			return
 		}
-		AppendAuditLog(&managerID, "project_access_override_create", "project", strconv.Itoa(body.ProjectID), fmt.Sprintf("user_id=%d", body.UserID))
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"override": item, "status": "ok"})
 	default:
@@ -2386,11 +2369,10 @@ func devopsAccessOverrideDetailHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid override id", err)
 		return
 	}
-	if err := revokeProjectAccessOverride(id, &managerID); err != nil {
+	if err := recordedAccessChange(&managerID, "project_access_override_revoke", "project_access_override", strconv.Itoa(id), "", func() error { return revokeProjectAccessOverride(id, &managerID) }); err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to revoke access override", err)
 		return
 	}
-	AppendAuditLog(&managerID, "project_access_override_revoke", "project_access_override", strconv.Itoa(id), "")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
 }

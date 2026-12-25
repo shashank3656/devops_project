@@ -814,7 +814,7 @@ export default function GitOpsControlPage() {
               </p>
             </div>
             <div className="portal-page__actions">
-              <button type="button" className="btn btn-primary" onClick={openBuilder}>
+              <button type="button" className={showCreateForm ? 'btn btn-secondary' : 'btn btn-primary'} onClick={openBuilder}>
                 New GitOps project
               </button>
               <Link href="/gitops-projects" className="btn btn-secondary">
@@ -1160,7 +1160,7 @@ export default function GitOpsControlPage() {
                                   </div>
                                 </div>
                                 <div className="portal-form-actions">
-                                  <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
+                                  <button type="submit" className="btn btn-secondary btn-sm" disabled={saving}>
                                     {saving ? 'Saving...' : 'Save access'}
                                   </button>
                                 </div>
@@ -1240,7 +1240,7 @@ export default function GitOpsControlPage() {
                                 <input id="sidebar-gitops-components" className="input" value={createComponents} onChange={(event) => setCreateComponents(event.target.value)} placeholder="networking, eks, rds" disabled={!selectedPanelProject?.can_manage && editingProjectId !== null} />
                               </div>
                               <div className="portal-form-actions">
-                                <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !normalizedCreateName || (editingProjectId !== null && !selectedPanelProject?.can_manage)}>
+                                <button type="submit" className="btn btn-secondary btn-sm" disabled={saving || !normalizedCreateName || (editingProjectId !== null && !selectedPanelProject?.can_manage)}>
                                   {saving ? 'Saving...' : editingProjectId ? 'Update project' : 'Create project'}
                                 </button>
                                 {editingProjectId && (
@@ -1357,7 +1357,7 @@ export default function GitOpsControlPage() {
                                     </button>
                                   )}
                                   {openDocument && selectedPanelProject.can_write && (
-                                    <button type="button" className="btn btn-primary btn-sm" disabled={fileSaving} onClick={() => void handleSaveDocument()}>
+                                    <button type="button" className="btn btn-secondary btn-sm" disabled={fileSaving} onClick={() => void handleSaveDocument()}>
                                       {fileSaving ? 'Saving...' : 'Save JSON'}
                                     </button>
                                   )}
@@ -1392,7 +1392,7 @@ export default function GitOpsControlPage() {
                                   onChange={(event) => setNewJsonComponent(event.target.value)}
                                   placeholder="service-mesh"
                                 />
-                                <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void handleAddJsonFile(selectedPanelProject)}>
+                                <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => void handleAddJsonFile(selectedPanelProject)}>
                                   Add
                                 </button>
                                 <button

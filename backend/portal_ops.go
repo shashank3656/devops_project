@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -302,18 +303,18 @@ func listPortalChanges(r *http.Request) ([]changeRequestRecord, error) {
 	)
 }
 
-func listPortalIncidents(r *http.Request) ([]requestIncident, error) {
-	items, err := listRequestIncidentsFiltered(strings.TrimSpace(r.URL.Query().Get("status")), nil, false)
+func listPortalIncidents(r *http.Request) ([]requestIncident, int, error) {
+	items, closedTotal, err := listIncidentsForRequest(r)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	return filterIncidentsForPortal(
-		items,
+		slices.DeleteFunc(items, func(item requestIncident) bool { return item.Status == "draft" }),
 		parsePositiveQueryID(r, "project_id"),
 		r.URL.Query().Get("environment"),
 		r.URL.Query().Get("source"),
 		r.URL.Query().Get("q"),
-	), nil
+	), closedTotal, nil
 }
 
 func adminChangesHandler(w http.ResponseWriter, r *http.Request) {
@@ -470,12 +471,16 @@ func adminIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	items, err := listPortalIncidents(r)
+	items, closedTotal, err := listPortalIncidents(r)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to list incidents", err)
 		return
 	}
-	writeIncidentCatalog(w, filterIncidentsInScope(items, portalAdminSubject(adminID)))
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{
+		"incidents":    filterIncidentsInScope(items, portalAdminSubject(adminID)),
+		"closed_total": closedTotal,
+		"status":       "ok",
+	})
 }
 
 func adminIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {

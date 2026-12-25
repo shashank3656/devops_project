@@ -9,7 +9,7 @@ import { useApiUrl } from '../../context/ApiUrlContext';
 import { SERVICE_CLASSES, monitoredEnvironmentName } from '../../lib/sreMonitoring';
 import { scopeListHref } from '../../lib/scopeHref';
 import { describeSubmitFailure, forgetAttempt, rememberAttempt } from '../../lib/submitAttempt';
-import { buildPortalApiUrl, portalFetch } from '@infragate/ui';
+import { MoreDetails, buildPortalApiUrl, portalFetch } from '@infragate/ui';
 
 const SERVICE_ATTEMPT_KEY = 'opstrellis-service-attempt';
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -224,7 +224,7 @@ export default function NewServiceMapPage() {
             <span className="portal-page__eyebrow">Service inventory</span>
             <h1 className="portal-page__title">Add service</h1>
             <p className="portal-page__subtitle">
-              Required setup is service name, project, environment, owner team, repository, monitoring, then on-call. Optional integrations stay on the service after save.
+              Name the service, its project and who owns it. Monitoring and support can be added later.
             </p>
           </div>
           <Link href={scopeListHref('/services', router.query)} className="btn btn-secondary">Back to inventory</Link>
@@ -233,18 +233,9 @@ export default function NewServiceMapPage() {
         <section className="portal-surface">
           <form onSubmit={(event) => void submit(event)} onChange={() => setDirty(true)}>
             <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
-            <ol className="ops-ready__steps form-section__copy">
-              <li>Service name</li>
-              <li>Project</li>
-              <li>Environment</li>
-              <li>Owner / team</li>
-              <li>Repository</li>
-              <li>Monitoring</li>
-              <li>On-call, after save</li>
-            </ol>
             <fieldset className="form-section">
-              <legend className="form-section__title">Required identity</legend>
-              <p className="form-section__copy">An active service needs a project. Inventory monitors production. Assign the owner team and repository here, then finish monitoring on this form.</p>
+              <legend className="form-section__title">Service</legend>
+              <p className="form-section__copy">An active service needs a project. OpsTrellis watches its production environment.</p>
               <div className="portal-form-grid">
                 <label className="label">
                   Service<span className="form-req" aria-hidden="true"> *</span>
@@ -272,10 +263,6 @@ export default function NewServiceMapPage() {
                 {!projectsLoading && !projects.length ? (
                   <p className="access-hint">No projects yet · <Link href="/projects/new">Create one</Link></p>
                 ) : null}
-                <label className="label">
-                  Monitored environment
-                  <input className="input" value="Production" readOnly />
-                </label>
                 <label className="label">
                   Criticality
                   <select className="input" value={criticality} onChange={(e) => setCriticality(e.target.value)}>
@@ -307,9 +294,11 @@ export default function NewServiceMapPage() {
                 </label>
               </div>
             </fieldset>
-            <fieldset className="form-section">
-              <legend className="form-section__title">Monitoring</legend>
-              <p className="form-section__copy">Add a dashboard or metrics endpoint so we can check health.</p>
+            <MoreDetails
+              note="Monitoring, support, runbook"
+              filled={Boolean(grafanaUID || dashboardURL || metricsURL || promql || supportTeam || escalationRoute || runbookURL)}
+            >
+              <p className="form-section__copy">A dashboard or metrics address lets us check health. Until then health stays Unknown.</p>
               <div className="portal-form-grid">
                 <label className="label">
                   Grafana UID
@@ -327,12 +316,6 @@ export default function NewServiceMapPage() {
                   PromQL
                   <textarea className="input" rows={3} value={promql} onChange={(e) => setPromql(e.target.value)} />
                 </label>
-              </div>
-            </fieldset>
-            <details className="onboard-advanced" open={Boolean(supportTeam || escalationRoute || runbookURL) || undefined}>
-              <summary>Optional integrations</summary>
-              <p className="form-section__copy">Optional. You can add these later.</p>
-              <div className="portal-form-grid">
                 <label className="label">
                   Support team
                   <input className="input" value={supportTeam} onChange={(e) => setSupportTeam(e.target.value)} placeholder="payments-oncall" />
@@ -346,7 +329,7 @@ export default function NewServiceMapPage() {
                   <input className="input" value={runbookURL} onChange={(e) => setRunbookURL(e.target.value)} placeholder="https://internal/wiki/runbook" />
                 </label>
               </div>
-            </details>
+            </MoreDetails>
             <div className="portal-form-actions">
               <p className="access-hint">
                 {projectId

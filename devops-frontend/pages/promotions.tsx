@@ -1,184 +1,19 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useEffect, useMemo, useState } from 'react';
-import { formatOperationalTime, useConfirm } from '@infragate/ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, ButtonLink, Counts, Dialog, EmptyState, Field, MoreDetails, NothingFound, PageHead, exactTimeTitle, formatShortTime, useConfirm } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { confirmGuardedDay2Action, notifyDay2ActionComplete } from '../lib/guardedDay2Action';
 import { asRecord, getString } from '../lib/payload';
+import { normalizeGate, normalizePromotions, type PromotionGateApproval, type PromotionGateCheck, type PromotionItem } from '../lib/promotions';
+import { mergedPullRequests, promotionOrder, promotionStep, releasedChanges, releaseState, releaseTime, repositoriesWithMerges, type MergedPullRequest, type ReleaseChange } from '../lib/releases';
 import { expireSession } from '../lib/sessionExpiry';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
-const DEVOPS_USER_KEY = 'devops_user';
-
-interface PromotionItem {
-  request_id: number;
-  project_id?: number | null;
-  project_name?: string;
-  project_code?: string;
-  team: string;
-  environment: string;
-  next_environment: string;
-  cloud: string;
-  service: string;
-  status: string;
-  client_name: string;
-  latest_promoted_id?: number | null;
-  latest_promoted_env?: string;
-  latest_promoted_status?: string;
-  gate?: PromotionGateDecision | null;
-}
-
-interface PromotionGateCheck {
-  key: string;
-  label: string;
-  status: string;
-  detail: string;
-  pr_url?: string;
-  change_brief?: {
-    headline?: string;
-    changing?: { key: string; label: string; count: number }[];
-    risk_because?: string[];
-  };
-}
-
-interface PromotionGateDecision {
-  target_environment: string;
-  status: string;
-  summary: string;
-  can_promote: boolean;
-  requires_acknowledgement: boolean;
-  comment_required: boolean;
-  review_message: string;
-  blocking_check_count: number;
-  attention_check_count: number;
-  checks: PromotionGateCheck[];
-  approved: boolean;
-  approval?: PromotionGateApproval | null;
-  approval_history: PromotionGateApproval[];
-}
-
-interface PromotionGateApproval {
-  id: number;
-  approved_by: number;
-  approved_by_username: string;
-  approved_at: string;
-  expires_at?: string | null;
-  note: string;
-  revoked_at?: string | null;
-  revoked_by?: number | null;
-  revoked_by_username?: string;
-  revoke_note?: string;
-  state: string;
-}
-
-function normalizeGate(value: unknown): PromotionGateDecision | null {
-  if (!value || typeof value !== 'object') return null;
-  const record = value as Record<string, unknown>;
-  const checks = Array.isArray(record.checks) ? record.checks : [];
-  const approvalRecord = record.approval && typeof record.approval === 'object' ? (record.approval as Record<string, unknown>) : null;
-  return {
-    target_environment: typeof record.target_environment === 'string' ? record.target_environment : '',
-    status: typeof record.status === 'string' ? record.status : 'attention',
-    summary: typeof record.summary === 'string' ? record.summary : '',
-    can_promote: typeof record.can_promote === 'boolean' ? record.can_promote : false,
-    requires_acknowledgement: typeof record.requires_acknowledgement === 'boolean' ? record.requires_acknowledgement : false,
-    comment_required: typeof record.comment_required === 'boolean' ? record.comment_required : false,
-    review_message: typeof record.review_message === 'string' ? record.review_message : '',
-    blocking_check_count: typeof record.blocking_check_count === 'number' ? record.blocking_check_count : 0,
-    attention_check_count: typeof record.attention_check_count === 'number' ? record.attention_check_count : 0,
-    approved: typeof record.approved === 'boolean' ? record.approved : false,
-    approval: approvalRecord
-      ? {
-          id: typeof approvalRecord.id === 'number' ? approvalRecord.id : 0,
-          approved_by: typeof approvalRecord.approved_by === 'number' ? approvalRecord.approved_by : 0,
-          approved_by_username: typeof approvalRecord.approved_by_username === 'string' ? approvalRecord.approved_by_username : '',
-          approved_at: typeof approvalRecord.approved_at === 'string' ? approvalRecord.approved_at : '',
-          expires_at: typeof approvalRecord.expires_at === 'string' ? approvalRecord.expires_at : null,
-          note: typeof approvalRecord.note === 'string' ? approvalRecord.note : '',
-          revoked_at: typeof approvalRecord.revoked_at === 'string' ? approvalRecord.revoked_at : null,
-          revoked_by: typeof approvalRecord.revoked_by === 'number' ? approvalRecord.revoked_by : null,
-          revoked_by_username: typeof approvalRecord.revoked_by_username === 'string' ? approvalRecord.revoked_by_username : '',
-          revoke_note: typeof approvalRecord.revoke_note === 'string' ? approvalRecord.revoke_note : '',
-          state: typeof approvalRecord.state === 'string' ? approvalRecord.state : 'active',
-        }
-      : null,
-    approval_history: Array.isArray(record.approval_history)
-      ? record.approval_history.map((entry) => {
-          const historyRecord = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
-          return {
-            id: typeof historyRecord.id === 'number' ? historyRecord.id : 0,
-            approved_by: typeof historyRecord.approved_by === 'number' ? historyRecord.approved_by : 0,
-            approved_by_username: typeof historyRecord.approved_by_username === 'string' ? historyRecord.approved_by_username : '',
-            approved_at: typeof historyRecord.approved_at === 'string' ? historyRecord.approved_at : '',
-            expires_at: typeof historyRecord.expires_at === 'string' ? historyRecord.expires_at : null,
-            note: typeof historyRecord.note === 'string' ? historyRecord.note : '',
-            revoked_at: typeof historyRecord.revoked_at === 'string' ? historyRecord.revoked_at : null,
-            revoked_by: typeof historyRecord.revoked_by === 'number' ? historyRecord.revoked_by : null,
-            revoked_by_username: typeof historyRecord.revoked_by_username === 'string' ? historyRecord.revoked_by_username : '',
-            revoke_note: typeof historyRecord.revoke_note === 'string' ? historyRecord.revoke_note : '',
-            state: typeof historyRecord.state === 'string' ? historyRecord.state : 'active',
-          };
-        })
-      : [],
-    checks: checks.map((check) => {
-      const checkRecord = check && typeof check === 'object' ? (check as Record<string, unknown>) : {};
-      const brief = checkRecord.change_brief && typeof checkRecord.change_brief === 'object'
-        ? (checkRecord.change_brief as Record<string, unknown>)
-        : null;
-      return {
-        key: typeof checkRecord.key === 'string' ? checkRecord.key : '',
-        label: typeof checkRecord.label === 'string' ? checkRecord.label : '',
-        status: typeof checkRecord.status === 'string' ? checkRecord.status : '',
-        detail: typeof checkRecord.detail === 'string' ? checkRecord.detail : '',
-        pr_url: typeof checkRecord.pr_url === 'string' ? checkRecord.pr_url : '',
-        change_brief: brief
-          ? {
-              headline: typeof brief.headline === 'string' ? brief.headline : '',
-              changing: Array.isArray(brief.changing)
-                ? brief.changing.map((item) => {
-                    const group = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
-                    return {
-                      key: typeof group.key === 'string' ? group.key : '',
-                      label: typeof group.label === 'string' ? group.label : '',
-                      count: typeof group.count === 'number' ? group.count : 0,
-                    };
-                  })
-                : [],
-              risk_because: Array.isArray(brief.risk_because)
-                ? brief.risk_because.filter((item): item is string => typeof item === 'string')
-                : [],
-            }
-          : undefined,
-      };
-    }),
-  };
-}
-
-function normalizePromotions(value: unknown): PromotionItem[] {
-  if (!Array.isArray(value)) return [];
-  return value.map((promotion) => {
-    const item = promotion && typeof promotion === 'object' ? (promotion as Record<string, unknown>) : {};
-    return {
-      request_id: typeof item.request_id === 'number' ? item.request_id : 0,
-      project_id: typeof item.project_id === 'number' ? item.project_id : null,
-      project_name: typeof item.project_name === 'string' ? item.project_name : '',
-      project_code: typeof item.project_code === 'string' ? item.project_code : '',
-      team: typeof item.team === 'string' ? item.team : '',
-      environment: typeof item.environment === 'string' ? item.environment : '',
-      next_environment: typeof item.next_environment === 'string' ? item.next_environment : '',
-      cloud: typeof item.cloud === 'string' ? item.cloud : '',
-      service: typeof item.service === 'string' ? item.service : '',
-      status: typeof item.status === 'string' ? item.status : '',
-      client_name: typeof item.client_name === 'string' ? item.client_name : '',
-      latest_promoted_id: typeof item.latest_promoted_id === 'number' ? item.latest_promoted_id : null,
-      latest_promoted_env: typeof item.latest_promoted_env === 'string' ? item.latest_promoted_env : '',
-      latest_promoted_status: typeof item.latest_promoted_status === 'string' ? item.latest_promoted_status : '',
-      gate: normalizeGate(item.gate),
-    };
-  });
-}
+const RECENT = 8;
+const SHOWN = 5;
 
 function clearSessionAndRedirect() {
   expireSession();
@@ -198,27 +33,29 @@ function normalizeQueryValue(value: string | string[] | undefined): string {
   return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
 }
 
-function gateTone(status?: string): { background: string; color: string } {
-  switch ((status || '').toLowerCase()) {
-    case 'blocked':
-      return { background: 'var(--color-danger-bg)', color: 'var(--color-danger)' };
-    case 'attention':
-      return { background: 'var(--color-warning-bg)', color: 'var(--color-warning)' };
-    default:
-      return { background: 'var(--color-success-bg)', color: 'var(--color-success)' };
-  }
+function highRiskCheck(item: PromotionItem): PromotionGateCheck | undefined {
+  return item.gate?.checks.find((check) => check.key === 'recent_high_risk_merge');
 }
 
-function formatDateTime(value?: string | null): string {
-  if (!value) return '';
-  return formatOperationalTime(value, value);
+function gateChip(status?: string): string {
+  const value = (status || '').toLowerCase();
+  return `ig-chip ig-chip--${value === 'blocked' ? 'danger' : value === 'attention' ? 'medium' : value === 'ready' || value === 'ok' ? 'low' : 'neutral'}`;
+}
+
+function ApprovalFacts({ approval }: { approval: PromotionGateApproval }) {
+  const at = (value?: string | null) => <span title={exactTimeTitle(value || undefined)}>{formatShortTime(value, 'Unknown')}</span>;
+  return (
+    <p>
+      Approved by {approval.approved_by_username || 'a reviewer'} on {at(approval.approved_at)}{approval.expires_at ? <>, valid until {at(approval.expires_at)}</> : null}.
+      {approval.note ? ` “${approval.note}”` : ''}
+      {approval.revoked_at ? <> Withdrawn{approval.revoked_by_username ? ` by ${approval.revoked_by_username}` : ''} on {at(approval.revoked_at)}.{approval.revoke_note ? ` “${approval.revoke_note}”` : ''}</> : null}
+    </p>
+  );
 }
 
 function getPromoteActionLabel(item: PromotionItem, promotingId: number | null): string {
-  if (promotingId === item.request_id) return 'Promoting...';
-  if (item.gate?.status === 'blocked') return 'Blocked';
-  if (item.gate?.requires_acknowledgement) return 'Approve gate first';
-  return 'Promote';
+  if (promotingId === item.request_id) return 'Promoting…';
+  return item.next_environment ? `Promote to ${item.next_environment.toUpperCase()}` : 'Promote';
 }
 
 function getPromoteActionHint(item: PromotionItem): string {
@@ -243,12 +80,18 @@ export default function DevOpsPromotionsPage() {
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [ackedHighRisk, setAckedHighRisk] = useState<Record<number, boolean>>({});
-  const [ackReasons, setAckReasons] = useState<Record<number, string>>({});
-  const [recentMerges, setRecentMerges] = useState<
-    { pr_number: number; title: string; commit_count: number; risk_level: string; score: number; request_id?: number }[]
-  >([]);
-
+  const [asking, setAsking] = useState<{ item: PromotionItem; kind: 'approve' | 'revoke' } | null>(null);
+  const [problem, setProblem] = useState('');
+  const [note, setNote] = useState('');
+  const [hours, setHours] = useState('24');
+  const [riskSeen, setRiskSeen] = useState(false);
+  const [riskReasons, setRiskReasons] = useState('');
+  const [all, setAll] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [changes, setChanges] = useState<ReleaseChange[] | null>(null);
+  const [changesFailed, setChangesFailed] = useState(false);
+  const [merges, setMerges] = useState<MergedPullRequest[] | null>(null);
+  const [mergesNote, setMergesNote] = useState('');
   const activeProjectID = useMemo(() => parsePositiveIntQuery(router.query.project_id), [router.query.project_id]);
   const activeRequestID = useMemo(() => parsePositiveIntQuery(router.query.request_id), [router.query.request_id]);
   const activeEnvironment = useMemo(() => normalizeQueryValue(router.query.environment), [router.query.environment]);
@@ -261,7 +104,7 @@ export default function DevOpsPromotionsPage() {
       if (activeEnvironment && item.environment.trim().toLowerCase() !== activeEnvironment) return false;
       if (activeNextEnvironment && item.next_environment.trim().toLowerCase() !== activeNextEnvironment) return false;
       return true;
-    });
+    }).sort(promotionOrder);
   }, [activeEnvironment, activeNextEnvironment, activeProjectID, activeRequestID, items]);
 
   const hasActiveFilters = Boolean(activeProjectID || activeRequestID || activeEnvironment || activeNextEnvironment);
@@ -287,7 +130,9 @@ export default function DevOpsPromotionsPage() {
         throw new Error(getString(data.error, 'Failed to load promotion flow'));
       }
       setItems(normalizePromotions(data.promotions));
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       setError(err instanceof Error ? err.message : 'Failed to load promotion flow');
     } finally {
       setLoading(false);
@@ -298,26 +143,44 @@ export default function DevOpsPromotionsPage() {
     void loadData();
   }, [apiUrl]);
 
-  useEffect(() => {
+  const loadHistory = useCallback(async () => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
     if (!token) return;
-    fetch(`${apiUrl}/api/devops/deploy-intelligence?limit=5`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const rows = Array.isArray(data?.events) ? data.events : [];
-        setRecentMerges(
-          rows.map((row: Record<string, unknown>) => ({
-            pr_number: typeof row.pr_number === 'number' ? row.pr_number : 0,
-            title: typeof row.title === 'string' ? row.title : '',
-            commit_count: typeof row.commit_count === 'number' ? row.commit_count : 0,
-            risk_level: typeof row.risk_level === 'string' ? row.risk_level : 'low',
-            score: typeof row.score === 'number' ? row.score : 0,
-            request_id: typeof row.request_id === 'number' ? row.request_id : undefined,
-          })),
-        );
-      })
-      .catch(() => {});
-  }, [apiUrl]);
+    const read = async (path: string) => {
+      const response = await fetch(`${apiUrl}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new Error(path);
+      return asRecord(await response.json());
+    };
+    const readMerges = async () => {
+      // Merges are kept for each repository, so ask for the repositories first.
+      const { repos } = await read('/api/devops/deploy-intelligence');
+      const answers = await Promise.allSettled(repositoriesWithMerges(repos).map(({ owner, name }) => read(`/api/devops/deploy-intelligence?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(name)}&limit=5`)));
+      const missing = answers.filter((answer) => answer.status === 'rejected').length;
+      setMerges(answers.flatMap((answer) => (answer.status === 'fulfilled' ? mergedPullRequests(answer.value.events) : []))
+        .sort((left, right) => (Date.parse(right.mergedAt) || 0) - (Date.parse(left.mergedAt) || 0)).slice(0, RECENT));
+      setMergesNote(missing ? `${missing} of ${answers.length} repositories did not answer, so newer merges there are Unknown.` : '');
+    };
+    await Promise.all([
+      read(`/api/devops/changes${activeProjectID ? `?project_id=${activeProjectID}` : ''}`)
+        .then((data) => { setChanges(Array.isArray(data.changes) ? data.changes as ReleaseChange[] : []); setChangesFailed(false); })
+        .catch(() => setChangesFailed(true)),
+      readMerges().catch(() => setMergesNote('Merges could not be loaded, so they are Unknown.')),
+    ]);
+  }, [activeProjectID, apiUrl]);
+
+  useEffect(() => {
+    if (router.isReady) void loadHistory();
+  }, [loadHistory, router.isReady]);
+
+  const ask = (item: PromotionItem, kind: 'approve' | 'revoke') => {
+    setNote('');
+    setHours('24');
+    setRiskSeen(false);
+    setRiskReasons('');
+    setProblem('');
+    setNotice('');
+    setAsking({ item, kind });
+  };
 
   const approveGate = async (item: PromotionItem) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -329,36 +192,23 @@ export default function DevOpsPromotionsPage() {
       setNotice('This promotion does not need a gate approval.');
       return;
     }
-    const highRisk = item.gate.checks.find((check) => check.key === 'recent_high_risk_merge');
-    if (highRisk && !ackedHighRisk[item.request_id]) {
-      setError('Acknowledge the high-risk merge change brief before approving the gate.');
+    const highRisk = highRiskCheck(item);
+    const reasons = riskReasons.split('\n').map((line) => line.trim()).filter(Boolean);
+    const parsedExpiry = Number(hours.trim() || '24');
+    if (highRisk && (!riskSeen || reasons.length === 0)) {
+      setProblem('Confirm the risk and say why this can go ahead.');
       return;
     }
-    const reasons = (ackReasons[item.request_id] || '').split('\n').map((line) => line.trim()).filter(Boolean);
-    if (highRisk && reasons.length === 0) {
-      setError('Add exception reasons before approving the gate.');
-      return;
-    }
-    const headline = highRisk?.change_brief?.headline;
-    const note = window.prompt(
-      headline
-        ? `High-risk merge: ${headline}\n\nAdd an approval note for the deployment gate (optional):`
-        : 'Add an approval note for the deployment gate (optional):',
-      '',
-    ) ?? null;
-    if (note === null) return;
     if (item.gate.comment_required && !note.trim()) {
-      setError('A justification note is required before approving production promotions.');
+      setProblem('A reason is required before you approve a production promotion.');
       return;
     }
-    const expiryInput = window.prompt('Approval expiry in hours (default 24, max 168):', '24');
-    if (expiryInput === null) return;
-    const parsedExpiry = Number(expiryInput.trim() || '24');
     if (!Number.isFinite(parsedExpiry) || parsedExpiry <= 0) {
-      setError('Approval expiry must be a positive number of hours.');
+      setProblem('Enter how many hours the approval lasts, from 1 to 168.');
       return;
     }
 
+    setProblem('');
     setApprovingId(item.request_id);
     setError('');
     setNotice('');
@@ -401,9 +251,10 @@ export default function DevOpsPromotionsPage() {
       } else {
         await loadData();
       }
-      setNotice(`Deployment gate approval recorded for request #${item.request_id}.`);
+      setAsking(null);
+      setNotice(`Request #${item.request_id} is approved. Nothing is released until you promote it.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve deployment gate');
+      setProblem(err instanceof Error ? err.message : 'Failed to approve deployment gate');
     } finally {
       setApprovingId(null);
     }
@@ -419,9 +270,7 @@ export default function DevOpsPromotionsPage() {
       setNotice('There is no active gate approval to revoke.');
       return;
     }
-    const note = window.prompt('Add a revoke note (optional):', '') ?? null;
-    if (note === null) return;
-
+    setProblem('');
     setRevokingId(item.request_id);
     setError('');
     setNotice('');
@@ -452,9 +301,10 @@ export default function DevOpsPromotionsPage() {
       } else {
         await loadData();
       }
-      setNotice(`Deployment gate approval revoked for request #${item.request_id}.`);
+      setAsking(null);
+      setNotice(`The approval of request #${item.request_id} is withdrawn.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to revoke deployment gate approval');
+      setProblem(err instanceof Error ? err.message : 'Failed to revoke deployment gate approval');
     } finally {
       setRevokingId(null);
     }
@@ -565,312 +415,235 @@ export default function DevOpsPromotionsPage() {
     }
   };
 
+  const steps = items.map((item) => promotionStep(item).kind);
+  const wantedEnvironment = activeNextEnvironment || activeEnvironment;
+  const released = releasedChanges(changes || []).filter((change) => !wantedEnvironment || (change.environment || '').toLowerCase() === wantedEnvironment);
+  const total = (value: number) => (loadFailed ? 'Unknown' : loading && !items.length ? '…' : value);
+  const inChanges = (label: string) => (changesFailed ? 'Unknown' : changes ? changes.filter((change) => releaseState(change.status)?.label === label).length : '…');
+  const risk = asking?.kind === 'approve' ? highRiskCheck(asking.item) : undefined;
+  const working = approvingId !== null || revokingId !== null;
+
   return (
     <DevOpsLayout>
       <Head>
         <title>Releases - OpsTrellis</title>
       </Head>
       <div className="portal-page">
-        <div className="portal-page__header">
-          <div>
-            <span className="portal-page__eyebrow">Delivery</span>
-            <h1 className="portal-page__title">Releases</h1>
-            <p className="portal-page__subtitle">
-              Move verified work forward with the right approvals. Approval does not execute a release.
-            </p>
-          </div>
-        </div>
-
-        <section className="ops-minis" aria-label="Release stages">
-          <article className="ops-service"><span className="ops-kicker">Dev</span><h2>Build and validate</h2><p>No candidate is shown until a request is eligible.</p></article>
-          <article className="ops-service"><span className="ops-kicker">UAT</span><h2>Review and approve</h2><p>Approval does not deploy the change.</p></article>
-          <article className="ops-service"><span className="ops-kicker">Prod</span><h2>Guarded release</h2><p>Production stays a separate, explicit step.</p></article>
-        </section>
-        {error ? <div className="alert alert-error">{error}</div> : null}
-        {notice ? <div className="alert alert-success">{notice}</div> : null}
-
-        <section className="portal-surface">
-          <div className="portal-surface__header">
-            <div>
-              <span className="portal-surface__eyebrow">Deploy</span>
-              <h2 className="portal-surface__title">Recent merges to main</h2>
-              <p className="portal-surface__subtitle">
-                Pull requests merged on the onboarded GitHub repo are scored for commit volume, diff size, and sensitive paths.
-              </p>
-            </div>
-            <Link href="/deploy-intelligence" className="btn btn-secondary btn-sm">
-              Onboarded repos
-            </Link>
-          </div>
-          {recentMerges.length === 0 ? (
-            <p className="portal-surface__subtitle" style={{ margin: 0 }}>
-              No merge analyses recorded yet. Point the GitHub <code>pull_request</code> webhook at your OpsTrellis API.
-            </p>
-          ) : (
-            <ul className="ig-policy__findings" style={{ margin: 0 }}>
-              {recentMerges.map((merge) => (
-                <li key={merge.pr_number} className="ig-policy__finding">
-                  <span className={`ig-chip ig-chip--${merge.risk_level === 'high' ? 'danger' : merge.risk_level === 'medium' ? 'medium' : 'low'}`}>
-                    {merge.risk_level}
-                  </span>
-                  <div className="ig-policy__finding-body">
-                    <strong>
-                      PR #{merge.pr_number}
-                      {merge.title ? `: ${merge.title}` : ''}
-                    </strong>
-                    <span>
-                      {merge.commit_count} commit(s) · score {merge.score}
-                      {merge.request_id ? (
-                        <>
-                          {' '}
-                          · <Link href={`/tickets?id=${merge.request_id}`}>Request #{merge.request_id}</Link>
-                        </>
-                      ) : null}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <PageHead
+          eyebrow="Delivery"
+          title="Releases"
+          subtitle="Move finished work to its next environment, and see what went out."
+          actions={<ButtonLink href="/changes">All changes</ButtonLink>}
+        />
+        {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
+        {notice ? <div className="alert alert-success" role="status">{notice}</div> : null}
+        <Counts
+          label="Releases now"
+          items={[
+            { label: 'Can be promoted', value: total(steps.filter((kind) => kind === 'ready' || kind === 'unchecked').length) },
+            { label: 'Need approval', value: total(steps.filter((kind) => kind === 'approval').length), act: true },
+            { label: 'Blocked', value: total(steps.filter((kind) => kind === 'blocked').length), act: true },
+            { label: 'Going out', value: inChanges('Going out') },
+            { label: 'Being watched', value: inChanges('Being watched') },
+            { label: 'Failed', value: inChanges('Failed'), act: true },
+          ]}
+        />
 
         {hasActiveFilters ? (
-          <div className="alert alert-info">
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span>
-                Showing promotion candidates
-                {activeProjectID ? ` for project #${activeProjectID}` : ''}
-                {activeRequestID ? ` for request #${activeRequestID}` : ''}
-                {activeEnvironment ? ` from ${activeEnvironment.toUpperCase()}` : ''}
-                {activeNextEnvironment ? ` into ${activeNextEnvironment.toUpperCase()}` : ''}.
-              </span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void router.push('/promotions')}>
-                Clear filters
-              </button>
-            </div>
+          <div className="alert alert-info ship-filter">
+            <span>
+              Showing promotions
+              {activeProjectID ? ` for project #${activeProjectID}` : ''}
+              {activeRequestID ? ` for request #${activeRequestID}` : ''}
+              {activeEnvironment ? ` from ${activeEnvironment.toUpperCase()}` : ''}
+              {activeNextEnvironment ? ` into ${activeNextEnvironment.toUpperCase()}` : ''}.
+            </span>
+            <Button small onClick={() => void router.push('/promotions')}>Clear filters</Button>
           </div>
         ) : null}
 
-        <section className="portal-surface">
-          <div className="portal-surface__header">
-            <div>
-              <span className="portal-surface__eyebrow">Promotion Queue</span>
-              <h2 className="portal-surface__title">Promotable requests</h2>
-            </div>
-          </div>
-          {loading ? (
-            <div className="empty-state">Loading promotion candidates...</div>
+        <section className="portal-surface" aria-labelledby="ship-next">
+          <h2 id="ship-next" className="portal-surface__title">Next to move</h2>
+          {loading && !items.length ? (
+            <p role="status" className="portal-surface__subtitle">Loading…</p>
+          ) : loadFailed && !items.length ? (
+            <EmptyState title="Promotions did not load" body="What is ready to move is Unknown right now." action={<Button onClick={() => void loadData()}>Try again</Button>} />
           ) : filteredItems.length === 0 ? (
-            <div className="empty-state">
-              {hasActiveFilters ? 'No promotion candidates match the current filters.' : 'No promotable requests available.'}
-            </div>
+            hasActiveFilters ? <NothingFound nouns="promotions" onClear={() => void router.push('/promotions')} /> : (
+              <EmptyState
+                title="Nothing is ready to promote"
+                body="A request appears here when it can move to its next environment."
+                action={<Link href="/tickets" className="btn btn-secondary">Open requests</Link>}
+              />
+            )
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="templates-table">
-                <thead>
-                  <tr>
-                    <th>Request</th>
-                    <th>Project</th>
-                    <th>Flow</th>
-                    <th>Gate</th>
-                    <th>Status</th>
-                    <th>Latest promotion</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredItems.map((item) => (
-                    <tr key={item.request_id}>
-                      <td>#{item.request_id} · {item.client_name}</td>
-                      <td>{item.project_name ? `${item.project_name} (${item.project_code})` : 'No project'}</td>
-                      <td>{item.environment} → {item.next_environment || 'n/a'} · {item.cloud}/{item.service}</td>
-                      <td style={{ minWidth: 240 }}>
-                        {item.gate ? (
-                          <div style={{ display: 'grid', gap: 8 }}>
-                            <span
-                              style={{
-                                width: 'fit-content',
-                                padding: '4px 10px',
-                                borderRadius: 999,
-                                fontSize: 12,
-                                fontWeight: 700,
-                                textTransform: 'capitalize',
-                                ...gateTone(item.gate.status),
-                              }}
-                            >
-                              {item.gate.status}
-                            </span>
-                            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{item.gate.summary}</div>
-                            {item.gate.approved && item.gate.approval ? (
-                              <div
-                                style={{
-                                  border: '1px solid rgba(34, 197, 94, 0.3)',
-                                  background: 'rgba(34, 197, 94, 0.08)',
-                                  borderRadius: 10,
-                                  padding: 8,
-                                  fontSize: 12,
-                                  color: 'var(--color-text-muted)',
-                                }}
-                              >
-                                <div style={{ color: 'var(--color-success)', fontWeight: 700 }}>
-                                  Approved by {item.gate.approval.approved_by_username || 'reviewer'}
-                                </div>
-                                <div style={{ marginTop: 4 }}>Approved at {formatDateTime(item.gate.approval.approved_at)}</div>
-                                {item.gate.approval.expires_at ? <div>Expires at {formatDateTime(item.gate.approval.expires_at)}</div> : null}
-                                {item.gate.approval.note ? <div style={{ marginTop: 4 }}>Note: {item.gate.approval.note}</div> : null}
+            <ul className="ship-list">
+              {(all ? filteredItems : filteredItems.slice(0, SHOWN)).map((item, index) => {
+                const step = promotionStep(item);
+                const busyHere = [approvingId, promotingId, revokingId].includes(item.request_id);
+                const checks = item.gate?.checks || [];
+                return (
+                  <li key={item.request_id}>
+                    <div className="ship-list__what">
+                      <Link href={`/requests/${item.request_id}`}>{item.service || `Request ${item.request_id}`}</Link>
+                      <small>Request #{item.request_id}{item.client_name && item.client_name !== item.project_name ? ` · ${item.client_name}` : ''}{item.project_name ? ` · ${item.project_name}` : ''}{item.cloud ? ` · ${item.cloud.toUpperCase()}` : ''}</small>
+                    </div>
+                    <p className="ship-list__route">
+                      <span>{item.environment.toUpperCase() || 'Unknown'}</span>
+                      <i aria-hidden="true">→</i>
+                      <span className="ig-sr-only">to</span>
+                      <span>{item.next_environment ? item.next_environment.toUpperCase() : 'None'}</span>
+                    </p>
+                    <div className="ship-list__state">
+                      <span className={`ig-chip ig-chip--${step.tone}`}>{step.label}</span>
+                      <small>{step.kind === 'unchecked' ? 'Nothing is checked before this move.' : item.gate?.summary || (item.gate ? '' : 'The checks for this move could not be read.')}</small>
+                    </div>
+                    <div className="ship-list__act">
+                      {item.gate?.requires_acknowledgement ? (
+                        <Button small disabled={busyHere} aria-label={`Approve request ${item.request_id}`} onClick={() => ask(item, 'approve')}>Approve</Button>
+                      ) : (
+                        <Button
+                          small
+                          look={index === 0 && step.kind === 'ready' ? 'primary' : 'secondary'}
+                          title={getPromoteActionHint(item)}
+                          disabled={busyHere || !item.next_environment || item.gate?.can_promote === false}
+                          onClick={() => void promote(item)}
+                        >
+                          {getPromoteActionLabel(item, promotingId)}
+                        </Button>
+                      )}
+                      {item.gate?.approved ? <Button small look="ghost" disabled={busyHere} aria-label={`Withdraw approval of request ${item.request_id}`} onClick={() => ask(item, 'revoke')}>Withdraw approval</Button> : null}
+                    </div>
+                    {checks.length || item.gate?.approval_history.length || item.latest_promoted_id ? <div className="ship-list__more">
+                      <MoreDetails title="Checks and approvals" note={checks.length ? `${checks.filter((check) => ['ready', 'ok'].includes(check.status.toLowerCase())).length} of ${checks.length} checks passed` : 'No checks set'}>
+                        <ul className="ship-checks">
+                          {checks.map((check) => (
+                            <li key={check.key}>
+                              <span className={gateChip(check.status)}>{check.status || 'Unknown'}</span>
+                              <div>
+                                <strong>{check.label}</strong>
+                                <p>{check.detail}</p>
+                                {check.change_brief?.headline ? <p>Changing: {check.change_brief.headline}{check.change_brief.risk_because?.length ? `. Risk: ${check.change_brief.risk_because[0]}` : ''}</p> : null}
                               </div>
-                            ) : null}
-                            {item.gate.approval_history.length > 0 ? (
-                              <details>
-                                <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--color-primary)' }}>
-                                  Approval history ({item.gate.approval_history.length})
-                                </summary>
-                                <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
-                                  {item.gate.approval_history.map((entry) => (
-                                    <div key={`${item.request_id}-approval-${entry.id}`} style={{ border: '1px solid var(--color-border)', borderRadius: 10, padding: 8 }}>
-                                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                                        <strong style={{ fontSize: 12 }}>{entry.approved_by_username || 'reviewer'}</strong>
-                                        <span style={{ textTransform: 'capitalize', fontSize: 11, color: gateTone(entry.state === 'active' ? 'ready' : entry.state === 'revoked' ? 'blocked' : 'attention').color }}>
-                                          {entry.state}
-                                        </span>
-                                      </div>
-                                      <div style={{ marginTop: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>
-                                        Approved at {formatDateTime(entry.approved_at)}
-                                      </div>
-                                      {entry.expires_at ? <div style={{ marginTop: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>Expires at {formatDateTime(entry.expires_at)}</div> : null}
-                                      {entry.note ? <div style={{ marginTop: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>Approval note: {entry.note}</div> : null}
-                                      {entry.revoked_at ? <div style={{ marginTop: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>Revoked at {formatDateTime(entry.revoked_at)}</div> : null}
-                                      {entry.revoked_by_username ? <div style={{ marginTop: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>Revoked by {entry.revoked_by_username}</div> : null}
-                                      {entry.revoke_note ? <div style={{ marginTop: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>Revoke note: {entry.revoke_note}</div> : null}
-                                    </div>
-                                  ))}
-                                </div>
-                              </details>
-                            ) : null}
-                            {item.gate.checks.length > 0 ? (
-                              <details>
-                                <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--color-primary)' }}>Review checks</summary>
-                                <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
-                                  {item.gate.checks.map((check) => (
-                                    <div key={`${item.request_id}-${check.key}`} style={{ border: '1px solid var(--color-border)', borderRadius: 10, padding: 8 }}>
-                                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                                        <strong style={{ fontSize: 12 }}>{check.label}</strong>
-                                        <span style={{ textTransform: 'capitalize', fontSize: 11, color: gateTone(check.status).color }}>{check.status}</span>
-                                      </div>
-                                      <div style={{ marginTop: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>{check.detail}</div>
-                                      {check.change_brief?.headline ? (
-                                        <div style={{ marginTop: 6, fontSize: 12 }}>
-                                          <strong>Changing:</strong> {check.change_brief.headline}
-                                          {check.change_brief.risk_because && check.change_brief.risk_because.length > 0 ? (
-                                            <div style={{ color: 'var(--color-text-muted)' }}>
-                                              Risk because: {check.change_brief.risk_because[0]}
-                                            </div>
-                                          ) : null}
-                                          {check.key === 'recent_high_risk_merge' && item.gate?.requires_acknowledgement ? (
-                                            <>
-                                              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-                                                <input
-                                                  type="checkbox"
-                                                  checked={Boolean(ackedHighRisk[item.request_id])}
-                                                  onChange={(event) =>
-                                                    setAckedHighRisk((current) => ({
-                                                      ...current,
-                                                      [item.request_id]: event.target.checked,
-                                                    }))
-                                                  }
-                                                />
-                                                Acknowledge risks: {check.change_brief.headline}
-                                              </label>
-                                              {ackedHighRisk[item.request_id] ? (
-                                                <textarea aria-label="Exception reasons"
-                                                  className="input"
-                                                  rows={2}
-                                                  style={{ marginTop: 8, width: '100%' }}
-                                                  value={ackReasons[item.request_id] || ''}
-                                                  onChange={(event) =>
-                                                    setAckReasons((current) => ({
-                                                      ...current,
-                                                      [item.request_id]: event.target.value,
-                                                    }))
-                                                  }
-                                                  placeholder="Exception reasons (required)"
-                                                />
-                                              ) : null}
-                                            </>
-                                          ) : null}
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  ))}
-                                </div>
-                              </details>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>Gate evaluation unavailable.</span>
-                        )}
-                      </td>
-                      <td>{item.status}</td>
-                      <td>
-                        <div>{item.latest_promoted_id
-                          ? `Attempt #${item.latest_promoted_id} (${item.latest_promoted_env} · ${item.latest_promoted_status})`
-                          : 'Attempt Unknown'}</div>
-                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Commit SHA Unknown · Digest Unknown</div>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                          {item.gate?.requires_acknowledgement ? (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              disabled={
-                                approvingId === item.request_id ||
-                                promotingId === item.request_id ||
-                                revokingId === item.request_id ||
-                                (Boolean(item.gate.checks.find((check) => check.key === 'recent_high_risk_merge')) &&
-                                  (!ackedHighRisk[item.request_id] || !(ackReasons[item.request_id] || '').trim()))
-                              }
-                              onClick={() => void approveGate(item)}
-                            >
-                              {approvingId === item.request_id ? 'Approving...' : 'Approve gate'}
-                            </button>
-                          ) : null}
-                          {item.gate?.approved ? (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              disabled={revokingId === item.request_id || promotingId === item.request_id || approvingId === item.request_id}
-                              onClick={() => void revokeGate(item)}
-                            >
-                              {revokingId === item.request_id ? 'Revoking...' : 'Revoke approval'}
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            title={getPromoteActionHint(item)}
-                            disabled={
-                              promotingId === item.request_id ||
-                              approvingId === item.request_id ||
-                              revokingId === item.request_id ||
-                              !item.next_environment ||
-                              item.gate?.can_promote === false ||
-                              item.gate?.requires_acknowledgement
-                            }
-                            onClick={() => void promote(item)}
-                          >
-                            {getPromoteActionLabel(item, promotingId)}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                            </li>
+                          ))}
+                        </ul>
+                        {item.gate?.approved && item.gate.approval ? <ApprovalFacts approval={item.gate.approval} /> : null}
+                        {(item.gate?.approval_history || []).filter((entry) => !item.gate?.approved || entry.id !== item.gate.approval?.id).map((entry) => <ApprovalFacts key={entry.id} approval={entry} />)}
+                        <p>Request status: {item.status.replace(/_/g, ' ') || 'Unknown'}. {item.latest_promoted_id
+                          ? `Last promoted as request #${item.latest_promoted_id} in ${item.latest_promoted_env || 'Unknown'} (${(item.latest_promoted_status || 'Unknown').replace(/_/g, ' ')}).`
+                          : 'No earlier promotion is recorded.'}</p>
+                      </MoreDetails>
+                    </div> : null}
+                  </li>
+                );
+              })}
+            </ul>
           )}
+          {filteredItems.length > SHOWN ? <Button look="ghost" small onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${filteredItems.length}`}</Button> : null}
         </section>
+
+        <div className="ship-past">
+          <section className="portal-surface" aria-labelledby="ship-out">
+            <h2 id="ship-out" className="portal-surface__title">Recently released</h2>
+            {changesFailed ? (
+              <EmptyState title="Releases did not load" body="What went out recently is Unknown right now." action={<Button onClick={() => void loadHistory()}>Try again</Button>} />
+            ) : !changes ? (
+              <p role="status" className="portal-surface__subtitle">Loading…</p>
+            ) : released.length ? (
+              <ul className="ship-log">
+                {released.slice(0, RECENT).map((change) => {
+                  const state = releaseState(change.status);
+                  return (
+                    <li key={change.id}>
+                      <div>
+                        <Link href={`/changes/${change.id}`}>{change.title || change.change_number || `Change ${change.id}`}</Link>
+                        <small>{[change.service, change.environment && change.environment !== 'unspecified' ? change.environment.toUpperCase() : '', change.change_number].filter(Boolean).join(' · ')}</small>
+                      </div>
+                      <span className="ship-log__state">
+                        <span className={`ig-chip ig-chip--${state?.tone}`}>{state?.label}</span>
+                        <small title={exactTimeTitle(releaseTime(change))}>{formatShortTime(releaseTime(change), 'Date Unknown')}</small>
+                        {change.linked_incidents ? <small>{change.linked_incidents} linked incident{change.linked_incidents === 1 ? '' : 's'}</small> : null}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState title={wantedEnvironment ? `No releases in ${wantedEnvironment.toUpperCase()}` : 'Nothing has been released yet'} body="A change appears here once it starts to go out." action={<ButtonLink href="/changes">Open changes</ButtonLink>} />
+            )}
+          </section>
+
+          <section className="portal-surface" aria-labelledby="ship-merged">
+            <h2 id="ship-merged" className="portal-surface__title">Recently merged</h2>
+            {mergesNote && merges ? <p className="portal-surface__subtitle">{mergesNote}</p> : null}
+            {!merges ? (
+              mergesNote
+                ? <EmptyState title="Merges did not load" body={mergesNote} action={<Button onClick={() => void loadHistory()}>Try again</Button>} />
+                : <p role="status" className="portal-surface__subtitle">Loading…</p>
+            ) : merges.length ? (
+              <ul className="ship-log">
+                {merges.map((merge) => (
+                  <li key={`${merge.repository}-${merge.number}`}>
+                    <div>
+                      {merge.url ? <a href={merge.url} target="_blank" rel="noreferrer">{merge.title || `Pull request ${merge.number}`}</a> : <strong>{merge.title || `Pull request ${merge.number}`}</strong>}
+                      <small>{merge.repository} #{merge.number}{merge.author ? ` · ${merge.author}` : ''}</small>
+                    </div>
+                    <span className="ship-log__state">
+                      <span className={`ig-chip ig-chip--${merge.risk === 'high' ? 'danger' : merge.risk === 'medium' ? 'medium' : merge.risk === 'low' ? 'low' : 'neutral'}`}>{merge.risk ? `${merge.risk[0].toUpperCase()}${merge.risk.slice(1)} risk` : 'Risk Unknown'}</span>
+                      <small title={exactTimeTitle(merge.mergedAt)}>{formatShortTime(merge.mergedAt, 'Date Unknown')}</small>
+                      {merge.requestId ? <Link href={`/requests/${merge.requestId}`}>Request #{merge.requestId}</Link> : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : mergesNote ? null : (
+              <EmptyState title="No merges recorded" body="A pull request appears here after it merges in a connected repository." action={<ButtonLink href="/deploy-intelligence">Open repositories</ButtonLink>} />
+            )}
+          </section>
+        </div>
       </div>
+      {asking ? (
+        <Dialog
+          title={asking.kind === 'approve' ? `Approve the move to ${asking.item.next_environment.toUpperCase()}?` : 'Withdraw this approval?'}
+          onClose={() => setAsking(null)}
+          busy={working}
+          error={problem}
+          actions={(
+            <>
+              <Button onClick={() => setAsking(null)} disabled={working}>Cancel</Button>
+              {asking.kind === 'approve'
+                ? <Button look="primary" busy={working} disabled={Boolean(risk && (!riskSeen || !riskReasons.trim())) || Boolean(asking.item.gate?.comment_required && !note.trim())} onClick={() => void approveGate(asking.item)}>{working ? 'Approving…' : 'Approve'}</Button>
+                : <Button look="danger" busy={working} onClick={() => void revokeGate(asking.item)}>{working ? 'Withdrawing…' : 'Withdraw approval'}</Button>}
+            </>
+          )}
+        >
+          <p>
+            Request #{asking.item.request_id}, {asking.item.service}.{' '}
+            {asking.kind === 'approve' ? 'Approving does not release anything. Somebody still has to promote it.' : 'It has to be approved again before it can be promoted.'}
+          </p>
+          <div className="ship-ask">
+            {risk ? (
+              <>
+                <Field look="check" label={`I have read the high-risk merge${risk.change_brief?.headline ? `: ${risk.change_brief.headline}` : ''}`}>
+                  <input type="checkbox" checked={riskSeen} onChange={(event) => setRiskSeen(event.target.checked)} />
+                </Field>
+                <Field label="Why this can go ahead" required>
+                  <textarea className="input" rows={2} value={riskReasons} onChange={(event) => setRiskReasons(event.target.value)} />
+                </Field>
+              </>
+            ) : null}
+            <Field label={asking.kind === 'approve' && asking.item.gate?.comment_required ? 'Reason' : 'Note (optional)'} required={asking.kind === 'approve' && asking.item.gate?.comment_required}>
+              <textarea className="input" rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
+            </Field>
+            {asking.kind === 'approve' ? (
+              <Field label="Hours it stays valid">
+                <input className="input" type="number" min={1} max={168} value={hours} onChange={(event) => setHours(event.target.value)} />
+              </Field>
+            ) : null}
+          </div>
+        </Dialog>
+      ) : null}
     </DevOpsLayout>
   );
 }

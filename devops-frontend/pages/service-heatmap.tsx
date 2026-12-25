@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { navigateTo } from '../lib/navigate';
@@ -116,7 +117,7 @@ export default function DevOpsServiceHeatmapPage() {
           </div>
           <div className="portal-page__actions">
             <Link href="/project-operations" className="btn btn-secondary">Project operations</Link>
-            <Link href="/projects" className="btn btn-primary">Projects</Link>
+            <Link href="/projects" className="btn btn-secondary">Projects</Link>
           </div>
         </div>
 
@@ -124,10 +125,11 @@ export default function DevOpsServiceHeatmapPage() {
         {error ? <div className="alert alert-error">{error}</div> : null}
 
         {!loading && !error && !heatmap ? (
-          <div className="empty-state">
-            <p>No usage heatmap yet. Demand appears after projects have requests. Empty is Unknown, not zero usage.</p>
-            <Link href="/projects/new" className="btn btn-primary btn-sm">Onboard a project</Link>
-          </div>
+          <EmptyState
+            title="No usage recorded yet"
+            body="Demand appears after projects have requests. Until then, usage is Unknown, not zero."
+            action={<Link href="/projects/new" className="btn btn-primary">Onboard a project</Link>}
+          />
         ) : null}
         {!loading && !error && heatmap ? (
           <>

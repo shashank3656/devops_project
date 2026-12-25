@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
-import { formatOperationalTime } from '@infragate/ui';
+import Link from 'next/link';
+import { EmptyState, NothingFound, FilterBar, exactTimeTitle, formatShortTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { recordReference } from '../lib/recordRef';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -399,53 +400,64 @@ export default function DevOpsWorkload() {
           </header>
 
           <section className="portal-surface portal-surface--tight workload__surface-gap">
-            <div className="portal-toolbar">
-              <div className="portal-toolbar__group">
-                <div className="portal-toolbar__item portal-toolbar__item--grow">
-                  <label className="label" htmlFor="workload-user-filter">
-                    DevOps user
-                  </label>
-                  <select id="workload-user-filter" className="input" value={filterUserId} onChange={(event) => setFilterUserId(event.target.value)}>
-                    <option value="">All users ({workload.length})</option>
-                    {workload.some((item) => item.assignee_id === 0) && (
-                      <option value="0">Unassigned ({workload.filter((item) => item.assignee_id === 0).length})</option>
-                    )}
-                    {devopsUsers.map((user) => {
-                      const count = userStats.find((stat) => stat.userId === user.id)?.total ?? 0;
-                      return (
-                        <option key={user.id} value={String(user.id)}>
-                          {user.username} ({count})
-                        </option>
-                      );
-                    })}
-                  </select>
+            <FilterBar
+              noun="request"
+              count={loading ? null : filteredWorkload.length}
+              total={workload.length}
+              fields={[
+                { key: 'person', label: 'DevOps user', value: filterUserId, options: [{ value: '0', label: 'Unassigned', count: workload.filter((item) => item.assignee_id === 0).length }, ...devopsUsers.map((user) => ({ value: String(user.id), label: user.username, count: userStats.find((stat) => stat.userId === user.id)?.total ?? 0 }))], onChange: setFilterUserId },
+                { key: 'status', label: 'Status', value: filterStatus, options: STATUS_OPTIONS, onChange: setFilterStatus },
+              ]}
+              old={
+                <div className="portal-toolbar">
+                  <div className="portal-toolbar__group">
+                    <div className="portal-toolbar__item portal-toolbar__item--grow">
+                      <label className="label" htmlFor="workload-user-filter">
+                        DevOps user
+                      </label>
+                      <select id="workload-user-filter" className="input" value={filterUserId} onChange={(event) => setFilterUserId(event.target.value)}>
+                        <option value="">All users ({workload.length})</option>
+                        {workload.some((item) => item.assignee_id === 0) && (
+                          <option value="0">Unassigned ({workload.filter((item) => item.assignee_id === 0).length})</option>
+                        )}
+                        {devopsUsers.map((user) => {
+                          const count = userStats.find((stat) => stat.userId === user.id)?.total ?? 0;
+                          return (
+                            <option key={user.id} value={String(user.id)}>
+                              {user.username} ({count})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    <div className="portal-toolbar__item">
+                      <label className="label" htmlFor="workload-status-filter">
+                        Status
+                      </label>
+                      <select id="workload-status-filter" className="input" value={filterStatus} onChange={(event) => setFilterStatus(event.target.value)}>
+                        {STATUS_OPTIONS.map((option) => (
+                          <option key={option.value || 'all'} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="portal-page__actions">
+                    <div className="portal-pill-row">
+                      <span className="portal-pill">Pending {pendingError ? '—' : pendingApprovals.length}</span>
+                      <span className="portal-pill">Tracked {workload.length}</span>
+                      <span className="portal-pill">Users {devopsUsers.length}</span>
+                    </div>
+                    {hasActiveFilters ? (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setFilterUserId(''); setFilterStatus(''); }}>
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="portal-toolbar__item">
-                  <label className="label" htmlFor="workload-status-filter">
-                    Status
-                  </label>
-                  <select id="workload-status-filter" className="input" value={filterStatus} onChange={(event) => setFilterStatus(event.target.value)}>
-                    {STATUS_OPTIONS.map((option) => (
-                      <option key={option.value || 'all'} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="portal-page__actions">
-                <div className="portal-pill-row">
-                  <span className="portal-pill">Pending {pendingError ? '—' : pendingApprovals.length}</span>
-                  <span className="portal-pill">Tracked {workload.length}</span>
-                  <span className="portal-pill">Users {devopsUsers.length}</span>
-                </div>
-                {hasActiveFilters ? (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setFilterUserId(''); setFilterStatus(''); }}>
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-            </div>
+              }
+            />
           </section>
 
           {hasActiveFilters ? (
@@ -616,10 +628,10 @@ export default function DevOpsWorkload() {
                         <td>
                           <span className={getPriorityClass(request.priority)}>{request.priority}</span>
                         </td>
-                        <td className="devops-ticket-updated">{formatOperationalTime(request.updated_at)}</td>
+                        <td className="devops-ticket-updated" title={exactTimeTitle(request.updated_at)}>{formatShortTime(request.updated_at)}</td>
                         <td>
                           <div className="portal-page__actions">
-                            <button type="button" className="btn btn-primary btn-sm" disabled={actioningId === request.id} onClick={() => handleApprove(request.id)}>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={actioningId === request.id} onClick={() => handleApprove(request.id)}>
                               {actioningId === request.id ? 'Working...' : 'Approve'}
                             </button>
                             <button type="button" className="btn btn-secondary btn-sm" disabled={actioningId === request.id} onClick={() => handleReject(request.id)}>
@@ -705,9 +717,15 @@ export default function DevOpsWorkload() {
                 <p>Loading workload...</p>
               </div>
             ) : filteredWorkload.length === 0 ? (
-              <div className="portal-empty">
-                <p>{workload.length === 0 ? 'No in-progress tickets.' : 'No tickets match the selected filters.'}</p>
-              </div>
+              workload.length ? (
+                <NothingFound nouns="requests" onClear={() => { setFilterUserId(''); setFilterStatus(''); }} />
+              ) : (
+                <EmptyState
+                  title="No requests in progress"
+                  body="A request appears here after someone starts work on it."
+                  action={<Link href="/tickets" className="btn btn-secondary">Open requests</Link>}
+                />
+              )
             ) : (
               <div className="table-wrap">
                 <table>
@@ -753,7 +771,7 @@ export default function DevOpsWorkload() {
                             '-'
                           )}
                         </td>
-                        <td className="devops-ticket-updated">{formatOperationalTime(item.request.updated_at)}</td>
+                        <td className="devops-ticket-updated" title={exactTimeTitle(item.request.updated_at)}>{formatShortTime(item.request.updated_at)}</td>
                       </tr>
                     ))}
                   </tbody>

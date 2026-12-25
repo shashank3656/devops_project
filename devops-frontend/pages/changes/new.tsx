@@ -10,7 +10,7 @@ import { CHANGE_DRAFT_KEY } from '../../lib/returnPath';
 import { ITSM_PRIORITIES } from '../../lib/itsm';
 import { asRecord, getString } from '../../lib/payload';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
-import { buildPortalApiUrl, portalFetch, readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
+import { EmptyState, MoreDetails, buildPortalApiUrl, portalFetch, readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
 import { expireSession } from '../../lib/sessionExpiry';
 import { focusField } from '../../lib/focusField';
 import { saveSubmissionResult } from '../../lib/submissionResult';
@@ -179,13 +179,11 @@ export default function NewChangeRequestPage() {
     ? services.filter((item) => !item.project_id || String(item.project_id) === projectId)
     : [];
   const selectedProject = projects.find((project) => String(project.id) === projectId) || null;
-  const selectedAssignee = users.find((user) => String(user.id) === assigneeUserId) || null;
   const returnPath = safeReturnPath(router.query.return);
   const exitHref = returnPath || scopeListHref('/changes', router.query);
   const exitLabel = returnPath.startsWith('/services/') ? 'Back to service' : 'Back to changes';
   const projectTeam = (selectedProject?.team || '').trim() || 'Not assigned';
   const serviceOwnerTeam = (selectedService?.team || '').trim() || 'Not assigned';
-  const assignedPerson = selectedAssignee?.username || 'Not assigned';
 
   useEffect(() => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -277,7 +275,7 @@ export default function NewChangeRequestPage() {
     if (!router.isReady || loading) return;
     const planned = String(router.query.planned || '') === '1';
     if (!planned) return;
-    const target = document.getElementById('change-risk') || document.getElementById('change-window');
+    const target = document.getElementById('change-risk');
     if (!target) return;
     window.requestAnimationFrame(() => {
       target.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -522,7 +520,7 @@ export default function NewChangeRequestPage() {
             <p className="portal-page__subtitle">
               {returnPath
                 ? 'Project and service are filled from the service you opened. Change either of them if this change belongs somewhere else.'
-                : 'Name the project, the service, and the window.'}
+                : 'Say what is changing and where. An approver accepts it before anything runs.'}
             </p>
           </div>
           <Link href={exitHref} className="btn btn-secondary">
@@ -571,9 +569,9 @@ export default function NewChangeRequestPage() {
                 Request reference: <strong>{previewNumber || 'Generated on save'}</strong>.
               </p>
             </div>
-            <ScopedLink href="/services/new" className="btn btn-secondary">
+            {services.length ? <ScopedLink href="/services/new" className="btn btn-secondary">
               Add service
-            </ScopedLink>
+            </ScopedLink> : null}
           </div>
 
           {loading ? (
@@ -581,22 +579,37 @@ export default function NewChangeRequestPage() {
           ) : (
             <form onSubmit={(event) => void submit(event)}>
               {!services.length ? (
-                <div className="empty-state">
-                  Add a service first. The service dropdown is filled from the Service inventory.
-                  {' '}
-                  <ScopedLink href="/services/new">Create a service</ScopedLink>
-                </div>
+                <EmptyState
+                  title="Add a service first"
+                  body="A change is always for one service, and there are none to choose here yet."
+                  action={<ScopedLink href="/services/new" className="btn btn-secondary btn-sm">Add a service</ScopedLink>}
+                />
               ) : null}
               <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
               <fieldset className="form-section">
-                <legend className="form-section__title">Scope</legend>
-                <p className="form-section__copy">{returnPath ? 'These values came from Service inventory. You can change the project or the service.' : 'Pick the project first, then the service.'}</p>
-                {returnPath ? null : (
-                  <details className="onboard-advanced">
-                    <summary>Where the service list comes from</summary>
-                    <p className="form-section__copy">The service list is Service inventory for that project. Choose the target environment so freezes, promotion gates, and clash checks can apply. The title is not used as scope.</p>
-                  </details>
-                )}
+                <legend className="form-section__title">What is changing</legend>
+                <div className="portal-form-grid">
+                  <label className="label portal-form-grid__span-2">
+                    Title<span className="form-req" aria-hidden="true"> *</span>
+                    <input id="change-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Deploy payments-api timeout change" required />
+                  </label>
+                  <label className="label">
+                    Pull request <span className="onboard-optional">Optional</span>
+                    <input
+                      className="input"
+                      value={prNumber}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        setPrNumber(next);
+                        if (!title.trim() && next.trim()) setTitle(`Merge PR #${next.trim()}`);
+                      }}
+                      placeholder="1842"
+                    />
+                  </label>
+                </div>
+              </fieldset>
+              <fieldset className="form-section">
+                <legend className="form-section__title">Where</legend>
                 {matchingFreezes.length ? (
                   <div className="alert alert-warning" role="status">
                     Deploys are frozen in {matchingFreezes[0].environment || environment || 'this environment'}
@@ -665,92 +678,22 @@ export default function NewChangeRequestPage() {
                     </select>
                   </label>
                 </div>
-                <dl className="ops-service">
-                  <dt>Project team</dt>
-                  <dd>{projectTeam}</dd>
-                  <dt>Service owner team</dt>
-                  <dd>{serviceOwnerTeam}</dd>
-                  <dt>Assigned person</dt>
-                  <dd>{assignedPerson}</dd>
-                  <dt>Cloud</dt>
-                  <dd>{selectedProject?.cloud || 'Unknown'}</dd>
-                  <dt>Environment</dt>
-                  <dd>{environment || 'Unknown until an environment is selected'}</dd>
-                </dl>
-              </fieldset>
-              <fieldset className="form-section">
-                <legend className="form-section__title">Create from pull request</legend>
-                <p className="form-section__copy">Repo is filled from the selected service.</p>
-                <details className="onboard-advanced">
-                  <summary>How this relates to a deploy</summary>
-                  <p className="form-section__copy">Submitting still creates a change request, not a deploy.</p>
-                </details>
-                <div className="portal-form-grid">
-                  <label className="label">
-                    Repo
-                    <input className="input" value={repo} onChange={(event) => setRepo(event.target.value)} placeholder="Filled from the selected service" />
-                  </label>
-                  <label className="label">
-                    Pull request
-                    <input
-                      className="input"
-                      value={prNumber}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        setPrNumber(next);
-                        if (!title.trim() && next.trim()) setTitle(`Merge PR #${next.trim()}`);
-                      }}
-                      placeholder="1842"
-                    />
-                  </label>
-                  <label className="label">
-                    Pull request URL
-                    <input className="input" value={prUrl} onChange={(event) => setPrUrl(event.target.value)} placeholder="https://github.com/acme/payments-api/pull/1842" />
-                  </label>
-                  <label className="label">
-                    Commit SHA <span className="onboard-optional">Optional</span>
-                    <input className="input" value={sha} onChange={(event) => setSha(event.target.value)} placeholder="Commit SHA, if you already have one" />
-                  </label>
-                </div>
-              </fieldset>
-              <fieldset id="change-risk" className="form-section">
-                <legend className="form-section__title">Change</legend>
-                <div className="portal-form-grid">
-                  <label className="label">
-                    Title<span className="form-req" aria-hidden="true"> *</span>
-                    <input id="change-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Deploy payments-api timeout change" required />
-                  </label>
-                  <label className="label">
-                    Type
-                    <select className="input" value={changeType} onChange={(event) => setChangeType(event.target.value)}>
-                      <option value="standard">Standard</option>
-                      <option value="normal">Normal (CAB on prod)</option>
-                      <option value="emergency">Emergency</option>
-                    </select>
-                  </label>
-                  <label className="label">
-                    Priority
-                    <select className="input" value={priority} onChange={(event) => setPriority(event.target.value)}>
-                      {ITSM_PRIORITIES.map((item) => (
-                        <option key={item.value} value={item.value}>{item.label}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="label">
-                    Risk
-                    <select className="input" value={riskLevel} onChange={(event) => setRiskLevel(event.target.value)}>
-                      <option value="low">Low</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
-                    </select>
-                  </label>
-                  {changeType === 'emergency' ? (
-                    <label className="label">
-                      Linked incident<span className="form-req" aria-hidden="true"> *</span>
-                      <input className="input" value={incidentNumber} onChange={(event) => setIncidentNumber(event.target.value)} placeholder="INC0000123" required />
-                    </label>
-                  ) : null}
-                </div>
+                {selectedProject ? (
+                  <dl className="ops-service">
+                    <div>
+                      <dt>Project team</dt>
+                      <dd>{projectTeam}</dd>
+                    </div>
+                    <div>
+                      <dt>Service owner team</dt>
+                      <dd>{serviceOwnerTeam}</dd>
+                    </div>
+                    <div>
+                      <dt>Cloud</dt>
+                      <dd>{selectedProject.cloud || 'Unknown'}</dd>
+                    </div>
+                  </dl>
+                ) : null}
               </fieldset>
               <fieldset className="form-section">
                 <legend className="form-section__title">Plans</legend>
@@ -767,19 +710,33 @@ export default function NewChangeRequestPage() {
                   Rollback plan<span className="form-req" aria-hidden="true"> *</span>
                   <textarea id="change-rollback" className="input" rows={3} value={backoutPlan} onChange={(event) => setBackoutPlan(event.target.value)} placeholder="How to revert if health or errors move after the change." required />
                 </label>
-                <label className="label">
-                  Summary <span className="onboard-optional">Optional</span>
-                  <textarea className="input" rows={3} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder="What is changing and why this window is safe." />
-                </label>
               </fieldset>
-              <fieldset id="change-window" className="form-section">
-                <legend className="form-section__title">Window {String(router.query.planned || '') === '1' ? null : <span className="onboard-optional">Optional</span>}</legend>
-                <p className="access-hint">
-                  {String(router.query.planned || '') === '1'
-                    ? `Set the planned window and risk before you submit. Times use ${zoneLabel || 'this browser’s timezone'}.`
-                    : `Planned start and end use ${zoneLabel || 'this browser’s timezone'}.`}
-                </p>
+              <fieldset id="change-risk" className="form-section">
+                <legend className="form-section__title">Risk and window</legend>
+                <p className="form-section__copy">Times use {zoneLabel || 'this browser’s timezone'}. The window can be set later.</p>
                 <div className="portal-form-grid">
+                  <label className="label">
+                    Type
+                    <select className="input" value={changeType} onChange={(event) => setChangeType(event.target.value)}>
+                      <option value="standard">Standard</option>
+                      <option value="normal">Normal (CAB on prod)</option>
+                      <option value="emergency">Emergency</option>
+                    </select>
+                  </label>
+                  <label className="label">
+                    Risk
+                    <select className="input" value={riskLevel} onChange={(event) => setRiskLevel(event.target.value)}>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                  </label>
+                  {changeType === 'emergency' ? (
+                    <label className="label">
+                      Linked incident<span className="form-req" aria-hidden="true"> *</span>
+                      <input className="input" value={incidentNumber} onChange={(event) => setIncidentNumber(event.target.value)} placeholder="INC0000123" required />
+                    </label>
+                  ) : null}
                   <label className="label">
                     Planned start
                     <input className="input" type="datetime-local" value={plannedStart} onChange={(event) => setPlannedStart(event.target.value)} />
@@ -788,14 +745,44 @@ export default function NewChangeRequestPage() {
                     Planned end
                     <input id="change-end" className="input" type="datetime-local" value={plannedEnd} onChange={(event) => setPlannedEnd(event.target.value)} />
                   </label>
+                </div>
+              </fieldset>
+              <MoreDetails
+                note="Priority, repo, commit, summary"
+                filled={Boolean(priority !== 'p3' || prUrl || sha || summary || watchMinutes !== '120')}
+              >
+                <div className="portal-form-grid">
+                  <label className="label">
+                    Priority
+                    <select className="input" value={priority} onChange={(event) => setPriority(event.target.value)}>
+                      {ITSM_PRIORITIES.map((item) => (
+                        <option key={item.value} value={item.value}>{item.label}</option>
+                      ))}
+                    </select>
+                  </label>
                   <label className="label">
                     Watch minutes
                     <input className="input" type="number" min={15} value={watchMinutes} onChange={(event) => setWatchMinutes(event.target.value)} />
                   </label>
+                  <label className="label">
+                    Repo
+                    <input className="input" value={repo} onChange={(event) => setRepo(event.target.value)} placeholder="Filled from the selected service" />
+                  </label>
+                  <label className="label">
+                    Pull request URL
+                    <input className="input" value={prUrl} onChange={(event) => setPrUrl(event.target.value)} placeholder="https://github.com/acme/payments-api/pull/1842" />
+                  </label>
+                  <label className="label">
+                    Commit SHA
+                    <input className="input" value={sha} onChange={(event) => setSha(event.target.value)} placeholder="Commit SHA, if you already have one" />
+                  </label>
                 </div>
-              </fieldset>
-              <p className="form-section__meta">A linked PR does not complete or deploy this change. Approval is not execution.</p>
-              <p className="form-section__meta">Submitting saves the request. It does not deploy. The window uses {zoneLabel || 'this browser’s timezone'}. A later material edit invalidates an existing approval. Approval is not execution.</p>
+                <label className="label">
+                  Summary
+                  <textarea className="input" rows={3} value={summary} onChange={(event) => setSummary(event.target.value)} placeholder="What is changing and why this window is safe." />
+                </label>
+              </MoreDetails>
+              <p className="form-section__meta">This saves the request. It does not deploy. Changing it after approval means it must be approved again.</p>
               <div className="portal-form-actions">
                 <BlockedAction
                   blocked={!saving && (!title.trim() || !projectId || !serviceId || !environment.trim() || !assigneeUserId || !services.length)}

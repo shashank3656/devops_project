@@ -362,7 +362,7 @@ func labelTimelineCorrelations(events []serviceTimelineEvent) {
 
 func listIncidentsForService(service string, projectID int) []requestIncident {
 	service = strings.ToLower(strings.TrimSpace(service))
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`$1 = '' OR LOWER(TRIM(COALESCE(NULLIF(i.service, ''), r.service, ''))) = $1`, service)
 	if err != nil || len(items) == 0 {
 		return []requestIncident{}
 	}

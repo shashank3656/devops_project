@@ -272,7 +272,7 @@ func dispatchIAMAccessWorkflows(dispatches []iamAccessDispatch) error {
 		req.Header.Set("Authorization", "Bearer "+GitHubToken)
 		req.Header.Set("Accept", "application/vnd.github+json")
 		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := httpClient.Do(req)
 		if err != nil {
 			return err
 		}
@@ -374,7 +374,20 @@ func iamAccessWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", nil)
 		return
 	}
-	if strings.EqualFold(strings.TrimSpace(body.Status), "failed") {
+	reported := strings.ToLower(strings.TrimSpace(body.Status))
+	if reported == "removed" || reported == "removal_failed" {
+		if err := iamReportRemoval(body.AccessNumber, reported == "removed"); err != nil {
+			status := http.StatusInternalServerError
+			if errors.Is(err, errIAMRequestNotFound) {
+				status = http.StatusNotFound
+			}
+			writeAPIError(w, r, status, "The removal could not be recorded.", err)
+			return
+		}
+		writeIAM(w, http.StatusOK, map[string]string{"status": reported})
+		return
+	}
+	if reported == "failed" {
 		if err := failIAMProvision(body.AccessNumber); err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "could not record the failed access file", err)
 			return

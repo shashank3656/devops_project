@@ -61,7 +61,7 @@ export default function VulnPolicyIndexPage() {
             <h1 className="portal-page__title">Repository policy</h1>
             <p className="portal-page__subtitle">Choose a registered repository. This page never displays secret values.</p>
           </div>
-          <Link className="btn btn-secondary" href="/security/vulnerabilities?tab=configuration">Back to Config</Link>
+          <Link className="btn btn-secondary" href="/security/vulnerabilities?tab=configuration">Back to Setup</Link>
         </div>
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         <section className="portal-surface">
@@ -70,7 +70,7 @@ export default function VulnPolicyIndexPage() {
             columns={columns}
             rows={repos}
             rowKey={(item) => String(item.id)}
-            empty={<EmptyState title={loading ? 'Loading repositories' : 'No repositories registered'} body="Register a repository on Config, then return here to set collection and alerts." />}
+            empty={<EmptyState title={loading ? 'Loading repositories' : 'No repositories registered'} body="Register a repository in Setup, then return here to set collection and alerts." />}
           />
         </section>
       </div>

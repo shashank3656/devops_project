@@ -175,7 +175,7 @@ export default function VulnServiceDetailPage() {
             <h1 className="portal-page__title">{service?.service || 'Service security'}</h1>
             <p className="portal-page__subtitle">Repository findings for this service. Empty coverage is Unknown, never Secure.</p>
           </div>
-          <Link className="btn btn-secondary" href="/security/vulnerabilities">Back to services</Link>
+          <Link className="btn btn-secondary" href="/security/vulnerabilities?tab=services">Back to services</Link>
         </div>
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
@@ -291,7 +291,7 @@ export default function VulnServiceDetailPage() {
                     <h2 className="portal-surface__title">Scan history</h2>
                     <p className="portal-surface__subtitle">Jobs for this service’s repository, including hosted scans started from Config. Queued scans can be cancelled; running scans keep going.</p>
                   </div>
-                  <Link className="btn btn-secondary btn-sm" href="/security/vulnerabilities?tab=history">Open History</Link>
+                  <Link className="btn btn-secondary btn-sm" href="/security/vulnerabilities?tab=history">Open scan history</Link>
                 </div>
                 <DataTable
                   label="Service scan history"
@@ -312,7 +312,7 @@ export default function VulnServiceDetailPage() {
                   ]}
                   rows={scans}
                   rowKey={(item) => String(item.id)}
-                  empty={<EmptyState title="No scans yet" body="Scan this service from the services list, or scan its repository on Config. Empty history is not a secure label." />}
+                  empty={<EmptyState title="No scans yet" body="Scan this service from the services list, or scan its repository in Setup. Empty history is not a secure label." />}
                 />
               </section>
             ) : null}

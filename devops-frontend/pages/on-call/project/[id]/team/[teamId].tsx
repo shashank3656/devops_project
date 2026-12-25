@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useState } from 'react';
+import { EmptyState, FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../../../context/ApiUrlContext';
 import { formatLongDay, onCallRotationHref, timezoneCompactLabel, weekdayLong } from '../../../../../lib/onCallMonth';
@@ -222,10 +223,12 @@ export default function OnCallTeamUsersPage() {
           {schedule ? (
             <>
               <p className="access-hint">Timezone: {schedule.timezone}. Handover reminder {schedule.remindMinutes} minutes before shift end, overdue after {schedule.escalateMinutes} minutes. {schedule.reassignIncidents ? 'Acknowledgement reassigns open incidents to the incoming person. Status is not changed to Fixed.' : 'Acknowledgement leaves incident assignment unchanged unless the incoming person opts in on that handover.'}</p>
-              <ul>
+              <ul className="duty-days">
                 {schedule.days.map((day) => (
                   <li key={day.day} className={focusWeekday && day.day.toLowerCase() === focusWeekday ? 'oncall-focus-day' : undefined}>
-                    {dayLabel(day.day)}: {day.user_id ? `Primary ${known(day.name)}` : 'No primary'}{day.backup_user_id ? ` · Backup ${known(day.backup_name)}` : missionCritical ? ' · No backup' : ''}
+                    <span>{dayLabel(day.day)}</span>
+                    <strong>{day.user_id ? known(day.name) : 'No primary'}</strong>
+                    <small>{day.backup_user_id ? `Backup ${known(day.backup_name)}` : missionCritical ? 'No backup' : 'Backup not required'}</small>
                   </li>
                 ))}
               </ul>
@@ -233,7 +236,7 @@ export default function OnCallTeamUsersPage() {
                 <>
                   <Link
                     href={onCallRotationHref(projectId, teamId, { scheduleId: schedule.id, date: focusDate, timezone: focusTimezone || schedule.timezone, intent: 'assign' })}
-                    className="btn btn-primary"
+                    className={people.length ? 'btn btn-primary' : 'btn btn-secondary'}
                   >
                     Assign this shift
                   </Link>
@@ -242,7 +245,7 @@ export default function OnCallTeamUsersPage() {
               ) : null}
               <Link
                 href={onCallRotationHref(projectId, teamId, { scheduleId: schedule.id, date: focusDate, timezone: focusTimezone || schedule.timezone, intent: 'recurring' })}
-                className={focusDate ? 'btn btn-secondary' : 'btn btn-primary'}
+                className={focusDate || !people.length ? 'btn btn-secondary' : 'btn btn-primary'}
               >
                 {focusDate ? 'Edit recurring rotation' : 'Create recurring rotation'}
               </Link>
@@ -252,7 +255,7 @@ export default function OnCallTeamUsersPage() {
               <p className="access-hint">{focusDate ? `Create a schedule before assigning coverage for ${formatLongDay(focusDate)}. Saving the weekly rotation is what covers that date.` : 'No weekly schedule yet. A recurring rotation is required before a selected date can stay covered.'}</p>
               <Link
                 href={onCallRotationHref(projectId, teamId, { date: focusDate, timezone: focusTimezone, intent: 'recurring' })}
-                className="btn btn-primary"
+                className={people.length ? 'btn btn-primary' : 'btn btn-secondary'}
               >
                 Create recurring rotation
               </Link>
@@ -260,31 +263,42 @@ export default function OnCallTeamUsersPage() {
           )}
         </section>
         <section className="portal-surface">
-          <div className="svc-filters">
-            <label>
-              Search
-              <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person" />
-            </label>
-            <label>
-              People
-              <select className="input" value={personFilter} onChange={(event) => setPersonFilter(event.target.value)}>
-                <option value="">All people</option>
-                <option value="selected">Selected</option>
-                <option value="unselected">Not selected</option>
-              </select>
-            </label>
-            {query || personFilter ? (
-              <div className="svc-filters__actions">
-                <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setPersonFilter(''); }}>Clear</button>
+          <FilterBar
+            noun="person"
+            nouns="people"
+            search={{ value: query, onChange: setQuery, placeholder: 'Person' }}
+            fields={[
+              { key: 'selected', label: 'People', value: personFilter, options: [{ value: 'selected', label: 'Selected' }, { value: 'unselected', label: 'Not selected' }], onChange: setPersonFilter },
+            ]}
+            old={
+              <div className="svc-filters">
+                <label>
+                  Search
+                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person" />
+                </label>
+                <label>
+                  People
+                  <select className="input" value={personFilter} onChange={(event) => setPersonFilter(event.target.value)}>
+                    <option value="">All people</option>
+                    <option value="selected">Selected</option>
+                    <option value="unselected">Not selected</option>
+                  </select>
+                </label>
+                {query || personFilter ? (
+                  <div className="svc-filters__actions">
+                    <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setPersonFilter(''); }}>Clear</button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            }
+          />
           {loading ? <div className="empty-state">Loading people...</div> : null}
           {!loading && !people.length ? (
-            <div className="empty-state" role="status">
-              <p>This team has no members yet. Add people before a rotation can be assigned.</p>
-              <Link href="/team" className="btn btn-primary">Add team members</Link>
-            </div>
+            <EmptyState
+              title="This team has no members yet"
+              body="Add people first. Then you can put them in a rotation."
+              action={<Link href="/team" className="btn btn-primary">Add team members</Link>}
+            />
           ) : null}
           {!loading && people.length ? (
             <form onSubmit={(event) => void save(event)}>
@@ -307,7 +321,7 @@ export default function OnCallTeamUsersPage() {
                 if (personFilter === 'unselected' && selected.includes(person.userId)) return false;
                 return !needle || person.name.toLowerCase().includes(needle);
               }) ? <p className="portal-surface__subtitle">No people match this filter.</p> : null}
-              <button type="submit" className="btn btn-primary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving...' : 'Save people'}</button>
+              <button type="submit" className="btn btn-secondary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving...' : 'Save people'}</button>
             </form>
           ) : null}
         </section>

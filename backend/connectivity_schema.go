@@ -204,7 +204,7 @@ func migrateConnectivitySchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_agents (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -226,10 +226,10 @@ func migrateConnectivitySchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_connectivity_agents_project ON connectivity_agents(project_id)`)
-	_, _ = DB.Exec(`ALTER TABLE connectivity_agents ADD COLUMN IF NOT EXISTS is_fixture BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_connectivity_agents_project ON connectivity_agents(project_id)`)
+	tableChange(`ALTER TABLE connectivity_agents ADD COLUMN IF NOT EXISTS is_fixture BOOLEAN NOT NULL DEFAULT FALSE`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_endpoints (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -245,9 +245,9 @@ func migrateConnectivitySchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_connectivity_endpoints_project ON connectivity_endpoints(project_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_connectivity_endpoints_project ON connectivity_endpoints(project_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_saved_pairs (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -262,7 +262,7 @@ func migrateConnectivitySchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_previews (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -288,7 +288,7 @@ func migrateConnectivitySchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_runs (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -320,11 +320,11 @@ func migrateConnectivitySchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_connectivity_runs_project ON connectivity_runs(project_id, created_at DESC)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_connectivity_runs_status ON connectivity_runs(status)`)
-	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_connectivity_runs_idem ON connectivity_runs(project_id, idempotency_key) WHERE idempotency_key <> ''`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_connectivity_runs_project ON connectivity_runs(project_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_connectivity_runs_status ON connectivity_runs(status)`)
+	tableChange(`CREATE UNIQUE INDEX IF NOT EXISTS idx_connectivity_runs_idem ON connectivity_runs(project_id, idempotency_key) WHERE idempotency_key <> ''`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_phase_observations (
 			id SERIAL PRIMARY KEY,
 			run_id INTEGER NOT NULL REFERENCES connectivity_runs(id) ON DELETE CASCADE,
@@ -338,9 +338,9 @@ func migrateConnectivitySchema() {
 			occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_connectivity_phases_run ON connectivity_phase_observations(run_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_connectivity_phases_run ON connectivity_phase_observations(run_id)`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_config_snapshots (
 			id SERIAL PRIMARY KEY,
 			run_id INTEGER NOT NULL REFERENCES connectivity_runs(id) ON DELETE CASCADE,
@@ -353,7 +353,7 @@ func migrateConnectivitySchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_activity (
 			id SERIAL PRIMARY KEY,
 			run_id INTEGER NOT NULL REFERENCES connectivity_runs(id) ON DELETE CASCADE,
@@ -364,7 +364,7 @@ func migrateConnectivitySchema() {
 		)
 	`)
 
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connectivity_agent_jobs (
 			id SERIAL PRIMARY KEY,
 			run_id INTEGER NOT NULL,
@@ -379,5 +379,5 @@ func migrateConnectivitySchema() {
 			status VARCHAR(64) NOT NULL DEFAULT 'pending'
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_connectivity_agent_jobs_agent ON connectivity_agent_jobs(agent_id, status)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_connectivity_agent_jobs_agent ON connectivity_agent_jobs(agent_id, status)`)
 }

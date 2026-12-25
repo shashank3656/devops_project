@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
+import { API_KEY_CHOICES, apiKeyAccess, type ApiKeyScope } from './apiKeyScopes';
 import { buildPortalApiUrl, portalFetch } from './apiRuntime';
+import EmptyState from './EmptyState';
+import { exactTimeTitle, formatShortTime } from './time';
+import { Button, CheckList } from './parts';
 
 export type PortalProfileAccount = {
   id: number;
@@ -36,12 +40,15 @@ function defaultNotify(message: string, kind: 'success' | 'error') {
   void kind;
 }
 
+const MIN_PASSWORD_LENGTH = 12;
+
 export default function PortalProfileSettings({
   apiUrl,
   token,
   user,
   onUserPatch,
   onNotify = defaultNotify,
+  onNewToken,
   focus,
 }: {
   apiUrl: string;
@@ -49,6 +56,8 @@ export default function PortalProfileSettings({
   user: PortalProfileAccount;
   onUserPatch?: (patch: Partial<PortalProfileAccount>) => void;
   onNotify?: PortalProfileNotify;
+  /** A password or two-step change signs out every other session. This one gets a new token. */
+  onNewToken?: (token: string) => void;
   focus?: 'password' | 'notifications' | 'api' | 'account';
 }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -59,12 +68,16 @@ export default function PortalProfileSettings({
   const [apiKeys, setApiKeys] = useState<APIKeyRecord[]>([]);
   const [apiKeysLoading, setApiKeysLoading] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
-  const [newKeyScopes, setNewKeyScopes] = useState('request:create,history:read');
+  const [newKeyScopes, setNewKeyScopes] = useState<ApiKeyScope[]>(API_KEY_CHOICES.map((choice) => choice.value));
+  const [apiKeysFailed, setApiKeysFailed] = useState(false);
+  const [apiKeysTry, setApiKeysTry] = useState(0);
   const [creatingKey, setCreatingKey] = useState(false);
   const [createdKeyValue, setCreatedKeyValue] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [totpEnabled, setTotpEnabled] = useState(Boolean(user.totp_enabled));
   const [totpToggling, setTotpToggling] = useState(false);
+  const [askTotpPassword, setAskTotpPassword] = useState(false);
+  const [totpPassword, setTotpPassword] = useState('');
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs | null>(null);
   const [notifLoaded, setNotifLoaded] = useState(false);
   const [notifPrefsSaving, setNotifPrefsSaving] = useState(false);
@@ -76,14 +89,17 @@ export default function PortalProfileSettings({
   useEffect(() => {
     if (!token) return;
     setApiKeysLoading(true);
+    setApiKeysFailed(false);
     portalFetch(buildPortalApiUrl(apiUrl, '/api/me/api-keys'), { token })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
-        if (res.ok && Array.isArray(data.api_keys)) setApiKeys(data.api_keys);
+        // No keys comes back as null, so only the answer itself says if the list was read.
+        if (res.ok) setApiKeys(Array.isArray(data.api_keys) ? data.api_keys : []);
+        else setApiKeysFailed(true);
       })
-      .catch(() => {})
+      .catch(() => setApiKeysFailed(true))
       .finally(() => setApiKeysLoading(false));
-  }, [apiUrl, token]);
+  }, [apiUrl, token, apiKeysTry]);
 
   useEffect(() => {
     if (!token) return;
@@ -98,8 +114,8 @@ export default function PortalProfileSettings({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      onNotify('New password must be at least 6 characters', 'error');
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      onNotify(`New password must be at least ${MIN_PASSWORD_LENGTH} characters`, 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -116,7 +132,8 @@ export default function PortalProfileSettings({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.status === 'ok') {
-        onNotify('Password updated successfully', 'success');
+        if (typeof data.token === 'string' && data.token) onNewToken?.(data.token);
+        onNotify('Password updated. Your other sessions were signed out.', 'success');
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
@@ -145,7 +162,7 @@ export default function PortalProfileSettings({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newKeyName.trim(),
-          scopes: newKeyScopes.trim() || 'request:create,history:read',
+          scopes: newKeyScopes.join(','),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -213,19 +230,22 @@ export default function PortalProfileSettings({
   };
 
   const handleToggle2FA = async (enable: boolean) => {
-    if (enable && !confirm('Enable 2FA? You will receive an email OTP on each login.')) return;
-    if (!enable && !confirm('Disable 2FA? You will no longer need an OTP to log in.')) return;
+    if (enable && !confirm('Turn on two-step sign-in? You will get a code by email at each sign-in.')) return;
     setTotpToggling(true);
     try {
       const res = await portalFetch(buildPortalApiUrl(apiUrl, '/api/me/2fa'), {
         method: enable ? 'POST' : 'DELETE',
         token,
+        ...(enable ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: totpPassword }) }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        if (typeof data.token === 'string' && data.token) onNewToken?.(data.token);
+        setAskTotpPassword(false);
+        setTotpPassword('');
         setTotpEnabled(enable);
         onUserPatch?.({ totp_enabled: enable });
-        onNotify(enable ? '2FA enabled' : '2FA disabled', 'success');
+        onNotify(enable ? 'Two-step sign-in is on. Your other sessions were signed out.' : 'Two-step sign-in is off. Your other sessions were signed out.', 'success');
       } else {
         onNotify(typeof data.error === 'string' ? data.error : 'Failed to update 2FA', 'error');
       }
@@ -334,7 +354,7 @@ export default function PortalProfileSettings({
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
                 autoComplete="new-password"
               />
             </div>
@@ -346,7 +366,7 @@ export default function PortalProfileSettings({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
                 autoComplete="new-password"
               />
             </div>
@@ -420,25 +440,53 @@ export default function PortalProfileSettings({
             {totpEnabled ? 'Enabled' : 'Disabled'}
           </span>
         </div>
-        <div className="portal-form-actions">
-          <button
-            type="button"
-            onClick={() => handleToggle2FA(!totpEnabled)}
-            disabled={totpToggling}
-            className="btn btn-secondary"
+        {totpEnabled && askTotpPassword ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleToggle2FA(false);
+            }}
           >
-            {totpToggling ? 'Updating...' : totpEnabled ? 'Disable 2FA' : 'Enable 2FA'}
-          </button>
-        </div>
+            <label className="label" htmlFor="profile-2fa-password">Your password</label>
+            <input
+              id="profile-2fa-password"
+              type="password"
+              className="input"
+              value={totpPassword}
+              onChange={(e) => setTotpPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+            <div className="portal-form-actions">
+              <button type="submit" className="btn btn-danger" disabled={totpToggling || !totpPassword}>
+                {totpToggling ? 'Updating...' : 'Turn off'}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => { setAskTotpPassword(false); setTotpPassword(''); }}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="portal-form-actions">
+            <button
+              type="button"
+              onClick={() => (totpEnabled ? setAskTotpPassword(true) : void handleToggle2FA(true))}
+              disabled={totpToggling}
+              className="btn btn-secondary"
+            >
+              {totpToggling ? 'Updating...' : totpEnabled ? 'Disable 2FA' : 'Enable 2FA'}
+            </button>
+          </div>
+        )}
       </section> : null}
 
       {show('api') ? <section className="portal-surface" id="profile-api-keys">
         <div className="portal-surface__header">
           <div>
             <span className="portal-surface__eyebrow">API keys</span>
-            <h2 className="portal-surface__title">Programmatic access</h2>
+            <h2 className="portal-surface__title">New key</h2>
             <p className="portal-surface__subtitle">
-              Create keys for API access without browser login. Use them in the <code>Authorization: Bearer ip_xxx</code>{' '}
+              Send the key in the <code>Authorization: Bearer ip_xxx</code>{' '}
               header.
             </p>
           </div>
@@ -473,19 +521,10 @@ export default function PortalProfileSettings({
                 placeholder="CI job"
               />
             </div>
-            <div>
-              <label className="label" htmlFor="profile-scopes">Scopes</label>
-              <input id="profile-scopes"
-                type="text"
-                className="input"
-                value={newKeyScopes}
-                onChange={(e) => setNewKeyScopes(e.target.value)}
-                placeholder="request:create,history:read"
-              />
-            </div>
+            <CheckList label="What the key can do" hint="Tick only what this key needs." choices={API_KEY_CHOICES} value={newKeyScopes} onChange={setNewKeyScopes} />
           </div>
           <div className="portal-form-actions">
-            <button type="submit" className="btn btn-primary" disabled={creatingKey || !newKeyName.trim()}>
+            <button type="submit" className="btn btn-primary" disabled={creatingKey || !newKeyName.trim() || newKeyScopes.length === 0}>
               {creatingKey ? 'Creating...' : 'Create API key'}
             </button>
           </div>
@@ -493,25 +532,27 @@ export default function PortalProfileSettings({
 
         {apiKeysLoading ? (
           <div className="empty-state profile-page__api-state">Loading keys...</div>
+        ) : apiKeysFailed && apiKeys.length === 0 ? (
+          <EmptyState title="Your keys did not load" body="Keys you already have still work." action={<Button onClick={() => setApiKeysTry((count) => count + 1)}>Try again</Button>} />
         ) : apiKeys.length === 0 ? (
-          <div className="empty-state profile-page__api-state">No API keys yet.</div>
+          <EmptyState title="No API keys yet" body="Name a key, choose what it can do, then create it. The key is shown once." />
         ) : (
           <div className="table-wrap profile-page__table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Scopes</th>
+                  <th>What it can do</th>
                   <th>Last used</th>
-                  <th />
+                  <th><span className="ig-sr-only">Revoke</span></th>
                 </tr>
               </thead>
               <tbody>
                 {apiKeys.map((key) => (
                   <tr key={key.id}>
                     <td>{key.name}</td>
-                    <td>{key.scopes || '—'}</td>
-                    <td>{key.last_used_at ? new Date(key.last_used_at).toLocaleString() : '—'}</td>
+                    <td>{apiKeyAccess(key.scopes)}</td>
+                    <td title={key.last_used_at ? exactTimeTitle(key.last_used_at) : undefined}>{key.last_used_at ? formatShortTime(key.last_used_at) : 'Never'}</td>
                     <td>
                       <button
                         type="button"

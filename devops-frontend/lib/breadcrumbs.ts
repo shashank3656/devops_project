@@ -4,6 +4,7 @@ import { recordReference, type RecordPrefix } from './recordRef';
 export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/',
   '/activity',
+  '/alert-suggestions',
   '/approval-center',
   '/approval-notification-analytics',
   '/approval-sla',
@@ -110,6 +111,7 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/operations/freezes',
   '/operations/webhooks',
   '/operations/webhooks/new',
+  '/operations/webhooks/outgoing',
   '/portal-access',
   '/portal-access/sso',
   '/portal-access/teams',

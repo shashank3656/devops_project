@@ -488,7 +488,7 @@ export default function GroupAccessPage() {
               <section className="portal-surface group-card">
                 <h2 className="access-form__title">People</h2>
                 <p className="access-hint">{groupRoleHint(team.team_type || '')} Adding, removing, and role changes save immediately.</p>
-                {members.length === 0 ? <p className="work-empty">No one is in this group yet.</p> : (
+                {members.length === 0 ? <p className="work-empty">No one is in this group yet. Choose a person below to add the first one.</p> : (
                   <ul className="access-members">
                     {members.map((member) => (
                       <li key={member.user_id}>
@@ -515,7 +515,7 @@ export default function GroupAccessPage() {
                     </select>
                   </label>
                   <GroupRoleFields kind={team.team_type || ''} role={memberRole} onChange={setMemberRole} idPrefix="add" />
-                  <button type="button" className="btn btn-primary" disabled={!personId || adding} onClick={addPerson}>
+                  <button type="button" className="btn btn-secondary" disabled={!personId || adding} onClick={addPerson}>
                     {adding ? 'Adding…' : 'Add'}
                   </button>
                 </div>
@@ -542,7 +542,7 @@ export default function GroupAccessPage() {
                     </select>
                   </label>
                 </div>
-                <button type="button" className="btn btn-primary" disabled={!defaultsDirty || savingDefaults} onClick={saveDefaults}>
+                <button type="button" className="btn btn-secondary" disabled={!defaultsDirty || savingDefaults} onClick={saveDefaults}>
                   {savingDefaults ? 'Saving…' : 'Save defaults'}
                 </button>
               </section>
@@ -554,7 +554,7 @@ export default function GroupAccessPage() {
                       The group level and each project level both apply. A person gets the lower of the two, and the higher result across groups they belong to. Read opens clusters, workloads, pods, and logs. Write adds restart, scale, resume, terminal, and cluster onboard. None keeps the project link and hides its clusters. The Kubernetes page under Sections still has to be on. Adding a project also links this group for on-call and other project access.
                     </p>
                   </div>
-                  <button type="button" className="btn btn-primary" disabled={!k8sDirty || savingK8s} onClick={saveKubernetes}>
+                  <button type="button" className="btn btn-secondary" disabled={!k8sDirty || savingK8s} onClick={saveKubernetes}>
                     {savingK8s ? 'Saving…' : 'Save Kubernetes'}
                   </button>
                 </div>
@@ -620,7 +620,7 @@ export default function GroupAccessPage() {
                       View can see project spend and graphs. Operate can enable Cost, import billed lines, and accept or dismiss suggestions. The Cost section still has to be on. This never sends account numbers, passwords, or role names to Copilot.
                     </p>
                   </div>
-                  <button type="button" className="btn btn-primary" disabled={!costDirty || savingCost} onClick={() => void saveCostAccess()}>
+                  <button type="button" className="btn btn-secondary" disabled={!costDirty || savingCost} onClick={() => void saveCostAccess()}>
                     {savingCost ? 'Saving…' : 'Save Cost'}
                   </button>
                 </div>

@@ -12,11 +12,13 @@ import {
   portalFetch,
   queryString,
   scopeToQuery,
+  useNewLook,
   useWorkspaceScope,
   type LoadFailure,
 } from '@infragate/ui';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
 import DevOpsLayout from '../components/DevOpsLayout';
+import ApprovalReview, { RiskMark } from '../components/ApprovalReview';
 import RecentDecisions from '../components/RecentDecisions';
 import RequestReviewPanel from '../components/RequestReviewPanel';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -44,6 +46,8 @@ export default function DevOpsApprovalCenter() {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const { scope } = useWorkspaceScope();
+  const newLook = useNewLook();
+  const [said, setSaid] = useState('');
   const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
   const [requests, setRequests] = useState<ApprovalRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -102,8 +106,8 @@ export default function DevOpsApprovalCenter() {
     apiUrl,
     token,
     onStart: () => setActionError(''),
-    onError: (message) => {
-      setActionError(message);
+    onError: (message, ids) => {
+      setActionError(newLook ? `${ids.map((id) => recordReference('REQ', id)).join(', ')}: ${message}` : message);
       void loadQueue();
       if (detailId) void review.load(detailId);
     },
@@ -176,6 +180,12 @@ export default function DevOpsApprovalCenter() {
       highRiskAcknowledged: review.ackHighRiskMerge,
       ackReasons: review.ackReasons.split('\n').map((line) => line.trim()).filter(Boolean),
     });
+    if (!newLook) return;
+    // The next request opens at once. The decision can still be undone from the message below.
+    const next = requests.find((request) => request.id !== detailRequest.id && !pendingDecisions[request.id]);
+    setSaid(`${recordReference('REQ', detailRequest.id)} ${action === 'approve' ? 'approved' : 'rejected'}. ${next ? `Next: ${recordReference('REQ', next.id)}.` : 'Nothing else is waiting.'}`);
+    focusDetail.current = Boolean(next);
+    void router.push(hrefFor(next?.id), undefined, { shallow: true });
   };
 
   return (
@@ -185,7 +195,11 @@ export default function DevOpsApprovalCenter() {
       </Head>
       <DevOpsLayout>
         <div className="portal-page">
-          <PageHead title="Approvals" subtitle="Check the evidence for each request, then approve or reject it." />
+          <PageHead
+            title={newLook && !loading && !failure ? (total ? `${total} ${total === 1 ? 'approval is' : 'approvals are'} waiting` : 'No approvals are waiting') : 'Approvals'}
+            subtitle={newLook && nothingWaiting ? undefined : 'Check the evidence for each request, then approve or reject it.'}
+          />
+          <p className="ig-sr-only" role="status">{said}</p>
 
           <ApprovalsSectionNav />
 
@@ -229,10 +243,10 @@ export default function DevOpsApprovalCenter() {
                         >
                           <span className="approval-review__item-title">
                             <strong>{request.service || 'Request'}</strong>
-                            <span className={`ig-chip ig-chip--${riskTone(request.risk?.level)}`}>{riskLabel(request.risk?.level)}</span>
+                            {newLook ? <RiskMark level={request.risk?.level} /> : <span className={`ig-chip ig-chip--${riskTone(request.risk?.level)}`}>{riskLabel(request.risk?.level)}</span>}
                           </span>
                           <span className="approval-review__item-meta">
-                            {[recordReference('REQ', request.id), request.project_name, request.env, request.created_by_username].filter(Boolean).join(' · ')}
+                            {[recordReference('REQ', request.id), request.project_name, request.env, newLook ? '' : request.created_by_username].filter(Boolean).join(' · ')}
                           </span>
                           {why ? <span className="approval-review__item-why">{why}</span> : null}
                           <span className="approval-review__item-meta">
@@ -276,19 +290,23 @@ export default function DevOpsApprovalCenter() {
                     </ButtonLink>
                     <header className="approval-review__detail-header">
                       <h2 ref={headingRef} tabIndex={-1}>
-                        {recordReference('REQ', selectedId)}
-                        {detailRequest?.service ? ` · ${detailRequest.service}` : ''}
+                        {newLook ? <span className="ask__number">{recordReference('REQ', selectedId)}</span> : recordReference('REQ', selectedId)}
+                        {detailRequest?.service ? `${newLook ? ' ' : ' · '}${detailRequest.service}` : ''}
                       </h2>
+                      {newLook && detailRequest ? <RiskMark level={detailRequest.evidence?.risk.level} /> : null}
                       {pendingLabel ? <span className="ig-badge ig-badge--info">{pendingLabel}…</span> : null}
                       <Button look="ghost" small onClick={() => void review.load(selectedId)} disabled={detailLoading}>
                         Refresh
                       </Button>
                     </header>
-                    {alreadyDecided && detailRequest ? (
+                    {alreadyDecided && detailRequest && !newLook ? (
                       <div className="alert" role="status">
                         This request is no longer waiting for approval. Its status is {formatStatus(detailRequest.status)}.
                       </div>
                     ) : null}
+                    {newLook ? (
+                      <ApprovalReview apiUrl={apiUrl} token={token} review={review} outsideScope={outsideScope} pendingLabel={pendingLabel} onDecide={handleDecision} />
+                    ) : (
                     <RequestReviewPanel
                       apiUrl={apiUrl}
                       token={token}
@@ -297,6 +315,7 @@ export default function DevOpsApprovalCenter() {
                       pendingLabel={pendingLabel}
                       onDecide={handleDecision}
                     />
+                    )}
                   </>
                 ) : (
                   <p className="approval-review__placeholder">Choose a request to see its evidence.</p>

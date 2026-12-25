@@ -58,8 +58,17 @@ Check:
 
 - SMTP settings
 - Slack / Teams / webhook URLs
-- Redis availability if background jobs are enabled
+- **Webhooks, Outgoing webhooks, Send a test**, which says why a call failed
+- **Retries**, for messages that failed three times
 - backend logs for delivery errors
+
+An address inside your network is refused unless its host is in `WEBHOOK_ALLOWED_INTERNAL_HOSTS`.
+
+## A webhook answers 401
+
+- The secret is not set on the API. GitHub, pipeline, Slack and Teams calls are refused until it is ([CONFIGURATION.md](./CONFIGURATION.md)).
+- The webhook does not have the right use, for example **Outside status** for AWS and Azure health events.
+- `SESSION_SECRET` was changed, so saved webhook secrets cannot be read. Create the webhook again.
 
 ## Database or Redis startup failures
 

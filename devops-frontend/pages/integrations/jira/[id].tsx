@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { JIRA_RELATIONSHIPS, jiraHealthLabel, jiraHealthTone, type JiraConnection, type JiraFieldOwnership, type JiraRemediationRule, type JiraSpace, type JiraSyncPolicy } from '../../../lib/jira';
-import { buildPortalApiUrl, parsePortalNumericId, portalFetch } from '@infragate/ui';
+import { EmptyState, buildPortalApiUrl, parsePortalNumericId, portalFetch } from '@infragate/ui';
 
 const TOKEN_KEY = 'devops_token';
 type Screen = 'overview' | 'mappings' | 'access' | 'sync' | 'activity';
@@ -283,8 +283,11 @@ export default function JiraConnectionPage() {
   }
 
   if (!id) {
-    return <DevOpsLayout><p className="work-empty">Unknown connection.</p></DevOpsLayout>;
+    return <DevOpsLayout><EmptyState title="Jira connection not found" body="This address does not name a connection." action={<Link href="/integrations/jira" className="btn btn-secondary">Back to Jira</Link>} /></DevOpsLayout>;
   }
+
+  // The step button is the main one, except where the open tab has its own form to save.
+  const setupLook = screen === 'overview' && !Object.keys(selected).length ? 'btn btn-primary' : 'btn btn-secondary';
 
   return (
     <DevOpsLayout>
@@ -297,7 +300,7 @@ export default function JiraConnectionPage() {
             <p>Owner {conn?.owner_username || 'Unknown'}. Authentication and sync are tracked separately.</p>
           </div>
           <div className="request-actions" style={{ marginTop: 0 }}>
-            <button type="button" className="btn btn-primary" onClick={() => void authorize()}>
+            <button type="button" className="btn btn-secondary" onClick={() => void authorize()}>
               {conn?.auth_health === 'reauthorization_required' ? 'Reconnect' : 'Authorize with Jira'}
             </button>
             <button type="button" className="btn btn-secondary" disabled={!readyToEnable || conn?.enabled} onClick={() => void enable()}>Enable</button>
@@ -320,14 +323,14 @@ export default function JiraConnectionPage() {
               {setupStep === 'validate' ? 'Review the checks below, then enable. Collection stays limited to linked issues.' : null}
               {setupStep === 'onboard_app' ? 'Store the Atlassian client ID and secret before authorizing a connection.' : null}
             </p>
-            {setupStep === 'onboard_app' ? <Link href="/integrations/jira/onboard" className="btn btn-primary">Onboard Jira app</Link> : null}
-            {setupStep === 'authorize' ? <button type="button" className="btn btn-primary" onClick={() => void authorize()}>{conn?.auth_health === 'reauthorization_required' ? 'Reconnect' : 'Authorize with Jira'}</button> : null}
-            {setupStep === 'select_site' ? <button type="button" className="btn btn-primary" onClick={() => void loadSites()}>Load accessible sites</button> : null}
-            {setupStep === 'select_spaces' ? <button type="button" className="btn btn-primary" onClick={() => void discover()}>Search spaces</button> : null}
-            {setupStep === 'access' ? <Link href={`/integrations/jira/${id}?screen=access`} className="btn btn-primary">Set access</Link> : null}
-            {setupStep === 'mappings' ? <Link href={`/integrations/jira/${id}?screen=mappings`} className="btn btn-primary">Configure mapping</Link> : null}
-            {setupStep === 'sync' ? <Link href={`/integrations/jira/${id}?screen=sync`} className="btn btn-primary">Configure sync</Link> : null}
-            {setupStep === 'validate' ? <button type="button" className="btn btn-primary" disabled={!readyToEnable} onClick={() => void enable()}>Enable connection</button> : null}
+            {setupStep === 'onboard_app' ? <Link href="/integrations/jira/onboard" className={setupLook}>Onboard Jira app</Link> : null}
+            {setupStep === 'authorize' ? <button type="button" className={setupLook} onClick={() => void authorize()}>{conn?.auth_health === 'reauthorization_required' ? 'Reconnect' : 'Authorize with Jira'}</button> : null}
+            {setupStep === 'select_site' ? <button type="button" className={setupLook} onClick={() => void loadSites()}>Load accessible sites</button> : null}
+            {setupStep === 'select_spaces' ? <button type="button" className={setupLook} onClick={() => void discover()}>Search spaces</button> : null}
+            {setupStep === 'access' ? <Link href={`/integrations/jira/${id}?screen=access`} className={setupLook}>Set access</Link> : null}
+            {setupStep === 'mappings' ? <Link href={`/integrations/jira/${id}?screen=mappings`} className={setupLook}>Configure mapping</Link> : null}
+            {setupStep === 'sync' ? <Link href={`/integrations/jira/${id}?screen=sync`} className={setupLook}>Configure sync</Link> : null}
+            {setupStep === 'validate' ? <button type="button" className={setupLook} disabled={!readyToEnable} onClick={() => void enable()}>Enable connection</button> : null}
           </section>
         ) : null}
         {conn ? (
@@ -605,7 +608,7 @@ export default function JiraConnectionPage() {
             <div className="portal-form-actions">
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-secondary"
                 onClick={() => {
                   const type = types.find((item) => item.id === ruleType);
                   void portalFetch(buildPortalApiUrl(apiUrl, `/api/devops/integrations/jira/spaces/${spaceId}/remediation-rules`), {

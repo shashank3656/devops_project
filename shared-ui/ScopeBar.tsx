@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Popover } from './FilterBar';
+import { useNewLook } from './useNewLook';
 import { defaultEnvironmentForProject, type ScopeProject, type WorkspaceScope } from './useWorkspaceScope';
 
 const FALLBACK_ENVIRONMENTS = ['dev', 'uat', 'prod'];
@@ -14,6 +16,59 @@ function shortEnv(value: unknown): string {
 
 function uniqueShort(values: unknown[]): string[] {
   return Array.from(new Set(values.map(shortEnv).filter(Boolean)));
+}
+
+type Choice = { value: string; label: string; note?: string; production?: boolean };
+
+/** The code only helps when it says more than the name does. */
+function extraCode(project: ScopeProject): string {
+  const plain = (text: unknown) => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return project.code && plain(project.code) !== plain(project.name) ? String(project.code) : '';
+}
+
+/** One choice of the top bar: a quiet button that opens a list. `find` adds a box to search it. */
+function ScopePick({ label, find, value, choices, onPick }: { label: string; find?: string; value: string; choices: Choice[]; onPick: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [words, setWords] = useState('');
+  const button = useRef<HTMLButtonElement>(null);
+  const current = choices.find((choice) => choice.value === value) || choices[0];
+  const found = choices.filter((choice) => `${choice.label} ${choice.note || ''}`.toLowerCase().includes(words.trim().toLowerCase()));
+  const close = () => {
+    setOpen(false);
+    setWords('');
+    button.current?.focus();
+  };
+  const pick = (next: string) => {
+    close();
+    if (next !== value) onPick(next);
+  };
+  return (
+    <div className="scope-pick">
+      <button ref={button} type="button" className={`scope-pick__button${current.production ? ' is-production' : ''}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${current.label}`} title={current.label} onClick={() => (open ? close() : setOpen(true))}>
+        <span className="scope-pick__mark" aria-hidden />
+        <span className="scope-pick__text">{current.label}</span>
+      </button>
+      {open ? (
+        <Popover label={label} onClose={close}>
+          {find ? (
+            <input className="input" type="search" aria-label={find} placeholder={find} value={words} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && words.trim() && found[0]) { event.preventDefault(); pick(found[0].value); } }} />
+          ) : null}
+          <ul className="filter-list">
+            {found.map((choice) => (
+              <li key={choice.value}>
+                <button type="button" aria-pressed={choice.value === value} onClick={() => pick(choice.value)}>
+                  <span className="filter-list__mark" aria-hidden>{choice.value === value ? '✓' : ''}</span>
+                  <span className="filter-list__label">{choice.label}</span>
+                  {choice.note ? <span className="filter-list__count">{choice.note}</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {found.length === 0 ? <p className="filter-list__none">Nothing matches those words.</p> : null}
+        </Popover>
+      ) : null}
+    </div>
+  );
 }
 
 export default function ScopeBar({
@@ -33,6 +88,7 @@ export default function ScopeBar({
   /** Review screens keep the full project, team, and environment visible. */
   showFacts?: boolean;
 }) {
+  const newLook = useNewLook();
   const projectId = typeof scope?.projectId === 'string' ? scope.projectId : '';
   const environmentName = shortEnv(typeof scope?.environment === 'string' ? scope.environment : '');
 
@@ -83,6 +139,31 @@ export default function ScopeBar({
     : 'All projects';
   const isProduction = /^prod/i.test(environmentName.trim());
 
+  const pickProject = (nextProjectId: string) => onChange({
+    projectId: nextProjectId,
+    environment: defaultEnvironmentForProject(projectsForSelect, nextProjectId, environmentName),
+  });
+
+  if (newLook) {
+    return (
+      <div className="scope-picks" role="group" aria-label="Workspace filter">
+        <ScopePick
+          label="Project"
+          find="Find a project"
+          value={projectId}
+          choices={[{ value: '', label: 'All projects' }, ...projectsForSelect.map((project) => ({ value: String(project.id), label: project.name || 'Project', note: extraCode(project) }))]}
+          onPick={pickProject}
+        />
+        <ScopePick
+          label="Environment"
+          value={environmentName}
+          choices={[{ value: '', label: 'All envs' }, ...environments.map((environment) => ({ value: environment, label: environment, production: /^prod/i.test(environment) }))]}
+          onPick={(environment) => onChange({ environment })}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="ig-scope-bar" role="group" aria-label="Workspace filter">
       <label className="ig-scope-bar__field">
@@ -92,13 +173,7 @@ export default function ScopeBar({
           title={projectLabel}
           aria-label={`Workspace project ${projectLabel}`}
           value={projectId}
-          onChange={(event) => {
-            const nextProjectId = event.target.value;
-            onChange({
-              projectId: nextProjectId,
-              environment: defaultEnvironmentForProject(projectsForSelect, nextProjectId, environmentName),
-            });
-          }}
+          onChange={(event) => pickProject(event.target.value)}
         >
           <option value="">All projects</option>
           {projectsForSelect.map((project) => (

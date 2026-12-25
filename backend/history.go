@@ -4,10 +4,46 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// requireHistoryReader returns the signed-in person. An API key also needs history:read.
+func requireHistoryReader(w http.ResponseWriter, r *http.Request) (int, *User, bool) {
+	id, user, ok := requireSignedIn(w, r)
+	if !ok {
+		return 0, nil, false
+	}
+	if _, scopes, err := validateTokenOrAPIKey(bearerToken(r)); err != nil || !hasScope(scopes, "history:read") {
+		writeAPIError(w, r, http.StatusForbidden, "api key does not have history:read scope", nil)
+		return 0, nil, false
+	}
+	return id, user, true
+}
+
+// historyOwners says whose requests to list. Admin and the DevOps team see everyone's.
+// A team manager sees teammates. Everyone else sees their own. asked is the person named
+// in the address, or 0. A userID of 0 with no list means everyone.
+func historyOwners(viewerID int, seesAll bool, memberIDs []int, asked int) (userID int, createdByIn []int, ok bool) {
+	if viewerID <= 0 {
+		return 0, nil, false
+	}
+	if seesAll {
+		return asked, nil, true
+	}
+	if asked == 0 {
+		if len(memberIDs) > 1 {
+			return viewerID, memberIDs, true
+		}
+		return viewerID, nil, true
+	}
+	if asked == viewerID || slices.Contains(memberIDs, asked) {
+		return asked, nil, true
+	}
+	return 0, nil, false
+}
 
 func historyHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
@@ -24,6 +60,10 @@ func historyHandler(w http.ResponseWriter, r *http.Request) {
 
 	if DB == nil {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
+		return
+	}
+	viewerID, viewer, ok := requireHistoryReader(w, r)
+	if !ok {
 		return
 	}
 
@@ -68,35 +108,24 @@ func historyHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Get user ID from token or API key if available
-	userIDInt := 0
+	asked := 0
 	if userID != "" {
-		if id, err := strconv.Atoi(userID); err == nil {
-			userIDInt = id
+		id, err := strconv.Atoi(userID)
+		if err != nil || id <= 0 {
+			writeAPIError(w, r, http.StatusBadRequest, "invalid user_id", nil)
+			return
 		}
-	} else {
-		authHeader := r.Header.Get("Authorization")
-		if authHeader != "" && len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-			token := strings.TrimSpace(authHeader[7:])
-			id, scopes, err := validateTokenOrAPIKey(token)
-			if err == nil {
-				if scopes != "" && !hasScope(scopes, "history:read") {
-					writeAPIError(w, r, http.StatusForbidden, "api key does not have history:read scope", nil)
-					return
-				}
-				userIDInt = id
-			}
-		}
+		asked = id
 	}
-
-	// Admin and the DevOps team see every request. A team manager sees teammates. Everyone else sees their own.
-	createdByIn := ([]int)(nil)
-	if userIDInt > 0 {
-		if viewer, viewerErr := GetUserByID(userIDInt); viewerErr == nil && viewer != nil && (viewer.Role == "admin" || viewer.UserType == "devops_user") {
-			userIDInt = 0
-		} else if memberIDs, memberErr := GetTeamMemberUserIDsForManager(userIDInt); memberErr == nil && len(memberIDs) > 1 {
-			createdByIn = memberIDs
-		}
+	seesAll := viewer.Role == "admin" || viewer.UserType == "devops_user"
+	var memberIDs []int
+	if !seesAll {
+		memberIDs, _ = GetTeamMemberUserIDsForManager(viewerID)
+	}
+	userIDInt, createdByIn, allowed := historyOwners(viewerID, seesAll, memberIDs, asked)
+	if !allowed {
+		writeAPIError(w, r, http.StatusForbidden, "you cannot see this person's requests", nil)
+		return
 	}
 	// Fetch PR requests (status, date range, application_id for user history)
 	requests, err := GetPRRequestsForHistory(team, env, cloud, projectID, statusFilter, search, prID, applicationID, fromDate, toDate, userIDInt, createdByIn, limit, offset)

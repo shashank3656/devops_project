@@ -140,7 +140,7 @@ func costGuardrailHandler(w http.ResponseWriter, r *http.Request) {
 		Env:          env,
 		InstanceType: instance,
 		Budget:       loadProjectBudget(projectID),
-		FreezeActive: envEqualsProd(env) && activeFreezeReason() != "",
+		FreezeActive: env != "" && activeFreezeReason(intPointerIfPositive(projectID), env) != "",
 	})
 
 	w.Header().Set("Content-Type", "application/json")

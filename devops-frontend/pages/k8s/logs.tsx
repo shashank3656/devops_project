@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
 import { DataTable, EmptyState, type DataTableColumn } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import K8sFilterBar from '../../components/K8sFilterBar';
 import K8sWorkspaceShell from '../../components/K8sWorkspaceShell';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { fetchK8sLogs, formatDateTime, K8sLogsData, readQueryString, streamK8sLogAttach } from '../../lib/k8sWorkspace';
@@ -290,82 +291,22 @@ export default function DevOpsK8sLogsPage() {
               </div>
             </div>
 
-            <div className="k8s-filterbar k8s-filterbar--resources">
-              <label className="k8s-filterbar__field k8s-filterbar__field--search">
-                <span className="k8s-filterbar__label">Search</span>
-                <input
-                  className="input k8s-filterbar__input"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search workload, namespace, container, or message"
-                />
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">K8s cluster</span>
-                <select className="input k8s-filterbar__input" value={clusterName} onChange={(event) => setClusterName(event.target.value)}>
-                  <option value="">All clusters</option>
-                  {(data?.clusters || []).map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Namespace</span>
-                <select className="input k8s-filterbar__input" value={namespace} onChange={(event) => setNamespace(event.target.value)}>
-                  <option value="">All namespaces</option>
-                  {(data?.namespaces || []).map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Environment</span>
-                <select className="input k8s-filterbar__input" value={environment} onChange={(event) => setEnvironment(event.target.value)}>
-                  <option value="">All envs</option>
-                  {(data?.environments || []).map((item) => (
-                    <option key={item} value={item}>
-                      {item.toLowerCase()}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Level</span>
-                <select className="input k8s-filterbar__input" value={level} onChange={(event) => setLevel(event.target.value)}>
-                  <option value="">All levels</option>
-                  <option value="warning">Warning</option>
-                  <option value="error">Error</option>
-                  <option value="info">Info</option>
-                </select>
-              </label>
-
-              <div className="k8s-filterbar__actions">
-                <span className="portal-pill">{visibleRows.length} visible</span>
-                {(search || clusterName || namespace || environment || level) ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      setSearch('');
-                      setClusterName('');
-                      setNamespace('');
-                      setEnvironment('');
-                      setLevel('');
-                    }}
-                  >
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <K8sFilterBar
+              noun="line"
+              placeholder="Search workload, namespace, container, or message"
+              count={visibleRows.length}
+              loading={loading}
+              search={search}
+              setSearch={setSearch}
+              clusterName={clusterName}
+              setClusterName={setClusterName}
+              namespace={namespace}
+              setNamespace={setNamespace}
+              environment={environment}
+              setEnvironment={setEnvironment}
+              source={data}
+              level={{ value: level, onChange: setLevel, choices: ['warning', 'error', 'info'] }}
+            />
 
             <div className="ig-legacy-table">
               <DataTable<LogRow>

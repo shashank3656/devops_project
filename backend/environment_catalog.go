@@ -31,11 +31,11 @@ func migrateEnvironmentCatalogSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS env_type VARCHAR(32) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_region VARCHAR(80) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_cluster_name VARCHAR(160) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS owners_json TEXT NOT NULL DEFAULT '[]'`)
-	_, _ = DB.Exec(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS cloud_account_id INTEGER REFERENCES cloud_accounts(id) ON DELETE SET NULL`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS env_type VARCHAR(32) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_region VARCHAR(80) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS default_cluster_name VARCHAR(160) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS owners_json TEXT NOT NULL DEFAULT '[]'`)
+	tableChange(`ALTER TABLE project_environments ADD COLUMN IF NOT EXISTS cloud_account_id INTEGER REFERENCES cloud_accounts(id) ON DELETE SET NULL`)
 }
 
 func devopsEnvironmentCatalogHandler(w http.ResponseWriter, r *http.Request) {
@@ -503,29 +503,19 @@ func lookupK8sClusterForProjectEnv(projectID int, env string) string {
 	return strings.TrimSpace(cluster)
 }
 
+// activeDeploymentFreeze is readReleaseFreeze for pages: active, reason, end time.
 func activeDeploymentFreeze(projectID *int, env string) (bool, string, string) {
-	if DB == nil {
+	if strings.TrimSpace(env) == "" {
 		return false, "", ""
 	}
-	env = strings.TrimSpace(env)
-	var reason string
-	var ends time.Time
-	var pid interface{}
-	if projectID != nil && *projectID > 0 {
-		pid = *projectID
-	}
-	err := DB.QueryRow(`
-		SELECT reason, ends_at FROM deployment_freezes
-		WHERE starts_at <= NOW() AND ends_at >= NOW()
-		  AND LOWER(environment) = LOWER($1)
-		  AND (project_id IS NULL OR project_id = $2)
-		ORDER BY CASE WHEN project_id IS NULL THEN 1 ELSE 0 END, starts_at DESC
-		LIMIT 1
-	`, env, pid).Scan(&reason, &ends)
+	item, err := readReleaseFreeze(projectID, env)
 	if err != nil {
+		return true, freezeUnreadable, ""
+	}
+	if !item.Active {
 		return false, "", ""
 	}
-	return true, strings.TrimSpace(reason), ends.UTC().Format(time.RFC3339)
+	return true, item.Reason, item.EndsAt.UTC().Format(time.RFC3339)
 }
 
 func workspaceEnvironmentFreezeQueue(portal string, viewerID int) []workspaceQueueItem {

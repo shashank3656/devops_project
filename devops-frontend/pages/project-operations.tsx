@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { Counts, RankBars } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { navigateTo } from '../lib/navigate';
@@ -177,32 +178,36 @@ export default function DevOpsProjectOperationsPage() {
             </p>
           </div>
           <div className="portal-page__actions">
-            <Link href="/projects" className="btn btn-secondary">Projects</Link>
-            <Link href="/service-heatmap" className="btn btn-secondary">Service heatmap</Link>
-            <Link href="/incidents" className="btn btn-secondary">Incidents</Link>
-            <Link href="/runbooks" className="btn btn-secondary">Runbooks</Link>
-            <Link href="/tickets" className="btn btn-secondary">Requests</Link>
             <button type="button" className="btn btn-secondary" onClick={() => void exportProjects()} disabled={exporting}>
               {exporting ? 'Exporting…' : 'Export CSV'}
             </button>
-            <Link href="/approval-sla" className="btn btn-secondary">Approval SLA</Link>
             <Link href="/approval-center" className="btn btn-primary">Approvals</Link>
           </div>
         </div>
+
+        <nav className="ig-more-links" aria-label="Related pages">
+          <Link href="/projects">Projects</Link>
+          <Link href="/service-heatmap">Service heatmap</Link>
+          <Link href="/incidents">Incidents</Link>
+          <Link href="/runbooks">Runbooks</Link>
+          <Link href="/tickets">Requests</Link>
+          <Link href="/approval-sla">Approval timing</Link>
+        </nav>
 
         {loading ? <div className="portal-surface"><div className="empty-state">Loading project operations...</div></div> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
 
         {!loading && !error && analytics && summary ? (
           <>
-            <section className="portal-surface project-operations__surface-gap">
-              <div className="portal-pill-row">
-                <span className="portal-pill">Pending requests {summary.pending_request_count}</span>
-                <span className="portal-pill">Needs setup {summary.needs_setup_count}</span>
-                <span className="portal-pill">Mapped teams {summary.mapped_team_count}</span>
-                <span className="portal-pill">Lead time {leadTimeAverage.toFixed(1)}h</span>
-              </div>
-            </section>
+            <Counts
+              label="Project work counts"
+              items={[
+                { label: 'Pending requests', value: summary.pending_request_count, act: true },
+                { label: 'Needs setup', value: summary.needs_setup_count, act: true },
+                { label: 'Mapped teams', value: summary.mapped_team_count },
+                { label: 'Average lead time', value: leadTimeAverage >= 48 ? `${(leadTimeAverage / 24).toFixed(1)} days` : `${leadTimeAverage.toFixed(1)}h` },
+              ]}
+            />
 
             <div className="portal-grid project-operations__grid">
               <section className="portal-surface">
@@ -261,27 +266,15 @@ export default function DevOpsProjectOperationsPage() {
                 <div className="project-operations__stack">
                   <div className="project-operations__section">
                     <strong>Service demand</strong>
-                    <div className="project-operations__pill-row project-operations__pill-row--spaced">
-                      {topServices.map((item) => (
-                        <span key={`svc-${item.key}`} className="portal-pill">{item.label}: {item.count}</span>
-                      ))}
-                    </div>
+                    <RankBars items={topServices} empty="No service was requested yet." />
                   </div>
                   <div className="project-operations__section">
                     <strong>Cloud demand</strong>
-                    <div className="project-operations__pill-row project-operations__pill-row--spaced">
-                      {topClouds.map((item) => (
-                        <span key={`cloud-${item.key}`} className="portal-pill">{item.label}: {item.count}</span>
-                      ))}
-                    </div>
+                    <RankBars items={topClouds} empty="No cloud was requested yet." />
                   </div>
                   <div className="project-operations__section">
                     <strong>Environment pressure</strong>
-                    <div className="project-operations__pill-row project-operations__pill-row--spaced">
-                      {environmentPressure.map((item) => (
-                        <span key={`env-${item.key}`} className="portal-pill">{item.label}: {item.count}</span>
-                      ))}
-                    </div>
+                    <RankBars items={environmentPressure} empty="No environment was requested yet." />
                   </div>
                 </div>
               </section>

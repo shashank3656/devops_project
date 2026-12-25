@@ -26,16 +26,12 @@ func statsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userIDInt := 0
-	authHeader := r.Header.Get("Authorization")
-	if authHeader != "" && len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		token := authHeader[7:]
-		if id, err := validateToken(token); err == nil {
-			userIDInt = id
-		}
+	userID, _, ok := requireHistoryReader(w, r)
+	if !ok {
+		return
 	}
 
-	stats, err := GetStats(userIDInt)
+	stats, err := GetStats(userID)
 	if err != nil {
 		log.Printf("Error fetching stats: %v", err)
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to fetch stats", err)

@@ -1791,6 +1791,18 @@ func projectPointerVisible(userID int, projectID *int) (bool, error) {
 	return visible[*projectID], nil
 }
 
+// projectFilterFor gives one check for a whole list, so the person's projects are read once.
+func projectFilterFor(userID int) (func(projectID *int) bool, error) {
+	if callerSeesEveryProject(userID) {
+		return func(*int) bool { return true }, nil
+	}
+	visible, err := getVisibleProjectIDSetForUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	return func(projectID *int) bool { return projectID != nil && visible[*projectID] }, nil
+}
+
 // ensureProjectVisible hides a project the caller is not on. Missing and forbidden both answer 404.
 func ensureProjectVisible(w http.ResponseWriter, r *http.Request, userID, projectID int) bool {
 	if projectID <= 0 {

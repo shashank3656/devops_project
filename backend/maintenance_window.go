@@ -37,7 +37,7 @@ func migrateMaintenanceWindowSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS maintenance_windows (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

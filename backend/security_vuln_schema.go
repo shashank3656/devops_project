@@ -4,7 +4,7 @@ func migrateSecurityVulnSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_intelligence_sources (
 			id SERIAL PRIMARY KEY,
 			provider VARCHAR(40) NOT NULL UNIQUE,
@@ -17,7 +17,7 @@ func migrateSecurityVulnSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		INSERT INTO vuln_intelligence_sources (provider, status, enabled)
 		VALUES
 			('github', 'idle', TRUE),
@@ -27,7 +27,7 @@ func migrateSecurityVulnSchema() {
 			('epss', 'paused', FALSE)
 		ON CONFLICT (provider) DO NOTHING
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_advisories (
 			id SERIAL PRIMARY KEY,
 			canonical_id VARCHAR(80) NOT NULL UNIQUE,
@@ -52,16 +52,16 @@ func migrateSecurityVulnSchema() {
 			revision VARCHAR(80) NOT NULL DEFAULT ''
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_advisories_severity ON vuln_advisories (severity)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_advisories_package ON vuln_advisories (ecosystem, package_name)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_advisories_severity ON vuln_advisories (severity)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_advisories_package ON vuln_advisories (ecosystem, package_name)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_advisory_aliases (
 			id SERIAL PRIMARY KEY,
 			advisory_id INTEGER NOT NULL REFERENCES vuln_advisories(id) ON DELETE CASCADE,
 			alias VARCHAR(80) NOT NULL UNIQUE
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_repositories (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
@@ -78,7 +78,7 @@ func migrateSecurityVulnSchema() {
 			UNIQUE (provider, owner, name)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_service_repos (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL REFERENCES service_map(id) ON DELETE CASCADE,
@@ -87,7 +87,7 @@ func migrateSecurityVulnSchema() {
 			UNIQUE (service_id, repo_id, module_path)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_scan_jobs (
 			id SERIAL PRIMARY KEY,
 			repo_id INTEGER NOT NULL REFERENCES vuln_repositories(id) ON DELETE CASCADE,
@@ -109,8 +109,8 @@ func migrateSecurityVulnSchema() {
 			finished_at TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_scan_jobs_state ON vuln_scan_jobs (state, id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_scan_jobs_state ON vuln_scan_jobs (state, id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_inventories (
 			id SERIAL PRIMARY KEY,
 			repo_id INTEGER NOT NULL REFERENCES vuln_repositories(id) ON DELETE CASCADE,
@@ -122,8 +122,8 @@ func migrateSecurityVulnSchema() {
 			component_count INTEGER NOT NULL DEFAULT 0
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_inventories_repo ON vuln_inventories (repo_id, collected_at DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_inventories_repo ON vuln_inventories (repo_id, collected_at DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_components (
 			id SERIAL PRIMARY KEY,
 			inventory_id INTEGER NOT NULL REFERENCES vuln_inventories(id) ON DELETE CASCADE,
@@ -139,8 +139,8 @@ func migrateSecurityVulnSchema() {
 			parent_package VARCHAR(400) NOT NULL DEFAULT ''
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_components_pkg ON vuln_components (ecosystem, package_name)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_components_pkg ON vuln_components (ecosystem, package_name)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_findings (
 			id SERIAL PRIMARY KEY,
 			repo_id INTEGER NOT NULL REFERENCES vuln_repositories(id) ON DELETE CASCADE,
@@ -173,8 +173,8 @@ func migrateSecurityVulnSchema() {
 			UNIQUE (repo_id, branch, module_path, ecosystem, package_name, canonical_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_findings_lifecycle ON vuln_findings (lifecycle, priority)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_findings_lifecycle ON vuln_findings (lifecycle, priority)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_finding_events (
 			id SERIAL PRIMARY KEY,
 			finding_id INTEGER NOT NULL REFERENCES vuln_findings(id) ON DELETE CASCADE,
@@ -184,7 +184,7 @@ func migrateSecurityVulnSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_exceptions (
 			id SERIAL PRIMARY KEY,
 			finding_id INTEGER NOT NULL REFERENCES vuln_findings(id) ON DELETE CASCADE,
@@ -197,7 +197,7 @@ func migrateSecurityVulnSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_patch_plans (
 			id SERIAL PRIMARY KEY,
 			repo_id INTEGER NOT NULL REFERENCES vuln_repositories(id) ON DELETE CASCADE,
@@ -213,11 +213,11 @@ func migrateSecurityVulnSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE UNIQUE INDEX IF NOT EXISTS idx_vuln_patch_plans_key
 		ON vuln_patch_plans (repo_id, module_path, ecosystem, package_name, target_version)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_intel_runs (
 			id SERIAL PRIMARY KEY,
 			state VARCHAR(40) NOT NULL DEFAULT 'queued',
@@ -228,30 +228,30 @@ func migrateSecurityVulnSchema() {
 			finished_at TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`UPDATE vuln_intelligence_sources SET enabled = TRUE, status = CASE WHEN status = 'paused' THEN 'idle' ELSE status END WHERE provider IN ('osv','nvd','epss')`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS collection_mode VARCHAR(40) NOT NULL DEFAULT 'hosted'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS schedule_minutes INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS alert_min_severity VARCHAR(20) NOT NULL DEFAULT 'high'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS exclusions TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS allow_fork_prs BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_scan_jobs ADD COLUMN IF NOT EXISTS collection_mode VARCHAR(40) NOT NULL DEFAULT 'hosted'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_components ADD COLUMN IF NOT EXISTS usage VARCHAR(40) NOT NULL DEFAULT 'dependency'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_advisories ADD COLUMN IF NOT EXISTS epss_percentile DOUBLE PRECISION`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_exceptions ADD COLUMN IF NOT EXISTS kind VARCHAR(40) NOT NULL DEFAULT 'exception'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_exceptions ADD COLUMN IF NOT EXISTS issuer VARCHAR(200) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS enforce_pr_gate BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_components ADD COLUMN IF NOT EXISTS reachability VARCHAR(40) NOT NULL DEFAULT 'unknown'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS reachability VARCHAR(40) NOT NULL DEFAULT 'unknown'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS match_source VARCHAR(40) NOT NULL DEFAULT 'scan'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_intel_runs ADD COLUMN IF NOT EXISTS matched INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_intel_runs ADD COLUMN IF NOT EXISTS repos_assessed INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS access_state VARCHAR(40) NOT NULL DEFAULT 'unknown'`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS access_detail TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS access_checked_at TIMESTAMP`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS last_scheduled_at TIMESTAMP`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS direct BOOLEAN NOT NULL DEFAULT TRUE`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS dev BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`
+	tableChange(`UPDATE vuln_intelligence_sources SET enabled = TRUE, status = CASE WHEN status = 'paused' THEN 'idle' ELSE status END WHERE provider IN ('osv','nvd','epss')`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS collection_mode VARCHAR(40) NOT NULL DEFAULT 'hosted'`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS schedule_minutes INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS alert_min_severity VARCHAR(20) NOT NULL DEFAULT 'high'`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS exclusions TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS allow_fork_prs BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`ALTER TABLE vuln_scan_jobs ADD COLUMN IF NOT EXISTS collection_mode VARCHAR(40) NOT NULL DEFAULT 'hosted'`)
+	tableChange(`ALTER TABLE vuln_components ADD COLUMN IF NOT EXISTS usage VARCHAR(40) NOT NULL DEFAULT 'dependency'`)
+	tableChange(`ALTER TABLE vuln_advisories ADD COLUMN IF NOT EXISTS epss_percentile DOUBLE PRECISION`)
+	tableChange(`ALTER TABLE vuln_exceptions ADD COLUMN IF NOT EXISTS kind VARCHAR(40) NOT NULL DEFAULT 'exception'`)
+	tableChange(`ALTER TABLE vuln_exceptions ADD COLUMN IF NOT EXISTS issuer VARCHAR(200) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS enforce_pr_gate BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`ALTER TABLE vuln_components ADD COLUMN IF NOT EXISTS reachability VARCHAR(40) NOT NULL DEFAULT 'unknown'`)
+	tableChange(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS reachability VARCHAR(40) NOT NULL DEFAULT 'unknown'`)
+	tableChange(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS match_source VARCHAR(40) NOT NULL DEFAULT 'scan'`)
+	tableChange(`ALTER TABLE vuln_intel_runs ADD COLUMN IF NOT EXISTS matched INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE vuln_intel_runs ADD COLUMN IF NOT EXISTS repos_assessed INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS access_state VARCHAR(40) NOT NULL DEFAULT 'unknown'`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS access_detail TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS access_checked_at TIMESTAMP`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS last_scheduled_at TIMESTAMP`)
+	tableChange(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS direct BOOLEAN NOT NULL DEFAULT TRUE`)
+	tableChange(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS dev BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`
 		DELETE FROM vuln_findings a
 		USING vuln_findings b
 		WHERE a.id > b.id
@@ -262,13 +262,13 @@ func migrateSecurityVulnSchema() {
 		  AND a.package_name = b.package_name
 		  AND a.canonical_id = b.canonical_id
 	`)
-	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_vuln_findings_identity ON vuln_findings (repo_id, branch, module_path, ecosystem, package_name, canonical_id)`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS stale_after_days INTEGER NOT NULL DEFAULT 14`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS linked_change_id INTEGER`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS linked_incident_id INTEGER`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS linked_ticket_id INTEGER`)
-	_, _ = DB.Exec(`ALTER TABLE vuln_pr_comparisons ADD COLUMN IF NOT EXISTS compare_source VARCHAR(40) NOT NULL DEFAULT 'manual'`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE UNIQUE INDEX IF NOT EXISTS idx_vuln_findings_identity ON vuln_findings (repo_id, branch, module_path, ecosystem, package_name, canonical_id)`)
+	tableChange(`ALTER TABLE vuln_repositories ADD COLUMN IF NOT EXISTS stale_after_days INTEGER NOT NULL DEFAULT 14`)
+	tableChange(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS linked_change_id INTEGER`)
+	tableChange(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS linked_incident_id INTEGER`)
+	tableChange(`ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS linked_ticket_id INTEGER`)
+	tableChange(`ALTER TABLE vuln_pr_comparisons ADD COLUMN IF NOT EXISTS compare_source VARCHAR(40) NOT NULL DEFAULT 'manual'`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_policy_events (
 			id SERIAL PRIMARY KEY,
 			repo_id INTEGER NOT NULL REFERENCES vuln_repositories(id) ON DELETE CASCADE,
@@ -277,8 +277,8 @@ func migrateSecurityVulnSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_policy_events_repo ON vuln_policy_events (repo_id, id DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_policy_events_repo ON vuln_policy_events (repo_id, id DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_digest_runs (
 			id SERIAL PRIMARY KEY,
 			sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -287,7 +287,7 @@ func migrateSecurityVulnSchema() {
 			open_high INTEGER NOT NULL DEFAULT 0
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_scan_events (
 			id SERIAL PRIMARY KEY,
 			scan_id INTEGER NOT NULL REFERENCES vuln_scan_jobs(id) ON DELETE CASCADE,
@@ -296,8 +296,8 @@ func migrateSecurityVulnSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_vuln_scan_events_scan ON vuln_scan_events (scan_id, id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_vuln_scan_events_scan ON vuln_scan_events (scan_id, id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_agents (
 			id SERIAL PRIMARY KEY,
 			name VARCHAR(200) NOT NULL,
@@ -312,7 +312,7 @@ func migrateSecurityVulnSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_agent_bootstraps (
 			id SERIAL PRIMARY KEY,
 			agent_id INTEGER NOT NULL REFERENCES vuln_agents(id) ON DELETE CASCADE,
@@ -321,7 +321,7 @@ func migrateSecurityVulnSchema() {
 			used_at TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_runtime_observations (
 			id SERIAL PRIMARY KEY,
 			repo_id INTEGER NOT NULL REFERENCES vuln_repositories(id) ON DELETE CASCADE,
@@ -333,7 +333,7 @@ func migrateSecurityVulnSchema() {
 			collected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_pr_comparisons (
 			id SERIAL PRIMARY KEY,
 			repo_id INTEGER NOT NULL REFERENCES vuln_repositories(id) ON DELETE CASCADE,
@@ -352,7 +352,7 @@ func migrateSecurityVulnSchema() {
 			finished_at TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_pr_comparison_items (
 			id SERIAL PRIMARY KEY,
 			comparison_id INTEGER NOT NULL REFERENCES vuln_pr_comparisons(id) ON DELETE CASCADE,
@@ -366,7 +366,7 @@ func migrateSecurityVulnSchema() {
 			severity VARCHAR(20) NOT NULL DEFAULT 'unknown'
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS vuln_deployments (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL,

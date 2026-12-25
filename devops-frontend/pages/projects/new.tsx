@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
-import { Stepper } from '@infragate/ui';
+import { StepFooter, Stepper } from '@infragate/ui';
 import { useUnsavedChanges } from '../../lib/useUnsavedChanges';
 import CloudServiceSelect from '../../components/CloudServiceSelect';
 import DevOpsLayout from '../../components/DevOpsLayout';
@@ -457,7 +457,7 @@ export default function NewProjectPage() {
             <span className="portal-page__eyebrow">Project Onboarding</span>
             <h1 className="portal-page__title">Onboard project</h1>
             <p className="portal-page__subtitle">
-              Six short steps: team, cloud, connection, environments, access, then review. Saving records the project. It does not provision infrastructure or grant IAM.
+              Creating a project records it here. It does not create cloud resources or give anyone cloud access.
             </p>
           </div>
           <div className="portal-page__actions">
@@ -475,7 +475,7 @@ export default function NewProjectPage() {
         ) : null}
 
         <section className="portal-surface onboard-wizard">
-          <Stepper steps={[...STEPS]} current={step} onSelect={(id) => { setStepError(''); setStep(id as StepId); }} />
+          <Stepper steps={STEPS} current={step} onSelect={(id) => { setStepError(''); setStep(id as StepId); }} />
 
           {loading ? (
             <div className="empty-state" role="status">Loading project options…</div>
@@ -483,7 +483,7 @@ export default function NewProjectPage() {
             <form className="catalog-editor__form" onSubmit={submitForm} onChange={() => setDirty(true)} noValidate>
               {step === 'team' ? (
                 <fieldset className="onboard-step">
-                  <legend className="onboard-step__title">1. Team and project details</legend>
+                  <legend className="onboard-step__title">Team and project details</legend>
                   <p className="onboard-step__copy">Name the project and choose the team that owns it. The owner team handles requests and on-call.</p>
                   <div className="catalog-editor__field-grid">
                     <div className="form-group">
@@ -538,7 +538,7 @@ export default function NewProjectPage() {
 
               {step === 'cloud' ? (
                 <fieldset className="onboard-step">
-                  <legend className="onboard-step__title">2. Cloud and services</legend>
+                  <legend className="onboard-step__title">Cloud and services</legend>
                   <p className="onboard-step__copy">Choose the clouds this project can request against, then the services allowed in each. This records the catalog. It does not provision anything.</p>
                   <div className="catalog-editor__choice-row" role="group" aria-label="Clouds">
                     {CLOUD_OPTIONS.map((cloud) => {
@@ -565,7 +565,7 @@ export default function NewProjectPage() {
 
               {step === 'connection' ? (
                 <fieldset className="onboard-step">
-                  <legend className="onboard-step__title">3. Cloud connection</legend>
+                  <legend className="onboard-step__title">Cloud connection</legend>
                   <p className="onboard-step__copy">
                     A connected cloud account is what lets OpsTrellis read inventory and run scans. You can save the project without one; those features stay off until you connect.
                   </p>
@@ -597,7 +597,7 @@ export default function NewProjectPage() {
 
               {step === 'environments' ? (
                 <fieldset className="onboard-step">
-                  <legend className="onboard-step__title">4. Environments and approvals</legend>
+                  <legend className="onboard-step__title">Environments and approvals</legend>
                   <p className="onboard-step__copy">Choose where this project can deploy, and which approvals each environment needs before a PR is created.</p>
                   <div className="catalog-editor__choice-row" role="group" aria-label="Environments">
                     {DEFAULT_ENVIRONMENTS.map((environment) => (
@@ -664,7 +664,7 @@ export default function NewProjectPage() {
 
               {step === 'access' ? (
                 <fieldset className="onboard-step">
-                  <legend className="onboard-step__title">5. Group access</legend>
+                  <legend className="onboard-step__title">Group access</legend>
                   <p className="onboard-step__copy">
                     Enable each group that works on this project. Each needs a contact email, a role, and at least one environment. Production is confirmed separately. Access takes effect when the project is saved; it does not grant cloud IAM.
                   </p>
@@ -763,7 +763,7 @@ export default function NewProjectPage() {
 
               {step === 'review' ? (
                 <fieldset className="onboard-step">
-                  <legend className="onboard-step__title">6. Review</legend>
+                  <legend className="onboard-step__title">Review</legend>
                   <p className="onboard-step__copy">Check everything, then create the project. Use Edit to change a step.</p>
                   <dl className="onboard-review">
                     <div>
@@ -810,11 +810,7 @@ export default function NewProjectPage() {
                 </div>
               ) : null}
 
-              <div className="catalog-editor__footer onboard-footer">
-                <button type="button" className="btn btn-secondary" onClick={goBack} disabled={stepIndex === 0 || saving}>
-                  Back
-                </button>
-                <span className="onboard-progress">Step {stepIndex + 1} of {STEPS.length}</span>
+              <StepFooter steps={STEPS} current={step} onBack={goBack} busy={saving}>
                 {step === 'review' ? (
                   <button type="submit" className="btn btn-primary" disabled={saving}>
                     {saving ? 'Creating…' : 'Create project'}
@@ -824,7 +820,7 @@ export default function NewProjectPage() {
                     Continue
                   </button>
                 )}
-              </div>
+              </StepFooter>
             </form>
           )}
         </section>

@@ -305,7 +305,7 @@ func migrateFindingTriageSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS finding_assignments (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -319,7 +319,7 @@ func migrateFindingTriageSchema() {
 			UNIQUE (project_id, finding_key)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS finding_assignment_events (
 			id SERIAL PRIMARY KEY,
 			assignment_id INTEGER NOT NULL,

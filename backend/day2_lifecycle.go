@@ -222,7 +222,7 @@ func createDay2Request(source *PRRequest, operation, reason string, actorID *int
 			requester = *createdBy
 		}
 		status := determineApprovalStatusForRequest(draft.ProjectID, requester, draft.Team, draft.Env)
-		if err := UpdatePRRequestStatus(draft.ID, status); err != nil {
+		if err := moveRequest(requestMove{ID: draft.ID, From: []string{draft.Status}, To: status}); err != nil {
 			return nil, err
 		}
 		draft.Status = status

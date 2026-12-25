@@ -19,6 +19,17 @@ import {
   IconFileText,
   IconChevronDown,
   IconUser,
+  IconCheckCircle,
+  IconCloud,
+  IconInbox,
+  IconLayers,
+  IconList,
+  IconMoney,
+  IconPhone,
+  IconRocket,
+  IconSliders,
+  IconSwap,
+  IconWrench,
 } from './Icons';
 import { SupportHub } from '@infragate/ui';
 import { assistantRecordFor } from '../lib/assistantRecord';
@@ -45,6 +56,8 @@ import {
   ScopeBar,
   ShortcutSheet,
   ThemeToggle,
+  toggleTheme,
+  useNewLook,
   buildPortalApiUrl,
   normalizeScopeProjects,
   portalFetch,
@@ -198,9 +211,9 @@ function formatTime(iso: string): string {
 }
 
 const WORK_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  Overview: IconWorkload, 'My work': IconBookOpen, Approvals: IconShield, Incidents: IconAlertTriangle, Changes: IconFileText, Requests: IconTickets, Problems: IconHelpCircle,
-  'On-call': IconBell, Services: IconProjects, Kubernetes: IconK8s, Maintenance: IconAlertTriangle, Projects: IconProjects, Releases: IconFileText, Cloud: IconWorkload,
-  Cost: IconFileText, Security: IconShield, Knowledge: IconBookOpen, 'Settings and access': IconUser,
+  Overview: IconWorkload, 'My work': IconList, Approvals: IconCheckCircle, Incidents: IconAlertTriangle, Changes: IconSwap, Requests: IconInbox, Problems: IconHelpCircle,
+  'On-call': IconPhone, Services: IconLayers, Kubernetes: IconK8s, Maintenance: IconWrench, Projects: IconProjects, Releases: IconRocket, Cloud: IconCloud,
+  Cost: IconMoney, Security: IconShield, Knowledge: IconBookOpen, 'Settings and access': IconSliders,
 };
 
 export default function DevOpsLayout({ children }: { children: ReactNode }) {
@@ -212,10 +225,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   // The first render must match the server's, which has no remembered account. The effect below fills it in
   // before the browser paints, so the page never sticks on "Confirming session".
   const hydrated = useHydrated();
+  const newLook = useNewLook();
   const [user, setUser] = useState<DevopsUser | null>(() => (hydrated ? readStoredUser() : null));
   const [sessionReady, setSessionReady] = useState(() => (hydrated ? Boolean(readStoredUser()) : false));
   const [sessionError, setSessionError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
+  const [openIncidents, setOpenIncidents] = useState<number | null>(null);
   const [pendingCountKnown, setPendingCountKnown] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -243,6 +258,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const navStateHydrated = useRef(false);
   const [navTooltip, setNavTooltip] = useState<{ text: string; top: number; left: number } | null>(null);
   const notifyRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
   const notifyButtonRef = useRef<HTMLButtonElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
@@ -504,7 +520,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (!(stored.projectId || stored.environment)) return;
     updateScope(stored);
     if (!recordDetailPage) {
-      void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) } }, undefined, { shallow: true });
+      // Keep the part after #, so a link to one section of a page still goes there.
+      const hash = window.location.hash;
+      void router.replace({ pathname: router.pathname, query: { ...router.query, ...scopeToQuery(stored) }, ...(hash ? { hash } : {}) }, undefined, { shallow: true });
     }
   }, [router.isReady, router.asPath, router.pathname]);
 
@@ -651,6 +669,27 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshPendingCount();
   }, [refreshPendingCount]);
+
+  // The open incidents beside the menu entry. A count that did not load shows nothing, never zero.
+  const countsIncidents = newLook && menuChoice === 'work' && Boolean(user) && pathAllowed('/incidents', portalGrants(user));
+  useEffect(() => {
+    if (!countsIncidents || !apiUrl) return;
+    let current = true;
+    const load = () => {
+      const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+      if (!token) return;
+      fetch(`${apiUrl}/api/devops/incidents?mode=count`, { headers: { Authorization: `Bearer ${token}` } })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => { if (current) setOpenIncidents(typeof data?.open === 'number' ? data.open : null); })
+        .catch(() => { if (current) setOpenIncidents(null); });
+    };
+    load();
+    window.addEventListener('focus', load);
+    return () => {
+      current = false;
+      window.removeEventListener('focus', load);
+    };
+  }, [apiUrl, countsIncidents, pathname]);
 
   useEffect(() => {
     refreshInbox();
@@ -830,6 +869,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  // "/on-call" also starts "/on-call/handovers": only the closest address is the open one.
+  const openChild = (children: NavChild[]) =>
+    children.filter((child) => leafIsActive(child.href)).sort((left, right) => right.href.length - left.href.length)[0]?.href;
+
   const itemIsActive = (item: NavItem) =>
     item.active ?? (Boolean(item.children?.some((child) => leafIsActive(child.href))) || leafIsActive(item.href));
 
@@ -844,6 +887,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     },
     { href: '/services', label: 'Service inventory', Icon: IconProjects },
     { href: '/slos', label: 'SLOs', Icon: IconFileText },
+    { href: '/alert-suggestions', label: 'Alert suggestions', Icon: IconBell },
   ];
   const operationsNavItems: NavItem[] = isManager
     ? [
@@ -1069,6 +1113,17 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     if (activeSection) setOpenSections((current) => ({ ...current, [activeSection.title]: true }));
   }, [pathname]);
 
+  // On a short window the open entry can be further down the menu, so bring it into view.
+  useEffect(() => {
+    const menu = menuRef.current;
+    const open = menu?.querySelector('[aria-current="page"]');
+    if (!menu || !open) return;
+    const box = menu.getBoundingClientRect();
+    const place = open.getBoundingClientRect();
+    if (place.bottom > box.bottom) menu.scrollTop += place.bottom - box.bottom + 12;
+    else if (place.top < box.top) menu.scrollTop -= box.top - place.top + 12;
+  }, [pathname, Boolean(user), menuChoice]);
+
   useEffect(() => {
     if (!sessionReady || !user) return;
     const next = portalGrants(user);
@@ -1119,6 +1174,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         ? 'Sign in required'
         : 'Checking session…';
   const getSidebarBadge = (href: string): string | null => {
+    if (href === '/incidents' && countsIncidents && openIncidents) return openIncidents > 99 ? '99+' : String(openIncidents);
     if ((href === '/approval-center' || href === '/service-desk' || href === '/tickets') && isManager && pendingCountKnown && pendingCount > 0) {
       return pendingCount > 99 ? '99+' : String(pendingCount);
     }
@@ -1144,6 +1200,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
 
   const hideNavTooltip = () => setNavTooltip(null);
 
+  const toggleDensity = () => {
+    const value = compactRows ? 'comfortable' : 'compact';
+    setCompactRows(!compactRows);
+    document.documentElement.dataset.density = value;
+    window.localStorage.setItem('opstrellis-density', value);
+  };
+
   const scopedHref = (href: string) => {
     if (!href.startsWith('/') || href.startsWith('//')) return href;
     const [pathAndQuery, hash = ''] = href.split('#', 2);
@@ -1160,7 +1223,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     const onThisPage = item.active ?? leafIsActive(href);
     const groupActive = itemIsActive(item);
     // The waiting count sits on Approvals. Service desk carries it only when Approvals is not in the menu.
-    const badge = approvalsVisible && (href === serviceDeskHref || (workMenu && href !== '/approval-center')) ? null : getSidebarBadge(href);
+    const badge = approvalsVisible && (href === serviceDeskHref || (workMenu && href !== '/approval-center' && href !== '/incidents')) ? null : getSidebarBadge(href);
+    const badgeWord = href === '/incidents' ? 'open' : 'waiting';
     const hasChildren = Boolean(children?.length) && !sidebarCollapsed;
     const groupOpen = openNavGroups[href] === undefined ? groupActive : Boolean(openNavGroups[href]);
 
@@ -1175,12 +1239,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               setMobileMenuOpen(false);
             }}
             aria-current={!hasChildren && onThisPage ? 'page' : undefined}
-            aria-label={sidebarCollapsed ? label : undefined}
-            data-tooltip={sidebarCollapsed ? label : undefined}
+            aria-label={sidebarCollapsed ? (newLook && badge ? `${label}, ${badge} ${badgeWord}` : label) : undefined}
+            data-tooltip={sidebarCollapsed ? (newLook && badge ? `${label}: ${badge} ${badgeWord}` : label) : undefined}
           >
             <Icon className="devops-sidebar-new__icon" />
             {!sidebarCollapsed && <span className="devops-sidebar-new__label">{label}</span>}
-            {!sidebarCollapsed && badge && <span className="devops-sidebar-new__badge">{badge}<span className="ig-sr-only"> waiting</span></span>}
+            {!sidebarCollapsed && badge && <span className="devops-sidebar-new__badge">{badge}<span className="ig-sr-only"> {badgeWord}</span></span>}
           </Link>
           {hasChildren ? (
             <button
@@ -1200,9 +1264,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               <Link
                 key={child.href}
                 href={scopedHref(child.href.startsWith('/cost') ? costHref(child.href, router.query) : child.href)}
-                className={`devops-sidebar-new__sublink ${leafIsActive(child.href) ? 'devops-sidebar-new__sublink--active' : ''}`}
+                className={`devops-sidebar-new__sublink ${openChild(children!) === child.href ? 'devops-sidebar-new__sublink--active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
-                aria-current={leafIsActive(child.href) ? 'page' : undefined}
+                aria-current={openChild(children!) === child.href ? 'page' : undefined}
               >
                 {child.label}
               </Link>
@@ -1250,15 +1314,18 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           )}
         </div>
         <div className="devops-sidebar-new__body">
-          <nav className="devops-sidebar-new__nav" aria-label="Primary">
+          <nav className="devops-sidebar-new__nav" aria-label="Primary" ref={menuRef}>
             {user
               ? sidebarSections.filter((section) => section.items.length > 0).map((section) => {
                   const active = section.items.some((item) => itemIsActive(item));
                   const defaultOpen = section.title === 'Daily' || section.title === 'Requests' || section.title === 'Portal Access' || Boolean(workMenu) || active;
-                  const open = sidebarCollapsed || !section.title || (openSections[section.title] === undefined ? defaultOpen : openSections[section.title]);
+                  // The menu grouped by work fits on the screen, so its groups have names and do not close.
+                  const plainGroup = newLook && Boolean(workMenu);
+                  const open = plainGroup || sidebarCollapsed || !section.title || (openSections[section.title] === undefined ? defaultOpen : openSections[section.title]);
                   return (
                     <div key={section.title}>
-                      {!sidebarCollapsed && section.title ? (
+                      {plainGroup && section.title ? <p className={`devops-sidebar-new__section${sidebarCollapsed ? ' ig-sr-only' : ''}`}>{section.title}</p> : null}
+                      {!plainGroup && !sidebarCollapsed && section.title ? (
                         <button
                           type="button"
                           className={`devops-sidebar-new__section${open ? ' is-open' : ''}`}
@@ -1275,7 +1342,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 })
               : null}
           </nav>
-          <div className="devops-sidebar-new__footer">
+          {/* The new look has these three in the account menu at the top right only. */}
+          {newLook ? null : <div className="devops-sidebar-new__footer">
             <Link
               href={scopedHref('/profile')}
               className={`devops-sidebar-new__link ${leafIsActive('/profile') ? 'devops-sidebar-new__link--active' : ''}`}
@@ -1315,7 +1383,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               <IconLogout className="devops-sidebar-new__icon" />
               {!sidebarCollapsed && <span className="devops-sidebar-new__label">Log out</span>}
             </button>
-          </div>
+          </div>}
         </div>
       </aside>
 
@@ -1359,12 +1427,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             </span>
           </div>
           <div className="devops-navbar__right">
-            <SearchTrigger placeholder="Search tickets, services, infrastructure, people…" />
+            <SearchTrigger placeholder={newLook ? 'Search or jump to…' : 'Search tickets, services, infrastructure, people…'} />
             <div className="devops-navbar__actions">
               <div className="ig-new-menu" ref={newMenuRef}>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className={`btn btn-sm ${newLook ? 'btn-secondary' : 'btn-primary'}`}
                   aria-haspopup="menu"
                   aria-expanded={newMenuOpen}
                   aria-label="Create new"
@@ -1374,7 +1442,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                     setProfileOpen(false);
                   }}
                 >
-                  + New
+                  {newLook ? <><span className="ig-new-menu__plus" aria-hidden>+</span><span className="ig-new-menu__word"> New</span></> : '+ New'}
                 </button>
                 {newMenuOpen ? (
                   <div className="ig-new-menu__panel" role="menu" aria-label="Create new">
@@ -1389,17 +1457,11 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               </div>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost btn-sm look-density"
                 aria-pressed={compactRows}
                 aria-label={compactRows ? 'Row density: compact. Switch to comfortable rows.' : 'Row density: comfortable. Switch to compact rows.'}
                 title={compactRows ? 'Comfortable rows — more space between table rows' : 'Compact rows — tighter table spacing'}
-                onClick={() => {
-                  const next = !compactRows;
-                  setCompactRows(next);
-                  const value = next ? 'compact' : 'comfortable';
-                  document.documentElement.dataset.density = value;
-                  window.localStorage.setItem('opstrellis-density', value);
-                }}
+                onClick={toggleDensity}
               >
                 {compactRows ? 'Compact' : 'Comfortable'}
               </button>
@@ -1620,6 +1682,16 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                   <Link href={scopedHref('/profile')} role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
                     Profile settings
                   </Link>
+                  {newLook ? (
+                    <>
+                      <button type="button" role="menuitemcheckbox" aria-checked={compactRows} className="devops-navbar__profile-item" onClick={toggleDensity}>
+                        Compact rows: {compactRows ? 'on' : 'off'}
+                      </button>
+                      <button type="button" role="menuitem" className="devops-navbar__profile-item look-theme" onClick={() => toggleTheme()}>
+                        Change light or dark
+                      </button>
+                    </>
+                  ) : null}
                   <button
                     type="button"
                     role="menuitem"
@@ -1631,7 +1703,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                       setSupportOpen(true);
                     }}
                   >
-                    Help and support
+                    {newLook ? 'Help & guides' : 'Help and support'}
                   </button>
                   <button
                     type="button"
@@ -1768,6 +1840,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'integration-health', label: 'Integration health', href: '/integrations', hint: 'Connector health and recovery' },
           { id: 'services', label: 'Service inventory', href: '/services', hint: 'Production services, observability, and findings' },
           { id: 'slos', label: 'SLOs', href: '/slos', hint: 'Error and latency budgets' },
+          { id: 'alert-suggestions', label: 'Alert suggestions', href: '/alert-suggestions', hint: 'Quieter alert rules, with the evidence' },
           { id: 'add-service', label: 'Add service', href: '/services/new', hint: 'Register a service' },
           { id: 'operator-activity', label: 'Operator activity', href: '/activity', hint: 'Recent operator actions' },
           { id: 'incidents', label: 'Incidents', href: '/incidents', hint: 'Open incidents' },

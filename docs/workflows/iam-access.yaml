@@ -89,14 +89,26 @@ jobs:
           set -euo pipefail
           FILE="iam/${PROJECT}/${ENV_NAME}/${CLOUD}/${PRINCIPAL_ID}.json"
           mkdir -p "$(dirname "$FILE")"
+          report() {
+            if [ -n "${CALLBACK_URL:-}" ] && [ -n "${CALLBACK_SECRET:-}" ]; then
+              curl -fsS -X POST "$CALLBACK_URL" \
+                -H "Content-Type: application/json" \
+                -H "X-OpsTrellis-Secret: $CALLBACK_SECRET" \
+                -d "{\"accessNumber\":\"${ACCESS_NUMBER}\",\"status\":\"$1\"}"
+            else
+              echo "Callback secrets are not set, so OpsTrellis cannot be told: $1"
+            fi
+          }
+          # A removal that fails half way must be reported, or OpsTrellis can only say "not confirmed".
+          if [ "$MODE" = "revoke" ]; then trap 'report removal_failed' ERR; fi
           git config user.name "opstrellis-bot"
           git config user.email "bot@opstrellis.local"
           if [ "$MODE" = "revoke" ]; then
             echo "Revoking access file $FILE for $ACCESS_NUMBER"
             if [ -f "$FILE" ]; then
               git rm -f "$FILE" || rm -f "$FILE"
-              git commit -m "revoke ${ACCESS_NUMBER}: ${CLOUD} ${ROLE}" || true
-              git push || true
+              git commit -m "revoke ${ACCESS_NUMBER}: ${CLOUD} ${ROLE}"
+              git push
             fi
           else
             echo "Writing grant file $FILE for $ACCESS_NUMBER"
@@ -128,15 +140,6 @@ jobs:
             git commit -m "grant ${ACCESS_NUMBER}: ${CLOUD} ${ROLE}" || true
             git push || true
           fi
-          # Grant mode must callback so OpsTrellis records the grant. Revoke mode
-          # leaves provider_revocation to the expiry worker (no ACTIVE re-callback).
-          if [ "$MODE" != "revoke" ]; then
-            if [ -n "${CALLBACK_URL:-}" ] && [ -n "${CALLBACK_SECRET:-}" ]; then
-              curl -fsS -X POST "$CALLBACK_URL" \
-                -H "Content-Type: application/json" \
-                -H "X-OpsTrellis-Secret: $CALLBACK_SECRET" \
-                -d "{\"accessNumber\":\"${ACCESS_NUMBER}\",\"status\":\"active\"}"
-            else
-              echo "Callback secrets not set; OpsTrellis grant stays PROVISIONING until POST /api/webhooks/iam-access."
-            fi
-          fi
+          # Tell OpsTrellis what happened. If a separate job applies these files to the cloud,
+          # move the "removed" report to the end of that job: the file alone is not the access.
+          if [ "$MODE" = "revoke" ]; then report removed; else report active; fi

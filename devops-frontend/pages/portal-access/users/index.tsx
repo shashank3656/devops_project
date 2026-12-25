@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import AccessFilters from '../../../components/AccessFilters';
 import AccessNav from '../../../components/AccessNav';
+import { EmptyState, NothingFound } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { sessionAuthHeaders } from '../../../lib/portalAccess';
@@ -83,10 +84,13 @@ export default function PortalUsersPage() {
               <h1>People</h1>
               <p>These accounts can sign in. A group, not this list, decides which sections they see.</p>
             </div>
-            <Link href="/portal-access/users/new" className="btn btn-primary">Add person</Link>
+            {loading || error || users.length ? <Link href="/portal-access/users/new" className="btn btn-primary">Add person</Link> : null}
           </header>
           <AccessNav />
           <AccessFilters
+            noun="person"
+            nouns="people"
+            count={loading ? null : visible.length}
             query={query}
             onQuery={setQuery}
             placeholder="Search by name"
@@ -118,8 +122,14 @@ export default function PortalUsersPage() {
           ) : null}
           {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
           {loading ? <p className="work-empty">Loading people…</p> : null}
-          {!loading && !error && users.length === 0 ? <p className="work-empty">No accounts yet. Add a person to get started.</p> : null}
-          {!loading && users.length > 0 && visible.length === 0 ? <p className="work-empty">No people match this search.</p> : null}
+          {!loading && !error && users.length === 0 ? (
+            <EmptyState
+              title="No accounts yet"
+              body="Add a person so they can sign in. A group then decides which sections they see."
+              action={<Link href="/portal-access/users/new" className="btn btn-primary">Add person</Link>}
+            />
+          ) : null}
+          {!loading && users.length > 0 && visible.length === 0 ? <NothingFound nouns="people" onClear={() => { setQuery(''); setKind('all'); setAccess('all'); }} /> : null}
           {!loading && visible.length > 0 ? (
             <div className="table-wrap">
               <table>

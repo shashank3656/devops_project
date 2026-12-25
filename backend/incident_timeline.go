@@ -149,13 +149,21 @@ func buildIncidentTimeline(incident requestIncident, request *PRRequest) []incid
 		}
 		// 5. On-call pages.
 		if rows, cancel, err := queryRowsWithTimeout(`
-			SELECT p.level, p.reason, p.paged_at, COALESCE(u.username,'') FROM incident_page_events p
-			LEFT JOIN users u ON u.id = p.user_id WHERE p.incident_id = $1 AND p.user_id > 0 ORDER BY p.paged_at`, incident.ID); err == nil {
+			SELECT p.user_id, p.level, p.reason, p.paged_at, COALESCE(u.username,''), p.app_result, p.email_result FROM incident_page_events p
+			LEFT JOIN users u ON u.id = p.user_id WHERE p.incident_id = $1 ORDER BY p.paged_at`, incident.ID); err == nil {
 			for rows.Next() {
-				var level, reason, who string
-				var at time.Time
-				if rows.Scan(&level, &reason, &at, &who) == nil {
-					out = append(out, incidentTimelineEntry{At: at.UTC(), Kind: "page", Title: "Paged " + level + " on-call", Detail: reason, Actor: who})
+				var page incidentPage
+				var who string
+				if rows.Scan(&page.UserID, &page.Level, &page.Reason, &page.PagedAt, &who, &page.App, &page.Email) == nil {
+					title := "Paged " + page.Level + " on-call"
+					if page.UserID <= 0 {
+						title = "Nobody to page as " + page.Level + " on-call"
+						page.Reason = ""
+					} else if !page.reached() {
+						title = "Tried to page " + page.Level + " on-call"
+					}
+					detail := strings.TrimSpace(page.Reason + " " + pageResultWords(page))
+					out = append(out, incidentTimelineEntry{At: page.PagedAt.UTC(), Kind: "page", Title: title, Detail: detail, Actor: who})
 				}
 			}
 			_ = rows.Close()

@@ -1,9 +1,10 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Counts, EmptyState, NothingFound, FilterBar, options } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
-import { preferredOnCallTimezone } from '../../lib/onCallMonth';
+import { formatCompactDay, preferredOnCallTimezone } from '../../lib/onCallMonth';
 import { statTileValue } from '../../lib/statDisplay';
 
 const TOKEN_KEY = 'devops_token';
@@ -38,6 +39,8 @@ type TeamOption = { id: number; name: string };
 function known(value: string | undefined): string {
   return (value || '').trim() || 'Unknown';
 }
+
+const STATE_TONES: Record<string, string> = { submitted: 'info', acknowledged: 'low' };
 
 function stateLabel(state: string): string {
   if (state === 'draft') return 'Draft';
@@ -153,56 +156,73 @@ export default function OnCallHandoversPage() {
         ) : null}
         {note ? <div className="alert alert-success">{note}</div> : null}
 
+        <Counts
+          label="Handover counts"
+          items={[
+            { label: 'Awaiting acknowledgement', value: statTileValue(loading, summary.awaiting_acknowledgement), act: true },
+            { label: 'Overdue', value: statTileValue(loading, summary.overdue), act: true },
+            { label: 'Critical open items', value: statTileValue(loading, summary.critical_open_items), act: true },
+            { label: 'Missing owners', value: statTileValue(loading, summary.missing_owners), act: true },
+          ]}
+        />
+
         <section className="portal-surface" aria-busy={loading}>
-          <div className="portal-pill-row">
-            <span className="portal-pill">Awaiting acknowledgement {statTileValue(loading, summary.awaiting_acknowledgement)}</span>
-            <span className="portal-pill">Overdue {statTileValue(loading, summary.overdue)}</span>
-            <span className="portal-pill">Critical open items {statTileValue(loading, summary.critical_open_items)}</span>
-            <span className="portal-pill">Missing owners {statTileValue(loading, summary.missing_owners)}</span>
-          </div>
-        </section>
-
-        <section className="portal-surface">
-          <form className="oncall-filters" onSubmit={generate}>
-            <label>
-              Team
-              <select className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
-                <option value="">All visible teams</option>
-                {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-              </select>
-            </label>
-            <label>
-              State
-              <select className="input" value={state} onChange={(event) => setState(event.target.value)}>
-                <option value="">All states</option>
-                <option value="draft">Draft</option>
-                <option value="submitted">Submitted</option>
-                <option value="acknowledged">Acknowledged</option>
-              </select>
-            </label>
-            <label>
-              Waiting for me
-              <select className="input" value={waiting ? 'me' : ''} onChange={(event) => setWaiting(event.target.value === 'me')}>
-                <option value="">Everyone</option>
-                <option value="me">Waiting for me</option>
-              </select>
-            </label>
-            <label>
-              Timezone
-              <select className="input" value={timezone} onChange={(event) => setTimezone(event.target.value)}>
-                {TIMEZONES.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-              </select>
-            </label>
-            <div className="oncall-filters__actions">
-              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>
-            </div>
-          </form>
+          <FilterBar
+            noun="handover"
+            count={loading ? null : visible.length}
+            fields={[
+              { key: 'team', label: 'Team', value: teamId, options: teams.map((team) => ({ value: String(team.id), label: team.name })), onChange: setTeamId },
+              { key: 'state', label: 'State', value: state, options: [{ value: 'draft', label: 'Draft' }, { value: 'submitted', label: 'Submitted' }, { value: 'acknowledged', label: 'Acknowledged' }], onChange: setState },
+              { key: 'waiting', label: 'Waiting for me', value: waiting ? '1' : '', kind: 'yes', onChange: (value) => setWaiting(value === '1') },
+              { key: 'timezone', label: 'Timezone', value: timezone, always: true, options: options(TIMEZONES), onChange: setTimezone },
+            ]}
+            onSubmit={generate}
+            actions={<button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>}
+            old={
+              <form className="oncall-filters" onSubmit={generate}>
+                <label>
+                  Team
+                  <select className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
+                    <option value="">All visible teams</option>
+                    {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                  </select>
+                </label>
+                <label>
+                  State
+                  <select className="input" value={state} onChange={(event) => setState(event.target.value)}>
+                    <option value="">All states</option>
+                    <option value="draft">Draft</option>
+                    <option value="submitted">Submitted</option>
+                    <option value="acknowledged">Acknowledged</option>
+                  </select>
+                </label>
+                <label>
+                  Waiting for me
+                  <select className="input" value={waiting ? 'me' : ''} onChange={(event) => setWaiting(event.target.value === 'me')}>
+                    <option value="">Everyone</option>
+                    <option value="me">Waiting for me</option>
+                  </select>
+                </label>
+                <label>
+                  Timezone
+                  <select className="input" value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+                    {TIMEZONES.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+                  </select>
+                </label>
+                <div className="oncall-filters__actions">
+                  <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>
+                </div>
+              </form>
+            }
+          />
           <p className="access-hint">A shift ends at 00:00 in the selected timezone. Generate uses the roster and approved covers.</p>
-        </section>
-
-        <section className="portal-surface portal-surface--table">
           {loading ? <div className="empty-state">Loading handovers…</div> : null}
-          {!loading && !visible.length ? <div className="empty-state">No matching handovers as of now. Generate a draft for the current shift boundary.</div> : null}
+          {!loading && !visible.length && (teamId || state || waiting) ? (
+            <NothingFound nouns="handovers" onClear={() => { setTeamId(''); setState(''); setWaiting(false); }} />
+          ) : null}
+          {!loading && !error && !visible.length && !teamId && !state && !waiting ? (
+            <EmptyState title="No handovers yet" body="Choose a team above, then select Generate draft. The draft uses the roster and approved covers." />
+          ) : null}
           {!loading && visible.length ? (
             <div className="table-wrap">
               <table className="templates-table">
@@ -221,15 +241,15 @@ export default function OnCallHandoversPage() {
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.shift_date} · {row.timezone}</td>
+                      <td><Link href={`/on-call/handovers/${row.id}`}><strong>{formatCompactDay(row.shift_date)}</strong></Link><small className="duty-sub">{row.timezone}</small></td>
                       <td>{known(row.team_name)}</td>
                       <td>{known(row.outgoing_name)}</td>
                       <td>{known(row.incoming_name)}</td>
                       <td>{row.critical_count}</td>
                       <td>{known(row.freshness)}</td>
                       <td>
-                        <span className="portal-pill">{stateLabel(row.state)}</span>
-                        {row.collection_status === 'partial' ? <span className="portal-pill">Partial</span> : null}
+                        <span className={`ig-chip ig-chip--${STATE_TONES[row.state] || 'neutral'}`}>{stateLabel(row.state)}</span>
+                        {row.collection_status === 'partial' ? <span className="duty-sub">Some records missing</span> : null}
                       </td>
                       <td><Link href={`/on-call/handovers/${row.id}`}>Open</Link></td>
                     </tr>

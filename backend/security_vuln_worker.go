@@ -41,7 +41,7 @@ func startVulnSecurityWorker() {
 var vulnHostedScanSlots = make(chan struct{}, 4)
 
 func drainVulnScanJobs() {
-	if DB == nil {
+	if DB == nil || apiStopping.Load() {
 		return
 	}
 	for i := 0; i < 4; i++ {
@@ -71,6 +71,7 @@ func drainVulnScanJobs() {
 		}
 		go func(id int) {
 			defer func() { <-vulnHostedScanSlots }()
+			defer startWork(scanWork, id)()
 			runVulnScanJob(id)
 		}(jobID)
 	}

@@ -2,18 +2,17 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { DataTable, EmptyState, useConfirm, type DataTableColumn } from '@infragate/ui';
-import { confirmGuardedDay2Action, notifyDay2ActionComplete } from '../../lib/guardedDay2Action';
+import { CopyButton, DataTable, EmptyState, type DataTableColumn } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
+import K8sFilterBar from '../../components/K8sFilterBar';
 import K8sWorkspaceShell from '../../components/K8sWorkspaceShell';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import {
-  DEVOPS_TOKEN_KEY,
   buildK8sHref,
   fetchK8sWorkloads,
   K8sWorkloadsData,
   readQueryString,
-  triggerK8sWorkloadAction,
+  workloadCommands,
 } from '../../lib/k8sWorkspace';
 
 type WorkloadRow = K8sWorkloadsData['items'][number];
@@ -32,20 +31,16 @@ function workloadTone(status: string) {
 export default function DevOpsK8sWorkloadsPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
-  const confirm = useConfirm();
   const [overview, setOverview] = useState<K8sWorkloadsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [projectId, setProjectId] = useState('');
   const [clusterName, setClusterName] = useState('');
   const [namespace, setNamespace] = useState('');
   const [environment, setEnvironment] = useState('');
   const [search, setSearch] = useState('');
-  const [submittingKey, setSubmittingKey] = useState('');
-  const [scaleTargetKey, setScaleTargetKey] = useState('');
-  const [scaleReplicas, setScaleReplicas] = useState('');
+  const [commandKey, setCommandKey] = useState('');
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -147,190 +142,6 @@ export default function DevOpsK8sWorkloadsPage() {
     return mapping;
   }, [environment, namespace, overview]);
 
-  const handleRestart = async (rowKey: string, item: K8sWorkloadsData['items'][number]) => {
-    const targetProjectId = projectIdByRowKey.get(rowKey) || 0;
-    if (targetProjectId <= 0) {
-      setNotice('');
-      setError('Select a project-scoped cluster before running a workload action.');
-      return;
-    }
-    const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
-    if (!token) {
-      setError('Sign in again to run workload actions.');
-      return;
-    }
-    setError('');
-    const gate = await confirmGuardedDay2Action({
-      apiUrl,
-      token,
-      confirm,
-      action: 'restart',
-      params: {
-        project_id: String(targetProjectId),
-        environment: environment || '',
-        workload_name: item.name,
-        image: item.image || '',
-      },
-      title: 'Restart workload',
-      message: `Restart ${item.name} in ${item.namespace}? Pods will roll and traffic may blip briefly.`,
-      confirmLabel: 'Restart workload',
-      destructive: true,
-    });
-    if (gate.blocked) {
-      setError(gate.blocked);
-      return;
-    }
-    if (!gate.confirmed) return;
-
-    setSubmittingKey(rowKey);
-    setScaleTargetKey('');
-    setNotice('');
-    setError('');
-    try {
-      const response = await triggerK8sWorkloadAction(apiUrl, {
-        project_id: targetProjectId,
-        cluster_name: item.cluster_name,
-        namespace: item.namespace,
-        environment: environment || undefined,
-        workload_name: item.name,
-        action: 'restart',
-        reason: 'Requested from the DevOps K8s workloads workspace',
-      });
-      setNotice(response || `Restart request queued for ${item.name}.`);
-      notifyDay2ActionComplete();
-      setRefreshKey((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to restart ${item.name}`);
-    } finally {
-      setSubmittingKey('');
-    }
-  };
-
-  const handleResumeRollout = async (rowKey: string, item: K8sWorkloadsData['items'][number]) => {
-    const targetProjectId = projectIdByRowKey.get(rowKey) || 0;
-    if (targetProjectId <= 0) {
-      setNotice('');
-      setError('Select a project-scoped cluster before running a workload action.');
-      return;
-    }
-    const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
-    if (!token) {
-      setError('Sign in again to run workload actions.');
-      return;
-    }
-    setError('');
-    const gate = await confirmGuardedDay2Action({
-      apiUrl,
-      token,
-      confirm,
-      action: 'resume',
-      params: {
-        project_id: String(targetProjectId),
-        environment: environment || '',
-        workload_name: item.name,
-        image: item.image || '',
-      },
-      title: 'Resume rollout',
-      message: `Resume the paused rollout for ${item.name} in ${item.namespace}?`,
-      confirmLabel: 'Resume rollout',
-    });
-    if (gate.blocked) {
-      setError(gate.blocked);
-      return;
-    }
-    if (!gate.confirmed) return;
-
-    setSubmittingKey(rowKey);
-    setScaleTargetKey('');
-    setNotice('');
-    setError('');
-    try {
-      const response = await triggerK8sWorkloadAction(apiUrl, {
-        project_id: targetProjectId,
-        cluster_name: item.cluster_name,
-        namespace: item.namespace,
-        environment: environment || undefined,
-        workload_name: item.name,
-        action: 'resume',
-        reason: 'Requested from the DevOps K8s workloads workspace',
-      });
-      setNotice(response || `Rollout resume queued for ${item.name}.`);
-      notifyDay2ActionComplete();
-      setRefreshKey((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to resume rollout for ${item.name}`);
-    } finally {
-      setSubmittingKey('');
-    }
-  };
-
-  const handleScaleSubmit = async (rowKey: string, item: K8sWorkloadsData['items'][number]) => {
-    const targetProjectId = projectIdByRowKey.get(rowKey) || 0;
-    if (targetProjectId <= 0) {
-      setNotice('');
-      setError('Select a project-scoped cluster before running a workload action.');
-      return;
-    }
-    const replicas = Number.parseInt(scaleReplicas, 10);
-    if (!Number.isFinite(replicas) || replicas < 0) {
-      setNotice('');
-      setError('Enter a valid replica count of 0 or greater.');
-      return;
-    }
-    const token = typeof window !== 'undefined' ? localStorage.getItem(DEVOPS_TOKEN_KEY) : null;
-    if (!token) {
-      setError('Sign in again to run workload actions.');
-      return;
-    }
-    setError('');
-    const gate = await confirmGuardedDay2Action({
-      apiUrl,
-      token,
-      confirm,
-      action: 'scale',
-      params: {
-        project_id: String(targetProjectId),
-        environment: environment || '',
-        workload_name: item.name,
-        image: item.image || '',
-      },
-      title: 'Scale workload',
-      message: `Scale ${item.name} in ${item.namespace} to ${replicas} replica(s)?`,
-      confirmLabel: 'Scale workload',
-      destructive: replicas === 0,
-    });
-    if (gate.blocked) {
-      setError(gate.blocked);
-      return;
-    }
-    if (!gate.confirmed) return;
-
-    setSubmittingKey(rowKey);
-    setNotice('');
-    setError('');
-    try {
-      const response = await triggerK8sWorkloadAction(apiUrl, {
-        project_id: targetProjectId,
-        cluster_name: item.cluster_name,
-        namespace: item.namespace,
-        environment: environment || undefined,
-        workload_name: item.name,
-        action: 'scale',
-        replicas,
-        reason: 'Requested from the DevOps K8s workloads workspace',
-      });
-      setNotice(response || `Scale request queued for ${item.name}.`);
-      notifyDay2ActionComplete();
-      setScaleTargetKey('');
-      setScaleReplicas('');
-      setRefreshKey((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to scale ${item.name}`);
-    } finally {
-      setSubmittingKey('');
-    }
-  };
-
   const rolloutHref = (item: WorkloadRow) =>
     buildK8sHref(`/k8s/workloads/${encodeURIComponent(item.name)}/rollout`, {
       project_id: projectId || String(projectIdByRowKey.get(workloadRowKey(item)) || ''),
@@ -340,11 +151,7 @@ export default function DevOpsK8sWorkloadsPage() {
       workload_name: item.name,
     });
 
-  const canWrite = overview?.k8s_access === 'write';
-  const scaleTarget = canWrite && scaleTargetKey
-    ? visibleRows.find((item) => workloadRowKey(item) === scaleTargetKey) || null
-    : null;
-  const scaleBusy = scaleTarget ? submittingKey === scaleTargetKey : false;
+  const commandTarget = visibleRows.find((item) => workloadRowKey(item) === commandKey) || null;
 
   const columns: DataTableColumn<WorkloadRow>[] = [
     {
@@ -381,56 +188,16 @@ export default function DevOpsK8sWorkloadsPage() {
       id: 'actions',
       header: 'Actions',
       className: 'k8s-action-cell',
-      cell: (item) => {
-        const rowKey = workloadRowKey(item);
-        const actionBusy = submittingKey === rowKey;
-        const canRunActions = (projectIdByRowKey.get(rowKey) || 0) > 0;
-        return (
-          <div className="ig-cell-stack">
-            <div className="k8s-action-buttons">
-              {canWrite ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={actionBusy || !canRunActions}
-                  onClick={() => handleRestart(rowKey, item)}
-                >
-                  {actionBusy ? 'Working...' : 'Restart'}
-                </button>
-              ) : null}
-              {canWrite ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={actionBusy || !canRunActions}
-                  onClick={() => {
-                    setNotice('');
-                    setError('');
-                    setScaleTargetKey(rowKey);
-                    setScaleReplicas(String(item.replicas));
-                  }}
-                >
-                  Scale
-                </button>
-              ) : null}
-              <Link className="btn btn-secondary btn-sm" href={buildScopedHref(`/k8s/workloads/${encodeURIComponent(item.name)}/rollout`, item)}>
-                Rollout
-              </Link>
-              {canWrite && item.status.toLowerCase() !== 'healthy' ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={actionBusy || !canRunActions}
-                  onClick={() => handleResumeRollout(rowKey, item)}
-                >
-                  Resume rollout
-                </button>
-              ) : null}
-            </div>
-            {canWrite && !canRunActions ? <span className="ig-cell-meta">Choose a project-scoped cluster to run actions.</span> : null}
-          </div>
-        );
-      },
+      cell: (item) => (
+        <div className="k8s-action-buttons">
+          <Link className="btn btn-secondary btn-sm" href={buildScopedHref(`/k8s/workloads/${encodeURIComponent(item.name)}/rollout`, item)}>
+            Rollout
+          </Link>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCommandKey(workloadRowKey(item))}>
+            Commands
+          </button>
+        </div>
+      ),
     });
 
   return (
@@ -452,12 +219,6 @@ export default function DevOpsK8sWorkloadsPage() {
           {error ? (
             <div className="alert alert-error" role="alert">
               {error}
-            </div>
-          ) : null}
-
-          {notice ? (
-            <div className="alert alert-success" role="status">
-              {notice}
             </div>
           ) : null}
 
@@ -495,124 +256,39 @@ export default function DevOpsK8sWorkloadsPage() {
               </div>
             </div>
 
-            <div className="k8s-filterbar k8s-filterbar--resources">
-              <label className="k8s-filterbar__field k8s-filterbar__field--search">
-                <span className="k8s-filterbar__label">Search</span>
-                <input
-                  className="input k8s-filterbar__input"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search workload, image, or status"
-                />
-              </label>
+            <K8sFilterBar
+              noun="workload"
+              placeholder="Search workload, image, or status"
+              count={visibleRows.length}
+              loading={loading}
+              search={search}
+              setSearch={setSearch}
+              clusterName={clusterName}
+              setClusterName={setClusterName}
+              namespace={namespace}
+              setNamespace={setNamespace}
+              environment={environment}
+              setEnvironment={setEnvironment}
+              source={overview}
+              clusterClearsNamespace
+            />
 
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">K8s cluster</span>
-                <select
-                  className="input k8s-filterbar__input"
-                  value={clusterName}
-                  onChange={(event) => {
-                    setClusterName(event.target.value);
-                    setNamespace('');
-                  }}
-                >
-                  <option value="">All clusters</option>
-                  {(overview?.clusters || []).map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Namespace</span>
-                <select className="input k8s-filterbar__input" value={namespace} onChange={(event) => setNamespace(event.target.value)}>
-                  <option value="">All namespaces</option>
-                  {(overview?.namespaces || []).map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Environment</span>
-                <select
-                  className="input k8s-filterbar__input"
-                  value={environment}
-                  onChange={(event) => setEnvironment(event.target.value)}
-                >
-                  <option value="">All envs</option>
-                  {(overview?.environments || []).map((item) => (
-                    <option key={item} value={item}>
-                      {item.toLowerCase()}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="k8s-filterbar__actions">
-                <span className="portal-pill">{visibleRows.length} visible</span>
-                {(search || clusterName || namespace || environment) ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      setSearch('');
-                      setClusterName('');
-                      setNamespace('');
-                      setEnvironment('');
-                    }}
-                  >
-                    Clear
+            {commandTarget ? (
+              <div className="ig-legacy-inline-action" role="region" aria-label={`Commands for ${commandTarget.name}`}>
+                <div className="k8s-inline-action__copy">
+                  <strong>Commands for {commandTarget.name}</strong>
+                  <p>OpsTrellis reads this cluster and does not change it. Copy a command and run it yourself.</p>
+                </div>
+                {workloadCommands(commandTarget).map((item) => (
+                  <div key={item.label} className="k8s-command-block">
+                    <code>{item.command}</code>
+                    <CopyButton value={item.command} label={`the ${item.label.toLowerCase()} command`} />
+                  </div>
+                ))}
+                <div className="k8s-action-buttons">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCommandKey('')}>
+                    Close
                   </button>
-                ) : null}
-              </div>
-            </div>
-
-            {scaleTarget ? (
-              <div className="ig-legacy-inline-action" role="region" aria-label={`Scale ${scaleTarget.name}`}>
-                <div className="k8s-inline-action">
-                  <div className="k8s-inline-action__copy">
-                    <strong>Scale {scaleTarget.name}</strong>
-                    <p>Queue a replica update for this workload without leaving the cluster workspace.</p>
-                  </div>
-                  <div className="k8s-inline-action__controls">
-                    <label className="k8s-inline-action__label">
-                      <span>Replicas</span>
-                      <input
-                        type="number"
-                        min={0}
-                        className="input k8s-inline-action__input"
-                        value={scaleReplicas}
-                        onChange={(event) => setScaleReplicas(event.target.value)}
-                        autoFocus
-                      />
-                    </label>
-                    <div className="k8s-inline-action__actions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={scaleBusy}
-                        onClick={() => handleScaleSubmit(scaleTargetKey, scaleTarget)}
-                      >
-                        {scaleBusy ? 'Applying...' : 'Apply scale'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={scaleBusy}
-                        onClick={() => {
-                          setScaleTargetKey('');
-                          setScaleReplicas('');
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </div>
             ) : null}
@@ -624,7 +300,7 @@ export default function DevOpsK8sWorkloadsPage() {
                 rows={visibleRows}
                 rowKey={workloadRowKey}
                 loading={loading}
-                rowClassName={(item) => (scaleTarget && workloadRowKey(item) === scaleTargetKey ? 'is-active' : undefined)}
+                rowClassName={(item) => (workloadRowKey(item) === commandKey ? 'is-active' : undefined)}
                 onRowOpen={(item) => void router.push(rolloutHref(item))}
                 empty={<EmptyState title="No workloads found" body="No workloads match the current filters." />}
               />

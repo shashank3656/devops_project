@@ -96,11 +96,38 @@ export default function StatusBadge({
   const text = label || value;
   const mark = icon ?? ICONS[resolvedTone];
   return (
-    <span className={`ig-status-badge ig-status-badge--${resolvedTone}`} title={text}>
+    <span className={`ig-status-badge ig-status-badge--${resolvedTone}${/^(unknown|none|—)?$/i.test(value.trim()) ? ' ig-status-badge--unknown' : ''}`} data-kind={kind} title={text}>
       <span className="ig-status-badge__icon" aria-hidden>
         {mark}
       </span>
       <span className="ig-status-badge__text">{text}</span>
     </span>
   );
+}
+
+export type StatusLevel = 'critical' | 'warning' | 'healthy' | 'info' | 'unknown';
+
+const LEVEL_WORDS: Record<StatusLevel, string> = { critical: 'Critical', warning: 'Warning', healthy: 'Healthy', info: 'Information', unknown: 'Unknown' };
+
+/** The state of something in one shape and one word (SHA-90). The shape is different for each level, so it can be read without colour. */
+export function Status({ level, children }: { level: StatusLevel; children?: ReactNode }) {
+  return (
+    <span className={`ig-status ig-status--${level}`}>
+      <span className="ig-status__mark" aria-hidden />
+      {children || LEVEL_WORDS[level]}
+    </span>
+  );
+}
+
+/** The level of a priority or severity. A value nobody set is Unknown, never healthy or critical. */
+export function levelOf(kind: StatusBadgeKind, value: string | undefined): StatusLevel {
+  const key = normalize(value || '');
+  const known = kind === 'risk' ? RISK_TONES : kind === 'status' ? STATUS_TONES : SEV_TONES;
+  const tone = known[key];
+  if (!tone || tone === 'neutral') return 'unknown';
+  // A low priority is only information: it does not say that the record is healthy.
+  if (key === 'low' && (kind === 'severity' || kind === 'priority')) return 'info';
+  if (tone === 'danger' || tone === 'high') return 'critical';
+  if (tone === 'medium') return 'warning';
+  return tone === 'info' ? 'info' : 'healthy';
 }

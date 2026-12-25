@@ -283,7 +283,7 @@ func migrateReportingSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS report_definitions (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -295,7 +295,7 @@ func migrateReportingSchema() {
 			UNIQUE (project_id, environment, metric_name)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS report_observations (
 			project_id INTEGER NOT NULL,
 			environment TEXT NOT NULL,
@@ -306,7 +306,7 @@ func migrateReportingSchema() {
 			PRIMARY KEY (project_id, environment, source_id)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS report_draft_gates (
 			project_id INTEGER NOT NULL,
 			environment TEXT NOT NULL,
@@ -314,7 +314,7 @@ func migrateReportingSchema() {
 			PRIMARY KEY (project_id, environment)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS report_drafts (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

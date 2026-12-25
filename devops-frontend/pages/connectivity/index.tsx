@@ -182,7 +182,7 @@ export default function ConnectivityLandingPage() {
           <div className="cnet-header-actions">
             {setupNeeded ? (
               <>
-                <Link className="btn btn-primary" href={agentsHref}>Connect agent</Link>
+                <Link className={projectId ? 'btn btn-secondary' : 'btn btn-primary'} href={agentsHref}>Connect agent</Link>
                 <Link className="btn btn-secondary" href={newHref}>New diagnostic</Link>
               </>
             ) : (

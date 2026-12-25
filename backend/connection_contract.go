@@ -199,7 +199,7 @@ func migrateConnectionContractSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS connection_contracts (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -215,6 +215,6 @@ func migrateConnectionContractSchema() {
 			UNIQUE (project_id, name)
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE connection_contracts ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`ALTER TABLE connection_contracts ADD COLUMN IF NOT EXISTS last_error TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE connection_contracts ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`ALTER TABLE connection_contracts ADD COLUMN IF NOT EXISTS last_error TEXT NOT NULL DEFAULT ''`)
 }

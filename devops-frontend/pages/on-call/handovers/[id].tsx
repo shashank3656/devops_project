@@ -223,7 +223,7 @@ export default function HandoverDetailPage() {
         {!item ? <div className="empty-state">Loading handover…</div> : (
           <>
             <div className="portal-pill-row">
-              <span className="portal-pill">{known(item.state)}</span>
+              <span className="portal-pill">{known(item.state).replace(/^./, (letter) => letter.toUpperCase())}</span>
               <span className="portal-pill">Revision {item.revision}</span>
               <span className="portal-pill">{known(item.freshness)}</span>
               <span className="portal-pill">{item.collection_status === 'partial' ? 'Partial collection' : 'Collection complete'}</span>
@@ -258,10 +258,14 @@ export default function HandoverDetailPage() {
                     {item.can_edit ? <button type="submit" className="btn btn-secondary" disabled={saving}>Save draft</button> : null}
                   </form>
                 </section>
-                <aside className="portal-surface">
-                  <p>Unresolved incidents: {unresolvedIncidents.length}</p>
-                  <p>Planned changes: {plannedChanges.length}</p>
-                  <p>Outgoing: {known(item.outgoing_name)}</p>
+                <aside className="portal-surface duty-side">
+                  <dl className="request-facts">
+                    <div><dt>Unresolved incidents</dt><dd>{unresolvedIncidents.length}</dd></div>
+                    <div><dt>Planned changes</dt><dd>{plannedChanges.length}</dd></div>
+                    <div><dt>Outgoing</dt><dd>{known(item.outgoing_name)}</dd></div>
+                    <div><dt>Incoming</dt><dd>{known(item.incoming_name)}</dd></div>
+                    <div><dt>Collection</dt><dd>{item.collection_status === 'partial' ? 'Partial' : 'Complete'}</dd></div>
+                  </dl>
                   {item.can_edit ? (
                     <label className="label">Incoming
                       <select className="input" value={incomingUserId} onChange={(event) => setIncomingUserId(event.target.value)}>
@@ -271,8 +275,7 @@ export default function HandoverDetailPage() {
                         ))}
                       </select>
                     </label>
-                  ) : <p>Incoming: {known(item.incoming_name)}</p>}
-                  <p>Collection: {item.collection_status === 'partial' ? 'Partial' : 'Complete'}</p>
+                  ) : null}
                   {item.can_reassign ? (
                     <form onSubmit={(event) => { event.preventDefault(); void post('reassign', { incoming_user_id: Number(incomingUserId) || 0, reason: reassignReason }, 'Incoming person reassigned. Incidents move only if this acknowledgement reassigns them.'); setReassignReason(''); }}>
                       <label className="label">Lead reassign

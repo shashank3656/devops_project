@@ -2,6 +2,7 @@ import Link from 'next/link';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 
@@ -56,11 +57,12 @@ export default function KnowledgeIndexPage() {
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
           {loading ? <div className="empty-state">Loading knowledge...</div> : null}
-          {!loading && !items.length ? (
-            <div className="empty-state">
-              <p>No knowledge articles yet. Publish one from a known-error problem.</p>
-              <Link href="/problems/new" className="btn btn-primary btn-sm">Create a known-error problem</Link>
-            </div>
+          {!loading && !error && !items.length ? (
+            <EmptyState
+              title="No knowledge articles yet"
+              body="An article is published from a problem whose error is known. Record that problem first."
+              action={<Link href="/problems/new" className="btn btn-primary">Create a problem</Link>}
+            />
           ) : null}
           {items.length ? (
             <table className="templates-table">

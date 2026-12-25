@@ -3,7 +3,7 @@ import CopyButton from './CopyButton';
 import DataTable, { type DataTableColumn, type RowKey } from './DataTable';
 import StatusBadge from './StatusBadge';
 import RelativeTime from './RelativeTime';
-import { formatOperationalTime } from './time';
+import { formatOperationalTime, formatShortWindow } from './time';
 
 export interface ChangeCatalogRow {
   id: number;
@@ -98,7 +98,7 @@ export function buildChangeCatalogColumns(options?: { showRisk?: boolean }): Dat
       header: 'Window',
       cell: (item) => (
         <span className="ig-cell-meta" title={formatChangeWindow(item.cab_window_start, item.cab_window_end)}>
-          {formatChangeWindow(item.cab_window_start, item.cab_window_end)}
+          {formatShortWindow(item.cab_window_start, item.cab_window_end)}
         </span>
       ),
     },

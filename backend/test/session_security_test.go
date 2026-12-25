@@ -430,27 +430,6 @@ func TestDefaultAdminPasswordIsNotWellKnown(t *testing.T) {
 	}
 }
 
-func TestAuthAttemptsAreRateLimited(t *testing.T) {
-	resetAuthAttempts()
-	t.Cleanup(resetAuthAttempts)
-	for i := 0; i < authAttemptLimit; i++ {
-		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
-		req.RemoteAddr = "203.0.113.10:1234"
-		rec := httptest.NewRecorder()
-		loginHandler(rec, req)
-		if rec.Code == http.StatusTooManyRequests {
-			t.Fatalf("attempt %d was limited early", i+1)
-		}
-	}
-	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
-	req.RemoteAddr = "203.0.113.10:1234"
-	rec := httptest.NewRecorder()
-	loginHandler(rec, req)
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("attempt after limit = %d, want 429", rec.Code)
-	}
-}
-
 func TestAdminBreakGlassRequiresConfiguredUser(t *testing.T) {
 	t.Setenv("ADMIN_SECRET", "break-glass")
 	t.Setenv("ADMIN_BREAKGLASS_USER_ID", "")

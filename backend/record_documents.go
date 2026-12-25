@@ -67,7 +67,7 @@ func migrateRecordDocumentsSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS record_documents (
 			id SERIAL PRIMARY KEY,
 			record_kind TEXT NOT NULL,
@@ -80,7 +80,7 @@ func migrateRecordDocumentsSchema() {
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_record_documents_record ON record_documents (record_kind, record_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_record_documents_record ON record_documents (record_kind, record_id)`)
 }
 
 func normalizeRecordDocumentKind(kind string) string {

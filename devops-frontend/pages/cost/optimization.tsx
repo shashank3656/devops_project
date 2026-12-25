@@ -185,7 +185,7 @@ export default function CostOptimizationPage() {
                     <td>{costRiskLabel(row.risk)}{row.impact ? ` · ${row.impact}` : ''}</td>
                     <td>{costLifecycleLabel(row.lifecycle || row.status)}{row.waiting_for ? ` · ${row.waiting_for}` : ''}</td>
                     <td>
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(row)}>Review recommendation</button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(row)}>Review recommendation</button>
                     </td>
                   </tr>
                 ))}

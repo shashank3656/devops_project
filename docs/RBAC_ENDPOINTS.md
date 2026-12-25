@@ -19,6 +19,7 @@ Companion to [RBAC_MATRIX.md](./RBAC_MATRIX.md). Lists high-risk routes and the 
 | GET/PATCH | `/api/devops/notification-settings` | Ops notification routing |
 | GET/PATCH | `/api/devops/assistant` | Assistant off switch, limit, use and ratings |
 | POST | `/api/devops/retry-center/:id` | Retry failed delivery |
+| GET/POST/PATCH/DELETE | `/api/devops/outbound-webhooks`, `/:id`, `/:id/test` | Outgoing webhooks |
 | POST | `/api/devops/expiry-tracker/actions` | Credential expiry actions |
 | POST | `/api/devops/cloud/accounts` | Cloud account onboard (manager **and** member of target devops team) |
 | PATCH | `/api/devops/cloud/accounts/:id` | Disable, metadata, or trust rotation (same team manager) |
@@ -37,8 +38,8 @@ Group and project levels are saved by an admin at `GET/PUT /api/admin/teams/:id/
 | GET | `/api/devops/k8s-clusters` and the other Kubernetes reads | Read on that project. A list with no project returns only readable projects. |
 | POST | `/api/devops/k8s-connections` | Write on that project. |
 | POST | `/api/devops/k8s-connections/test` | Write on that project. |
-| POST | `/api/devops/k8s-workload-actions` | Write on that project. Env freeze → **409**. |
-| POST/GET | `/api/devops/k8s-terminal-launch`, `k8s-terminal-session`, `k8s-terminal-attach`, `k8s-terminal-command` | Write on that project. |
+| POST | `/api/devops/k8s-workload-actions` | Write on that project. Env freeze → **409**. Sends nothing: it answers with the `kubectl` command. |
+| POST/GET | `/api/devops/k8s-terminal-launch`, `k8s-terminal-session`, `k8s-terminal-attach`, `k8s-terminal-command` | Always **501**: there is no terminal. |
 
 ## Connectivity investigator (CLOUD-NET-01)
 

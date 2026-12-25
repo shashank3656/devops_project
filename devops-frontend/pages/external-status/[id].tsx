@@ -303,7 +303,7 @@ export default function ExternalStatusDetailPage() {
               </div>
             </section>
 
-            <div className="portal-tabs" role="tablist">
+            <div className="portal-tabs" role="group" aria-label="What to show">
               {([
                 ['overview', 'Overview'],
                 ['response', 'Response'],
@@ -311,7 +311,7 @@ export default function ExternalStatusDetailPage() {
                 ['dependencies', 'Dependencies'],
                 ['activity', 'Activity'],
               ] as const).map(([tabId, label]) => (
-                <button key={tabId} type="button" className={`btn btn-secondary${tab === tabId ? ' is-active' : ''}`} onClick={() => setTab(tabId)}>{label}</button>
+                <button key={tabId} type="button" aria-pressed={tab === tabId} className={`btn btn-secondary${tab === tabId ? ' is-active' : ''}`} onClick={() => setTab(tabId)}>{label}</button>
               ))}
             </div>
 

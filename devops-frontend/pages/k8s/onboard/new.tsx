@@ -29,7 +29,7 @@ import {
   saveK8sConnection,
   testK8sConnection,
 } from '../../../lib/k8sWorkspace';
-import { SegmentedControl } from '@infragate/ui';
+import { MoreDetails, SegmentedControl } from '@infragate/ui';
 
 function createEmptyForm(): K8sConnectionPayload {
   return {
@@ -213,7 +213,7 @@ export default function DevOpsK8sOnboardFormPage() {
       <DevOpsLayout>
         <K8sWorkspaceShell
           title="Onboard cluster"
-          subtitle="Register cluster access securely. Prefer cloud IAM or workload identity; never expose secrets in list APIs."
+          subtitle="Name the cluster, then say how OpsTrellis connects to it."
           queryState={{
             project_id: form.project_id ? String(form.project_id) : '',
             environment: form.environment,
@@ -240,25 +240,7 @@ export default function DevOpsK8sOnboardFormPage() {
             </div>
           ) : null}
 
-          <K8sClusterSetupGuide cloud={form.cloud} authMode={form.auth_mode} />
-
-          <p className="portal-note" style={{ marginTop: 12 }}>
-            Cloud inventory trust is separate from cluster API access. If this cluster runs in an onboarded{' '}
-            <Link href="/cloud-accounts">cloud account</Link>, complete that trust first, then register the EKS/AKS/GKE
-            endpoint here.
-          </p>
-
           <section className="portal-surface" style={{ marginTop: 16 }}>
-            <div className="portal-surface__header">
-              <div>
-                <span className="portal-surface__eyebrow">Cluster setup</span>
-                <h2 className="portal-surface__title">Register cluster access</h2>
-                <p className="portal-surface__subtitle">
-                  Pick cloud and connection type, then test reachability before saving to the connection inventory.
-                </p>
-              </div>
-            </div>
-
             {loading ? (
               <div className="portal-empty">
                 <p>Loading projects...</p>
@@ -266,13 +248,21 @@ export default function DevOpsK8sOnboardFormPage() {
             ) : (
               <form className="portal-stack" onSubmit={(e) => void handleSubmit(e)}>
                 <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
-                {writableProjects.length === 0 ? (
-                  <p className="onboard-unavailable">No project you can write to is available. Ask an administrator for project access before registering a cluster.</p>
-                ) : null}
                 <fieldset className="form-section">
                   <legend className="form-section__title">Cluster</legend>
                   <div className="portal-form-grid">
-                <div className="label portal-form-grid__span-2">
+                <label className="label">
+                  Cluster name<span className="form-req" aria-hidden="true"> *</span>
+                  <input
+                    className="input"
+                    value={form.cluster_name}
+                    onChange={(event) => setForm((current) => ({ ...current, cluster_name: event.target.value }))}
+                    placeholder="payments-eks-prod"
+                    required
+                  />
+                </label>
+
+                <div className="label">
                   <span>Cloud</span>
                   <SegmentedControl
                     label="Cloud"
@@ -323,16 +313,6 @@ export default function DevOpsK8sOnboardFormPage() {
                   ) : null}
                 </label>
 
-                <label className="label portal-form-grid__span-2">
-                  K8s cluster name<span className="form-req" aria-hidden="true"> *</span>
-                  <input
-                    className="input"
-                    value={form.cluster_name}
-                    onChange={(event) => setForm((current) => ({ ...current, cluster_name: event.target.value }))}
-                    placeholder="payments-eks-prod"
-                    required
-                  />
-                </label>
 
                 <label className="label portal-form-grid__span-2">
                   Cluster endpoint (HTTPS)<span className="form-req" aria-hidden="true"> *</span>
@@ -350,7 +330,10 @@ export default function DevOpsK8sOnboardFormPage() {
 
                 <fieldset className="form-section">
                   <legend className="form-section__title">Connection</legend>
-                  <p className="form-section__copy">The fields below change with the connection type. Test reachability before saving.</p>
+                  <p className="form-section__copy">
+                    This is separate from <Link href="/cloud-accounts">cloud account</Link> trust. Set that up first if the cluster runs in one.
+                  </p>
+                  <K8sClusterSetupGuide cloud={form.cloud} authMode={form.auth_mode} folded />
                   <div className="portal-form-grid">
                 <label className="label portal-form-grid__span-2">
                   Connection type<span className="form-req" aria-hidden="true"> *</span>
@@ -409,15 +392,6 @@ export default function DevOpsK8sOnboardFormPage() {
                         placeholder="unique-trust-id"
                       />
                     </label>
-                    <label className="label">
-                      Region
-                      <input
-                        className="input"
-                        value={trust.region}
-                        onChange={(event) => setTrust((t) => ({ ...t, region: event.target.value }))}
-                        placeholder="us-west-2"
-                      />
-                    </label>
                   </>
                 ) : null}
 
@@ -439,23 +413,6 @@ export default function DevOpsK8sOnboardFormPage() {
                         value={trust.subscription_id}
                         onChange={(event) => setTrust((t) => ({ ...t, subscription_id: event.target.value }))}
                         required
-                      />
-                    </label>
-                    <label className="label">
-                      Resource group
-                      <input
-                        className="input"
-                        value={trust.resource_group}
-                        onChange={(event) => setTrust((t) => ({ ...t, resource_group: event.target.value }))}
-                      />
-                    </label>
-                    <label className="label">
-                      Region
-                      <input
-                        className="input"
-                        value={trust.region}
-                        onChange={(event) => setTrust((t) => ({ ...t, region: event.target.value }))}
-                        placeholder="eastus"
                       />
                     </label>
                   </>
@@ -480,15 +437,6 @@ export default function DevOpsK8sOnboardFormPage() {
                         onChange={(event) => setTrust((t) => ({ ...t, service_account_email: event.target.value }))}
                         placeholder="k8s-access@my-project.iam.gserviceaccount.com"
                         required
-                      />
-                    </label>
-                    <label className="label">
-                      Region
-                      <input
-                        className="input"
-                        value={trust.region}
-                        onChange={(event) => setTrust((t) => ({ ...t, region: event.target.value }))}
-                        placeholder="us-central1"
                       />
                     </label>
                   </>
@@ -529,6 +477,31 @@ export default function DevOpsK8sOnboardFormPage() {
                   </div>
                 </fieldset>
 
+                {k8sAuthModeUsesTrustJson(form.auth_mode) ? (
+                  <MoreDetails note={form.auth_mode === 'aks_workload_identity' ? 'Resource group, region' : 'Region'} filled={Boolean(trust.region || trust.resource_group)}>
+                    <div className="portal-form-grid">
+                      {form.auth_mode === 'aks_workload_identity' ? (
+                        <label className="label">
+                          Resource group
+                          <input
+                            className="input"
+                            value={trust.resource_group}
+                            onChange={(event) => setTrust((t) => ({ ...t, resource_group: event.target.value }))}
+                          />
+                        </label>
+                      ) : null}
+                      <label className="label">
+                        Region
+                        <input
+                          className="input"
+                          value={trust.region}
+                          onChange={(event) => setTrust((t) => ({ ...t, region: event.target.value }))}
+                          placeholder={{ eks_iam: 'us-west-2', aks_workload_identity: 'eastus', gke_workload_identity: 'us-central1' }[form.auth_mode]}
+                        />
+                      </label>
+                    </div>
+                  </MoreDetails>
+                ) : null}
                 <div className="portal-form-actions">
                   <Link href={catalogHref} className="btn btn-secondary">
                     Cancel

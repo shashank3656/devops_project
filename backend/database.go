@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -409,7 +410,8 @@ type TeamMember struct {
 type OutboundWebhook struct {
 	ID        int       `json:"id"`
 	URL       string    `json:"url"`
-	Secret    string    `json:"-"`      // never returned in list
+	Secret    string    `json:"-"` // never returned in list
+	HasSecret bool      `json:"has_secret"`
 	Events    string    `json:"events"` // comma-separated: approved, pr_created, rejected, assigned
 	Enabled   bool      `json:"enabled"`
 	CreatedAt time.Time `json:"created_at"`
@@ -432,9 +434,55 @@ func GetOutboundWebhooks() ([]OutboundWebhook, error) {
 		if err := rows.Scan(&w.ID, &w.URL, &w.Secret, &w.Events, &w.Enabled, &w.CreatedAt, &w.UpdatedAt); err != nil {
 			return nil, err
 		}
+		w.HasSecret = w.Secret != ""
+		w.Secret = ""
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// getOutboundWebhook reads one webhook with its secret, ready to send. It returns nil when there is none.
+func getOutboundWebhook(id int) (*OutboundWebhook, error) {
+	if DB == nil {
+		return nil, errors.New("database not available")
+	}
+	var w OutboundWebhook
+	var stored string
+	err := queryRowContext(`SELECT id, url, COALESCE(secret,''), events, enabled, created_at, updated_at FROM outbound_webhooks WHERE id = $1`, id).
+		Scan(&w.ID, &w.URL, &stored, &w.Events, &w.Enabled, &w.CreatedAt, &w.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if w.Secret, err = openWebhookSecret(stored); err != nil {
+		return nil, fmt.Errorf("the saved secret could not be read. Save a new secret for this webhook: %w", err)
+	}
+	w.HasSecret = w.Secret != ""
+	return &w, nil
+}
+
+// findOutboundWebhook reads one webhook without its secret.
+func findOutboundWebhook(id int) (*OutboundWebhook, error) {
+	list, err := GetOutboundWebhooks()
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if list[i].ID == id {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
+}
+
+func savedWebhookFor(address string) int {
+	var id int
+	if err := queryRowContext(`SELECT id FROM outbound_webhooks WHERE url = $1 ORDER BY id LIMIT 1`, address).Scan(&id); err != nil {
+		return 0
+	}
+	return id
 }
 
 // GetEnabledOutboundWebhooksForEvent returns webhooks that are enabled and subscribe to the event
@@ -442,7 +490,7 @@ func GetEnabledOutboundWebhooksForEvent(event string) ([]OutboundWebhook, error)
 	if DB == nil {
 		return nil, nil
 	}
-	rows, err := DB.Query(`SELECT id, url, COALESCE(secret,''), events FROM outbound_webhooks WHERE enabled = TRUE`)
+	rows, err := DB.Query(`SELECT id, url, events FROM outbound_webhooks WHERE enabled = TRUE`)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +498,7 @@ func GetEnabledOutboundWebhooksForEvent(event string) ([]OutboundWebhook, error)
 	var out []OutboundWebhook
 	for rows.Next() {
 		var w OutboundWebhook
-		if err := rows.Scan(&w.ID, &w.URL, &w.Secret, &w.Events); err != nil {
+		if err := rows.Scan(&w.ID, &w.URL, &w.Events); err != nil {
 			return nil, err
 		}
 		for _, e := range strings.Split(w.Events, ",") {
@@ -468,15 +516,20 @@ func CreateOutboundWebhook(url, secret, events string) (*OutboundWebhook, error)
 	if events == "" {
 		events = "approved,pr_created,rejected"
 	}
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return nil, err
+	}
 	var w OutboundWebhook
-	err := DB.QueryRow(
+	err = DB.QueryRow(
 		`INSERT INTO outbound_webhooks (url, secret, events) VALUES ($1, $2, $3)
 		 RETURNING id, url, events, enabled, created_at, updated_at`,
-		strings.TrimSpace(url), strings.TrimSpace(secret), strings.TrimSpace(events),
+		strings.TrimSpace(url), sealed, strings.TrimSpace(events),
 	).Scan(&w.ID, &w.URL, &w.Events, &w.Enabled, &w.CreatedAt, &w.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
+	w.HasSecret = sealed != ""
 	return &w, nil
 }
 
@@ -489,9 +542,13 @@ func UpdateOutboundWebhook(id int, url, secret, events string, enabled bool) err
 		)
 		return err
 	}
-	_, err := DB.Exec(
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return err
+	}
+	_, err = DB.Exec(
 		`UPDATE outbound_webhooks SET url = $1, secret = $2, events = $3, enabled = $4, updated_at = CURRENT_TIMESTAMP WHERE id = $5`,
-		strings.TrimSpace(url), strings.TrimSpace(secret), strings.TrimSpace(events), enabled, id,
+		strings.TrimSpace(url), sealed, strings.TrimSpace(events), enabled, id,
 	)
 	return err
 }
@@ -839,15 +896,19 @@ func createTables() error {
 // SavePRRequest saves a PR request to the database (pr_url may be "" for pending_approval or draft)
 func SavePRRequest(req *PRRequest) error {
 	query := `
-		INSERT INTO pr_requests (project_id, team, env, cloud, service, client_name, application_id, priority, due_date, pr_url, branch, file_path, status, config, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		INSERT INTO pr_requests (project_id, team, env, cloud, service, client_name, application_id, priority, due_date, pr_url, branch, file_path, status, config, created_by, pr_repo_owner, pr_repo_name, pr_number)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		RETURNING id, created_at, updated_at
 	`
+	var owner, repo, number any
+	if o, r, n, ok := parseGitHubPRURL(req.PRURL); ok {
+		owner, repo, number = strings.ToLower(o), strings.ToLower(r), n
+	}
 	err := queryRowContext(
 		query,
 		req.ProjectID, req.Team, req.Env, req.Cloud, req.Service, req.ClientName,
 		req.ApplicationID, req.Priority, req.DueDate, req.PRURL, req.Branch, req.FilePath, req.Status,
-		req.Config, req.CreatedBy,
+		req.Config, req.CreatedBy, owner, repo, number,
 	).Scan(&req.ID, &req.CreatedAt, &req.UpdatedAt)
 
 	if err != nil {
@@ -1039,45 +1100,6 @@ func hydrateRequestBundleMetadataBatch(requests []PRRequest) []PRRequest {
 	return requests
 }
 
-// UpdatePRRequestStatus sets status and updated_at for a request
-func UpdatePRRequestStatus(id int, status string) error {
-	_, err := execContext(
-		"UPDATE pr_requests SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-		status, id,
-	)
-	if err == nil {
-		invalidateCacheNamespaces(cacheNamespaceAdmin, cacheNamespaceTeam, cacheNamespaceOnboard)
-		refreshRequestSummaryViewAsync()
-	}
-	return err
-}
-
-// UpdatePRRequestReject sets status to rejected and optional reject_reason
-func UpdatePRRequestReject(id int, reason string) error {
-	_, err := execContext(
-		"UPDATE pr_requests SET status = 'rejected', reject_reason = COALESCE(NULLIF(TRIM($1),''), reject_reason), updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-		reason, id,
-	)
-	if err == nil {
-		invalidateCacheNamespaces(cacheNamespaceAdmin, cacheNamespaceTeam, cacheNamespaceOnboard)
-		refreshRequestSummaryViewAsync()
-	}
-	return err
-}
-
-// UpdatePRRequestWithPR sets pr_url and status to in_progress after PR is created
-func UpdatePRRequestWithPR(id int, prURL string) error {
-	_, err := execContext(
-		"UPDATE pr_requests SET pr_url = $1, status = 'in_progress', updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-		prURL, id,
-	)
-	if err == nil {
-		invalidateCacheNamespaces(cacheNamespaceAdmin, cacheNamespaceTeam, cacheNamespaceOnboard)
-		refreshRequestSummaryViewAsync()
-	}
-	return err
-}
-
 // UpdatePRRequestAssignedTo sets assigned_to for a request (used after PR creation)
 func UpdatePRRequestAssignedTo(requestID, userID int) error {
 	_, err := execContext(
@@ -1138,39 +1160,6 @@ func AppendGitHubLog(eventType, message, details string) {
 		"INSERT INTO github_logs (event_type, message, details) VALUES ($1, $2, $3)",
 		eventType, message, details,
 	)
-}
-
-// GitHubLogEntry is a single GitHub activity log row
-type GitHubLogEntry struct {
-	ID        int       `json:"id"`
-	EventType string    `json:"event_type"`
-	Message   string    `json:"message"`
-	Details   string    `json:"details"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-// GetGitHubLogs returns recent GitHub log entries, newest first
-func GetGitHubLogs(limit int) ([]GitHubLogEntry, error) {
-	if limit <= 0 {
-		limit = 50
-	}
-	rows, err := DB.Query(
-		"SELECT id, event_type, message, COALESCE(details,''), created_at FROM github_logs ORDER BY created_at DESC LIMIT $1",
-		limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []GitHubLogEntry
-	for rows.Next() {
-		var e GitHubLogEntry
-		if err := rows.Scan(&e.ID, &e.EventType, &e.Message, &e.Details, &e.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, nil
 }
 
 // UserNotification is a single in-app notification row
@@ -2599,41 +2588,6 @@ func GetUserByVerificationToken(token string) (int, error) {
 	return userID, nil
 }
 
-// GetUserIDByIDAndOTP returns user ID if user exists and OTP matches and is not expired (for 2FA)
-func GetUserIDByIDAndOTP(userID int, otp string) (int, error) {
-	if userID <= 0 || otp == "" {
-		return 0, nil
-	}
-	var id int
-	err := DB.QueryRow(
-		"SELECT id FROM users WHERE id = $1 AND verification_token = $2 AND verification_token_expires_at > NOW()",
-		userID, otp,
-	).Scan(&id)
-	if err == sql.ErrNoRows {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return id, nil
-}
-
-// GetUserIDByEmailAndOTP returns user ID if email and OTP match and are not expired
-func GetUserIDByEmailAndOTP(email, otp string) (int, error) {
-	var userID int
-	err := DB.QueryRow(
-		"SELECT id FROM users WHERE email = $1 AND verification_token = $2 AND verification_token_expires_at > NOW()",
-		email, otp,
-	).Scan(&userID)
-	if err == sql.ErrNoRows {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return userID, nil
-}
-
 // SetUserVerified sets verified=true and clears verification token for user ID
 func SetUserVerified(userID int) error {
 	_, err := DB.Exec(
@@ -2652,7 +2606,7 @@ func UpdateUserTotpEnabled(userID int, enabled bool) error {
 // SetUserVerificationToken sets verification token and expiry for user ID
 func SetUserVerificationToken(userID int, token string, expiresAt time.Time) error {
 	_, err := DB.Exec(
-		"UPDATE users SET verification_token = $1, verification_token_expires_at = $2 WHERE id = $3",
+		"UPDATE users SET verification_token = $1, verification_token_expires_at = $2, verification_tries = 0 WHERE id = $3",
 		token, expiresAt, userID,
 	)
 	return err
@@ -2961,12 +2915,6 @@ func GetAtRiskRequestsForSLABreach(limit int) ([]PRRequest, error) {
 	return reqs, rows.Err()
 }
 
-// UpdateSLABreachNotified sets sla_breach_notified_at for a request (after sending SLA breach alert)
-func UpdateSLABreachNotified(requestID int) error {
-	_, err := DB.Exec("UPDATE pr_requests SET sla_breach_notified_at = NOW() WHERE id = $1", requestID)
-	return err
-}
-
 // GetPendingApprovalCount returns the number of requests pending any approval (user manager, devops, or legacy pending_approval)
 func GetPendingApprovalCount() (int, error) {
 	var count int
@@ -3002,14 +2950,44 @@ type AuditLogEntry struct {
 
 // AppendAuditLog records an admin action (no-op if DB is nil)
 func AppendAuditLog(adminUserID *int, action, resourceType, resourceID, details string) {
-	if DB == nil {
-		return
+	if err := saveAuditLog(adminUserID, action, resourceType, resourceID, details); err != nil {
+		log.Printf("[Audit] NOT SAVED: action=%s %s=%s: %v", action, resourceType, resourceID, err)
 	}
-	_, _ = DB.Exec(
+}
+
+func saveAuditLog(adminUserID *int, action, resourceType, resourceID, details string) error {
+	if DB == nil {
+		return nil
+	}
+	if _, err := DB.Exec(
 		"INSERT INTO admin_audit_log (admin_user_id, action, resource_type, resource_id, details) VALUES ($1, $2, $3, $4, $5)",
 		adminUserID, action, resourceType, resourceID, details,
-	)
+	); err != nil {
+		return err
+	}
 	mirrorAdminAuditToOperatorLog(adminUserID, action, resourceType, resourceID, details)
+	return nil
+}
+
+// auditActor is empty for break-glass access, which has no user.
+func auditActor(userID int) *int {
+	if userID <= 0 {
+		return nil
+	}
+	return &userID
+}
+
+// recordedAccessChange writes the audit entry before it changes who can do what. Without an entry there is no change.
+// A change that fails after its entry gets a second entry that says so.
+func recordedAccessChange(actor *int, action, resourceType, resourceID, details string, change func() error) error {
+	if err := saveAuditLog(actor, action, resourceType, resourceID, details); err != nil {
+		return fmt.Errorf("the audit log could not be written, so nothing was changed: %w", err)
+	}
+	err := change()
+	if err != nil {
+		AppendAuditLog(actor, action+"_failed", resourceType, resourceID, details)
+	}
+	return err
 }
 
 // GetAuditLogs returns recent audit log entries with optional filters (action, date range from/to YYYY-MM-DD)
@@ -3367,7 +3345,9 @@ func CreateAPIKey(userID int, name, scopes string) (rawKey string, rec *APIKeyRe
 	if scopes == "" {
 		scopes = "request:create,history:read"
 	}
-	scopes = strings.TrimSpace(strings.ReplaceAll(scopes, " ", ""))
+	if scopes, err = normalizeAPIKeyScopes(scopes); err != nil {
+		return "", nil, err
+	}
 	bytes := make([]byte, 32)
 	if _, err := rand.Read(bytes); err != nil {
 		return "", nil, err

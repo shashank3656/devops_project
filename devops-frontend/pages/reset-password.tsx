@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
 
-const MIN_PASSWORD = 6;
+const MIN_PASSWORD = 12;
 
 function BrandPanel() {
   return (

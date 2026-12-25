@@ -4,7 +4,7 @@ func migrateExternalStatusSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_providers (
 			id SERIAL PRIMARY KEY,
 			space_key VARCHAR(120) NOT NULL DEFAULT 'default',
@@ -25,8 +25,8 @@ func migrateExternalStatusSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_providers_space ON external_status_providers(space_key)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_providers_space ON external_status_providers(space_key)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_subscriptions (
 			id SERIAL PRIMARY KEY,
 			provider_id INTEGER NOT NULL REFERENCES external_status_providers(id) ON DELETE CASCADE,
@@ -44,9 +44,9 @@ func migrateExternalStatusSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_subscriptions_provider ON external_status_subscriptions(provider_id)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_subscriptions_project ON external_status_subscriptions(project_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_subscriptions_provider ON external_status_subscriptions(provider_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_subscriptions_project ON external_status_subscriptions(project_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_dependencies (
 			id SERIAL PRIMARY KEY,
 			subscription_id INTEGER NOT NULL REFERENCES external_status_subscriptions(id) ON DELETE CASCADE,
@@ -56,8 +56,8 @@ func migrateExternalStatusSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_dependencies_sub ON external_status_dependencies(subscription_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_dependencies_sub ON external_status_dependencies(subscription_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_incidents (
 			id SERIAL PRIMARY KEY,
 			provider_id INTEGER NOT NULL REFERENCES external_status_providers(id) ON DELETE CASCADE,
@@ -79,9 +79,9 @@ func migrateExternalStatusSchema() {
 			UNIQUE(provider_id, external_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_incidents_provider ON external_status_incidents(provider_id)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_incidents_status ON external_status_incidents(status)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_incidents_provider ON external_status_incidents(provider_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_incidents_status ON external_status_incidents(status)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_incident_updates (
 			id SERIAL PRIMARY KEY,
 			incident_id INTEGER NOT NULL REFERENCES external_status_incidents(id) ON DELETE CASCADE,
@@ -93,8 +93,8 @@ func migrateExternalStatusSchema() {
 			UNIQUE(incident_id, external_update_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_incident_updates_incident ON external_status_incident_updates(incident_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_incident_updates_incident ON external_status_incident_updates(incident_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_matches (
 			id SERIAL PRIMARY KEY,
 			incident_id INTEGER NOT NULL REFERENCES external_status_incidents(id) ON DELETE CASCADE,
@@ -107,8 +107,8 @@ func migrateExternalStatusSchema() {
 			UNIQUE(incident_id, subscription_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_matches_sub ON external_status_matches(subscription_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_matches_sub ON external_status_matches(subscription_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_notifications (
 			id SERIAL PRIMARY KEY,
 			space_key VARCHAR(120) NOT NULL DEFAULT 'default',
@@ -125,8 +125,8 @@ func migrateExternalStatusSchema() {
 			UNIQUE(dedupe_key)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_external_status_notifications_incident ON external_status_notifications(incident_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_external_status_notifications_incident ON external_status_notifications(incident_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS external_status_collection_jobs (
 			id SERIAL PRIMARY KEY,
 			provider_id INTEGER REFERENCES external_status_providers(id) ON DELETE CASCADE,

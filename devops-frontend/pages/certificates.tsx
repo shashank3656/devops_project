@@ -1,9 +1,11 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { Counts, EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { downloadCSV } from '../lib/csv';
+import { statTileValue } from '../lib/statDisplay';
 import { formatExpiryOn, publishedDomainExpiry } from '../lib/expiryDisplay';
 
 const TOKEN_KEY = 'devops_token';
@@ -228,22 +230,23 @@ export default function CertificatesPage() {
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRefresh((value) => value + 1)}>Retry</button>
           </div>
         ) : null}
-        <section className="portal-surface">
-          <div className="portal-pill-row">
-            <span className="portal-pill">Expired or invalid {summary.expired_invalid}</span>
-            <span className="portal-pill">Due within policy {summary.due}</span>
-            <span className="portal-pill">Unassigned {summary.unassigned}</span>
-            <span className="portal-pill">Unknown or stale {summary.unknown_stale}</span>
-            <span className="portal-pill">Certificates {summary.certificates}</span>
-            <span className="portal-pill">Domains {summary.domains}</span>
-          </div>
-        </section>
-        <div className="portal-tabs" role="tablist">
-          <button type="button" className={`btn btn-sm ${tab === 'certificate' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('certificate')}>Certificates</button>
-          <button type="button" className={`btn btn-sm ${tab === 'domain' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('domain')}>Domains</button>
-          <button type="button" className={`btn btn-sm ${tab === 'renewal' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('renewal')}>Renewal queue</button>
-          <button type="button" className={`btn btn-sm ${tab === 'history' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('history')}>Check history</button>
-          <button type="button" className={`btn btn-sm ${tab === 'collectors' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('collectors')}>Private collectors</button>
+        <Counts
+          label="Certificate and domain counts"
+          items={[
+            { label: 'Expired or invalid', value: statTileValue(loading, summary.expired_invalid), act: true },
+            { label: 'Due within policy', value: statTileValue(loading, summary.due), act: true },
+            { label: 'Unassigned', value: statTileValue(loading, summary.unassigned) },
+            { label: 'Unknown or stale', value: statTileValue(loading, summary.unknown_stale) },
+            { label: 'Certificates', value: statTileValue(loading, summary.certificates) },
+            { label: 'Domains', value: statTileValue(loading, summary.domains) },
+          ]}
+        />
+        <div className="portal-tabs" role="group" aria-label="What to show">
+          <button type="button" aria-pressed={tab === 'certificate'} className="btn btn-sm btn-secondary" onClick={() => setTab('certificate')}>Certificates</button>
+          <button type="button" aria-pressed={tab === 'domain'} className="btn btn-sm btn-secondary" onClick={() => setTab('domain')}>Domains</button>
+          <button type="button" aria-pressed={tab === 'renewal'} className="btn btn-sm btn-secondary" onClick={() => setTab('renewal')}>Renewal queue</button>
+          <button type="button" aria-pressed={tab === 'history'} className="btn btn-sm btn-secondary" onClick={() => setTab('history')}>Check history</button>
+          <button type="button" aria-pressed={tab === 'collectors'} className="btn btn-sm btn-secondary" onClick={() => setTab('collectors')}>Private collectors</button>
         </div>
         <section className="portal-surface portal-surface--table">
           {tab === 'history' ? (
@@ -264,7 +267,13 @@ export default function CertificatesPage() {
                   );
                 })}
               </ul>
-            ) : <div className="empty-state">No observations yet. Coverage stays Unknown until a check stores evidence.</div>
+            ) : (
+              <EmptyState
+                title="No checks recorded yet"
+                body="Coverage stays Unknown until a check stores evidence. Open an asset to run its first check."
+                action={<button type="button" className="btn btn-secondary btn-sm" onClick={() => setTab('certificate')}>Show certificates</button>}
+              />
+            )
           ) : null}
           {tab === 'collectors' ? (
             <>
@@ -277,7 +286,7 @@ export default function CertificatesPage() {
               <label className="label">Collector name
                 <input className="input" value={collectorName} onChange={(event) => setCollectorName(event.target.value)} placeholder="payments-private-collector" />
               </label>
-              <button type="button" className="btn btn-primary" disabled={savingCollector || !collectorName.trim()} onClick={() => void createCollector()}>
+              <button type="button" className="btn btn-secondary" disabled={savingCollector || !collectorName.trim()} onClick={() => void createCollector()}>
                 {savingCollector ? 'Creating…' : 'Create private collector'}
               </button>
               <p className="access-hint">The collector posts TLS observations from inside the network. Hosted checks never reach private ranges. Private keys are not accepted. POST /api/expiry/collector/observations with the bearer token.</p>
@@ -289,15 +298,18 @@ export default function CertificatesPage() {
                     </li>
                   ))}
                 </ul>
-              ) : <div className="empty-state">No private collectors yet. Internal names stay Unknown until a collector posts evidence.</div>}
+              ) : <div className="empty-state">No private collectors yet. Enter a name above to create the first one. Internal names stay Unknown until a collector posts evidence.</div>}
             </>
           ) : null}
           {tab !== 'history' && tab !== 'collectors' && loading ? <div className="empty-state">Loading registered endpoints and domains…</div> : null}
           {tab !== 'history' && tab !== 'collectors' && !loading && !rows.length ? (
-            <div className="empty-state">
-              <p>No matching assets. Register an authorized public endpoint or domain. Hosted checks never collect private keys. Empty coverage stays Unknown.</p>
-              <Link href="/certificates/new" className="btn btn-primary btn-sm">Register asset</Link>
-            </div>
+            <EmptyState
+              title={tab === 'renewal' ? 'Nothing is in the renewal queue' : tab === 'domain' ? 'No domains registered yet' : 'No certificates registered yet'}
+              body={tab === 'renewal'
+                ? 'Only registered assets can appear here. An asset that is not registered stays Unknown.'
+                : 'Register a public endpoint or domain you are allowed to check. Checks never collect private keys. Until then, coverage stays Unknown.'}
+              action={<Link href="/certificates/new" className="btn btn-secondary btn-sm">Register asset</Link>}
+            />
           ) : null}
           {tab !== 'history' && tab !== 'collectors' && !loading && rows.length ? (
             <div className="table-wrap">

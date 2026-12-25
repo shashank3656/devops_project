@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Popover } from './FilterBar';
+import { Button } from './parts';
+import { useNewLook } from './useNewLook';
 
 export interface ColumnChooserOption {
   id: string;
@@ -19,6 +22,9 @@ export default function ColumnChooser({
   label?: string;
 }) {
   const [hiddenColumns, setHiddenColumns] = useState<string[]>(hidden || []);
+  const newLook = useNewLook();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (hidden) {
@@ -46,7 +52,7 @@ export default function ColumnChooser({
     });
   };
 
-  return (
+  const boxes = (
     <fieldset className="ig-column-chooser">
       <legend className="ig-sr-only">{label}</legend>
       {options.map((option) => (
@@ -60,5 +66,18 @@ export default function ColumnChooser({
         </label>
       ))}
     </fieldset>
+  );
+  if (!newLook) return boxes;
+  return (
+    <div className="look-columns">
+      <Button ref={button} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label}
+      </Button>
+      {open ? (
+        <Popover label={label} onClose={() => { setOpen(false); button.current?.focus(); }}>
+          {boxes}
+        </Popover>
+      ) : null}
+    </div>
   );
 }

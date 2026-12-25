@@ -34,7 +34,7 @@ func migrateIncidentImprovementSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS incident_improvement_actions (
 			id SERIAL PRIMARY KEY,
 			incident_id INTEGER NOT NULL REFERENCES request_incidents(id) ON DELETE CASCADE,
@@ -50,8 +50,8 @@ func migrateIncidentImprovementSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_incident_improvement_actions_incident ON incident_improvement_actions(incident_id)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_incident_improvement_actions_owner ON incident_improvement_actions(owner_user_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_incident_improvement_actions_incident ON incident_improvement_actions(incident_id)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_incident_improvement_actions_owner ON incident_improvement_actions(owner_user_id)`)
 }
 
 func normalizeImprovementStatus(value string) string {

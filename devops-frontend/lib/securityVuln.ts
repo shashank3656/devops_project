@@ -3,23 +3,42 @@ import { navigateTo } from './navigate';
 
 export type VulnTab = 'services' | 'advisories' | 'findings' | 'remediation' | 'campaigns' | 'history' | 'sources' | 'configuration' | 'comparisons' | 'new-deps';
 
-export const VULN_TABS: { id: VulnTab; label: string }[] = [
-  { id: 'services', label: 'Services' },
-  { id: 'advisories', label: 'Advisories' },
-  { id: 'findings', label: 'Findings' },
-  { id: 'remediation', label: 'Remediation' },
-  { id: 'campaigns', label: 'Campaigns' },
-  { id: 'history', label: 'History' },
-  { id: 'comparisons', label: 'PR diffs' },
-  { id: 'new-deps', label: 'New deps' },
-  { id: 'sources', label: 'Sources' },
-  { id: 'configuration', label: 'Config' },
+/** The page opens on what to patch. Every view keeps its own address, and views about one job share a tab. */
+export const VULN_GROUPS: { label: string; views: { id: VulnTab; label: string }[] }[] = [
+  { label: 'To patch', views: [{ id: 'findings', label: 'To patch' }] },
+  { label: 'Services', views: [{ id: 'services', label: 'Services' }] },
+  { label: 'Fixes', views: [{ id: 'remediation', label: 'Upgrade plans' }, { id: 'campaigns', label: 'By advisory' }] },
+  { label: 'Scans', views: [{ id: 'history', label: 'Scan history' }, { id: 'comparisons', label: 'Pull requests' }, { id: 'new-deps', label: 'New packages' }] },
+  { label: 'Advisories', views: [{ id: 'advisories', label: 'Advisories' }] },
+  { label: 'Setup', views: [{ id: 'configuration', label: 'Repositories' }, { id: 'sources', label: 'Feeds and agents' }] },
 ];
 
 export function vulnTab(value: string | string[] | undefined): VulnTab {
   const text = Array.isArray(value) ? value[0] : value;
-  const allowed: VulnTab[] = ['services', 'advisories', 'findings', 'remediation', 'campaigns', 'history', 'sources', 'configuration', 'comparisons', 'new-deps'];
-  return allowed.includes(text as VulnTab) ? (text as VulnTab) : 'services';
+  return VULN_GROUPS.flatMap((group) => group.views).find((view) => view.id === text)?.id || 'findings';
+}
+
+type PatchOrder = { kev?: boolean; overdue?: boolean; priority?: string; severity?: string; patch_state?: string; first_fixed_version?: string; due_at?: string; lifecycle?: string };
+
+const rank = (order: string[], value?: string) => {
+  const place = order.indexOf((value || '').toLowerCase());
+  return place < 0 ? order.length : place;
+};
+
+/** Which finding to patch first: used by attackers, overdue, urgent, severe, fixable, then the nearest date. Closed ones go last. */
+export function patchFirst(left: PatchOrder, right: PatchOrder): number {
+  const places = (item: PatchOrder) => [
+    findingIsClosed(item.lifecycle) ? 1 : 0,
+    item.kev ? 0 : 1,
+    item.overdue ? 0 : 1,
+    rank(['emergency', 'urgent', 'high'], item.priority),
+    rank(['critical', 'high', 'medium', 'low'], item.severity),
+    item.patch_state === 'fix_available' || item.first_fixed_version ? 0 : 1,
+    item.due_at ? Date.parse(item.due_at) || Infinity : Infinity,
+  ];
+  const [one, two] = [places(left), places(right)];
+  const at = one.findIndex((value, index) => value !== two[index]);
+  return at < 0 ? 0 : one[at] < two[at] ? -1 : 1;
 }
 
 export function queryText(value: string | string[] | undefined): string {

@@ -260,7 +260,7 @@ func lightweightChangeRollbackPlan(incidentID int, change changeRequestRecord) *
 		Allowed:      true,
 	}
 	if isHighControlEnvironment(change.Environment) {
-		if reason := activeFreezeReason(); reason != "" && !emergencyBypassesFreeze(change.Service, change.Environment) {
+		if reason := releaseHeldReason(change.ProjectID, change.Environment, change.Service); reason != "" {
 			plan.Allowed = false
 			plan.FreezeReason = reason
 			plan.BlockReason = "production freeze is active: " + reason

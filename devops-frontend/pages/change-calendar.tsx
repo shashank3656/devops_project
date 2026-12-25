@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 
@@ -92,7 +93,13 @@ export default function ChangeCalendarPage() {
         </section>
         <section className="portal-surface">
           {loading ? <div className="empty-state">Loading calendar...</div> : null}
-          {!loading && !payload?.items?.length ? <div className="empty-state">No CAB windows in the next three weeks.</div> : null}
+          {!loading && !error && !payload?.items?.length ? (
+            <EmptyState
+              title="Nothing is planned for the next three weeks"
+              body="Maintenance windows and normal production changes that wait for approval appear here."
+              action={<Link href="/changes/new" className="btn btn-primary">Create a change</Link>}
+            />
+          ) : null}
           {payload?.items?.length ? (
             <table className="templates-table">
               <thead>

@@ -1,33 +1,4 @@
-import { useRouter } from 'next/router';
-import { useEffect, useRef } from 'react';
-import { queryString, readWorkspaceScope, useWorkspaceScope, workspaceScopeBlock, workspaceScopeChoice, writeWorkspaceScope } from '@infragate/ui';
 import { navigateTo } from '../lib/navigate';
-
-export function useDeskScope() {
-  const router = useRouter();
-  const { scope } = useWorkspaceScope();
-  const seeded = useRef('');
-  const projectId = queryString(router.query, 'project_id');
-  const environment = queryString(router.query, 'environment');
-
-  useEffect(() => {
-    if (!router.isReady) return;
-    const key = `${projectId}\n${environment}`;
-    if (seeded.current === key) return;
-    seeded.current = key;
-    if (workspaceScopeBlock(projectId, environment)) return;
-    const current = readWorkspaceScope();
-    if (current.projectId !== projectId || current.environment !== environment) {
-      writeWorkspaceScope({ projectId, environment });
-    }
-    const query = { ...router.query };
-    delete query.project_id;
-    delete query.environment;
-    void router.replace({ pathname: router.pathname, query }, undefined, { shallow: true });
-  }, [environment, projectId, router]);
-
-  return workspaceScopeChoice(projectId, environment, scope.projectId, scope.environment);
-}
 
 export function actorId(): number {
   if (typeof window === 'undefined') return 0;

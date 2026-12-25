@@ -1,5 +1,6 @@
 import Head from 'next/head';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { sessionAuthHeaders } from '../lib/portalAccess';
@@ -106,10 +107,11 @@ export default function MyTeamsPage() {
           {notice ? <p className="work-empty">{notice}</p> : null}
           {loading ? <p className="work-empty">Loading teams…</p> : null}
           {!loading && teams.length === 0 ? (
-            <section className="ops-caught">
-              <h2>You do not lead a team.</h2>
-              <p>When you are a manager of a group, its members show up here.</p>
-            </section>
+            <EmptyState
+              title="You do not lead a team"
+              body="When you are a manager of a group, its members appear here."
+              blockedHint="To lead a group, ask an admin to give you the manager role in it."
+            />
           ) : null}
           {teams.map((team) => (
             <section key={team.id} className="portal-surface">
@@ -119,7 +121,7 @@ export default function MyTeamsPage() {
                   <h2 className="portal-surface__title">{team.name}</h2>
                 </div>
               </div>
-              {(members[team.id] || []).length === 0 ? <p className="work-empty">No members yet.</p> : (
+              {(members[team.id] || []).length === 0 ? <p className="work-empty">No members yet. Select Add a person to add the first one.</p> : (
                 <ul className="work-list">
                   {(members[team.id] || []).map((member) => (
                     <li key={member.id}>

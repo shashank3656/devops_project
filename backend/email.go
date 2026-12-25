@@ -191,87 +191,80 @@ func SendEmail(to, subject, body string) error {
 		log.Printf("[Email] No SMTP auth (SMTP_USER or SMTP_PASSWORD empty)")
 	}
 
-	if useTLS {
-		tlsConfig := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
-		dialer := &net.Dialer{Timeout: smtpDialTimeout}
+	tlsConfig := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	dialer := &net.Dialer{Timeout: smtpDialTimeout}
 
-		var conn net.Conn
-		// 465 is implicit TLS (SMTPS). Every other port (587, 25, 2525) starts in
-		// plaintext and must be upgraded with STARTTLS before AUTH.
-		if port == 465 {
-			conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsConfig)
-		} else {
-			conn, err = dialer.Dial("tcp", addr)
-		}
-		if err != nil {
-			log.Printf("[Email] Dial failed to %s: %v", addr, err)
-			return fmt.Errorf("smtp dial: %w", err)
-		}
-		_ = conn.SetDeadline(time.Now().Add(smtpSessionTimeout))
-		defer func() { _ = conn.Close() }()
+	var conn net.Conn
+	// 465 is implicit TLS (SMTPS). Every other port (587, 25, 2525) starts in
+	// plaintext and must be upgraded with STARTTLS before AUTH.
+	if useTLS && port == 465 {
+		conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsConfig)
+	} else {
+		conn, err = dialer.Dial("tcp", addr)
+	}
+	if err != nil {
+		log.Printf("[Email] Dial failed to %s: %v", addr, err)
+		return fmt.Errorf("smtp dial: %w", err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(smtpSessionTimeout))
+	defer func() { _ = conn.Close() }()
 
-		client, err := smtp.NewClient(conn, host)
-		if err != nil {
-			log.Printf("[Email] SMTP NewClient failed: %v", err)
-			return fmt.Errorf("smtp client: %w", err)
-		}
-		defer func() { _ = client.Close() }()
+	client, err := smtp.NewClient(conn, host)
+	if err != nil {
+		log.Printf("[Email] SMTP NewClient failed: %v", err)
+		return fmt.Errorf("smtp client: %w", err)
+	}
+	defer func() { _ = client.Close() }()
 
-		if port != 465 {
-			if ok, _ := client.Extension("STARTTLS"); !ok {
-				log.Printf("[Email] %s does not advertise STARTTLS", addr)
-				return fmt.Errorf("smtp: server %s does not support STARTTLS", addr)
-			}
+	if !useTLS || port != 465 {
+		ok, _ := client.Extension("STARTTLS")
+		if !ok && useTLS {
+			log.Printf("[Email] %s does not advertise STARTTLS", addr)
+			return fmt.Errorf("smtp: server %s does not support STARTTLS", addr)
+		}
+		if ok {
 			if err := client.StartTLS(tlsConfig); err != nil {
 				log.Printf("[Email] STARTTLS failed on %s: %v", addr, err)
 				return fmt.Errorf("smtp starttls: %w", err)
 			}
 		}
-		log.Printf("[Email] TLS connection established (port %d)", port)
-
-		if auth != nil {
-			if err := client.Auth(auth); err != nil {
-				log.Printf("[Email] SMTP Auth failed: %v", err)
-				return fmt.Errorf("smtp auth: %w", err)
-			}
-			log.Printf("[Email] SMTP Auth succeeded")
-		}
-		if err := client.Mail(from); err != nil {
-			log.Printf("[Email] SMTP Mail(from) failed: %v", err)
-			return fmt.Errorf("smtp mail: %w", err)
-		}
-		if err := client.Rcpt(to); err != nil {
-			log.Printf("[Email] SMTP Rcpt(to=%s) failed: %v", to, err)
-			return fmt.Errorf("smtp rcpt: %w", err)
-		}
-		w, err := client.Data()
-		if err != nil {
-			log.Printf("[Email] SMTP Data failed: %v", err)
-			return fmt.Errorf("smtp data: %w", err)
-		}
-		err = writeEmailPayload(w, msg)
-		if err != nil {
-			log.Printf("[Email] SMTP Write failed: %v", err)
-			return fmt.Errorf("smtp write: %w", err)
-		}
-		err = w.Close()
-		if err != nil {
-			log.Printf("[Email] SMTP Data Close failed: %v", err)
-			return fmt.Errorf("smtp close: %w", err)
-		}
-		if err := client.Quit(); err != nil {
-			log.Printf("[Email] SMTP Quit warning: %v", err)
-		}
-		log.Printf("[Email] Sent successfully to %s", to)
-		return nil
 	}
+	log.Printf("[Email] Connected (port %d)", port)
 
-	err = smtp.SendMail(addr, auth, from, []string{to}, msg)
+	if auth != nil {
+		if err := client.Auth(auth); err != nil {
+			log.Printf("[Email] SMTP Auth failed: %v", err)
+			return fmt.Errorf("smtp auth: %w", err)
+		}
+		log.Printf("[Email] SMTP Auth succeeded")
+	}
+	if err := client.Mail(from); err != nil {
+		log.Printf("[Email] SMTP Mail(from) failed: %v", err)
+		return fmt.Errorf("smtp mail: %w", err)
+	}
+	if err := client.Rcpt(to); err != nil {
+		log.Printf("[Email] SMTP Rcpt(to=%s) failed: %v", to, err)
+		return fmt.Errorf("smtp rcpt: %w", err)
+	}
+	w, err := client.Data()
 	if err != nil {
-		log.Printf("[Email] SendMail failed: %v", err)
-		return err
+		log.Printf("[Email] SMTP Data failed: %v", err)
+		return fmt.Errorf("smtp data: %w", err)
 	}
-	log.Printf("[Email] Sent successfully to %s (SendMail)", to)
+	err = writeEmailPayload(w, msg)
+	if err != nil {
+		log.Printf("[Email] SMTP Write failed: %v", err)
+		return fmt.Errorf("smtp write: %w", err)
+	}
+	err = w.Close()
+	if err != nil {
+		log.Printf("[Email] SMTP Data Close failed: %v", err)
+		return fmt.Errorf("smtp close: %w", err)
+	}
+	if err := client.Quit(); err != nil {
+		log.Printf("[Email] SMTP Quit warning: %v", err)
+	}
+	log.Printf("[Email] Sent successfully to %s", to)
 	return nil
 }
 

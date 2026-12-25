@@ -87,8 +87,16 @@ func persistMonitoringWebhookReceipt(source, bodySHA string) error {
 	return err
 }
 
-func incomingAlertTime(event parsedAlertEvent) time.Time {
-	return event.StartsAt
+// incomingAlertTime is when this event happened. A recovery carries the time the alert started as
+// well, which must not be taken for the time it ended.
+func incomingAlertTime(event parsedAlertEvent, firing bool) time.Time {
+	if firing {
+		return event.StartsAt
+	}
+	if event.EndsAt.After(event.StartsAt) {
+		return event.EndsAt
+	}
+	return time.Time{} // the time it was received is used
 }
 
 func lastAlertEpisode(serviceID int, fingerprint string) (status string, seq int, lastAt time.Time, incidentID int) {
@@ -122,8 +130,9 @@ func recordMonitorAlertEpisode(serviceID int, environment, fingerprint, status, 
 		return 0
 	}
 	if at.IsZero() {
-		at = time.Now().UTC()
+		at = time.Now()
 	}
+	at = at.UTC() // the column keeps no time zone
 	if sequence <= 0 {
 		sequence = 1
 	}
@@ -214,7 +223,7 @@ func correlateMonitorAlert(event parsedAlertEvent, incident *requestIncident) {
 		incidentID = incident.ID
 	}
 	lastStatus, lastSeq, lastAt, lastIncident := lastAlertEpisode(item.ID, fingerprint)
-	incomingAt := incomingAlertTime(event)
+	incomingAt := incomingAlertTime(event, firing)
 	if ignoreStaleAlert(lastAt, incomingAt) {
 		return
 	}

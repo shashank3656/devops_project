@@ -408,7 +408,7 @@ func migratePodFailureSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS pod_failures (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -427,7 +427,7 @@ func migratePodFailureSchema() {
 			UNIQUE (project_id, namespace, pod_uid)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS pod_failure_events (
 			id SERIAL PRIMARY KEY,
 			failure_id INTEGER NOT NULL,
@@ -437,7 +437,7 @@ func migratePodFailureSchema() {
 			UNIQUE (failure_id, event_uid)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS pod_failure_gaps (
 			id SERIAL PRIMARY KEY,
 			failure_id INTEGER NOT NULL,
@@ -445,7 +445,7 @@ func migratePodFailureSchema() {
 			UNIQUE (failure_id, reason)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS pod_failure_retention (
 			project_id INTEGER NOT NULL,
 			namespace VARCHAR(64) NOT NULL,

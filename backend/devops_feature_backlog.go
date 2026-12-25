@@ -210,6 +210,23 @@ type k8sWorkloadSpotlight struct {
 }
 
 func buildProjectReleaseDashboard(project ProjectCatalog) (*projectReleaseDashboard, error) {
+	dashboard, err := buildProjectReleaseCore(project)
+	if err != nil {
+		return nil, err
+	}
+	if dashboard.K8sPreview, err = buildProjectK8sPreview(project); err != nil {
+		log.Printf("project k8s preview: %v", err)
+		dashboard.K8sPreview = nil
+	}
+	if dashboard.ExpiryPreview, err = buildProjectExpiryPreview(project); err != nil {
+		log.Printf("project expiry preview: %v", err)
+		dashboard.ExpiryPreview = nil
+	}
+	return dashboard, nil
+}
+
+// buildProjectReleaseCore leaves out the cluster and expiry previews, which no gate reads.
+func buildProjectReleaseCore(project ProjectCatalog) (*projectReleaseDashboard, error) {
 	requests, err := GetPRRequests("", "", "", project.ID, "", "", "", 0, 0, nil, 150, 0, "updated_at", "desc", false, "", "")
 	if err != nil {
 		return nil, err
@@ -246,7 +263,7 @@ func buildProjectReleaseDashboard(project ProjectCatalog) (*projectReleaseDashbo
 		displayPromotions = displayPromotions[:5]
 	}
 
-	incidentItems, err := listRequestIncidents("")
+	incidentItems, err := findIncidents(`i.project_id = $1 OR r.project_id = $1`, project.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -445,17 +462,6 @@ func buildProjectReleaseDashboard(project ProjectCatalog) (*projectReleaseDashbo
 		})
 	}
 
-	k8sPreview, err := buildProjectK8sPreview(project)
-	if err != nil {
-		log.Printf("project k8s preview: %v", err)
-		k8sPreview = nil
-	}
-	expiryPreview, err := buildProjectExpiryPreview(project)
-	if err != nil {
-		log.Printf("project expiry preview: %v", err)
-		expiryPreview = nil
-	}
-
 	return &projectReleaseDashboard{
 		Summary:             summary,
 		EnvironmentStatuses: environmentStatuses,
@@ -466,8 +472,6 @@ func buildProjectReleaseDashboard(project ProjectCatalog) (*projectReleaseDashbo
 		Runbooks:            displayRunbooks,
 		ActiveOverrides:     displayOverrides,
 		DeploymentGates:     buildDeploymentGatePolicyEngine(project, environmentStatuses, filteredPromotions, runbooks, filteredOverrides),
-		K8sPreview:          k8sPreview,
-		ExpiryPreview:       expiryPreview,
 	}, nil
 }
 
@@ -670,7 +674,7 @@ func buildDeploymentGatePolicyEngine(
 				Detail: "No active incidents are blocking this environment.",
 			})
 		}
-		if reason := sloBudgetFreezeReason(environment); reason != "" && !emergencyBypassesFreeze("", environment) {
+		if reason := sloBudgetFreezeReason(environment); reason != "" && !emergencyBypassesFreeze(nil, "", environment) {
 			checks = append(checks, deploymentGateCheck{
 				Key:    "slo_budget",
 				Label:  "Error budget",
@@ -783,6 +787,16 @@ func isHighControlEnvironment(environment string) bool {
 	default:
 		return false
 	}
+}
+
+// projectListsEnvironment says if a project can have a gate here: gates come only from its own environments.
+func projectListsEnvironment(project ProjectCatalog, environment string) bool {
+	for _, item := range project.Environments {
+		if name := strings.TrimSpace(item); name != "" && strings.EqualFold(name, strings.TrimSpace(environment)) {
+			return true
+		}
+	}
+	return false
 }
 
 func findDeploymentGateEnvironment(engine deploymentGatePolicyEngine, environment string) *deploymentGateEnvironment {

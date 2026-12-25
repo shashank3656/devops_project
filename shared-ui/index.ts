@@ -28,7 +28,7 @@ export {
 export { pending2FAFromLoginResponse, resendLogin2FACode, type Pending2FA } from './login2faHelpers';
 export { applyTheme, getTheme, openCommandPalette, setTheme, toggleTheme, type ThemeMode } from './theme';
 export { AuthPipeline, SearchTrigger, ThemeToggle } from './ShellControls';
-export { browserTimeZoneLabel, exactTimeTitle, formatCalendarDate, formatOperationalTime, formatRelativeTime, greetingFor, initialsFor } from './time';
+export { browserTimeZoneLabel, exactTimeTitle, formatCalendarDate, formatOperationalTime, formatRelativeTime, formatShortTime, formatShortWindow, greetingFor, initialsFor } from './time';
 export { default as RelativeTime } from './RelativeTime';
 export { default as CopyButton } from './CopyButton';
 export { default as ActivityFeed } from './ActivityFeed';
@@ -66,6 +66,8 @@ export {
   type ScopeProject,
   type WorkspaceScope,
 } from './useWorkspaceScope';
+export { default as FilterBar, NothingFound, type FilterBarProps } from './FilterBar';
+export { countedOptions, isUsed, options, plural, toggleValue, valuesOf, type FilterField, type FilterOption } from './filterFields';
 export { default as PageFilters, type PageFilterChip } from './PageFilters';
 export { default as PlanReviewCard } from './PlanReviewCard';
 export { default as DeliveryVisibilityCard } from './DeliveryVisibilityCard';
@@ -109,7 +111,7 @@ export { default as SavedViews, type SavedView } from './SavedViews';
 export { useSavedFilterViews } from './useSavedFilterViews';
 export { default as SegmentedControl, type SegmentedOption } from './SegmentedControl';
 export { default as StatusChip } from './StatusChip';
-export { default as StatusBadge, toneForBadge, type StatusBadgeKind, type StatusBadgeTone } from './StatusBadge';
+export { default as StatusBadge, Status, levelOf, toneForBadge, type StatusLevel, type StatusBadgeKind, type StatusBadgeTone } from './StatusBadge';
 export { default as RecordActionHeader } from './RecordActionHeader';
 export { default as StatusStepper, type StatusStepperStep } from './StatusStepper';
 export { default as ActivityTimeline, type ActivityTimelineEntry } from './ActivityTimeline';
@@ -117,6 +119,7 @@ export { default as ScopeChips } from './ScopeChips';
 export { default as ShortcutSheet, type ShortcutRow } from './ShortcutSheet';
 export { default as FreshnessIndicator } from './FreshnessIndicator';
 export { default as useHydrated } from './useHydrated';
+export { useNewLook } from './useNewLook';
 export { default as LoadState, type LoadFailure } from './LoadState';
 export { usePortalLoad, portalLoadJson, PORTAL_LOAD_TIMEOUT_MS } from './usePortalLoad';
 export { default as ColumnChooser, type ColumnChooserOption } from './ColumnChooser';
@@ -139,7 +142,6 @@ export {
   workspacePageState,
   workspaceQuery,
   workspaceScopeBlock,
-  workspaceScopeChoice,
   workspaceServiceBlock,
   workspaceServiceKey,
   type WorkKind,
@@ -187,8 +189,9 @@ export {
   type AutomationRuleView,
   type ReportViewModel,
 } from './reportDesk';
-export { default as Stepper, type StepperStep } from './Stepper';
+export { default as Stepper, StepFooter, type StepperStep } from './Stepper';
 export { default as WorkQueue, sortQueueByUrgency } from './WorkQueue';
+export { canActFromQueue, queueActionLabel } from './queueActions';
 export { default as WorkspaceHome } from './WorkspaceHome';
 export type {
   ActivityItem,
@@ -223,4 +226,4 @@ export type {
   Tone,
   WorkspacePayload,
 } from './types';
-export { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, PageHead, TabLinks, Tabs, buttonClass, type ButtonLook, type TabItem } from './parts';
+export { Button, ButtonLink, Card, CheckList, Counts, Dialog, EvidenceCard, Field, MoreDetails, PageHead, RankBars, TabLinks, Tabs, buttonClass, type ButtonLook, type Count, type TabItem } from './parts';

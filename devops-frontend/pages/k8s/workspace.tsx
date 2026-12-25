@@ -176,7 +176,7 @@ export default function DevOpsK8sWorkspacePage() {
                   {
                     href: buildK8sWorkspaceHref('pods', scope),
                     label: 'Pods',
-                    detail: 'Pod inventory, restarts, and drill-down to logs or terminal.',
+                    detail: 'Pod inventory, restarts, and logs and the terminal command.',
                   },
                   {
                     href: buildK8sWorkspaceHref('logs', scope),

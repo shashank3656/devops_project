@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import {
+  StepFooter,
+  Stepper,
   normalizeScopeProjects,
   useWorkspaceScope,
   type ScopeProject,
@@ -25,7 +27,12 @@ import {
 
 const TOKEN_KEY = 'devops_token';
 
-const STEPS = ['Scope', 'Method', 'Source and destination', 'Review'] as const;
+const STEPS = [
+  { id: 'scope', label: 'Scope' },
+  { id: 'method', label: 'Method' },
+  { id: 'target', label: 'Source and destination' },
+  { id: 'review', label: 'Review' },
+];
 const STEP_HINTS = [
   'Choose the project and concrete environment this diagnostic applies to.',
   'Pick live probe evidence or a supported static analysis path before selecting endpoints.',
@@ -234,6 +241,12 @@ export default function NewConnectivityDiagnosticPage() {
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
 
+  const goTo = (next: number) => {
+    setError('');
+    setFieldErrors([]);
+    setStep(next);
+  };
+
   const createPreview = async () => {
     const issues = validateThrough(2);
     setFieldErrors(issues);
@@ -332,14 +345,8 @@ export default function NewConnectivityDiagnosticPage() {
           <Link className="btn btn-secondary" href={scopeHref('/connectivity', projectId, environment)}>Cancel</Link>
         </header>
 
-        <ol className="cnet-wizard-steps" aria-label="Wizard steps">
-          {STEPS.map((label, index) => (
-            <li key={label} className={index === step ? 'is-active' : index < step ? 'is-done' : ''}>
-              <span>{index + 1}</span>
-              {label}
-            </li>
-          ))}
-        </ol>
+        <section className="portal-surface onboard-wizard">
+        <Stepper steps={STEPS} current={STEPS[step].id} onSelect={busy ? undefined : (id) => goTo(STEPS.findIndex((item) => item.id === id))} />
 
         {error && <div className="cnet-notice cnet-notice--critical" role="alert">{error}</div>}
         {fieldErrors.length > 0 && (
@@ -660,12 +667,7 @@ export default function NewConnectivityDiagnosticPage() {
           </section>
         )}
 
-        <footer className="cnet-wizard-footer">
-          {step > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => setStep((s) => s - 1)} disabled={busy}>
-              Back
-            </button>
-          )}
+        <StepFooter steps={STEPS} current={STEPS[step].id} onBack={() => goTo(step - 1)} busy={busy}>
           {step < 2 && (
             <button type="button" className="btn btn-primary" onClick={goNext} disabled={step === 0 && !projectId}>
               Continue
@@ -686,7 +688,8 @@ export default function NewConnectivityDiagnosticPage() {
               {busy ? 'Starting…' : 'Start diagnostic'}
             </button>
           )}
-        </footer>
+        </StepFooter>
+        </section>
       </div>
     </DevOpsLayout>
   );

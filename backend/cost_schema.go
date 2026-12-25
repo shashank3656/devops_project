@@ -4,7 +4,7 @@ func migrateCostLedgerSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_connections (
 			id SERIAL PRIMARY KEY,
 			cloud_account_id INTEGER NOT NULL REFERENCES cloud_accounts(id) ON DELETE CASCADE,
@@ -21,12 +21,12 @@ func migrateCostLedgerSchema() {
 			UNIQUE(cloud_account_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_connections_account ON cost_connections(cloud_account_id)`)
-	_, _ = DB.Exec(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_ingested_at TIMESTAMP`)
-	_, _ = DB.Exec(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_test_at TIMESTAMP`)
-	_, _ = DB.Exec(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_test_status VARCHAR(32) NOT NULL DEFAULT 'unknown'`)
-	_, _ = DB.Exec(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_test_note TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_connections_account ON cost_connections(cloud_account_id)`)
+	tableChange(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_ingested_at TIMESTAMP`)
+	tableChange(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_test_at TIMESTAMP`)
+	tableChange(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_test_status VARCHAR(32) NOT NULL DEFAULT 'unknown'`)
+	tableChange(`ALTER TABLE cost_connections ADD COLUMN IF NOT EXISTS last_test_note TEXT NOT NULL DEFAULT ''`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_ingestion_batches (
 			id SERIAL PRIMARY KEY,
 			connection_id INTEGER NOT NULL REFERENCES cost_connections(id) ON DELETE CASCADE,
@@ -39,10 +39,10 @@ func migrateCostLedgerSchema() {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_batches_connection ON cost_ingestion_batches(connection_id, created_at DESC)`)
-	_, _ = DB.Exec(`ALTER TABLE cost_ingestion_batches ADD COLUMN IF NOT EXISTS kind VARCHAR(32) NOT NULL DEFAULT 'import'`)
-	_, _ = DB.Exec(`ALTER TABLE cost_ingestion_batches ADD COLUMN IF NOT EXISTS label TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_batches_connection ON cost_ingestion_batches(connection_id, created_at DESC)`)
+	tableChange(`ALTER TABLE cost_ingestion_batches ADD COLUMN IF NOT EXISTS kind VARCHAR(32) NOT NULL DEFAULT 'import'`)
+	tableChange(`ALTER TABLE cost_ingestion_batches ADD COLUMN IF NOT EXISTS label TEXT NOT NULL DEFAULT ''`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_source_revisions (
 			id SERIAL PRIMARY KEY,
 			batch_id INTEGER NOT NULL REFERENCES cost_ingestion_batches(id) ON DELETE CASCADE,
@@ -54,11 +54,11 @@ func migrateCostLedgerSchema() {
 			imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE cost_source_revisions ADD COLUMN IF NOT EXISTS connection_id INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE cost_source_revisions ADD COLUMN IF NOT EXISTS content_hash TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE cost_source_revisions ADD COLUMN IF NOT EXISTS supersedes_revision_id INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cost_revision_hash ON cost_source_revisions(connection_id, content_hash) WHERE content_hash <> ''`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE cost_source_revisions ADD COLUMN IF NOT EXISTS connection_id INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE cost_source_revisions ADD COLUMN IF NOT EXISTS content_hash TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE cost_source_revisions ADD COLUMN IF NOT EXISTS supersedes_revision_id INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cost_revision_hash ON cost_source_revisions(connection_id, content_hash) WHERE content_hash <> ''`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_lines (
 			id SERIAL PRIMARY KEY,
 			revision_id INTEGER NOT NULL REFERENCES cost_source_revisions(id) ON DELETE CASCADE,
@@ -75,9 +75,9 @@ func migrateCostLedgerSchema() {
 			currency VARCHAR(8) NOT NULL DEFAULT 'USD'
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_lines_revision ON cost_lines(revision_id, service, region)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_lines_connection ON cost_lines(connection_id, usage_date)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_lines_revision ON cost_lines(revision_id, service, region)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_lines_connection ON cost_lines(connection_id, usage_date)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_aggregates (
 			id SERIAL PRIMARY KEY,
 			connection_id INTEGER NOT NULL REFERENCES cost_connections(id) ON DELETE CASCADE,
@@ -92,7 +92,7 @@ func migrateCostLedgerSchema() {
 			UNIQUE(connection_id, revision_id, basis, currency)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_allocation_rules (
 			id SERIAL PRIMARY KEY,
 			match_type VARCHAR(32) NOT NULL DEFAULT 'resource',
@@ -104,12 +104,12 @@ func migrateCostLedgerSchema() {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_allocation_priority ON cost_allocation_rules(priority, id)`)
-	_, _ = DB.Exec(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1`)
-	_, _ = DB.Exec(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS effective_from DATE NOT NULL DEFAULT CURRENT_DATE`)
-	_, _ = DB.Exec(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS effective_to DATE`)
-	_, _ = DB.Exec(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS supersedes_rule_id INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_allocation_priority ON cost_allocation_rules(priority, id)`)
+	tableChange(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1`)
+	tableChange(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS effective_from DATE NOT NULL DEFAULT CURRENT_DATE`)
+	tableChange(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS effective_to DATE`)
+	tableChange(`ALTER TABLE cost_allocation_rules ADD COLUMN IF NOT EXISTS supersedes_rule_id INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_budgets (
 			id SERIAL PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -122,13 +122,13 @@ func migrateCostLedgerSchema() {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS period VARCHAR(32) NOT NULL DEFAULT 'calendar_month'`)
-	_, _ = DB.Exec(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS owner_slug TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS warn_percent INTEGER NOT NULL DEFAULT 80`)
-	_, _ = DB.Exec(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS over_percent INTEGER NOT NULL DEFAULT 100`)
-	_, _ = DB.Exec(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS destination VARCHAR(32) NOT NULL DEFAULT 'cost_alerts'`)
-	_, _ = DB.Exec(`ALTER TABLE ops_notification_settings ADD COLUMN IF NOT EXISTS notify_cost BOOLEAN NOT NULL DEFAULT TRUE`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS period VARCHAR(32) NOT NULL DEFAULT 'calendar_month'`)
+	tableChange(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS owner_slug TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS warn_percent INTEGER NOT NULL DEFAULT 80`)
+	tableChange(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS over_percent INTEGER NOT NULL DEFAULT 100`)
+	tableChange(`ALTER TABLE cost_budgets ADD COLUMN IF NOT EXISTS destination VARCHAR(32) NOT NULL DEFAULT 'cost_alerts'`)
+	tableChange(`ALTER TABLE ops_notification_settings ADD COLUMN IF NOT EXISTS notify_cost BOOLEAN NOT NULL DEFAULT TRUE`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_recommendation_reviews (
 			calc_id TEXT PRIMARY KEY,
 			group_id TEXT NOT NULL DEFAULT '',
@@ -148,8 +148,8 @@ func migrateCostLedgerSchema() {
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_reviews_lifecycle ON cost_recommendation_reviews(lifecycle)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_reviews_lifecycle ON cost_recommendation_reviews(lifecycle)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_k8s_bindings (
 			id SERIAL PRIMARY KEY,
 			k8s_connection_id INTEGER NOT NULL,
@@ -176,9 +176,9 @@ func migrateCostLedgerSchema() {
 			UNIQUE(k8s_connection_id)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_bindings_project ON cost_k8s_bindings(project_id, cluster_name)`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_bindings ADD COLUMN IF NOT EXISTS last_ingested_at TIMESTAMP`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_bindings_project ON cost_k8s_bindings(project_id, cluster_name)`)
+	tableChange(`ALTER TABLE cost_k8s_bindings ADD COLUMN IF NOT EXISTS last_ingested_at TIMESTAMP`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_k8s_snapshots (
 			id SERIAL PRIMARY KEY,
 			binding_id INTEGER NOT NULL,
@@ -198,8 +198,8 @@ func migrateCostLedgerSchema() {
 			UNIQUE(binding_id, content_hash)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_snapshots_window ON cost_k8s_snapshots(binding_id, window_start, collected_at DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_snapshots_window ON cost_k8s_snapshots(binding_id, window_start, collected_at DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_k8s_identities (
 			id SERIAL PRIMARY KEY,
 			snapshot_id INTEGER NOT NULL,
@@ -223,13 +223,13 @@ func migrateCostLedgerSchema() {
 			labels_json TEXT NOT NULL DEFAULT ''
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_identities_snapshot ON cost_k8s_identities(snapshot_id, pod_uid)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_identities_uid ON cost_k8s_identities(binding_id, pod_uid)`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS managed_by TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS hpa TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS vpa TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS pdb TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_identities_snapshot ON cost_k8s_identities(snapshot_id, pod_uid)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_identities_uid ON cost_k8s_identities(binding_id, pod_uid)`)
+	tableChange(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS managed_by TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS hpa TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS vpa TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE cost_k8s_identities ADD COLUMN IF NOT EXISTS pdb TEXT NOT NULL DEFAULT ''`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cost_k8s_nodes (
 			id SERIAL PRIMARY KEY,
 			snapshot_id INTEGER NOT NULL,
@@ -242,9 +242,9 @@ func migrateCostLedgerSchema() {
 			purchase_model TEXT NOT NULL DEFAULT ''
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_nodes_snapshot ON cost_k8s_nodes(snapshot_id, instance_id)`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_snapshots ADD COLUMN IF NOT EXISTS idle_estimated TEXT`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_snapshots ADD COLUMN IF NOT EXISTS shared_estimated TEXT`)
-	_, _ = DB.Exec(`ALTER TABLE cost_k8s_snapshots ADD COLUMN IF NOT EXISTS unallocated_estimated TEXT`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_cost_k8s_nodes_snapshot ON cost_k8s_nodes(snapshot_id, instance_id)`)
+	tableChange(`ALTER TABLE cost_k8s_snapshots ADD COLUMN IF NOT EXISTS idle_estimated TEXT`)
+	tableChange(`ALTER TABLE cost_k8s_snapshots ADD COLUMN IF NOT EXISTS shared_estimated TEXT`)
+	tableChange(`ALTER TABLE cost_k8s_snapshots ADD COLUMN IF NOT EXISTS unallocated_estimated TEXT`)
 	migrateCostAccessSchema()
 }

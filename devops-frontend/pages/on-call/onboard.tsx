@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { EmptyState, NothingFound, FilterBar } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 
@@ -153,19 +154,32 @@ export default function OnboardOnCallProjectPage() {
                 ))}
               </select>
             </label>
-            <div className="svc-filters" style={{ marginTop: 16 }}>
-              <label>
-                Search teams
-                <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Team" />
-              </label>
-              {query ? (
-                <div className="svc-filters__actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setQuery('')}>Clear</button>
+            <FilterBar
+              noun="team"
+              count={loading ? null : visibleTeams.length}
+              search={{ value: query, onChange: setQuery, placeholder: 'Team' }}
+              old={
+                <div className="svc-filters" style={{ marginTop: 16 }}>
+                  <label>
+                    Search teams
+                    <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Team" />
+                  </label>
+                  {query ? (
+                    <div className="svc-filters__actions">
+                      <button type="button" className="btn btn-secondary" onClick={() => setQuery('')}>Clear</button>
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-            {!teams.length ? <div className="empty-state">No teams are available for this sign-in.</div> : null}
-            {teams.length && !visibleTeams.length ? <div className="empty-state">No teams match this search.</div> : null}
+              }
+            />
+            {!teams.length && !error ? (
+              <EmptyState
+                title="No teams to choose from"
+                body="On-call is set up for teams, and you are not in one yet."
+                blockedHint="Ask an admin to add you to a group. Then come back to this page."
+              />
+            ) : null}
+            {teams.length && !visibleTeams.length ? <NothingFound nouns="teams" onClear={() => setQuery('')} /> : null}
             {visibleTeams.length ? (
               <ul className="svc-tree">
                 {visibleTeams.map((team) => (

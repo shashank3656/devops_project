@@ -13,7 +13,7 @@ import { recordReference } from '../../lib/recordRef';
 import { forgetAttempt, outcomeForFailedSubmit, rememberAttempt } from '../../lib/submitAttempt';
 import { saveSubmissionResult } from '../../lib/submissionResult';
 import BlockedAction from '../../components/BlockedAction';
-import { readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
+import { MoreDetails, readWorkspaceScope, WORKSPACE_SCOPE_EVENT, type WorkspaceScope } from '@infragate/ui';
 import { catalogueNote, catalogueTemplate, CATALOGUE_TEMPLATES } from '../../lib/catalogueTemplates';
 
 const REQUEST_DRAFT_KEY = 'opstrellis-request-draft';
@@ -322,7 +322,7 @@ export default function NewRequestPage() {
             <div>
               <p className="ops-kicker">Requests</p>
               <h1>New request</h1>
-              <p>Choose the project, then the cloud, then a service saved on that project. Priority sends it to L1, L2, L3, or L4. Raising it does not create the cloud resource.</p>
+              <p>Say what you need and where. A reviewer approves it before anything is created.</p>
             </div>
             <Link href="/my-requests" className="btn btn-secondary">Back to my requests</Link>
           </header>
@@ -333,7 +333,7 @@ export default function NewRequestPage() {
             <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
             <fieldset className="form-section">
               <legend className="form-section__title">Approved catalogue</legend>
-              <p className="form-section__copy">Start from a versioned template, or leave this unset and choose a service below. Raising the request still does not create the resource.</p>
+              <p className="form-section__copy">Pick a template, or go straight to the fields below.</p>
               <div className="service-360__tabs" role="group" aria-label="Approved catalogue">
                 <button type="button" className={catalogueKey === '' ? 'is-selected' : ''} aria-pressed={catalogueKey === ''} onClick={() => setCatalogueKey('')}>No template</button>
                 {CATALOGUE_TEMPLATES.map((item) => (
@@ -368,8 +368,7 @@ export default function NewRequestPage() {
               </p>
             ) : null}
             <fieldset className="form-section">
-              <legend className="form-section__title">Scope</legend>
-              <p className="form-section__copy">Project and environment come from the page address when they are present. Services are the same catalogue used on the access request.</p>
+              <legend className="form-section__title">What and where</legend>
             <div className="portal-form-grid">
             <label className="label" htmlFor="request-team">Team<span className="form-req" aria-hidden="true"> *</span>
             <select
@@ -427,7 +426,6 @@ export default function NewRequestPage() {
               {environmentOptions.map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
             </label>
-            {!projectId ? <p className="access-hint portal-form-grid__span-2">Environment stays unset until a project is chosen. It then uses the selected scope when that environment belongs to the project.</p> : null}
             {envNote ? <p className="access-hint portal-form-grid__span-2">{envNote}</p> : null}
             <label className="label" htmlFor="request-cloud">Cloud<span className="form-req" aria-hidden="true"> *</span>
             <select
@@ -442,14 +440,6 @@ export default function NewRequestPage() {
               {cloudOptions.map((name) => <option key={name} value={name}>{name.toUpperCase()}</option>)}
             </select>
             </label>
-            <label className="label" htmlFor="request-priority">Priority
-            <select id="request-priority" className="input" value={priority} onChange={(event) => setPriority(event.target.value)}>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              <option value="critical">Critical</option>
-            </select>
-            </label>
             </div>
             <label className="label" htmlFor="request-service-search">Service<span className="form-req" aria-hidden="true"> *</span></label>
             <input id="request-service-search" className="input" type="search" value={serviceQuery} onChange={(event) => setServiceQuery(event.target.value)} placeholder="Search services" disabled={!cloud} />
@@ -461,19 +451,26 @@ export default function NewRequestPage() {
                 </label>
               ))}
             </div>
+            <label className="label" htmlFor="request-note">Note for the reviewer <span className="onboard-optional">Optional</span></label>
+            <input id="request-note" className="input" value={comment} onChange={(event) => setComment(event.target.value)} placeholder="What is it for?" />
             </fieldset>
-            <details className="onboard-advanced">
-              <summary>Timing and note <span className="onboard-optional">Optional</span></summary>
-            <label className="label" htmlFor="request-due">Needed by</label>
+            <MoreDetails note="Priority, needed by" filled={Boolean(priority !== 'medium' || dueDate)}>
+            <div className="portal-form-grid">
+            <label className="label" htmlFor="request-priority">Priority
+            <select id="request-priority" className="input" value={priority} onChange={(event) => setPriority(event.target.value)}>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+            </select>
+            <small>Decides which support level reviews it.</small>
+            </label>
+            <label className="label" htmlFor="request-due">Needed by
             <input id="request-due" className="input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
-            <label className="label" htmlFor="request-note">Note for the reviewer</label>
-            <input id="request-note" className="input" value={comment} onChange={(event) => setComment(event.target.value)} placeholder="What should the reviewer know?" />
-            </details>
-            <section className="portal-surface portal-surface--tight" aria-label="Review before raising">
-              <h2>Review before raising</h2>
-              <p>{chosenService?.label || 'Choose a service'} · {selectedProject?.name || 'No project'} · {env || 'No environment'} · {priority}</p>
-              <p className="access-hint">If something is wrong, change it in the section above. This raises the request for the selected project.</p>
-            </section>
+            </label>
+            </div>
+            </MoreDetails>
+            <p className="form-section__meta">You are asking for: {chosenService?.label || 'no service yet'} · {selectedProject?.name || 'no project yet'} · {env || 'no environment yet'} · {priority} priority</p>
             <div className="portal-form-actions">
               <BlockedAction blocked={teams.length === 0} reason="You need a team before you can raise a request.">
               <button type="submit" className="btn btn-primary" disabled={saving || teams.length === 0} title={teams.length === 0 ? 'You need a team before you can raise a request.' : 'Raise request'}>

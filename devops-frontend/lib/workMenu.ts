@@ -38,7 +38,7 @@ export const WORK_MENU: MenuGroup[] = [
       {
         label: 'Services',
         tabs: [
-          tab('/services', 'Service inventory'), tab('/slos', 'SLOs'), tab('/external-status', 'External Status'), tab('/certificates', 'Certificates & domains'),
+          tab('/services', 'Service inventory'), tab('/slos', 'SLOs'), tab('/alert-suggestions', 'Alert suggestions'), tab('/external-status', 'External Status'), tab('/certificates', 'Certificates & domains'),
           tab('/connectivity', 'Connectivity'), tab('/connectivity/agents', 'Probe agents'),
         ],
       },

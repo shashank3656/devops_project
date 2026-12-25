@@ -215,6 +215,9 @@ export default function DeployIntelligenceOnboardPage() {
               />
             </label>
             <p className="delivery-form__hint">{target || 'Paste owner/repo or a GitHub URL into Owner.'}</p>
+            <p className="delivery-form__hint">
+              In the GitHub webhook, choose content type application/json and enter the secret your administrator set for the portal. Events without it are refused.
+            </p>
             <div className="portal-page__actions">
               <button type="submit" className="btn btn-primary" disabled={!canSubmit}>
                 {onboarding ? 'Connecting…' : 'Connect repository'}

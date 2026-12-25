@@ -9,7 +9,7 @@ export interface AssistantWeek {
   average_ms: number;
 }
 
-const FEATURES: Record<string, string> = { incident: 'Incidents', change: 'Changes', approval: 'Approvals', cost: 'Cost analysis', approval_brief: 'Review briefs', incident_summary: 'Incident summaries', review_draft: 'Incident review drafts', handover_draft: 'Handover drafts', away_summary: 'Since you were last here', request_describe: 'Describing a request', general: 'Everywhere else' };
+const FEATURES: Record<string, string> = { incident: 'Incidents', change: 'Changes', approval: 'Approvals', cost: 'Cost analysis', approval_brief: 'Review briefs', incident_summary: 'Incident summaries', review_draft: 'Incident review drafts', handover_draft: 'Handover drafts', away_summary: 'Since you were last here', alert_suggestion: 'Alert suggestions', request_describe: 'Describing a request', general: 'Everywhere else' };
 
 export const featureName = (feature: string) => FEATURES[feature] || feature;
 

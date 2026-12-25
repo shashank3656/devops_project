@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import CalendarDateInput from '../components/CalendarDateInput';
+import { Counts, EmptyState, FilterBar, exactTimeTitle, formatCalendarDate, formatShortTime, options } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -177,31 +178,9 @@ export default function CredentialAuditPage() {
       .catch(() => {});
   };
 
-  const statusTone = (status?: string): { background: string; color: string } => {
-    switch (status) {
-      case 'expired':
-        return { background: 'var(--color-danger-bg)', color: 'var(--color-danger)' };
-      case 'expiring_30d':
-        return { background: 'rgba(250, 204, 21, 0.18)', color: '#facc15' };
-      case 'expiring_60d':
-        return { background: 'var(--color-warning-bg)', color: 'var(--color-warning)' };
-      default:
-        return { background: 'var(--color-success-bg)', color: 'var(--color-success)' };
-    }
-  };
-
-  const workflowTone = (state?: string): { background: string; color: string } => {
-    switch (state) {
-      case 'acknowledged':
-        return { background: 'rgba(59, 130, 246, 0.18)', color: '#93c5fd' };
-      case 'in_progress':
-        return { background: 'rgba(250, 204, 21, 0.18)', color: '#fde68a' };
-      case 'rotated':
-        return { background: 'var(--color-success-bg)', color: 'var(--color-success)' };
-      default:
-        return { background: 'var(--color-bg-subtle)', color: 'var(--color-text-muted)' };
-    }
-  };
+  const statusLabel = (status?: string): string => ({ expired: 'Expired', expiring_30d: 'Within 30 days', expiring_60d: 'Within 60 days', healthy: 'Healthy' })[status || ''] || (status || 'Unknown').replace(/_/g, ' ');
+  const statusTone = (status?: string): string => ({ expired: 'danger', expiring_30d: 'medium', expiring_60d: 'medium' })[status || ''] || 'neutral';
+  const workflowTone = (state?: string): string => ({ acknowledged: 'info', in_progress: 'info', rotated: 'low' })[state || ''] || 'neutral';
 
   const workflowLabel = (state?: string): string => {
     switch (state) {
@@ -300,67 +279,81 @@ export default function CredentialAuditPage() {
           </header>
 
           <section className="portal-surface portal-surface--tight">
-            <div className="portal-toolbar">
-              <div className="portal-toolbar__group">
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-cloud-filter">Cloud</label>
-                  <select
-                    id="credential-audit-cloud-filter"
-                    value={cloudFilter}
-                    onChange={(event) => setCloudFilter(event.target.value)}
-                    className="input"
-                  >
-                    <option value="">All</option>
-                    <option value="AWS">AWS</option>
-                    <option value="GCP">GCP</option>
-                    <option value="Azure">Azure</option>
-                  </select>
+            <FilterBar
+              noun="entry"
+              nouns="entries"
+              count={loading || (error && !entries.length) ? null : entries.length}
+              fields={[
+                { key: 'cloud', label: 'Cloud', value: cloudFilter, options: options(['AWS', 'GCP', 'Azure']), onChange: setCloudFilter },
+                { key: 'project', label: 'Project', value: projectId, options: projects.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : project.name })), onChange: setProjectId },
+                { key: 'from', label: 'From date', value: fromDate, kind: 'date', onChange: setFromDate },
+                { key: 'to', label: 'To date', value: toDate, kind: 'date', onChange: setToDate },
+              ]}
+              actions={<button type="button" className="btn btn-secondary" onClick={fetchEntries}>Refresh</button>}
+              old={
+                <div className="portal-toolbar">
+                  <div className="portal-toolbar__group">
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-cloud-filter">Cloud</label>
+                      <select
+                        id="credential-audit-cloud-filter"
+                        value={cloudFilter}
+                        onChange={(event) => setCloudFilter(event.target.value)}
+                        className="input"
+                      >
+                        <option value="">All</option>
+                        <option value="AWS">AWS</option>
+                        <option value="GCP">GCP</option>
+                        <option value="Azure">Azure</option>
+                      </select>
+                    </div>
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-project-filter">Project</label>
+                      <select
+                        id="credential-audit-project-filter"
+                        value={projectId}
+                        onChange={(event) => setProjectId(event.target.value)}
+                        className="input"
+                      >
+                        <option value="">All projects</option>
+                        {projects.map((project) => (
+                          <option key={project.id} value={project.id}>
+                            {project.name}{project.code ? ` (${project.code})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-from-date">From date</label>
+                      <CalendarDateInput id="credential-audit-from-date" value={fromDate} onChange={setFromDate} />
+                    </div>
+                    <div className="portal-toolbar__item">
+                      <label className="credential-audit-label" htmlFor="credential-audit-to-date">To date</label>
+                      <CalendarDateInput id="credential-audit-to-date" value={toDate} onChange={setToDate} />
+                    </div>
+                  </div>
+                  <div className="portal-page__actions">
+                    <button type="button" className="btn btn-secondary" onClick={fetchEntries}>
+                      Refresh
+                    </button>
+                    {hasActiveScope ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          setCloudFilter('');
+                          setProjectId('');
+                          setFromDate('');
+                          setToDate('');
+                        }}
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-project-filter">Project</label>
-                  <select
-                    id="credential-audit-project-filter"
-                    value={projectId}
-                    onChange={(event) => setProjectId(event.target.value)}
-                    className="input"
-                  >
-                    <option value="">All projects</option>
-                    {projects.map((project) => (
-                      <option key={project.id} value={project.id}>
-                        {project.name}{project.code ? ` (${project.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-from-date">From date</label>
-                  <CalendarDateInput id="credential-audit-from-date" value={fromDate} onChange={setFromDate} />
-                </div>
-                <div className="portal-toolbar__item">
-                  <label className="credential-audit-label" htmlFor="credential-audit-to-date">To date</label>
-                  <CalendarDateInput id="credential-audit-to-date" value={toDate} onChange={setToDate} />
-                </div>
-              </div>
-              <div className="portal-page__actions">
-                <button type="button" className="btn btn-secondary" onClick={fetchEntries}>
-                  Refresh
-                </button>
-                {hasActiveScope ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      setCloudFilter('');
-                      setProjectId('');
-                      setFromDate('');
-                      setToDate('');
-                    }}
-                  >
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-            </div>
+              }
+            />
           </section>
 
           {error && <div className="alert alert-error">{error}</div>}
@@ -402,15 +395,18 @@ export default function CredentialAuditPage() {
                     </p>
                   </div>
                 </div>
-                <div className="portal-pill-row">
-                  <span className="portal-pill">Tracked {expiryTracker.summary.total_items}</span>
-                  <span className="portal-pill">Actionable {expiryTracker.summary.actionable_count}</span>
-                  <span className="portal-pill">Expired {expiryTracker.summary.expired_count}</span>
-                  <span className="portal-pill">30 days {expiryTracker.summary.expiring_within_30_days}</span>
-                  <span className="portal-pill">60 days {expiryTracker.summary.expiring_within_60_days}</span>
-                  <span className="portal-pill">In progress {expiryTracker.summary.in_progress_count}</span>
-                  <span className="portal-pill">Rotated {expiryTracker.summary.rotated_count}</span>
-                </div>
+                <Counts
+                  label="Secret expiry counts"
+                  items={[
+                    { label: 'Tracked', value: expiryTracker.summary.total_items },
+                    { label: 'To act on', value: expiryTracker.summary.actionable_count, act: true },
+                    { label: 'Expired', value: expiryTracker.summary.expired_count, act: true },
+                    { label: 'Within 30 days', value: expiryTracker.summary.expiring_within_30_days, act: true },
+                    { label: 'Within 60 days', value: expiryTracker.summary.expiring_within_60_days },
+                    { label: 'In progress', value: expiryTracker.summary.in_progress_count },
+                    { label: 'Rotated', value: expiryTracker.summary.rotated_count },
+                  ]}
+                />
               </section>
 
               <section className="portal-surface portal-surface--table">
@@ -425,69 +421,39 @@ export default function CredentialAuditPage() {
                     <thead>
                       <tr>
                         <th>Resource</th>
-                        <th>Category</th>
-                        <th>Project</th>
-                        <th>Cloud / Env</th>
-                        <th>Namespace</th>
+                        <th>Where</th>
                         <th>Expires</th>
-                        <th>Days left</th>
-                        <th>Status</th>
-                        <th>Workflow</th>
-                        <th>Workflow updated</th>
+                        <th>Progress</th>
                         <th>Recommendation</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {expiryTracker.items.map((item) => {
-                        const tone = statusTone(item.status);
-                        const workflow = workflowTone(item.workflow_state);
                         const saving = workflowSavingKey === item.item_key;
                         return (
                           <tr key={`${item.category}-${item.resource_name}-${item.namespace || item.project_code || 'global'}`}>
                             <td>
                               <strong>{item.resource_name}</strong>
-                              <div className="credential-audit__meta credential-audit__meta--minor">{item.resource_type}</div>
-                            </td>
-                            <td>{item.category}</td>
-                            <td>
-                              {item.project_name ? (
-                                <div className="credential-audit__stack">
-                                  <strong>{item.project_name}</strong>
-                                  {item.project_code ? <div className="credential-audit__meta credential-audit__meta--minor">{item.project_code}</div> : null}
-                                </div>
-                              ) : '—'}
-                            </td>
-                            <td>{[item.cloud, item.environment].filter(Boolean).join(' / ') || '—'}</td>
-                            <td>{item.namespace || item.cluster_name || '—'}</td>
-                            <td>{item.expires_at ? new Date(item.expires_at).toLocaleDateString() : '—'}</td>
-                            <td>{item.days_remaining}</td>
-                            <td>
-                              <span className="project-detail__tone-chip project-detail__tone-chip--sm" style={tone}>
-                                {item.status}
-                              </span>
+                              <div className="credential-audit__meta credential-audit__meta--minor">{[item.resource_type, item.category].filter(Boolean).join(' · ')}</div>
                             </td>
                             <td>
-                              <span className="project-detail__tone-chip project-detail__tone-chip--sm" style={workflow}>
-                                {workflowLabel(item.workflow_state)}
-                              </span>
-                              {item.workflow_note ? (
-                                <div className="credential-audit__meta credential-audit__meta--minor credential-audit__note">
-                                  {item.workflow_note}
-                                </div>
-                              ) : null}
+                              {item.project_name ? <strong>{item.project_name}{item.project_code ? ` (${item.project_code})` : ''}</strong> : null}
+                              <div className="credential-audit__meta credential-audit__meta--minor">
+                                {[item.cloud, item.environment, item.namespace || item.cluster_name].filter(Boolean).join(' · ') || (item.project_name ? '' : 'Not recorded')}
+                              </div>
                             </td>
-                            <td className="credential-audit__date-col">
-                              {item.workflow_updated_at ? (
-                                <div className="credential-audit__stack">
-                                  <div>{new Date(item.workflow_updated_at).toLocaleString()}</div>
-                                  {item.workflow_updated_by_username ? (
-                                    <div className="credential-audit__meta credential-audit__meta--minor">
-                                      by {item.workflow_updated_by_username}
-                                    </div>
-                                  ) : null}
-                                </div>
-                              ) : '—'}
+                            <td>
+                              <span className={`ig-chip ig-chip--${statusTone(item.status)}`}>{statusLabel(item.status)}</span>
+                              <div className="credential-audit__meta credential-audit__meta--minor">
+                                {item.expires_at ? `${formatCalendarDate(item.expires_at)}${item.status === 'expired' ? '' : ` · ${item.days_remaining} days left`}` : 'No expiry date recorded'}
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`ig-chip ig-chip--${workflowTone(item.workflow_state)}`}>{workflowLabel(item.workflow_state)}</span>
+                              <div className="credential-audit__meta credential-audit__meta--minor credential-audit__note" title={exactTimeTitle(item.workflow_updated_at)}>
+                                {[item.workflow_note, item.workflow_updated_at ? formatShortTime(item.workflow_updated_at) : '', item.workflow_updated_by_username ? `by ${item.workflow_updated_by_username}` : ''].filter(Boolean).join(' · ')}
+                              </div>
                             </td>
                             <td className="credential-audit__recommendation-col">{item.recommendation}</td>
                             <td className="credential-audit__actions-col">
@@ -503,7 +469,7 @@ export default function CredentialAuditPage() {
                                   </button>
                                 ) : null}
                                 {item.workflow_state !== 'rotated' ? (
-                                  <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'rotated')}>
+                                  <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'rotated')}>
                                     {saving ? 'Saving...' : 'Mark rotated'}
                                   </button>
                                 ) : null}
@@ -555,9 +521,11 @@ export default function CredentialAuditPage() {
                     </button>
                   </div>
                 </div>
-                <div className="portal-empty">
-                  <p>No credential audit entries yet.</p>
-                </div>
+                <EmptyState
+                  title="No credential audit entries yet"
+                  body="An entry is added when a request creates a credential. The secret value is never shown."
+                  action={<Link href="/tickets" className="btn btn-secondary btn-sm">Open requests</Link>}
+                />
               </section>
             ) : (
             <section className="portal-surface portal-surface--table">

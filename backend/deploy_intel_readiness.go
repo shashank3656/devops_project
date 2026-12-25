@@ -408,8 +408,11 @@ func readinessWindowCheck(environment string, change *changeRequestRecord) relea
 	if change != nil && env == "" {
 		env = strings.TrimSpace(change.Environment)
 	}
-	reason := activeFreezeReason()
-	if reason != "" && (envEqualsProd(env) || env == "") {
+	var projectID *int
+	if change != nil {
+		projectID = change.ProjectID
+	}
+	if reason := activeFreezeReason(projectID, firstNonEmpty(env, "prod")); reason != "" {
 		item.State = "freeze"
 		item.Detail = reason
 		return item

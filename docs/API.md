@@ -28,6 +28,10 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 
 `OPTIONS` is allowed on all routes (CORS).
 
+### Limits
+
+A request body over 1 MB is refused with **413**. Files, scan results and some webhooks may be larger. A body must arrive within 2 minutes.
+
 ### Query filters used in many list routes
 
 `project_id`, `environment`, `status`, `q` (search), `change_type`, `team`, `cloud`.
@@ -49,15 +53,16 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 
 | Method | Path | Auth | Body / query | What it does |
 | --- | --- | --- | --- | --- |
-| POST | `/api/auth/signup` | none | `{ username, email, password }` | Legacy route. Prefer Portal Access invites; the portal UI has no Sign up page. `otp_for_testing` is returned only when `ALLOW_TEST_OTP=true` and `APP_ENV` is not production. |
+| POST | `/api/auth/signup` | none | — | Closed: always **403**. Accounts are created by an administrator under Portal Access. |
 | POST | `/api/auth/login` | none | `{ username, password, portal? }` | `username` accepts email or username. Returns `{ token, user }`. If email 2FA is enabled (`totp_enabled`), returns `{ requires_otp, pending_2fa_token, email_hint }` and sends the OTP via **SMTP** (synchronous). Blocked when portal SSO is required (except admin). |
 | POST | `/api/auth/resend-2fa` | none | `{ pending_2fa_token }` | Issues a new OTP email for an in-progress login challenge. Returns a new `pending_2fa_token`. |
 | GET | `/api/public/sso/options` | none | `?portal=user\|devops` | `{ enabled, mode, provider, login_url }`. OIDC login_url defaults to `/api/auth/oidc/start`. |
 | GET | `/api/auth/oidc/start` | none | `?portal=` | Redirects to the IdP. |
-| GET | `/api/auth/oidc/callback` | none | `code`, `state` | Exchanges the code and redirects to the portal `/login?sso_token=`. |
-| POST | `/api/auth/sso/login` | `X-SSO-Auth-Secret` if set | directory user JSON | Existing JIT/SSO session mint (IdP adapters). |
-| POST | `/api/auth/workload/github` | GitHub OIDC JWT | Bearer token or `{ token }` | Verifies Actions OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Then assumes `AWS_WORKLOAD_ROLE_ARN` with `repo:` subject. Response `exchange` may include short-lived creds; they are not persisted. |
-| POST | `/api/auth/workload/gitlab` | GitLab OIDC JWT | Bearer token or `{ token }` | Verifies GitLab CI OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Same cloud-role exchange using `project:` subject. |
+| GET | `/api/auth/oidc/callback` | none | `code`, `state` | Needs the cookie set by `/start`. Redirects to the portal `/login?sso_code=` (one use, 1 minute) or `?sso_error=`. |
+| POST | `/api/auth/oidc/exchange` | none | `{ code, verifier }` | Swaps the code for a session. Only the page that started the sign-in has the verifier. |
+| POST | `/api/auth/sso/login` | `X-SSO-Auth-Secret` (refused when `SSO_AUTH_SHARED_SECRET` is not set) | directory user JSON | Existing JIT/SSO session mint (IdP adapters). |
+| POST | `/api/auth/workload/github` | GitHub OIDC JWT | Bearer token or `{ token }` | Verifies Actions OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Then assumes `AWS_WORKLOAD_ROLE_ARN` with `repo:` subject. Response `exchange` may include short-lived creds; they are not persisted. The repository must be in `WORKLOAD_ALLOWED_REPOSITORIES` (403 otherwise). |
+| POST | `/api/auth/workload/gitlab` | GitLab OIDC JWT | Bearer token or `{ token }` | Verifies GitLab CI OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Same cloud-role exchange using `project:` subject. The repository must be in `WORKLOAD_ALLOWED_REPOSITORIES` (403 otherwise). |
 | POST | `/api/auth/forgot-password` | none | `{ email }` (email or username) | Sends a reset link valid for one hour. Always answers 200 with the same message, whether or not the account exists. |
 | POST | `/api/auth/reset-password` | none | `{ token, password }` | Sets a new password. |
 | POST | `/api/auth/verify-2fa` | pending | `{ code }` or `{ token, code }` | Completes 2FA login. |
@@ -69,7 +74,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | POST | `/api/change-password` | user | `{ current_password, new_password }` | Change password. |
 | GET | `/api/me/2fa` | user | — | 2FA status. |
 | POST | `/api/me/2fa` | user | enable payload | Enable 2FA. |
-| DELETE | `/api/me/2fa` | user | — | Disable 2FA. |
+| DELETE | `/api/me/2fa` | user | `{ password }` | Disable 2FA. Like enabling, it signs out the other sessions, sends a notice and returns a new `token`. |
 | GET | `/api/me/api-keys` | session only | — | List automation keys. |
 | POST | `/api/me/api-keys` | session only | `{ name, scopes }` | Create a key (secret shown once). |
 | DELETE | `/api/me/api-keys/:id` | session only | — | Revoke a key. |
@@ -89,9 +94,9 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | POST | `/api/request` | user | `{ team, env, cloud, service, project_id, config, template_id, … }` | Create an infra request. Status is pending manager or pending DevOps. |
 | GET | `/api/request/:id` | user | — | Request detail (must be visible to the user). |
 | POST | `/create-pr` | verified contributor / admin | same shape as request | Skip the queue and open a GitOps PR immediately. Rare; most users use `/api/request`. |
-| GET | `/api/history` | user | `?project_id=&environment=`/`env=` `&team=&status=` | The user's requests. ScopeBar sends project and environment. |
+| GET | `/api/history` | user | `?project_id=&environment=`/`env=` `&team=&status=` | The user's requests; a manager also sees teammates, admin and DevOps see all. `user_id=` works only for people the caller may see (403 otherwise). An API key needs `history:read`. ScopeBar sends project and environment. |
 | GET | `/api/history/:id` | user | — | Single history row + `delivery` (pipeline/SHA/promote snapshot, BRD-08). |
-| GET | `/api/stats` | user | — | Home counters. |
+| GET | `/api/stats` | user | — | Home counters. An API key needs `history:read`. |
 | GET | `/api/search` | user | `?q=` | Search requests / projects / templates. |
 | GET | `/api/golden-paths` | user | — | Suggested request paths. |
 | GET | `/api/cost-guardrail` | user | query | Whether the filled form exceeds policy. |
@@ -101,8 +106,6 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | POST | `/api/copilot/feedback` | signed-in, own answer | `{ answer_id, rating: useful\|not_right, reason? }` | 404 for someone else's answer. |
 | GET | `/api/templates` | user | — | Published templates. |
 | GET | `/api/templates/:id` | user | — | Template detail / schema. |
-| GET | `/api/logs/cloud` | user | `?cloud=` | Cloud activity for the user's work. |
-| GET | `/api/logs/github` | user | — | GitHub activity for the user's PRs. |
 | GET | `/api/me/saved-configs` | user | — | Saved form drafts. |
 | POST | `/api/me/saved-configs` | user | config object | Save a draft. |
 | GET/PATCH/DELETE | `/api/me/saved-configs/:id` | user | — | One draft. |
@@ -193,10 +196,12 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 
 | Method | Path | Auth | Body / query | What it does |
 | --- | --- | --- | --- | --- |
-| GET | `/api/admin/webhooks` | admin | — | Outbound destinations. |
-| POST | `/api/admin/webhooks` | admin | `{ url, events, secret }` | Create outbound webhook. Events include `incident.opened`, `incident.owner_paged`, `watch.failed`, `watch.ended`, `change.updated`. |
-| PATCH | `/api/admin/webhooks/:id` | admin | fields | Update. |
+| GET | `/api/admin/webhooks` | admin | — | Outgoing webhooks (`has_secret`, never the secret) and `events`, the list of events to choose from. |
+| POST | `/api/admin/webhooks` | admin | `{ url, events, secret }` | Add one. `events` is a comma-separated list; an unknown event or an address inside the network is refused with **400**. |
+| PATCH | `/api/admin/webhooks/:id` | admin | `{ url, events, secret, enabled }` | Update. An empty secret keeps the saved one. |
 | DELETE | `/api/admin/webhooks/:id` | admin | — | Delete. |
+| POST | `/api/admin/webhooks/:id/test` | admin | — | Send a test event now. Answers `{ delivered, message }`. |
+| all | `/api/devops/outbound-webhooks`, `/:id`, `/:id/test` | manager | as above | The same calls for DevOps managers. Used by **Webhooks, Outgoing webhooks**. |
 | GET/PUT | `/api/admin/sso/settings` | admin | provider, portal modes, JIT, claim flags | Enable OIDC / directory SSO. |
 | POST | `/api/admin/sso/sync` | admin | — | Run directory sync now. |
 | GET | `/api/admin/sso/audit` | admin | — | SSO audit entries. |
@@ -207,7 +212,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/admin/changes/:id` | admin | — | One CHG (read). Includes cost delta, policy status, `blast_radius`, and live-vs-CHG `drift`. |
 | GET | `/api/admin/scorecards` | admin | `project_id`, `environment` | Read-only service scorecards, including live-vs-CHG drift. |
 | GET | `/api/admin/evidence` | admin | `project_id`, `from`, `to`, `format=md` | 30-day evidence pack (JSON or Markdown). |
-| GET | `/api/admin/incidents` | admin | `status` | Full INC catalog (read). |
+| GET | `/api/admin/incidents` | admin | `status`, `closed` | Full INC catalog (read). `closed=N` returns every open incident, the newest N closed ones and `closed_total`. |
 | GET | `/api/admin/incidents/:id` | admin | — | One INC (read). Includes generated `review` and saved `postmortem`. |
 | GET | `/api/admin/deploy-intelligence/feed` | admin | — | Read-only intel stream. |
 
@@ -332,7 +337,7 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 
 | Method | Path | Auth | Body / query | What it does |
 | --- | --- | --- | --- | --- |
-| GET | `/api/devops/incidents` | manager | `project_id`, `environment`, `status`, `source`, `q` | List + `teams` + `team_members_by_team` + `callers` + `categories` + SLA. |
+| GET | `/api/devops/incidents` | manager | `project_id`, `environment`, `status`, `source`, `q`, `closed` | List + `teams` + `team_members_by_team` + `callers` + `categories` + SLA. `closed=N` returns every open incident, the newest N closed ones and `closed_total`. |
 | GET | `/api/devops/incidents?mode=preview` | manager | — | Next `incident_number`. |
 | POST | `/api/devops/incidents` | manager | `{ title, severity, source, request_id, caller_user_id, category, subcategory, parent_incident_id, … }` | Manual INC. `request_id` optional. Sets P1–P4 SLA clocks. |
 | GET | `/api/devops/incidents/:id` | manager | — | Incident plus `rollback`, `review`, `postmortem`, `journal`, children, SLA, and `can_update` for the caller. |
@@ -378,6 +383,7 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | --- | --- | --- | --- | --- |
 | GET | `/api/devops/health` | devops | `project_id`, `environment` | Watch window, baseline vs latest, SLO, live-vs-CHG drift, rollback hint, DORA. |
 | GET/POST | `/api/devops/slos` | devops / manager | SLO object | List or create an SLO. |
+| GET/POST | `/api/devops/alert-suggestions` | devops / write on the project | GET: `project_id`, `environment`. POST: `{ id, reject, reason }` | Alert rule changes suggested from the last 90 days, with the evidence. POST turns one down with a reason, or offers it again. It never changes the monitoring tool. |
 
 Watcher samples also arrive on `POST /api/webhooks/watch-metrics` (below). The scheduler runs about every two minutes.
 
@@ -473,7 +479,7 @@ Check run name stays `OpsTrellis/deploy-intel`.
 
 ## DevOps — Kubernetes
 
-Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scale, resume, terminal) require **Write** on that project. Access is the lower of the group level and the project link in Portal Access, then the higher result across the person’s groups. An admin can read and write every project. A DevOps manager flag does not grant Write. `GET /api/devops/k8s-clusters` with no project returns only projects the caller can read.
+Reads require Kubernetes **Read** on the project. Writes (onboard, and the restart, scale and resume commands) require **Write** on that project. Access is the lower of the group level and the project link in Portal Access, then the higher result across the person’s groups. An admin can read and write every project. A DevOps manager flag does not grant Write. `GET /api/devops/k8s-clusters` with no project returns only projects the caller can read.
 
 | Method | Path | What it does |
 | --- | --- | --- |
@@ -488,7 +494,7 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scal
 | GET | `/api/devops/k8s-pods` | Pods. |
 | GET | `/api/devops/k8s-pod-detail` | One pod. |
 | GET | `/api/devops/k8s-activity` | Recent cluster activity. |
-| GET | `/api/devops/k8s-pod-exec-profile` | Exec policy for terminal. |
+| GET | `/api/devops/k8s-pod-exec-profile` | Exec policy for a pod. |
 | GET | `/api/devops/k8s-logs` | Log query. |
 | GET | `/api/devops/k8s-log-stream` | Stream. |
 | GET | `/api/devops/k8s-log-attach` | Attach to a stream. |
@@ -500,11 +506,11 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scal
 | GET | `/api/devops/k8s-storage` | PVCs / storage classes. |
 | GET | `/api/devops/k8s-events` | Events. |
 | GET | `/api/devops/k8s-certificates` | Certs. |
-| POST | `/api/devops/k8s-workload-actions` | Restart, scale, or resume. Requires Write. Freeze returns 409. |
-| POST | `/api/devops/k8s-terminal-launch` | Start an exec session. |
-| GET | `/api/devops/k8s-terminal-session` | Session status. |
-| GET | `/api/devops/k8s-terminal-attach` | Attach. |
-| POST | `/api/devops/k8s-terminal-command` | Send a command. |
+| POST | `/api/devops/k8s-workload-actions` | Answers with the `kubectl` command to restart, scale or resume. Nothing is sent to the cluster. Requires Write. Freeze returns 409. |
+| POST | `/api/devops/k8s-terminal-launch` | Always 501. There is no terminal. |
+| GET | `/api/devops/k8s-terminal-session` | Always 501. There is no terminal. |
+| GET | `/api/devops/k8s-terminal-attach` | Always 501. There is no terminal. |
+| POST | `/api/devops/k8s-terminal-command` | Always 501. There is no terminal. |
 
 ---
 
@@ -574,6 +580,12 @@ Secret: `ALERT_WEBHOOK_SECRET` (plus `CI_WEBHOOK_SECRET` and inbound sources of 
 
 Accepts Grafana, Alertmanager, or a generic `{ fingerprint, severity, title, message, service, environment, status, labels }` body. Firing with the same fingerprint updates the same INC. Resolving marks it resolved. If a CHG for that service is still in its watch window, `suspected_change_id` is set. Labels `pagerduty_incident` / `grafana_alert_uid` / `opsgenie_alert` / `zenduty_incident` attach the IRM id.
 
+One call can carry many alerts, and each has its own entry in `results`. **500** means at least one could not be saved, so the sender should try again; saved ones only update the same incident. **207** means some were refused, **403** all of them.
+
+### `POST /api/devops/external-status/ingress/aws-health` and `…/azure-service-health`
+
+Secret: `X-CI-Secret` with the value of a webhook that has the **Outside status** use, or `EXTERNAL_STATUS_INGRESS_SECRET`. Other webhook secrets are refused. Add `?provider_id=` with the number of the provider in Outside status.
+
 ### `POST /api/webhooks/irm` and `/api/webhooks/irm/:provider`
 
 Same alert secrets. PagerDuty, Grafana IRM, Opsgenie, or Zenduty payloads create a matching INC on first event, then ack/resolve the same fingerprint. Dedicated aliases: `/api/webhooks/pagerduty`, `/api/webhooks/zenduty`. OpsTrellis writes back on DevOps incident PATCH when `PAGERDUTY_API_KEY` / `GRAFANA_IRM_URL` / `OPSGENIE_API_KEY` / `ZENDUTY_API_KEY` are set.
@@ -598,17 +610,23 @@ Pushes `{ service, environment, latency_ms, error_rate, … }` samples into `cha
 
 ### `POST /api/webhooks/ci`
 
-Secret: `CI_WEBHOOK_SECRET`.
+Secret: `CI_WEBHOOK_SECRET` in `X-CI-Secret`. Refused with **401** when it is not set on the API.
 
 Infra pipeline events: Terraform plan, Infracost, apply success/fail. Attached to an infra **request**, not a CHG.
 
 ### `POST /api/webhooks/github`
 
-GitHub webhook secret. PR opened/synced/closed → Deploy intel change brief + `OpsTrellis/deploy-intel` check run.
+Secret: `GITHUB_WEBHOOK_SECRET`. GitHub signs each event with it (`X-Hub-Signature-256`). With no secret set, or a wrong signature, the answer is **401** and nothing is saved.
+
+Set it up in GitHub under **Settings → Webhooks**: content type `application/json`, the same secret, and the **Pull requests** and **Pushes** events. Set the secret in the API's settings first. The same event sent twice is handled once. Bodies over 5 MB get 413.
+
+PR opened/synced/closed → Deploy intel change brief + `OpsTrellis/deploy-intel` check run.
 
 ### `POST /api/webhooks/slack` / `POST /api/webhooks/teams`
 
-ChatOps slash commands (on-call, status). Signed with the Slack/Teams app secret.
+ChatOps commands. Slack messages are checked with `SLACK_SIGNING_SECRET`, Teams outgoing webhooks with `TEAMS_OUTGOING_SECRET`. A relay may send `CHATOPS_SECRET` in `X-ChatOps-Secret`. Anything else is **401**, also when no secret is set.
+
+`oncall` and `impact` work for everyone in the chat. `ack`, `freeze`, `unfreeze <number>` and `approve` need a signed message from a person listed in `CHATOPS_USERS` (`U012ABCDEF=portal-username,…`), follow that person's portal role and projects, and are recorded under their name. A relay cannot use them.
 
 ---
 
@@ -755,4 +773,4 @@ See [CICD.md](./CICD.md) for the full **single POST** and **two-phase** (`implem
 
 ## Route count (registered in `main.go`)
 
-About **196** `http.HandleFunc` paths. Sub-routes (`/approve`, `/close`, `/cab-approve`, `/members`, …) are extra methods on those prefixes and are listed in the tables above.
+About **381** `HandleFunc` paths. Sub-routes (`/approve`, `/close`, `/cab-approve`, `/members`, …) are extra methods on those prefixes and are listed in the tables above.

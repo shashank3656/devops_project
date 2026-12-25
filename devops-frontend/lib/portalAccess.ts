@@ -101,6 +101,7 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/knowledge', key: 'knowledge' },
   { prefix: '/services', key: 'services' },
   { prefix: '/slos', key: 'services' },
+  { prefix: '/alert-suggestions', key: 'services' },
   { prefix: '/on-call', key: 'on-call' },
   { prefix: '/certificates', key: 'certificates' },
   { prefix: '/external-status', key: 'external-status' },
@@ -195,7 +196,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'problems', true)) prefixes.push('/problems');
     if (pageOn(grants, 'tickets', true)) prefixes.push('/tickets');
     if (pageOn(grants, 'knowledge', true)) prefixes.push('/knowledge');
-    if (pageOn(grants, 'services', true)) prefixes.push('/services', '/slos');
+    if (pageOn(grants, 'services', true)) prefixes.push('/services', '/slos', '/alert-suggestions');
   }
   if (grants.cost) {
     if (pageOn(grants, 'cost', true)) prefixes.push('/cost');
@@ -272,7 +273,7 @@ export function accessRequirement(pathname: string): string {
     return 'Needs Infrastructure access.';
   }
   if (matches(pathname, '/scorecards')) return 'Needs Records access.';
-  if (matches(pathname, '/slos')) return 'Needs Daily access, including services.';
+  if (matches(pathname, '/slos') || matches(pathname, '/alert-suggestions')) return 'Needs Daily access, including services.';
   if (matches(pathname, '/integrations') && !matches(pathname, '/integrations/jira')) {
     return 'Needs Operations, Cost, Security, Infrastructure, or Daily access.';
   }

@@ -4,7 +4,7 @@ func migrateExpiryAssetSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS expiry_assets (
 			id SERIAL PRIMARY KEY,
 			asset_type TEXT NOT NULL,
@@ -33,13 +33,13 @@ func migrateExpiryAssetSchema() {
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE expiry_assets ADD COLUMN IF NOT EXISTS owner_user_id INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE expiry_assets ADD COLUMN IF NOT EXISTS paused BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`ALTER TABLE expiry_assets ADD COLUMN IF NOT EXISTS paused_reason TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_assets_type ON expiry_assets(asset_type, assessment, state)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_assets_project ON expiry_assets(project_id, environment)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_assets_owner ON expiry_assets(owner_user_id, team_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE expiry_assets ADD COLUMN IF NOT EXISTS owner_user_id INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE expiry_assets ADD COLUMN IF NOT EXISTS paused BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`ALTER TABLE expiry_assets ADD COLUMN IF NOT EXISTS paused_reason TEXT NOT NULL DEFAULT ''`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_assets_type ON expiry_assets(asset_type, assessment, state)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_assets_project ON expiry_assets(project_id, environment)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_assets_owner ON expiry_assets(owner_user_id, team_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS expiry_observations (
 			id SERIAL PRIMARY KEY,
 			asset_id INTEGER NOT NULL REFERENCES expiry_assets(id) ON DELETE CASCADE,
@@ -64,10 +64,10 @@ func migrateExpiryAssetSchema() {
 			raw_summary TEXT NOT NULL DEFAULT ''
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE expiry_observations ADD COLUMN IF NOT EXISTS dns_ok BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`ALTER TABLE expiry_observations ADD COLUMN IF NOT EXISTS resolved_ips TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_observations_asset ON expiry_observations(asset_id, observed_at DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE expiry_observations ADD COLUMN IF NOT EXISTS dns_ok BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`ALTER TABLE expiry_observations ADD COLUMN IF NOT EXISTS resolved_ips TEXT NOT NULL DEFAULT ''`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_observations_asset ON expiry_observations(asset_id, observed_at DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS expiry_renewal_cases (
 			id SERIAL PRIMARY KEY,
 			asset_id INTEGER NOT NULL REFERENCES expiry_assets(id) ON DELETE CASCADE,
@@ -80,7 +80,7 @@ func migrateExpiryAssetSchema() {
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS expiry_check_jobs (
 			id SERIAL PRIMARY KEY,
 			asset_id INTEGER NOT NULL REFERENCES expiry_assets(id) ON DELETE CASCADE,
@@ -91,8 +91,8 @@ func migrateExpiryAssetSchema() {
 			finished_at TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_check_jobs_state ON expiry_check_jobs(state, created_at)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_check_jobs_state ON expiry_check_jobs(state, created_at)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS expiry_alert_episodes (
 			asset_id INTEGER NOT NULL,
 			threshold_key TEXT NOT NULL,
@@ -100,7 +100,7 @@ func migrateExpiryAssetSchema() {
 			PRIMARY KEY (asset_id, threshold_key)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS expiry_collectors (
 			id SERIAL PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -113,9 +113,9 @@ func migrateExpiryAssetSchema() {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_collectors_token ON expiry_collectors(token_hash)`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_collectors_project ON expiry_collectors(project_id, status)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_collectors_token ON expiry_collectors(token_hash)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_collectors_project ON expiry_collectors(project_id, status)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS expiry_dns_proposals (
 			id SERIAL PRIMARY KEY,
 			asset_id INTEGER NOT NULL REFERENCES expiry_assets(id) ON DELETE CASCADE,
@@ -130,5 +130,5 @@ func migrateExpiryAssetSchema() {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_expiry_dns_proposals_asset ON expiry_dns_proposals(asset_id, created_at DESC)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_expiry_dns_proposals_asset ON expiry_dns_proposals(asset_id, created_at DESC)`)
 }

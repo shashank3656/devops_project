@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { formatOperationalTime } from '@infragate/ui';
+import { EmptyState, formatOperationalTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -117,7 +117,7 @@ function AnalyticsBarList({
         </div>
       </div>
       {items.length === 0 ? (
-        <div className="empty-state">Nothing recorded yet.</div>
+        <div className="empty-state">Nothing recorded yet. Counts appear here after the first one.</div>
       ) : (
         <div className="alert-bars">
           {items.map((item) => {
@@ -275,7 +275,11 @@ export default function ApprovalNotificationAnalyticsPage() {
                 <h2 className="portal-surface__title">Latest events</h2>
               </div>
               {analytics.recent_events.length === 0 ? (
-                <div className="empty-state">No alert events yet.</div>
+                <EmptyState
+                  title="No alert events yet"
+                  body="Each approval or operations alert is listed here after it is sent."
+                  action={<Link href="/notification-settings" className="btn btn-secondary btn-sm">Check notification settings</Link>}
+                />
               ) : (
                 <div style={{ overflowX: 'auto' }}>
                   <table className="templates-table">

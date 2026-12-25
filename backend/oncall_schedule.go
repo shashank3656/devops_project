@@ -63,7 +63,7 @@ func migrateOncallScheduleSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_schedules (
 			id SERIAL PRIMARY KEY,
 			team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
@@ -74,10 +74,10 @@ func migrateOncallScheduleSchema() {
 			UNIQUE (team_id, project_id)
 		)
 	`)
-	_, _ = DB.Exec(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS handover_remind_minutes INTEGER NOT NULL DEFAULT 30`)
-	_, _ = DB.Exec(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS handover_escalate_minutes INTEGER NOT NULL DEFAULT 15`)
-	_, _ = DB.Exec(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS reassign_incidents_on_ack BOOLEAN NOT NULL DEFAULT FALSE`)
-	_, _ = DB.Exec(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS backup_days TEXT NOT NULL DEFAULT '{}'`)
+	tableChange(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS handover_remind_minutes INTEGER NOT NULL DEFAULT 30`)
+	tableChange(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS handover_escalate_minutes INTEGER NOT NULL DEFAULT 15`)
+	tableChange(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS reassign_incidents_on_ack BOOLEAN NOT NULL DEFAULT FALSE`)
+	tableChange(`ALTER TABLE oncall_schedules ADD COLUMN IF NOT EXISTS backup_days TEXT NOT NULL DEFAULT '{}'`)
 }
 
 func clampHandoverMinutes(value, fallback, min, max int) int {

@@ -59,6 +59,8 @@ type ssoDirectoryUser struct {
 	Role       string
 	Groups     []string
 	Claims     map[string]interface{}
+	// EmailUnverified is set when the provider did not say the email belongs to this person.
+	EmailUnverified bool
 }
 
 type ssoGroupRoleMapping struct {
@@ -964,18 +966,19 @@ func upsertSSODirectoryUser(settings ssoSettings, policy parsedSSOPolicy, user s
 	var idByEmail int
 	var roleByEmail string
 	var authSourceByEmail string
-	var usernameByEmail string
-	var emailByEmail string
 	err = DB.QueryRow(
-		`SELECT id, COALESCE(role, 'viewer'), COALESCE(auth_source, 'local'), COALESCE(username,''), COALESCE(email,'')
+		`SELECT id, COALESCE(role, 'viewer'), COALESCE(auth_source, 'local')
 		 FROM users
 		 WHERE LOWER(email) = LOWER($1)
 		 LIMIT 1`,
 		user.Email,
-	).Scan(&idByEmail, &roleByEmail, &authSourceByEmail, &usernameByEmail, &emailByEmail)
+	).Scan(&idByEmail, &roleByEmail, &authSourceByEmail)
 	if err == nil {
-		if strings.EqualFold(roleByEmail, "admin") && strings.EqualFold(authSourceByEmail, "local") && isBreakGlassUser(policy, usernameByEmail, emailByEmail, roleByEmail) {
-			return idByEmail, "skipped", nil
+		if strings.EqualFold(roleByEmail, "admin") && strings.EqualFold(authSourceByEmail, "local") {
+			return 0, "skipped", fmt.Errorf("this email belongs to a local administrator, which is never joined to company sign-in automatically")
+		}
+		if user.EmailUnverified {
+			return 0, "skipped", fmt.Errorf("an account with this email exists, and your provider did not confirm the email is yours. ask your administrator")
 		}
 		if _, updateErr := DB.Exec(
 			`UPDATE users
@@ -1039,7 +1042,7 @@ func upsertSSODirectoryUser(settings ssoSettings, policy parsedSSOPolicy, user s
 			sso_active,
 			last_sso_sync_at
 		)
-		VALUES ($1, $2, $3, TRUE, $4, $5, 'sso', $6, $7, TRUE, CURRENT_TIMESTAMP)
+		VALUES ($1, $2, $3, $8, $4, $5, 'sso', $6, $7, TRUE, CURRENT_TIMESTAMP)
 		RETURNING id`,
 		username,
 		user.Email,
@@ -1048,6 +1051,7 @@ func upsertSSODirectoryUser(settings ssoSettings, policy parsedSSOPolicy, user s
 		user.UserType,
 		provider,
 		user.ExternalID,
+		!user.EmailUnverified,
 	).Scan(&newID)
 	if err != nil {
 		return 0, "", err
@@ -1097,12 +1101,14 @@ func deprovisionMissingSSOUsers(provider string, externalIDs map[string]struct{}
 		if _, err := DB.Exec(
 			`UPDATE users
 			 SET sso_active = FALSE,
+			     sessions_valid_from = GREATEST(sessions_valid_from, $2),
 			     last_sso_sync_at = CURRENT_TIMESTAMP
 			 WHERE id = $1`,
-			c.UserID,
+			c.UserID, sessionNow().Unix()+1,
 		); err != nil {
 			return deprovisioned, err
 		}
+		forgetPersonState(c.UserID)
 		if _, err := DB.Exec(`DELETE FROM team_members WHERE user_id = $1`, c.UserID); err != nil {
 			return deprovisioned, err
 		}
@@ -1644,11 +1650,11 @@ func authSSOLoginHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
 	}
-	if sharedSecret := strings.TrimSpace(os.Getenv("SSO_AUTH_SHARED_SECRET")); sharedSecret != "" {
-		if strings.TrimSpace(r.Header.Get("X-SSO-Auth-Secret")) != sharedSecret {
-			writeAPIError(w, r, http.StatusUnauthorized, "invalid sso auth secret", nil)
-			return
-		}
+	// The caller names the person, so without a secret anyone could sign in as anyone.
+	sharedSecret := strings.TrimSpace(os.Getenv("SSO_AUTH_SHARED_SECRET"))
+	if sharedSecret == "" || !secretEqual(strings.TrimSpace(r.Header.Get("X-SSO-Auth-Secret")), sharedSecret) {
+		writeAPIError(w, r, http.StatusUnauthorized, "invalid sso auth secret", nil)
+		return
 	}
 
 	var req ssoLoginRequest
@@ -1750,6 +1756,7 @@ func authSSOLoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	forgetPersonState(userID)
 	token := generateToken(userID)
 	if token == "" {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to issue session", nil)

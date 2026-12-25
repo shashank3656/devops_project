@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import AccessFilters from '../../../components/AccessFilters';
 import AccessNav from '../../../components/AccessNav';
+import { EmptyState, NothingFound } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { grantSummary, grantsForTeam, type SectionKey } from '../../../lib/accessSections';
@@ -71,12 +72,14 @@ export default function PortalTeamsPage() {
               <h1>Groups</h1>
               <p>Open a group to choose the sections it can see, then save.</p>
             </div>
-            <Link href="/portal-access/teams/new" className="btn btn-primary">Create group</Link>
+            {loading || error || teams.length ? <Link href="/portal-access/teams/new" className="btn btn-primary">Create group</Link> : null}
           </header>
           <AccessNav />
           {router.query.created === '1' ? <div className="alert alert-success" role="status">Group created. Open it to choose sections.</div> : null}
           {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
           <AccessFilters
+            noun="group"
+            count={loading ? null : visible.length}
             query={query}
             onQuery={setQuery}
             placeholder="Search by group or section"
@@ -103,8 +106,14 @@ export default function PortalTeamsPage() {
             ]}
           />
           {loading ? <p className="work-empty">Loading groups…</p> : null}
-          {!loading && !error && teams.length === 0 ? <p className="work-empty">No groups yet. Create a group to get started.</p> : null}
-          {!loading && teams.length > 0 && visible.length === 0 ? <p className="work-empty">No groups match this search.</p> : null}
+          {!loading && !error && teams.length === 0 ? (
+            <EmptyState
+              title="No groups yet"
+              body="A group decides which sections its people can see. Create one, then add people to it."
+              action={<Link href="/portal-access/teams/new" className="btn btn-primary">Create group</Link>}
+            />
+          ) : null}
+          {!loading && teams.length > 0 && visible.length === 0 ? <NothingFound nouns="groups" onClear={() => { setQuery(''); setKind('all'); setSection('all'); }} /> : null}
           {!loading && visible.map((team) => (
             <Link key={team.id} href={`/portal-access/teams/${team.id}`} className="access-team__link">
               <span>

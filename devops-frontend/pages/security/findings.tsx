@@ -9,7 +9,7 @@ import { canCloseFinding, nextFindingAction, textField } from '../../lib/securit
 import { asRecord } from '../../lib/payload';
 import { deskCanWrite } from '../../shared-ui/deskRules';
 import CollectionStatus, { collectionStateFromSync } from '../../components/CollectionStatus';
-import { EmptyState } from '@infragate/ui';
+import { FilterBar, EmptyState } from '@infragate/ui';
 
 interface LoadedFinding {
   id: number;
@@ -268,45 +268,66 @@ export default function FindingsPage() {
               <p className="portal-surface__subtitle">Filter the list, or enter a finding id to open one.</p>
             </div>
           </div>
-          <form
-            className="iam-filters"
+          <FilterBar
+            noun="finding"
+            count={listLoading ? null : visibleMonitor.length + cloudFindings.length}
+            fields={[
+              { key: 'lifecycle', label: 'Lifecycle', value: lifecycle || 'all', always: true, options: [{ value: 'open', label: 'Open' }, { value: 'acknowledged', label: 'Acknowledged' }, { value: 'all', label: 'All' }], onChange: (value) => setLifecycle(value === 'all' ? '' : value) },
+              { key: 'severity', label: 'Severity', value: severity, options: [{ value: 'critical', label: 'Critical' }, { value: 'warning', label: 'Warning' }], onChange: setSeverity },
+            ]}
             onSubmit={(event) => {
               event.preventDefault();
               const id = findingId.trim();
               if (id) void loadFindingFor(id);
             }}
-          >
-            <label>
-              Search or finding id
-              <input
-                className="input"
-                value={findingId}
-                onChange={(event) => setFindingId(event.target.value.replace(/[^\d]/g, ''))}
-                inputMode="numeric"
-                placeholder="Finding id"
-                aria-label="Search or finding id"
-              />
-            </label>
-            <label>
-              Lifecycle
-              <select className="input" value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
-                <option value="open">Open</option>
-                <option value="acknowledged">Acknowledged</option>
-                <option value="">All</option>
-              </select>
-            </label>
-            <label>
-              Severity
-              <select className="input" value={severity} onChange={(event) => setSeverity(event.target.value)}>
-                <option value="">All severities</option>
-                <option value="critical">Critical</option>
-                <option value="warning">Warning</option>
-              </select>
-            </label>
-            <div className="portal-page__actions" style={{ alignSelf: 'end' }}>
-              <button className="btn btn-secondary" type="submit" disabled={!findingId.trim()}>Open finding</button>
-            </div>
-          </form>
+            actions={(
+<>
+<input className="input filter-bar__id" aria-label="Finding id" value={findingId} inputMode="numeric" placeholder="Finding id" onChange={(event) => setFindingId(event.target.value.replace(/[^\d]/g, ''))} />
+<button type="submit" className="btn btn-secondary" disabled={!findingId.trim()}>Open finding</button>
+</>
+)}
+            old={
+              <form
+                className="iam-filters"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const id = findingId.trim();
+                  if (id) void loadFindingFor(id);
+                }}
+              >
+                <label>
+                  Search or finding id
+                  <input
+                    className="input"
+                    value={findingId}
+                    onChange={(event) => setFindingId(event.target.value.replace(/[^\d]/g, ''))}
+                    inputMode="numeric"
+                    placeholder="Finding id"
+                    aria-label="Search or finding id"
+                  />
+                </label>
+                <label>
+                  Lifecycle
+                  <select className="input" value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
+                    <option value="open">Open</option>
+                    <option value="acknowledged">Acknowledged</option>
+                    <option value="">All</option>
+                  </select>
+                </label>
+                <label>
+                  Severity
+                  <select className="input" value={severity} onChange={(event) => setSeverity(event.target.value)}>
+                    <option value="">All severities</option>
+                    <option value="critical">Critical</option>
+                    <option value="warning">Warning</option>
+                  </select>
+                </label>
+                <div className="portal-page__actions" style={{ alignSelf: 'end' }}>
+                  <button className="btn btn-secondary" type="submit" disabled={!findingId.trim()}>Open finding</button>
+                </div>
+              </form>
+            }
+          />
           {listLoading ? <div className="empty-state">Loading findings…</div> : null}
           {!listLoading && !visibleMonitor.length && !cloudFindings.length ? (
             <EmptyState

@@ -406,15 +406,15 @@ export default function OnCallScheduleForm({ scheduleId }: { scheduleId: number 
               </div>
             ) : null}
             <form onSubmit={(event) => void save(event)}>
-              <div className="svc-filters">
-                <label>
+              <div className="portal-form-grid">
+                <label className="label">
                   Team
                   <select className="input" value={teamId} onChange={(event) => { setTeamId(event.target.value); setDays({}); }} required>
                     <option value="">{teams.length ? 'Select a team' : 'No teams'}</option>
                     {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
                   </select>
                 </label>
-                <label>
+                <label className="label">
                   Project
                   <select className="input" value={projectId} onChange={(event) => setProjectId(event.target.value)} required>
                     <option value="">Select a project</option>
@@ -423,17 +423,17 @@ export default function OnCallScheduleForm({ scheduleId }: { scheduleId: number 
                     ))}
                   </select>
                 </label>
-                <label>
+                <label className="label">
                   Timezone
                   <select className="input" value={timezone} onChange={(event) => setTimezone(event.target.value)} required>
                     {timezones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
                   </select>
                 </label>
-                <label>
+                <label className="label">
                   Remind before shift end (minutes)
                   <input className="input" type="number" min={5} max={120} value={remindMinutes} onChange={(event) => setRemindMinutes(event.target.value)} />
                 </label>
-                <label>
+                <label className="label">
                   Escalate after shift end (minutes)
                   <input className="input" type="number" min={5} max={120} value={escalateMinutes} onChange={(event) => setEscalateMinutes(event.target.value)} />
                 </label>

@@ -1,5 +1,7 @@
 import Head from 'next/head';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import IamFrame from '../../components/IamFrame';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -11,6 +13,7 @@ export default function IamPermissionsPage() {
   const apiUrl = useApiUrl();
   const [grants, setGrants] = useState<Grant[]>([]);
   const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     fetch(`${apiUrl}/api/devops/iam/access-grants`, { headers: sessionAuthHeaders() })
@@ -19,7 +22,8 @@ export default function IamPermissionsPage() {
         if (!res.ok) throw new Error(body?.error || 'Permissions could not be loaded.');
         setGrants(Array.isArray(body?.grants) ? body.grants : []);
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setLoaded(true));
   }, [apiUrl]);
 
   return (
@@ -27,7 +31,13 @@ export default function IamPermissionsPage() {
       <Head><title>My permissions - IAM</title></Head>
       <IamFrame title="My permissions" lede="Grants appear here after the DevOps team approves and the backend records them.">
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
-        {grants.length === 0 ? <p className="work-empty">No grants yet. They show up after DevOps approval.</p> : (
+        {grants.length === 0 ? (loaded && !error ? (
+          <EmptyState
+            title="No access recorded for you yet"
+            body="Access appears here after the DevOps team approves your request and it is recorded."
+            action={<Link href="/iam/request" className="btn btn-primary">Request access</Link>}
+          />
+        ) : null) : (
           <div className="portal-surface table-wrap">
             <table>
               <thead><tr><th>Role</th><th>Scope</th><th>Status</th><th>Access request</th><th>Recorded</th></tr></thead>

@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { useConfirm } from '@infragate/ui';
+import { NothingFound, FilterBar, useConfirm } from '@infragate/ui';
 import DeliveryHubNav from '../../components/DeliveryHubNav';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import ScopedLink from '../../components/ScopedLink';
@@ -181,49 +181,61 @@ export default function DeployIntelligenceIndexPage() {
               />
             ) : null}
           </div>
-          <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">
+          {loading || error || repos.length ? <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">
             Connect repository
-          </ScopedLink>
+          </ScopedLink> : null}
         </header>
         <DeliveryHubNav active="repos" />
 
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
 
-        <div className="delivery-toolbar delivery-toolbar--pipe">
-          <label className="delivery-search">
-            <input
-              className="delivery-search__input"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Find repository"
-              aria-label="Find repository"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
-          <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Repository state">
-            {(
-              [
-                ['all', 'All', repos.length, 'all'],
-                ['connected', 'Connected', connectedCount, 'succeeded'],
-                ['failed', 'GitHub failed', failedCount, 'failed'],
-                ['setup', 'Needs setup', setupCount, 'stale'],
-                ['open-prs', 'Open PRs', reviewCount, 'running'],
-              ] as const
-            ).map(([value, label, count, tone]) => (
-              <button
-                key={value}
-                type="button"
-                className={`delivery-filter delivery-filter--${tone}${stateFilter === value ? ' is-active' : ''}`}
-                onClick={() => setStateFilter(value)}
-              >
-                {label}
-                <strong>{loading ? '—' : count}</strong>
-              </button>
-            ))}
-          </div>
-        </div>
+        <FilterBar
+          noun="repository"
+          nouns="repositories"
+          count={loading ? null : visible.length}
+          total={repos.length}
+          search={{ value: query, onChange: setQuery, placeholder: 'Find repository' }}
+          fields={[
+            { key: 'state', label: 'State', value: stateFilter, none: 'all', options: [{ value: 'connected', label: 'Connected', count: loading ? undefined : connectedCount }, { value: 'failed', label: 'GitHub failed', count: loading ? undefined : failedCount }, { value: 'setup', label: 'Needs setup', count: loading ? undefined : setupCount }, { value: 'open-prs', label: 'Open PRs', count: loading ? undefined : reviewCount }], onChange: (value) => setStateFilter(value as typeof stateFilter) },
+          ]}
+          old={
+            <div className="delivery-toolbar delivery-toolbar--pipe">
+              <label className="delivery-search">
+                <input
+                  className="delivery-search__input"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Find repository"
+                  aria-label="Find repository"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Repository state">
+                {(
+                  [
+                    ['all', 'All', repos.length, 'all'],
+                    ['connected', 'Connected', connectedCount, 'succeeded'],
+                    ['failed', 'GitHub failed', failedCount, 'failed'],
+                    ['setup', 'Needs setup', setupCount, 'stale'],
+                    ['open-prs', 'Open PRs', reviewCount, 'running'],
+                  ] as const
+                ).map(([value, label, count, tone]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`delivery-filter delivery-filter--${tone}${stateFilter === value ? ' is-active' : ''}`}
+                    onClick={() => setStateFilter(value)}
+                  >
+                    {label}
+                    <strong>{loading ? '—' : count}</strong>
+                  </button>
+                ))}
+              </div>
+            </div>
+          }
+        />
 
         <section className="delivery-panel">
           {loading ? (
@@ -235,7 +247,7 @@ export default function DeployIntelligenceIndexPage() {
               <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">Connect repository</ScopedLink>
             </div>
           ) : visible.length === 0 ? (
-            <p className="delivery-empty">No repositories match this filter.</p>
+            <NothingFound nouns="repositories" onClear={() => { setQuery(''); setStateFilter('all'); }} />
           ) : (
             <div className="table-scroll">
               <table className="delivery-table">

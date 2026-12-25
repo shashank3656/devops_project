@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { formatOperationalTime } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, formatOperationalTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { sessionRole } from '../components/deskClient';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -73,6 +73,8 @@ export default function MaintenancePage() {
     });
   }, [items, query, status]);
 
+  const noneYet = !loading && !error && !filtering && !items.length;
+
   return (
     <DevOpsLayout>
       <Head><title>Maintenance</title></Head>
@@ -83,32 +85,46 @@ export default function MaintenancePage() {
             <h1 className="portal-page__title">Maintenance</h1>
             <p className="portal-page__subtitle">A planned window is approved by the creator’s manager, then a DevOps manager, then an admin.</p>
           </div>
-          {canWrite ? <Link href="/maintenance/new" className="btn btn-primary">Create</Link> : null}
+          {canWrite && !noneYet ? <Link href="/maintenance/new" className="btn btn-primary">Create</Link> : null}
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
-          <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
-            <label>
-              Search
-              <input className="input" type="search" value={query} placeholder="Number, project, or service" onChange={(event) => setQuery(event.target.value)} />
-            </label>
-            <label>
-              Status
-              <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
-                <option value="">All statuses</option>
-                {STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-            <div className="iam-filters__actions">
-              {filtering ? <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setStatus(''); }}>Clear</button> : null}
-            </div>
-          </form>
+          <FilterBar
+            noun="window"
+            count={loading ? null : visible.length}
+            total={items.length}
+            search={{ value: query, onChange: setQuery, placeholder: 'Number, project, or service' }}
+            fields={[
+              { key: 'status', label: 'Status', value: status, options: STATUS_OPTIONS, onChange: setStatus },
+            ]}
+            old={
+              <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
+                <label>
+                  Search
+                  <input className="input" type="search" value={query} placeholder="Number, project, or service" onChange={(event) => setQuery(event.target.value)} />
+                </label>
+                <label>
+                  Status
+                  <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
+                    <option value="">All statuses</option>
+                    {STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  </select>
+                </label>
+                <div className="iam-filters__actions">
+                  {filtering ? <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setStatus(''); }}>Clear</button> : null}
+                </div>
+              </form>
+            }
+          />
           {loading ? <div className="empty-state">Loading maintenance...</div> : null}
-          {!loading && !visible.length ? (
-            <div className="empty-state">
-              <p>{filtering ? 'No maintenance matches this filter.' : 'No maintenance windows yet. A planned window is approved before it runs. It does not patch production.'}</p>
-              {!filtering && canWrite ? <Link href="/maintenance/new" className="btn btn-primary btn-sm">Create window</Link> : null}
-            </div>
+          {!loading && !visible.length && filtering ? <NothingFound nouns="windows" onClear={() => { setQuery(''); setStatus(''); }} /> : null}
+          {noneYet ? (
+            <EmptyState
+              title="No maintenance windows yet"
+              body="Plan a window and it is approved before it runs. A window does not patch production by itself."
+              blockedHint={canWrite ? undefined : 'You have view-only access. Ask a contributor to plan the first window.'}
+              action={canWrite ? <Link href="/maintenance/new" className="btn btn-primary">Create window</Link> : undefined}
+            />
           ) : null}
           {visible.length ? (
             <table className="templates-table">

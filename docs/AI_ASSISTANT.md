@@ -11,6 +11,7 @@ This document covers where the assistant appears, the request flow, what is sent
 | Assistant | **Ask about this incident / change / request** beside the breadcrumb, and **Help and support** in the account menu | The open record and what surrounds it, records cited earlier in the conversation, and records the question names |
 | Review brief | Under the evidence on a request, in Approvals and Requests | The plan, the evidence cards, earlier releases of the service, and the rollback step |
 | Incident summary | **Where things stand**, first on the incident page | The incident, its timeline and notes, recent changes, and similar incidents |
+| Alert suggestion | **See past alerts** on Alert suggestions | The counts of one alert. Rules choose the change; the AI only words it, and a number that is not in the counts is dropped |
 | Cost analysis assistant | **Ask AI**, **Explain this increase**, and **Explain this recommendation** on Cost analysis pages. The panel title becomes **Cost analysis assistant**. | Stored Cost calculations identified by `CALC-COST` IDs, plus the same Change, Incident, and runbook records when they match the question |
 
 ### Cost analysis entry points
@@ -250,7 +251,7 @@ These settings are listed in `config/.env.example`.
 
 Without a key, the matching facts are shown and nothing leaves the portal.
 
-Portal managers have three settings on **Operations → Assistant** (`/assistant-settings`):
+Portal managers have three settings on **Settings and access → Assistant** (`/assistant-settings`):
 
 | Setting | Default | Effect |
 | --- | --- | --- |

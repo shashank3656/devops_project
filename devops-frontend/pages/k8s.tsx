@@ -2,8 +2,9 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { EmptyState, useWorkspaceScope } from '@infragate/ui';
+import { FilterBar, options, EmptyState, useWorkspaceScope } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
+import { IconK8s } from '../components/Icons';
 import K8sWorkspaceShell from '../components/K8sWorkspaceShell';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
@@ -135,6 +136,10 @@ export default function DevOpsK8sClustersPage() {
     });
   }, [cloud, clusterCatalog, environment, projectId, search]);
 
+  // Before the first cluster, zeros and filters have nothing to say. The server applies the top bar's
+  // project and environment, so an empty answer only means "none yet" when neither is set.
+  const noClusters = !loading && !error && !projectId && !environment && clusterCatalog.length === 0;
+
   const summary = useMemo(
     () => ({
       clusters: visibleClusters.length,
@@ -161,7 +166,7 @@ export default function DevOpsK8sClustersPage() {
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
                 {loading ? 'Refreshing…' : 'Refresh'}
               </button>
-              {catalog?.k8s_access === 'write' ? (
+              {catalog?.k8s_access === 'write' && !noClusters ? (
                 <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
                   Onboard cluster
                 </Link>
@@ -170,6 +175,8 @@ export default function DevOpsK8sClustersPage() {
           }
         >
           <section className="portal-surface">
+            {noClusters ? null : (
+              <>
             <div className="portal-surface__header">
               <div>
                 <span className="portal-surface__eyebrow">Cluster inventory</span>
@@ -200,78 +207,92 @@ export default function DevOpsK8sClustersPage() {
               </div>
             </div>
 
-            <div className="k8s-filterbar">
-              <label className="k8s-filterbar__field k8s-filterbar__field--search">
-                <span className="k8s-filterbar__label">Search</span>
-                <input
-                  className="input k8s-filterbar__input"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search cluster, endpoint, or project"
-                />
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Project</span>
-                <select className="input k8s-filterbar__input" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-                  <option value="">All projects</option>
-                  {projectId && !projectOptions.some((project) => String(project.id) === projectId) ? (
-                    <option value={projectId}>Project {projectId}</option>
-                  ) : null}
-                  {projectOptions.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.name} ({project.code})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Cloud</span>
-                <select className="input k8s-filterbar__input" value={cloud} onChange={(event) => setCloud(event.target.value)}>
-                  <option value="">All clouds</option>
-                  {cloudOptions.map((item) => (
-                    <option key={item} value={item}>
-                      {item.toUpperCase()}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="k8s-filterbar__field">
-                <span className="k8s-filterbar__label">Environment</span>
-                <select
-                  className="input k8s-filterbar__input"
-                  value={environment}
-                  onChange={(event) => setEnvironment(event.target.value)}
-                >
-                  <option value="">All envs</option>
-                  {environmentOptions.map((item) => (
-                    <option key={item} value={item}>
-                      {item.toLowerCase()}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="k8s-filterbar__actions">
-                <span className="portal-pill">{loading ? 'Loading…' : `${visibleClusters.length} visible`}</span>
-                {(search || projectId || cloud || environment) ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      setSearch('');
-                      setProjectId('');
-                      setCloud('');
-                      setEnvironment('');
-                    }}
-                  >
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <FilterBar
+              noun="cluster"
+              count={loading ? null : visibleClusters.length}
+              search={{ value: search, onChange: setSearch, placeholder: 'Search cluster, endpoint, or project' }}
+              fields={[
+                { key: 'project', label: 'Project', value: projectId, options: [...(projectId && !projectOptions.some((project) => String(project.id) === projectId) ? [{ value: projectId, label: `Project ${projectId}` }] : []), ...projectOptions.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : project.name }))], onChange: setProjectId },
+                { key: 'cloud', label: 'Cloud', value: cloud, options: options(cloudOptions, (item) => item.toUpperCase()), onChange: setCloud },
+                { key: 'environment', label: 'Environment', value: environment, options: options(environmentOptions, (item) => item.toLowerCase()), onChange: setEnvironment },
+              ]}
+              old={
+                <div className="k8s-filterbar">
+                  <label className="k8s-filterbar__field k8s-filterbar__field--search">
+                    <span className="k8s-filterbar__label">Search</span>
+                    <input
+                      className="input k8s-filterbar__input"
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Search cluster, endpoint, or project"
+                    />
+                  </label>
+    
+                  <label className="k8s-filterbar__field">
+                    <span className="k8s-filterbar__label">Project</span>
+                    <select className="input k8s-filterbar__input" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+                      <option value="">All projects</option>
+                      {projectId && !projectOptions.some((project) => String(project.id) === projectId) ? (
+                        <option value={projectId}>Project {projectId}</option>
+                      ) : null}
+                      {projectOptions.map((project) => (
+                        <option key={project.id} value={project.id}>
+                          {project.name} ({project.code})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+    
+                  <label className="k8s-filterbar__field">
+                    <span className="k8s-filterbar__label">Cloud</span>
+                    <select className="input k8s-filterbar__input" value={cloud} onChange={(event) => setCloud(event.target.value)}>
+                      <option value="">All clouds</option>
+                      {cloudOptions.map((item) => (
+                        <option key={item} value={item}>
+                          {item.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+    
+                  <label className="k8s-filterbar__field">
+                    <span className="k8s-filterbar__label">Environment</span>
+                    <select
+                      className="input k8s-filterbar__input"
+                      value={environment}
+                      onChange={(event) => setEnvironment(event.target.value)}
+                    >
+                      <option value="">All envs</option>
+                      {environmentOptions.map((item) => (
+                        <option key={item} value={item}>
+                          {item.toLowerCase()}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+    
+                  <div className="k8s-filterbar__actions">
+                    <span className="portal-pill">{loading ? 'Loading…' : `${visibleClusters.length} visible`}</span>
+                    {(search || projectId || cloud || environment) ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setSearch('');
+                          setProjectId('');
+                          setCloud('');
+                          setEnvironment('');
+                        }}
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              }
+            />
+              </>
+            )}
 
             {error ? (
               <div className="portal-table-state portal-table-state--error">
@@ -290,15 +311,16 @@ export default function DevOpsK8sClustersPage() {
               </div>
             ) : visibleClusters.length === 0 ? (
               <EmptyState
-                icon="⋯"
-                title={clusterCatalog.length === 0 ? 'No K8s clusters yet' : 'No K8s clusters match the current filters'}
-                body={clusterCatalog.length === 0
-                  ? 'Connect a cloud account, then onboard a cluster.'
+                icon={<IconK8s />}
+                steps={noClusters ? ['Connect a cloud account', 'Onboard a cluster', 'See its workloads, pods and logs here'] : undefined}
+                title={noClusters ? 'Connect your first cluster' : 'No K8s clusters match the current filters'}
+                body={noClusters
+                  ? 'Clusters you onboard show their health and workloads here.'
                   : 'Clear the current filters or onboard a new cluster to start building this workspace.'}
                 blockedHint={catalog && catalog.k8s_access !== 'write' ? 'Your role can view clusters but cannot onboard one. Ask a K8s operator.' : undefined}
                 action={
                   <>
-                    {clusterCatalog.length === 0 ? (
+                    {noClusters ? (
                       <Link href="/cloud-accounts" className="btn btn-secondary">Connect cloud</Link>
                     ) : (
                       <button

@@ -115,7 +115,7 @@ func TestMCPToolsAreReadOnly(t *testing.T) {
 }
 
 func TestEncodeDecodeOIDCState(t *testing.T) {
-	raw, err := encodeOIDCState("user")
+	raw, err := encodeOIDCState("user", "n", "b", "p")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,7 @@
 import Head from 'next/head';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import IamFrame from '../../components/IamFrame';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -19,6 +21,7 @@ export default function IamRequestsPage() {
   const apiUrl = useApiUrl();
   const [items, setItems] = useState<AccessRequest[]>([]);
   const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   async function load() {
     const response = await fetch(`${apiUrl}/api/devops/iam/access-requests`, { headers: sessionAuthHeaders() });
@@ -30,7 +33,7 @@ export default function IamRequestsPage() {
     setItems(Array.isArray(body?.requests) ? body.requests : []);
   }
 
-  useEffect(() => { void load(); }, [apiUrl]);
+  useEffect(() => { void load().finally(() => setLoaded(true)); }, [apiUrl]);
 
   async function cancel(id: string) {
     const response = await fetch(`${apiUrl}/api/devops/iam/access-requests/${id}/cancel`, { method: 'POST', headers: sessionAuthHeaders() });
@@ -47,7 +50,13 @@ export default function IamRequestsPage() {
       <Head><title>My access requests - IAM</title></Head>
       <IamFrame title="My requests" lede="Each submit creates an access request. After approval, the access file workflow runs and the grant is recorded when that file is applied.">
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
-        {items.length === 0 ? <p className="work-empty">No access requests yet.</p> : (
+        {items.length === 0 ? (loaded && !error ? (
+          <EmptyState
+            title="No access requests yet"
+            body="Choose the access you need and say why. The request and its progress then appear here."
+            action={<Link href="/iam/request" className="btn btn-primary">Request access</Link>}
+          />
+        ) : null) : (
           <div className="portal-surface table-wrap">
             <table>
               <thead>

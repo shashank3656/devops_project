@@ -178,14 +178,16 @@ export default function CloudScanPage() {
         {sources === 'error' ? <div className="alert alert-error">Project scope could not be loaded. Coverage stays unknown.</div> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert">{notice}</div> : null}
-        <dl className="security-facts">
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        {step === 'scope' && facts.every(([, value]) => value === 'Unknown') ? null : (
+          <dl className="security-facts">
+            {facts.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
         {step === 'scope' ? (
           <form className="portal-surface" onSubmit={(event) => { event.preventDefault(); if (ready) setStep('review'); }}>

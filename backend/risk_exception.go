@@ -239,7 +239,7 @@ func migrateRiskExceptionSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS risk_exceptions (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -257,7 +257,7 @@ func migrateRiskExceptionSchema() {
 			UNIQUE (project_id, finding_key, environment)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS risk_exception_events (
 			id SERIAL PRIMARY KEY,
 			exception_id INTEGER NOT NULL,

@@ -63,7 +63,7 @@ func migrateTemplateContractSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS template_versions (
 			id SERIAL PRIMARY KEY,
 			template_key VARCHAR(120) NOT NULL UNIQUE,
@@ -74,12 +74,12 @@ func migrateTemplateContractSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		INSERT INTO template_versions (template_key, schema_version, generator_version, module_version, module_source)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (template_key) DO NOTHING
 	`, pinnedTemplateContract.TemplateKey, pinnedTemplateContract.SchemaVersion, pinnedTemplateContract.GeneratorVersion, pinnedTemplateContract.ModuleVersion, pinnedTemplateContract.ModuleSource)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS template_requests (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -95,7 +95,7 @@ func migrateTemplateContractSchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS template_certifications (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

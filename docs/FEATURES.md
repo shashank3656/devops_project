@@ -152,7 +152,7 @@ Admin capabilities below map to Portal Access and related routes inside `devops-
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Approval center | `/approval-center` | Admin view of pending requests. Can approve / reject / reassign / bulk-status. Approving as admin can create the GitOps PR when that is the configured path. |
+| Approval center | `/approval-center` | Admin view of pending requests. Can approve / reject / reassign / bulk-status. Approving as admin can create the GitOps PR when that is the configured path. Nobody can approve their own production request. Elsewhere it is allowed and noted in the audit log. Approving several at once makes the same checks as approving one. |
 | Requests catalog | `/requests` | `GET /api/admin/requests`. Full list, not scoped to one user. |
 | SLA | `/sla` | `GET /api/admin/analytics/requests`, `GET /api/admin/sla-breach-check`. Marks at-risk tickets and notifies. |
 | Project catalog | `/projects`, `/projects/[id]` | Create/edit projects, attach teams. |
@@ -164,8 +164,8 @@ Admin capabilities below map to Portal Access and related routes inside `devops-
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Outbound webhooks | `/webhooks`, `/webhooks/new` | Slack / generic HTTP destinations for request and change events. |
-| Inbound sources | `/webhooks/inbound/new` | Extra secrets for change/alert webhooks besides env vars. Shown once for five minutes; later lists return `has_secret` only. |
+| Outgoing webhooks | `/operations/webhooks/outgoing` | Send request, change and incident events to another tool. Tick the events, turn it on or off, and send a test. |
+| Inbound sources | `/operations/webhooks/new` | Extra secrets for change/alert webhooks besides env vars. Shown once for five minutes; later lists return `has_secret` only. |
 | Changes (read) | `/changes`, `/changes/[id]` | `GET /api/admin/changes`. Full catalog. No create. |
 | Incidents (read) | `/incidents`, `/incidents/[id]` | `GET /api/admin/incidents`. Full catalog. No create. |
 | Deploy intel feed | `/deploy-intelligence` | `GET /api/admin/deploy-intelligence/feed`. Read-only stream of briefs. |
@@ -288,7 +288,7 @@ Notion: [NF-04 Operator Audit Trail](https://app.notion.com/p/3e60f430ed10810298
 | Feature | Page | How it works |
 | --- | --- | --- |
 | Pre-flight context | Shared confirm | `GET /api/devops/guarded-action-context` loads freeze, open incidents, delivery SHA, and permission outcome before destructive confirms. |
-| K8s restart / scale / resume | `/k8s/workloads` | Managers only (actions column hidden for contributors); **ConfirmProvider** shows freeze/incidents/image/SHA; server enforces manager RBAC, project access, and **blocks** mutating actions during an env freeze (**409** + audit). |
+| K8s restart / scale / resume | `/k8s/workloads` | Shows the `kubectl` command to copy. OpsTrellis sends nothing to the cluster. Needs Write on the project, and an environment freeze still answers **409**. |
 | Promote | `/promotions` | Confirm shows target env, freeze, and incidents; frozen prod promote blocked server-side with reason in audit. |
 | Rollback prepare | `/rollback-console` | Confirm before draft rollback request; failed prepare writes operator audit. |
 | Disable cloud account | `/cloud-accounts/[id]` | Managers on the account team only (test/disable hidden for others); destructive confirm before `status=disabled`; re-enable stays a one-click action. |
@@ -329,14 +329,14 @@ Login **email OTP (2FA)**: codes are sent with `SendEmail` (SMTP required). UIs 
 
 **Who:** DevOps operators and managers (`devops_token`). Kubernetes is gated by section grants in the one portal.
 
-**End goal:** One **cluster-scoped workspace** instead of ~15 sibling top-level routes — pick **cluster → namespace → resource type**, then drill into pod logs, terminal, or rollout detail without losing context.
+**End goal:** One **cluster-scoped workspace** instead of ~15 sibling top-level routes — pick **cluster → namespace → resource type**, then drill into pod logs or rollout detail without losing context.
 
 | Feature | Page | How it works |
 | --- | --- | --- |
 | Cluster catalog | `/k8s` | Onboarded cluster list (unchanged landing). ScopeBar `project_id` / `environment`. Row opens **workspace**. |
 | Cluster workspace | `/k8s/workspace?cluster_name=&…` | Overview + resource-type tabs (workloads, pods, networking, config, events, logs). Query preserves `project_id`, `cluster_name`, `namespace`, `environment`. |
 | Resource lists | `/k8s/workloads`, `/k8s/pods`, … | Same APIs as before; **K8sWorkspaceShell** keeps scoped tabs when `cluster_name` is set. |
-| Drill-down | `/k8s/pods/[pod]`, terminal, rollout, etc. | Unchanged detail flows. |
+| Drill-down | `/k8s/pods/[pod]`, rollout, etc. | Unchanged detail flows. |
 | Connections | `/k8s/onboard`, `/k8s/onboard/new` | Secure cluster onboarding (separate from workspace rail). **AWS / Azure / GCP** connection types: cloud-native IAM or workload identity (recommended), server **secret_ref**, or encrypted kubeconfig/token. **Test connection** before save; list APIs never return credentials. |
 | Legacy redirect | `/k8s/clusters/[cluster]` | Redirects to `/k8s/workspace` with the same query params. |
 | Unscoped list URLs | `/k8s/pods`, `/k8s/logs`, … (no `cluster_name`) | Redirect to `/k8s` catalog so operators pick a cluster first. |
@@ -352,7 +352,7 @@ Service desk links incidents, changes, and problems. The record pages are facts 
 
 | Feature | Page | How it works |
 | --- | --- | --- |
-| Open incidents | `/incidents` | `GET /api/devops/incidents`. Priority P1–P4, ServiceNow states, assignment group vs assignee, and response/resolve SLA clocks. |
+| Open incidents | `/incidents` | `GET /api/devops/incidents`. Priority P1–P4, ServiceNow states, assignment group vs assignee, and response/resolve SLA clocks. The page loads every open incident and the newest 200 closed ones, with a button for older ones. |
 | New incident | `/incidents/new` | `POST /api/devops/incidents`. Caller, category/subcategory, optional parent INC, impact × urgency, work note vs customer comment. |
 | One incident | `/incidents/[id]` | **Where things stand** (known, suspected, not known yet), summary, recent changes with **Link as cause** and **Not the cause**, timeline and notes, owner, on-call, targets, bridge and runbooks on one page. Each field is edited in place (`PATCH /api/devops/incidents/:id/fields`) and never overwrites a newer value. The review and improvement actions open once it is resolved. The first time it becomes major, Slack is posted and today’s on-call roster is paged. |
 | Incident reviews | `/incident-workspace` | Every review by project and state. Opens the review on the incident. |
@@ -367,6 +367,7 @@ Alert-created incidents skip the form: Grafana POSTs `/api/webhooks/alerts`. Sam
 | --- | --- | --- |
 | Health | `/health` | `GET /api/devops/health?project_id=&environment=`. Watch window, baseline vs latest, SLO burn, rollback hint, DORA. |
 | New SLO | `/health/slo/new` | `POST /api/devops/slos`. Latency/error budget for a service. |
+| Alert suggestions | `/alert-suggestions` | `GET /api/devops/alert-suggestions`. Rules look at each alert that fired at least 5 times over a week in the last 90 days. They suggest waiting 5, 10, 15 or 30 more minutes when that would have kept half of them quiet, or keeping the alert as a notice when nobody ever needed to act. A change that would have hidden an incident that somebody acted on, a major one, or one still open is never offered. A person copies or downloads the change. A turned-down change keeps its reason and is not offered again. |
 | Watcher | background (every ~2 min) | `startChangeWatcherScheduler`. Pulls `/api/webhooks/watch-metrics` samples or stored samples. Spike inside the CHG watch window opens `change_regression`. |
 
 ### Promotions, GitOps, Deploy intel
@@ -388,8 +389,8 @@ See **Kubernetes workspace (NF-02)** above for navigation and secure onboarding.
 | --- | --- | --- |
 | Catalog | `/k8s` | Connected clusters overview. |
 | Onboard | `/k8s/onboard`, `/k8s/onboard/new` | Per-cloud secure connect (EKS IAM, AKS/GKE workload identity, secret ref, encrypted secrets). HTTPS endpoints only. `POST /api/devops/k8s-connections/test` before save. |
-| Cluster / workloads / pods / logs / services / ingress / secrets / configmaps / storage / events / certificates | `/k8s/...` | Live reads from the cluster via the stored connection. Terminal and log stream are attach endpoints. |
-| Workload actions | cluster pages | Restart / scale via `POST /api/devops/k8s-workload-actions`. |
+| Cluster / workloads / pods / logs / services / ingress / secrets / configmaps / storage / events / certificates | `/k8s/...` | Live reads from the cluster via the stored connection. There is no terminal; the page shows the `kubectl` command instead. |
+| Workload actions | cluster pages | Shows the `kubectl` commands to restart, scale or resume. OpsTrellis reads clusters and does not change them. |
 
 **Server config:** [CONFIGURATION.md](./CONFIGURATION.md#kubernetes-cluster-connections-devops) · **Failures:** [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#kubernetes-connection-test-fails-devops)
 
@@ -435,7 +436,7 @@ See **Kubernetes workspace (NF-02)** above for navigation and secure onboarding.
 | Infra CI | `POST /api/webhooks/ci` | Terraform plan, Infracost, apply success/fail on a ticket. |
 | GitHub | `POST /api/webhooks/github` | PR events for Deploy intel briefs and check runs. |
 | Slack / Teams commands | `POST /api/webhooks/slack`, `/api/webhooks/teams` | ChatOps: on-call, status. |
-| Outbound events | Admin webhooks | OpsTrellis POSTs request/change/incident events to Slack or HTTP. |
+| Outgoing events | `/operations/webhooks/outgoing` | OpsTrellis POSTs request, change and incident events. Each is signed in `X-Webhook-Signature` when a secret is saved, tried three times, then listed under Retries. |
 | IRM sync | `POST /api/webhooks/irm` | PagerDuty / Grafana IRM / Opsgenie / Zenduty create or ack-resolve the same INC fingerprint. |
 
 ---
@@ -443,7 +444,7 @@ See **Kubernetes workspace (NF-02)** above for navigation and secure onboarding.
 ## W1 — Platform integrations
 
 ### OIDC login
-Admin **People → SSO** turns on OIDC for User and DevOps. The login pages already call `GET /api/public/sso/options`. Continue with OIDC starts `GET /api/auth/oidc/start` and returns through `/api/auth/oidc/callback` with `?sso_token=`. Admin stays on local break-glass password. Env: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`.
+Admin **People → SSO** turns on OIDC for User and DevOps. The login pages already call `GET /api/public/sso/options`. Continue with OIDC starts `GET /api/auth/oidc/start` and returns through `/api/auth/oidc/callback` with a single-use `?sso_code=`. Admin stays on local break-glass password. Env: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`.
 
 ### Workload identity
 CI posts a GitHub Actions OIDC token to `POST /api/auth/workload/github` or a GitLab CI OIDC token to `POST /api/auth/workload/gitlab` (audience default `opstrellis`; `setuops` is still accepted). Self-hosted GitLab can set `GITLAB_OIDC_ISSUER` / `GITLAB_OIDC_JWKS_URL`. After verify, OpsTrellis can assume `AWS_WORKLOAD_ROLE_ARN` with the repo as subject (see W7). DevOps **Health → Identity** lists static keys, the last cloud-role exchange (no secrets), and recent verified tokens.

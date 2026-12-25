@@ -243,8 +243,8 @@ func workspaceNeedsYou(portal, projectID, environment string, viewerID int, rest
 	if DB == nil {
 		return []workspaceQueueItem{}, nil
 	}
-	var people, incidents, handovers, changes, risky, freezes []workspaceQueueItem
-	var approvalsErr, incidentsErr, changesErr error
+	var people, incidents, handovers, changes, risky, freezes, removals []workspaceQueueItem
+	var approvalsErr, incidentsErr, changesErr, removalsErr error
 	runParallel(3,
 		func() {
 			if portal == "user" {
@@ -254,6 +254,7 @@ func workspaceNeedsYou(portal, projectID, environment string, viewerID int, rest
 			people, approvalsErr = workspaceApprovalQueue(portal, projectID, restrict)
 		},
 		func() { incidents, incidentsErr = workspaceIncidentQueue(portal, projectID, viewerID) },
+		func() { removals, removalsErr = workspaceAccessRemovalQueue(portal, viewerID) },
 		func() { changes, changesErr = workspaceChangeQueue(portal, projectID, viewerID, false) },
 		func() {
 			if portal != "user" {
@@ -270,7 +271,7 @@ func workspaceNeedsYou(portal, projectID, environment string, viewerID int, rest
 			if len(freezes) > 0 {
 				return
 			}
-			if reason := activeFreezeReason(); reason != "" {
+			if reason := storedActiveFreezeReason(); reason != "" {
 				freezes = []workspaceQueueItem{{
 					ID:          "freeze-active",
 					Kind:        "freeze",
@@ -286,11 +287,11 @@ func workspaceNeedsYou(portal, projectID, environment string, viewerID int, rest
 			}
 		},
 	)
-	items := slices.Concat(freezes, people, incidents, handovers, changes, risky)
+	items := slices.Concat(freezes, removals, people, incidents, handovers, changes, risky)
 	items = filterWorkspaceQueueByEnvironment(items, environment)
 	sortWorkspaceQueue(items)
 	return capWorkspaceQueue(items, 12), unavailableWorkspaceSources(map[string]error{
-		"approvals": approvalsErr, "incidents": incidentsErr, "changes": changesErr,
+		"approvals": approvalsErr, "incidents": incidentsErr, "changes": changesErr, "access removals": removalsErr,
 	})
 }
 
@@ -815,7 +816,6 @@ func workspacePipeline(portal, projectID string, viewerID int, restrict []int) (
 		envs = []string{"dev", "uat", "prod"}
 	}
 	envs = sortEnvironments(envs)
-	globalFreeze := activeFreezeReason()
 	for _, env := range envs {
 		var latestStatus, service string
 		var requestID int
@@ -844,9 +844,6 @@ func workspacePipeline(portal, projectID string, viewerID int, restrict []int) (
 			} else {
 				summary = "Frozen"
 			}
-		} else if envEqualsProd(env) && globalFreeze != "" {
-			blocked = true
-			summary = "Frozen · " + globalFreeze
 		}
 		stages = append(stages, workspacePipelineStage{
 			Env:       env,
@@ -1163,22 +1160,4 @@ func portalFreezeHref(portal string) string {
 		return "/environments"
 	}
 	return "/promotions"
-}
-
-// activeFreezeReason returns a live freeze banner from deployment_freezes only.
-// SLO burn freezes are written into that table by syncSLOBudgetFreezes — do not
-// recompute every SLO sample series on the Overview hot path (that was 8s+).
-func activeFreezeReason() string {
-	return storedActiveFreezeReason()
-}
-
-func nextEnvironment(env string) string {
-	switch strings.ToLower(strings.TrimSpace(env)) {
-	case "dev", "development":
-		return "uat"
-	case "uat", "stage", "staging":
-		return "prod"
-	default:
-		return ""
-	}
 }

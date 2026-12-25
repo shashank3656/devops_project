@@ -31,6 +31,8 @@ func sloFreezeIdentityFromReason(reason string) string {
 	return sloFreezeReasonPrefix + rest
 }
 
+// storedActiveFreezeReason is for banners: a freeze on production that is active for any project.
+// A release is checked with releaseHeldReason instead.
 func storedActiveFreezeReason() string {
 	if DB == nil {
 		return ""
@@ -39,6 +41,7 @@ func storedActiveFreezeReason() string {
 	err := DB.QueryRow(`
 		SELECT reason FROM deployment_freezes
 		WHERE starts_at <= NOW() AND ends_at >= NOW()
+		  AND LOWER(TRIM(COALESCE(environment, ''))) IN ('', 'all', '*', 'prod', 'production')
 		ORDER BY starts_at DESC
 		LIMIT 1
 	`).Scan(&reason)
@@ -128,23 +131,25 @@ func syncSLOBudgetFreezes() {
 	syncSLOBudgetFreezesFrom(budgets)
 }
 
-func emergencyIncidentBypassesFreeze(service, environment string) bool {
-	items, err := listRequestIncidents("")
+func emergencyIncidentBypassesFreeze(projectID *int, service, environment string) bool {
+	items, err := findIncidents(`NOT (` + incidentIsClosedSQL + `)`)
 	if err != nil {
 		return false
 	}
 	service = strings.ToLower(strings.TrimSpace(service))
-	environment = strings.ToLower(strings.TrimSpace(environment))
 	for _, item := range items {
+		if !sameProject(projectID, item.ProjectID) {
+			continue
+		}
 		if !incidentIsActive(item.Status) || !isSEV12(item.Severity) {
 			continue
 		}
 		itemService := strings.ToLower(strings.TrimSpace(firstNonEmpty(item.Service, item.RequestService)))
-		itemEnv := strings.ToLower(strings.TrimSpace(firstNonEmpty(item.Environment, item.RequestEnv)))
+		itemEnv := strings.TrimSpace(firstNonEmpty(item.Environment, item.RequestEnv))
 		if service != "" && itemService != "" && itemService != service {
 			continue
 		}
-		if environment != "" && itemEnv != "" && itemEnv != environment {
+		if environment != "" && itemEnv != "" && !sameEnvironment(itemEnv, environment) {
 			continue
 		}
 		return true

@@ -133,7 +133,7 @@ func migrateScanJobSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS scan_jobs (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

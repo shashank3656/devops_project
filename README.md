@@ -130,7 +130,7 @@ Requesters, operators, managers, and admins share this shell. Grants hide the se
 | Operator audit (NF-04) | `/activity` — `GET /api/devops/operator-activity`; ticket/cloud detail embed recent events. |
 | Deploy intel | Onboard repo → open PRs + change brief + `OpsTrellis/deploy-intel` check. |
 | GitOps control | Which repo/path gets `request.json`. |
-| Kubernetes workspace (NF-02) | Cluster catalog → scoped workspace (overview + resource tabs); logs/terminal/rollout as drill-down. **Secure connect:** AWS/Azure/GCP IAM or workload identity, server `secret_ref`, encrypted kubeconfig/token — see [CONFIGURATION.md](./docs/CONFIGURATION.md#kubernetes-cluster-connections-devops). |
+| Kubernetes workspace (NF-02) | Cluster catalog → scoped workspace (overview + resource tabs); logs/rollout as drill-down. **Secure connect:** AWS/Azure/GCP IAM or workload identity, server `secret_ref`, encrypted kubeconfig/token — see [CONFIGURATION.md](./docs/CONFIGURATION.md#kubernetes-cluster-connections-devops). |
 | **Cloud workspace** (NF-01 + BRD-07) | **Accounts:** managers onboard AWS/Azure/GCP (trust on API host). **Inventory:** read-only resources by team/account/env/region; account landing + resource detail. Operators read; User/Admin do not browse inventory. See [FEATURES.md](./docs/FEATURES.md). |
 | On-call | Calendar, onboard project, day click shows team and users, cover request emails both people. |
 | IAM access | `AR-…` request. DevOps approves. Grant and email wait for `POST /api/webhooks/iam-access`. |
@@ -177,7 +177,7 @@ Auth: User / Admin / DevOps send `Authorization: Bearer …`. Admin may send `X-
 
 `POST /api/request` · `GET /api/request/:id` · `POST /create-pr`  
 `GET /api/history` · `/api/history/:id` · `/api/stats` · `/api/search` · `/api/golden-paths` · `/api/cost-guardrail` · `POST /api/cost-estimate` · `POST /api/copilot` (grounded citations, including Cost calculation citations)  
-`GET /api/templates` · `/api/templates/:id` · `/api/logs/cloud` · `/api/logs/github`  
+`GET /api/templates` · `/api/templates/:id`  
 `GET /api/me/projects` · `/api/me/teams` · `/api/me/managed-teams` · `/api/me/changes` · `/api/me/incidents` · `/api/me/scorecards` · `/api/me/saved-configs` · `/api/me/pending-manager-approval`
 
 ### Admin
@@ -210,7 +210,7 @@ Auth: User / Admin / DevOps send `Authorization: Bearer …`. Admin may send `X-
 | POST | `/api/webhooks/alerts` | `ALERT_WEBHOOK_SECRET` |
 | POST | `/api/webhooks/watch-metrics` | alert / CI secret |
 | POST | `/api/webhooks/ci` | `CI_WEBHOOK_SECRET` |
-| POST | `/api/webhooks/github` | GitHub webhook secret |
+| POST | `/api/webhooks/github` | `X-Hub-Signature-256` made with `GITHUB_WEBHOOK_SECRET` |
 | POST | `/api/webhooks/slack` | Slack signing |
 | POST | `/api/webhooks/teams` | Teams signing |
 

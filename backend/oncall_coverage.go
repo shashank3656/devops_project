@@ -494,7 +494,7 @@ func migrateOncallCoverageSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_schedule_versions (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -505,7 +505,7 @@ func migrateOncallCoverageSchema() {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS oncall_escalation_runs (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import LookChoice from '../../components/LookChoice';
 import MenuChoice from '../../components/MenuChoice';
 import ProfileGate from '../../components/ProfileGate';
 import { PortalProfileSettings } from '@infragate/ui';
@@ -9,7 +10,7 @@ export default function DevOpsProfilePage() {
 
   return (
     <ProfileGate title="Profile">
-      {({ user, token, devopsProfile, teams, notify, setUser }) => {
+      {({ user, token, devopsProfile, teams, notify, setUser, onNewToken }) => {
         const initials = (user.username || 'U').slice(0, 2).toUpperCase();
         return (
           <>
@@ -62,6 +63,7 @@ export default function DevOpsProfilePage() {
               </Link>
             </div>
 
+            <LookChoice />
             <MenuChoice />
 
             <section className="portal-grid">
@@ -122,6 +124,7 @@ export default function DevOpsProfilePage() {
               focus="account"
               onUserPatch={(patch) => setUser((prev) => (prev ? { ...prev, ...patch } : prev))}
               onNotify={notify}
+              onNewToken={onNewToken}
             />
           </>
         );

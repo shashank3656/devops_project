@@ -12,12 +12,14 @@ import {
   type WorkspaceScope,
 } from '@infragate/ui';
 import { ApiUrlProvider } from '../context/ApiUrlContext';
+import { followLook } from '../lib/lookChoice';
 import { purgeUnsignedDevopsSession } from '../lib/session';
 import { DEVOPS_SITE_NAME } from '../lib/site';
 import '../styles/globals.css';
 import '../../shared-ui/tokens.css';
 import '../../shared-ui/workspace.css';
 import '../../shared-ui/theme.css';
+import '../../shared-ui/new-look.css';
 
 // Must run before any page fetches (child effects run before this component's effects).
 installApiUrlRewrite(process.env.NEXT_PUBLIC_API_URL);
@@ -30,6 +32,7 @@ type PortalAppProps = AppProps & {
 export default function PortalApp({ Component, pageProps, ssrScope }: PortalAppProps) {
   useEffect(() => {
     applyTheme();
+    return followLook();
   }, []);
   return (
     <ApiUrlProvider>

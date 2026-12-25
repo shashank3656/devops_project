@@ -276,8 +276,8 @@ func migrateK8sAccessSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`ALTER TABLE teams ADD COLUMN IF NOT EXISTS k8s_access TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE project_team_access ADD COLUMN IF NOT EXISTS k8s_access TEXT NOT NULL DEFAULT 'read'`)
+	tableChange(`ALTER TABLE teams ADD COLUMN IF NOT EXISTS k8s_access TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE project_team_access ADD COLUMN IF NOT EXISTS k8s_access TEXT NOT NULL DEFAULT 'read'`)
 }
 
 type k8sAccessProjectBody struct {
@@ -343,7 +343,7 @@ func adminTeamK8sAccessHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := saveTeamK8sAccess(id, level, body.Projects); err != nil {
+	if err := recordedAccessChange(&adminID, "team_k8s_access", "team", strconv.Itoa(id), team.Name, func() error { return saveTeamK8sAccess(id, level, body.Projects) }); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAPIError(w, r, http.StatusBadRequest, "That project was not found.", nil)
 			return
@@ -351,7 +351,6 @@ func adminTeamK8sAccessHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "Kubernetes access could not be saved", err)
 		return
 	}
-	AppendAuditLog(&adminID, "team_k8s_access", "team", strconv.Itoa(id), team.Name)
 	payload, loadErr := loadTeamK8sAccessPayload(id, team.TeamType)
 	if loadErr != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "Kubernetes access could not be loaded", loadErr)

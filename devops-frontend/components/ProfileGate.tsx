@@ -35,6 +35,7 @@ export default function ProfileGate({
     teams: DevopsTeam[];
     notify: (message: string, kind: 'success' | 'error') => void;
     setUser: (updater: (prev: PortalProfileAccount | null) => PortalProfileAccount | null) => void;
+    onNewToken: (token: string) => void;
   }) => ReactNode;
 }) {
   const router = useRouter();
@@ -51,6 +52,11 @@ export default function ProfileGate({
     setNotice(message);
     setNoticeKind(kind);
     setTimeout(() => setNotice(''), kind === 'error' ? 8000 : 5000);
+  }, []);
+
+  const onNewToken = useCallback((next: string) => {
+    localStorage.setItem(DEVOPS_TOKEN_KEY, next);
+    setToken(next);
   }, []);
 
   useEffect(() => {
@@ -103,7 +109,7 @@ export default function ProfileGate({
             </div>
           </section>
         ) : user && token ? (
-          children({ user, token, devopsProfile, teams, notify, setUser })
+          children({ user, token, devopsProfile, teams, notify, setUser, onNewToken })
         ) : (
           <section className="portal-surface">
             <div className="portal-empty">

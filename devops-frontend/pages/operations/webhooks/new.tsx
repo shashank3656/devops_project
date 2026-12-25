@@ -5,7 +5,7 @@ import { useRouter } from 'next/router';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { WEBHOOK_USES, type WebhookUse } from '../../../lib/inboundWebhooks';
-import { PageHeader } from '@infragate/ui';
+import { CheckList, PageHeader } from '@infragate/ui';
 
 const TOKEN_KEY = 'devops_token';
 const USER_KEY = 'devops_user';
@@ -35,7 +35,7 @@ export default function NewWebhookPage() {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<WebhookUse>('change');
+  const [uses, setUses] = useState<WebhookUse[]>(['change']);
   const [secret, setSecret] = useState('');
   const [projectId, setProjectId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -131,7 +131,7 @@ export default function NewWebhookPage() {
         },
         body: JSON.stringify({
           name: name.trim(),
-          kind,
+          kind: uses.join(','),
           secret: secret.trim(),
           generate: generated,
           project_id: projectId ? Number(projectId) : null,
@@ -176,7 +176,7 @@ export default function NewWebhookPage() {
             <p className="portal-surface__subtitle">X-CI-Secret</p>
             <code className="webhook-secret-reveal__value">{secret}</code>
             <div className="webhook-secret-reveal__actions">
-              <button type="button" className="btn btn-primary" onClick={() => void copySecret()}>
+              <button type="button" className={saved && !copied ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => void copySecret()}>
                 {copied ? 'Copied' : 'Copy secret'}
               </button>
               <span className="webhook-secret-reveal__timer">Visible for {formatRemain(remainMs)}</span>
@@ -189,7 +189,7 @@ export default function NewWebhookPage() {
         ) : null}
         {saved ? (
           <div style={{ marginTop: 16 }}>
-            <Link href="/operations/webhooks" className="btn btn-primary">Back to webhooks</Link>
+            <Link href="/operations/webhooks" className={showingSecret && !copied ? 'btn btn-secondary' : 'btn btn-primary'}>Back to webhooks</Link>
           </div>
         ) : (
           <form className="portal-surface portal-form-grid" onSubmit={(event) => void createSecret(event)}>
@@ -197,12 +197,13 @@ export default function NewWebhookPage() {
               Name
               <input className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="Checkout deploy" required />
             </label>
-            <label className="label">
-              Use
-              <select className="input" value={kind} onChange={(event) => setKind(event.target.value as WebhookUse)}>
-                {WEBHOOK_USES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-              </select>
-            </label>
+            <CheckList
+              label="Use"
+              hint="One webhook for each tool is safer: a leaked secret then opens less. Tick more than one only when the same tool sends them."
+              choices={WEBHOOK_USES.map((item) => ({ value: item.id, label: item.label, hint: item.hint }))}
+              value={uses}
+              onChange={setUses}
+            />
             <div className="label" style={{ gridColumn: '1 / -1' }}>
               X-CI-Secret
               {showingSecret ? (
@@ -231,7 +232,7 @@ export default function NewWebhookPage() {
               </select>
             </label>
             <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8 }}>
-              <button type="submit" className="btn btn-primary" disabled={saving || (!secret.trim() && hidden)}>
+              <button type="submit" className="btn btn-primary" disabled={saving || uses.length === 0 || (!secret.trim() && hidden)}>
                 {saving ? 'Saving...' : 'Create webhook'}
               </button>
               <Link href="/operations/webhooks" className="btn btn-secondary">Cancel</Link>

@@ -7,26 +7,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
-
-const (
-	authAttemptLimit  = 8
-	authAttemptWindow = time.Minute
-)
-
-var authAttempts = struct {
-	sync.Mutex
-	hits map[string][]time.Time
-}{hits: map[string][]time.Time{}}
 
 func configuredDefaultAdminPassword() (string, error) {
 	password := strings.TrimSpace(os.Getenv("DEFAULT_ADMIN_PASSWORD"))
@@ -37,44 +26,6 @@ func configuredDefaultAdminPassword() (string, error) {
 		return "", fmt.Errorf("DEFAULT_ADMIN_PASSWORD must not be the well-known default")
 	}
 	return password, nil
-}
-
-func resetAuthAttempts() {
-	authAttempts.Lock()
-	authAttempts.hits = map[string][]time.Time{}
-	authAttempts.Unlock()
-}
-
-func allowAuthAttempt(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil || host == "" {
-		host = r.RemoteAddr
-	}
-	now := sessionNow()
-	cutoff := now.Add(-authAttemptWindow)
-	authAttempts.Lock()
-	defer authAttempts.Unlock()
-	prev := authAttempts.hits[host]
-	recent := make([]time.Time, 0, len(prev)+1)
-	for _, ts := range prev {
-		if ts.After(cutoff) {
-			recent = append(recent, ts)
-		}
-	}
-	if len(recent) >= authAttemptLimit {
-		authAttempts.hits[host] = recent
-		return false
-	}
-	authAttempts.hits[host] = append(recent, now)
-	return true
-}
-
-func denyIfAuthRateLimited(w http.ResponseWriter, r *http.Request) bool {
-	if allowAuthAttempt(r) {
-		return false
-	}
-	writeAPIError(w, r, http.StatusTooManyRequests, "too many authentication attempts", nil)
-	return true
 }
 
 func encodeAuthJSON(w http.ResponseWriter, payload interface{}) {
@@ -165,12 +116,6 @@ func EnsureDefaultAdmin() {
 	log.Printf("Default admin user created: %s (change password after first login)", username)
 }
 
-type SignupRequest struct {
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
 type LoginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -183,104 +128,14 @@ type AuthResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
+// signupHandler answers that accounts come from an administrator. People ask for one on the sign-in page.
 func signupHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
-
 	if r.Method == "OPTIONS" {
 		handleOptions(w, r)
 		return
 	}
-
-	if r.Method != "POST" {
-		writeMethodNotAllowed(w, r)
-		return
-	}
-
-	if DB == nil {
-		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
-		return
-	}
-
-	var req SignupRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid json", nil)
-		return
-	}
-
-	// Validate input
-	if strings.TrimSpace(req.Username) == "" {
-		writeAPIError(w, r, http.StatusBadRequest, "username is required", nil)
-		return
-	}
-
-	if strings.TrimSpace(req.Email) == "" {
-		writeAPIError(w, r, http.StatusBadRequest, "email is required", nil)
-		return
-	}
-
-	if len(req.Password) < 6 {
-		writeAPIError(w, r, http.StatusBadRequest, "password must be at least 6 characters", nil)
-		return
-	}
-
-	// Hash password
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-	if err != nil {
-		log.Printf("Error hashing password: %v", err)
-		writeAPIError(w, r, http.StatusInternalServerError, "failed to process password", nil)
-		return
-	}
-
-	// Check if username or email already exists
-	var existingID int
-	err = DB.QueryRow("SELECT id FROM users WHERE username = $1 OR email = $2", req.Username, req.Email).Scan(&existingID)
-	if err == nil {
-		writeAPIError(w, r, http.StatusConflict, "username or email already exists", nil)
-		return
-	} else if err != sql.ErrNoRows {
-		log.Printf("Error checking existing user: %v", err)
-		writeAPIError(w, r, http.StatusInternalServerError, "database error", nil)
-		return
-	}
-
-	// Generate 6-digit OTP for verification
-	otpBytes := make([]byte, 6)
-	if _, err := rand.Read(otpBytes); err != nil {
-		log.Printf("Error generating OTP: %v", err)
-		writeAPIError(w, r, http.StatusInternalServerError, "failed to create user", nil)
-		return
-	}
-	var otp string
-	for _, b := range otpBytes {
-		otp += fmt.Sprintf("%d", b%10)
-	}
-	otpExpires := time.Now().Add(10 * time.Minute)
-
-	// Create user (with verified=false, role=viewer, OTP stored)
-	var user User
-	err = DB.QueryRow(
-		`INSERT INTO users (username, email, password, verified, role, verification_token, verification_token_expires_at)
-		 VALUES ($1, $2, $3, FALSE, 'viewer', $4, $5)
-		 RETURNING id, username, email, created_at`,
-		req.Username, req.Email, string(hashedPassword), otp, otpExpires,
-	).Scan(&user.ID, &user.Username, &user.Email, &user.CreatedAt)
-	if err != nil {
-		log.Printf("Error creating user: %v", err)
-		writeAPIError(w, r, http.StatusInternalServerError, "failed to create user", nil)
-		return
-	}
-	user.Verified = false
-	user.Role = "viewer"
-
-	w.Header().Set("Content-Type", "application/json")
-	signupResp := map[string]interface{}{
-		"message": "Account created. Verify with OTP sent to your email.",
-		"status":  "ok",
-		"email":   req.Email,
-		"user":    user,
-	}
-	maybeAttachTestOTP(signupResp, otp)
-	encodeAuthJSON(w, signupResp)
+	writeAPIError(w, r, http.StatusForbidden, "accounts are by invitation, ask your administrator", nil)
 }
 
 func logoutHandler(w http.ResponseWriter, r *http.Request) {
@@ -322,10 +177,6 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	if denyIfAuthRateLimited(w, r) {
-		return
-	}
-
 	if DB == nil {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
@@ -342,9 +193,14 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid username or password", nil)
 		return
 	}
+	limits := signInLimits(r, identifier)
+	if denyIfTooManyFailures(w, r, limits) {
+		return
+	}
 
 	found, err := GetUserByEmailOrUsername(identifier)
-	if err == sql.ErrNoRows || found == nil {
+	if err == sql.ErrNoRows || (err == nil && found == nil) {
+		recordFailure(limits)
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid username or password", nil)
 		return
 	} else if err != nil {
@@ -363,6 +219,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Verify password
 	if err := bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(req.Password)); err != nil {
+		recordFailure(limits)
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid username or password", nil)
 		return
 	}
@@ -387,8 +244,16 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if _, err := personMayAct(user.ID); err != nil {
+		writeAPIError(w, r, http.StatusForbidden, "this account is not active, contact your administrator", err)
+		return
+	}
+
 	// 2FA: if totp_enabled, require OTP before issuing token
 	if user.TotpEnabled {
+		if denyIfTooManyFailures(w, r, []failureLimit{codeSendKey(user.ID)}) {
+			return
+		}
 		resp, err := beginLoginEmail2FA(user.ID)
 		if err != nil {
 			msg := "Could not send verification email. Check SMTP settings or contact your administrator."
@@ -427,6 +292,9 @@ func validateTokenOrAPIKey(token string) (userID int, scopes string, err error) 
 		if err != nil {
 			return 0, "", err
 		}
+		if _, err := personMayAct(uid); err != nil {
+			return 0, "", err
+		}
 		UpdateAPIKeyLastUsed(keyID)
 		return uid, sc, nil
 	}
@@ -435,6 +303,27 @@ func validateTokenOrAPIKey(token string) (userID int, scopes string, err error) 
 		return 0, "", err
 	}
 	return uid, "", nil
+}
+
+var apiKeyScopes = []string{"request:create", "history:read"}
+
+// normalizeAPIKeyScopes refuses a scope no route knows. A key with a misspelled scope would never work.
+func normalizeAPIKeyScopes(scopes string) (string, error) {
+	kept := make([]string, 0, len(apiKeyScopes))
+	for _, part := range strings.Split(scopes, ",") {
+		scope := strings.ToLower(strings.TrimSpace(part))
+		if scope == "" || slices.Contains(kept, scope) {
+			continue
+		}
+		if !slices.Contains(apiKeyScopes, scope) {
+			return "", fmt.Errorf("unknown scope %q: use %s", scope, strings.Join(apiKeyScopes, " or "))
+		}
+		kept = append(kept, scope)
+	}
+	if len(kept) == 0 {
+		return "", fmt.Errorf("choose at least one scope")
+	}
+	return strings.Join(kept, ","), nil
 }
 
 // hasScope returns true if scope is in the comma-separated scopes list
@@ -621,6 +510,12 @@ func meAPIKeysHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scopes := strings.TrimSpace(body.Scopes)
+	if scopes != "" {
+		if scopes, err = normalizeAPIKeyScopes(scopes); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, err.Error(), nil)
+			return
+		}
+	}
 	rawKey, rec, err := CreateAPIKey(userID, name, scopes)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, err.Error(), err)
@@ -1038,8 +933,12 @@ func changePasswordHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", nil)
 		return
 	}
-	if strings.TrimSpace(req.NewPassword) == "" || len(req.NewPassword) < 6 {
-		writeAPIError(w, r, http.StatusBadRequest, "new password must be at least 6 characters", nil)
+	if problem := passwordProblem(req.NewPassword); problem != "" {
+		writeAPIError(w, r, http.StatusBadRequest, "new "+problem, nil)
+		return
+	}
+	limits := signInLimits(r, fmt.Sprintf("user %d", userID))
+	if denyIfTooManyFailures(w, r, limits) {
 		return
 	}
 
@@ -1055,7 +954,8 @@ func changePasswordHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(req.CurrentPassword)); err != nil {
-		writeAPIError(w, r, http.StatusUnauthorized, "current password is incorrect", nil)
+		recordFailure(limits)
+		writeAPIError(w, r, http.StatusForbidden, "current password is incorrect", nil)
 		return
 	}
 
@@ -1071,10 +971,18 @@ func changePasswordHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	newToken, err := endOtherSessions(userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "password updated, but other sessions were not signed out", err)
+		return
+	}
+	AppendAuditLog(&userID, "password_change", "user", strconv.Itoa(userID), "")
+
 	w.Header().Set("Content-Type", "application/json")
 	encodeAuthJSON(w, map[string]interface{}{
 		"message": "password updated successfully",
 		"status":  "ok",
+		"token":   newToken,
 	})
 }
 
@@ -1096,6 +1004,11 @@ func verifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.URL.Query().Get("token"))
 	if token == "" {
 		writeAPIError(w, r, http.StatusBadRequest, "missing token", nil)
+		return
+	}
+	// A six-digit code is not a link. Accepting one here would allow guessing without a limit.
+	if len(token) < 32 {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid or expired verification link", nil)
 		return
 	}
 	userID, err := GetUserByVerificationToken(token)
@@ -1147,8 +1060,20 @@ func verifyOtpHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "email and otp required", nil)
 		return
 	}
-	userID, err := GetUserIDByEmailAndOTP(email, otp)
-	if err != nil || userID == 0 {
+	limits := signInLimits(r, email)
+	if denyIfTooManyFailures(w, r, limits) {
+		return
+	}
+	userID := 0
+	account, err := GetUserByEmailOrUsername(email)
+	if err == nil && account != nil && strings.EqualFold(account.Email, email) {
+		userID = account.ID
+	}
+	accepted, err := tryAccountCode(userID, otp)
+	if err != nil || !accepted {
+		if err == nil {
+			recordFailure(limits)
+		}
 		writeAPIError(w, r, http.StatusBadRequest, "invalid or expired OTP", nil)
 		return
 	}
@@ -1172,9 +1097,6 @@ func verify2faHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	if denyIfAuthRateLimited(w, r) {
-		return
-	}
 	if DB == nil {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
@@ -1193,12 +1115,17 @@ func verify2faHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "pending_2fa_token and otp required", nil)
 		return
 	}
+	addressOnly := signInLimits(r, "")
+	if denyIfTooManyFailures(w, r, addressOnly) {
+		return
+	}
 	var userID int
 	err := DB.QueryRow(
 		"SELECT user_id FROM pending_2fa WHERE token = $1 AND expires_at > NOW()",
 		token,
 	).Scan(&userID)
-	if err == sql.ErrNoRows || userID == 0 {
+	if err == sql.ErrNoRows {
+		recordFailure(addressOnly)
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid or expired 2FA token", nil)
 		return
 	}
@@ -1206,18 +1133,27 @@ func verify2faHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to validate pending 2FA token", err)
 		return
 	}
-	verifiedID, err := GetUserIDByIDAndOTP(userID, otp)
-	if err != nil || verifiedID == 0 {
+	limits := signInLimits(r, fmt.Sprintf("user %d", userID))
+	if denyIfTooManyFailures(w, r, limits) {
+		return
+	}
+	accepted, err := tryAccountCode(userID, otp)
+	if err != nil || !accepted {
+		if err == nil {
+			recordFailure(limits)
+		}
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid or expired OTP", nil)
 		return
 	}
-	_, _ = DB.Exec("DELETE FROM pending_2fa WHERE token = $1", token)
-	user, _ := GetUserByID(verifiedID)
+	if _, err := DB.Exec("DELETE FROM pending_2fa WHERE user_id = $1", userID); err != nil {
+		log.Printf("[Auth] used 2FA sign-in was not cleared: %v", err)
+	}
+	user, _ := GetUserByID(userID)
 	if user == nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "user not found after 2FA verification", nil)
 		return
 	}
-	sessionToken := generateToken(verifiedID)
+	sessionToken := generateToken(userID)
 	if sessionToken == "" {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to issue session", nil)
 		return
@@ -1263,20 +1199,66 @@ func me2faHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to enable 2FA", err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		encodeAuthJSON(w, map[string]interface{}{"message": "2FA enabled. You will receive an email OTP on each login.", "status": "ok"})
+		finishTwoStepChange(w, r, userID, true)
 		return
 	case "DELETE":
+		var body struct {
+			Password string `json:"password"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Password == "" {
+			writeAPIError(w, r, http.StatusBadRequest, "enter your password to turn off two-step sign-in", nil)
+			return
+		}
+		limits := signInLimits(r, fmt.Sprintf("user %d", userID))
+		if denyIfTooManyFailures(w, r, limits) {
+			return
+		}
+		accepted, err := accountPasswordOK(userID, body.Password)
+		if err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "failed to check the password", err)
+			return
+		}
+		if !accepted {
+			recordFailure(limits)
+			writeAPIError(w, r, http.StatusForbidden, "that password is not correct", nil)
+			return
+		}
 		if err := UpdateUserTotpEnabled(userID, false); err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to disable 2FA", err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		encodeAuthJSON(w, map[string]interface{}{"message": "2FA disabled", "status": "ok"})
+		finishTwoStepChange(w, r, userID, false)
 		return
 	default:
 		writeMethodNotAllowed(w, r)
 	}
+}
+
+// finishTwoStepChange signs out the other devices and tells the person, in case it was not them.
+func finishTwoStepChange(w http.ResponseWriter, r *http.Request, userID int, enabled bool) {
+	word := "turned off"
+	if enabled {
+		word = "turned on"
+	}
+	AppendAuditLog(&userID, "two_step_change", "user", strconv.Itoa(userID), word)
+	message := "Two-step sign-in was " + word + " for your account. If this was not you, change your password and tell your administrator."
+	if err := InsertUserNotification(userID, nil, nil, "account_security", message); err != nil {
+		log.Printf("[Auth] two-step notice was not saved user_id=%d: %v", userID, err)
+	}
+	if user, err := GetUserByID(userID); err == nil && user != nil && user.Email != "" && strings.TrimSpace(os.Getenv("SMTP_HOST")) != "" {
+		go func(to string) {
+			if err := SendEmail(to, "Two-step sign-in was "+word, message); err != nil {
+				log.Printf("[Auth] two-step email was not sent user_id=%d: %v", userID, err)
+			}
+		}(user.Email)
+	}
+	token, err := endOtherSessions(userID)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "two-step sign-in was "+word+", but other sessions were not signed out", err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	encodeAuthJSON(w, map[string]interface{}{"message": "Two-step sign-in was " + word + ".", "status": "ok", "token": token})
 }
 
 // resendVerificationHandler sends a new verification token (POST /api/resend-verification, Bearer required)
@@ -1328,8 +1310,15 @@ func resendVerificationHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to resend", nil)
 		return
 	}
-	// TODO: send verification email with link containing verifyToken
-	_ = verifyToken
+	link := oidcPublicAPIBase() + "/api/verify-email?token=" + verifyToken
+	if strings.TrimSpace(os.Getenv("SMTP_HOST")) == "" {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "email is not set up, ask your administrator to verify your account", nil)
+		return
+	}
+	if err := SendEmail(user.Email, "Verify your email", "Open this link to verify your email. It works for 24 hours.\n\n"+link); err != nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "the email could not be sent, try again later", err)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	encodeAuthJSON(w, map[string]interface{}{
 		"message": "verification link sent (check your email)",
@@ -1352,7 +1341,8 @@ func setRoleHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
 	}
-	if _, ok := requireAdmin(w, r); !ok {
+	actorID, ok := requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	// Parse user ID from path: /api/users/123/role
@@ -1375,7 +1365,7 @@ func setRoleHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "role required (viewer, contributor, admin)", err)
 		return
 	}
-	if err := UpdateUserRole(targetID, body.Role); err != nil {
+	if err := recordedAccessChange(auditActor(actorID), "user_role_update", "user", strconv.Itoa(targetID), "role="+body.Role, func() error { return UpdateUserRole(targetID, body.Role) }); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, err.Error(), err)
 		return
 	}
@@ -1401,7 +1391,8 @@ func setVerifiedHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
 	}
-	if _, ok := requireAdmin(w, r); !ok {
+	actorID, ok := requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/users/")
@@ -1416,7 +1407,7 @@ func setVerifiedHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid user id", nil)
 		return
 	}
-	if err := SetUserVerified(targetID); err != nil {
+	if err := recordedAccessChange(auditActor(actorID), "user_verify", "user", strconv.Itoa(targetID), "", func() error { return SetUserVerified(targetID) }); err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to set verified", nil)
 		return
 	}
@@ -1482,9 +1473,6 @@ func forgotPasswordHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	if denyIfAuthRateLimited(w, r) {
-		return
-	}
 	if DB == nil {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
@@ -1502,6 +1490,12 @@ func forgotPasswordHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "email required", nil)
 		return
 	}
+	// Each request counts here, not only failures: this limit is about how many emails go out.
+	limits := append(signInLimits(r, ""), failureLimit{failureKey("reset", email), codeSendLimit})
+	if denyIfTooManyFailures(w, r, limits) {
+		return
+	}
+	recordFailure(limits)
 	user, err := GetUserByEmailOrUsername(email)
 	if err != nil && err != sql.ErrNoRows {
 		log.Printf("[Auth] Forgot-password: lookup failed: %v", err)
@@ -1557,9 +1551,6 @@ func resetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	if denyIfAuthRateLimited(w, r) {
-		return
-	}
 	if DB == nil {
 		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
 		return
@@ -1581,8 +1572,12 @@ func resetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "token required", nil)
 		return
 	}
-	if len(body.NewPassword) < 6 {
-		writeAPIError(w, r, http.StatusBadRequest, "password must be at least 6 characters", nil)
+	if problem := passwordProblem(body.NewPassword); problem != "" {
+		writeAPIError(w, r, http.StatusBadRequest, problem, nil)
+		return
+	}
+	limits := signInLimits(r, "")
+	if denyIfTooManyFailures(w, r, limits) {
 		return
 	}
 	if body.ConfirmPassword == "" {
@@ -1595,6 +1590,9 @@ func resetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	userID, err := GetUserIDByPasswordResetToken(token)
 	if err != nil || userID <= 0 {
+		if err == nil {
+			recordFailure(limits)
+		}
 		writeAPIError(w, r, http.StatusBadRequest, "invalid or expired token", nil)
 		return
 	}
@@ -1608,7 +1606,14 @@ func resetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to update password", err)
 		return
 	}
-	_ = ConsumePasswordResetToken(token)
+	if _, err := endOtherSessions(userID); err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "password updated, but other sessions were not signed out", err)
+		return
+	}
+	// Every open link for this person ends, not only the one that was used.
+	if _, err := DB.Exec(`DELETE FROM password_reset_tokens WHERE user_id = $1`, userID); err != nil {
+		log.Printf("[Auth] Reset-password: links were not cleared userID=%d: %v", userID, err)
+	}
 	_, _ = DB.Exec(`UPDATE users SET must_set_password = FALSE WHERE id = $1`, userID)
 	log.Printf("[Auth] Reset-password: password updated successfully for userID=%d", userID)
 	w.Header().Set("Content-Type", "application/json")

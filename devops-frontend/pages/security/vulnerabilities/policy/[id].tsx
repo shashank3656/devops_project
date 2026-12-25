@@ -159,7 +159,7 @@ export default function VulnPolicyDetailPage() {
             <h1 className="portal-page__title">{repo?.repository || 'Repository policy'}</h1>
             <p className="portal-page__subtitle">Collection, schedule, and alerts. Pause stops scheduled scans and webhooks without deleting history or open findings. Scan now still runs. Hosted collector never executes package scripts. This form never displays secret values.</p>
           </div>
-          <Link className="btn btn-secondary" href="/security/vulnerabilities?tab=configuration">Back to Config</Link>
+          <Link className="btn btn-secondary" href="/security/vulnerabilities?tab=configuration">Back to Setup</Link>
         </div>
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
@@ -205,7 +205,7 @@ export default function VulnPolicyDetailPage() {
                   {mode === 'agent'
                     ? 'Scan now collects lockfiles and SBOMs from the registered branch automatically. Enroll a private agent only if the API cannot read the repository.'
                     : mode === 'ci'
-                      ? 'Scan now collects lockfiles and SBOMs from the registered branch automatically, including bom.json and CycloneDX files. Manual upload on Sources is only a fallback.'
+                      ? 'Scan now collects lockfiles and SBOMs from the registered branch automatically, including bom.json and CycloneDX files. Manual upload in Setup is only a fallback.'
                       : 'Hosted collector runs due jobs every five minutes when schedule is 15 or more. Pause leaves history and open findings in place. Agents and CI are not kicked from this schedule.'}
                   {' '}Stale inventory stays Unknown; it is not a Secure label.
                 </p>

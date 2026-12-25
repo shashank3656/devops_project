@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,16 +49,44 @@ func normalizeInboundSourceKind(kind string) string {
 		return "zenduty"
 	case "pagerduty", "pd":
 		return "pagerduty"
+	case "status":
+		return "status"
 	default:
 		return ""
 	}
+}
+
+const inboundAlertKinds = "alert,grafana,alertmanager,generic_log,zenduty,pagerduty"
+
+// normalizeInboundSourceKinds reads one use or a comma list of uses. One unknown use refuses the whole list.
+func normalizeInboundSourceKinds(kinds string) string {
+	out := []string{}
+	for _, raw := range strings.Split(kinds, ",") {
+		kind := normalizeInboundSourceKind(raw)
+		if kind == "" {
+			return ""
+		}
+		if !slices.Contains(out, kind) {
+			out = append(out, kind)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// inboundKindsAccepted lists the saved uses that may sign a call of this kind. Every alert tool posts to a shared
+// address, so any alert use is accepted there. A change needs the change use.
+func inboundKindsAccepted(kind string) string {
+	kind = normalizeInboundSourceKind(kind)
+	if slices.Contains(strings.Split(inboundAlertKinds, ","), kind) {
+		return inboundAlertKinds
+	}
+	return kind
 }
 
 func listEnabledInboundWebhookSecrets(kind string) []string {
 	if DB == nil {
 		return nil
 	}
-	normalized := normalizeInboundSourceKind(kind)
 	rows, err := DB.Query(`
 		SELECT COALESCE(secret,'')
 		FROM inbound_webhook_sources
@@ -65,11 +94,9 @@ func listEnabledInboundWebhookSecrets(kind string) []string {
 		  AND COALESCE(secret,'') <> ''
 		  AND (
 		    $1 = ''
-		    OR kind = $1
-		    OR ($1 IN ('alert', 'grafana', 'alertmanager', 'generic_log', 'zenduty', 'pagerduty') AND kind IN ('alert', 'grafana', 'alertmanager', 'generic_log', 'zenduty', 'pagerduty'))
-		    OR ($1 = 'change' AND kind = 'change')
+		    OR string_to_array(kind, ',') && string_to_array($1, ',')
 		  )
-	`, normalized)
+	`, inboundKindsAccepted(kind))
 	if err != nil {
 		if strings.Contains(err.Error(), "does not exist") {
 			return nil
@@ -84,7 +111,7 @@ func listEnabledInboundWebhookSecrets(kind string) []string {
 		if err := rows.Scan(&secret); err != nil {
 			continue
 		}
-		if trimmed := strings.TrimSpace(secret); trimmed != "" {
+		if trimmed := readableWebhookSecret(secret); trimmed != "" {
 			out = append(out, trimmed)
 		}
 	}
@@ -123,10 +150,10 @@ func listInboundWebhookSources() ([]inboundWebhookSource, error) {
 }
 
 func createInboundWebhookSource(kind, name, secret string, projectID *int) (*inboundWebhookSource, error) {
-	kind = normalizeInboundSourceKind(kind)
+	kind = normalizeInboundSourceKinds(kind)
 	name = strings.TrimSpace(name)
 	if kind == "" {
-		return nil, errInboundSource("kind must be change, grafana, alertmanager, generic_log, alert, or zenduty")
+		return nil, errInboundSource("kind must be change, grafana, alertmanager, generic_log, alert, zenduty, pagerduty, or status")
 	}
 	if name == "" {
 		return nil, errInboundSource("name is required")
@@ -134,13 +161,17 @@ func createInboundWebhookSource(kind, name, secret string, projectID *int) (*inb
 	if strings.TrimSpace(secret) == "" {
 		return nil, errInboundSource("X-CI-Secret is required")
 	}
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return nil, err
+	}
 	var item inboundWebhookSource
 	var storedSecret string
-	err := DB.QueryRow(`
+	err = DB.QueryRow(`
 		INSERT INTO inbound_webhook_sources (kind, name, secret, project_id)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id, kind, name, COALESCE(secret,''), enabled, project_id, created_at, updated_at
-	`, kind, name, strings.TrimSpace(secret), projectID).Scan(&item.ID, &item.Kind, &item.Name, &storedSecret, &item.Enabled, &item.ProjectID, &item.CreatedAt, &item.UpdatedAt)
+	`, kind, name, sealed, projectID).Scan(&item.ID, &item.Kind, &item.Name, &storedSecret, &item.Enabled, &item.ProjectID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +180,7 @@ func createInboundWebhookSource(kind, name, secret string, projectID *int) (*inb
 }
 
 func updateInboundWebhookSource(id int, kind, name, secret string, enabled bool, projectID *int) error {
-	kind = normalizeInboundSourceKind(kind)
+	kind = normalizeInboundSourceKinds(kind)
 	name = strings.TrimSpace(name)
 	if kind == "" || name == "" {
 		return errInboundSource("kind and name are required")
@@ -162,11 +193,15 @@ func updateInboundWebhookSource(id int, kind, name, secret string, enabled bool,
 		`, kind, name, enabled, projectID, id)
 		return err
 	}
-	_, err := DB.Exec(`
+	sealed, err := sealWebhookSecret(secret)
+	if err != nil {
+		return err
+	}
+	_, err = DB.Exec(`
 		UPDATE inbound_webhook_sources
 		SET kind = $1, name = $2, secret = $3, enabled = $4, project_id = $5, updated_at = CURRENT_TIMESTAMP
 		WHERE id = $6
-	`, kind, name, strings.TrimSpace(secret), enabled, projectID, id)
+	`, kind, name, sealed, enabled, projectID, id)
 	return err
 }
 

@@ -1,6 +1,6 @@
 import Head from 'next/head';
 import { useState } from 'react';
-import { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, PageHead, TabLinks, Tabs } from '@infragate/ui';
+import { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, FilterBar, MoreDetails, NothingFound, PageHead, Status, TabLinks, Tabs, useNewLook, type FilterField } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 
 const TABS = [
@@ -13,6 +13,15 @@ const TABS = [
 export default function UiPartsPage() {
   const [tab, setTab] = useState('first');
   const [dialog, setDialog] = useState(false);
+  const newLook = useNewLook();
+  const [words, setWords] = useState('');
+  const [state, setState] = useState('open');
+  const [team, setTeam] = useState('');
+  const fields: FilterField[] = [
+    { key: 'state', label: 'State', value: state, onChange: setState, multiple: true, options: [{ value: 'open', label: 'Open', count: 4 }, { value: 'closed', label: 'Closed', count: 9 }] },
+    { key: 'team', label: 'Team', value: team, onChange: setTeam, options: [{ value: 'payments', label: 'Payments', count: 3 }] },
+  ];
+  const clear = () => { setWords(''); setState(''); setTeam(''); };
   return (
     <DevOpsLayout>
       <Head>
@@ -34,6 +43,25 @@ export default function UiPartsPage() {
           </div>
         </Card>
 
+        <Card aria-labelledby="parts-status">
+          <h2 className="portal-surface__title" id="parts-status">Status</h2>
+          <div className="portal-form-actions">
+            <Status level="critical">Critical</Status>
+            <Status level="warning">Due soon</Status>
+            <Status level="healthy">Healthy</Status>
+            <Status level="info">In review</Status>
+            <Status level="unknown">Unknown</Status>
+          </div>
+        </Card>
+
+        {newLook ? (
+          <Card aria-labelledby="parts-filters">
+            <h2 className="portal-surface__title" id="parts-filters">Filter bar</h2>
+            <FilterBar noun="sample" count={0} search={{ value: words, onChange: setWords, placeholder: 'Search samples' }} fields={fields} onClear={clear} old={null} />
+            <NothingFound nouns="samples" search={{ value: words, onChange: setWords }} fields={fields} onClear={clear} />
+          </Card>
+        ) : null}
+
         <Card aria-labelledby="parts-fields">
           <h2 className="portal-surface__title" id="parts-fields">Field</h2>
           <div className="portal-form-grid">
@@ -52,6 +80,11 @@ export default function UiPartsPage() {
               <input type="checkbox" />
             </Field>
           </div>
+          <MoreDetails note="Region, cost centre">
+            <Field label="Cost centre">
+              <input className="input" />
+            </Field>
+          </MoreDetails>
         </Card>
 
         <Card aria-labelledby="parts-tabs">

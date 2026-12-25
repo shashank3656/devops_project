@@ -16,11 +16,20 @@ func externalStatusHandler(w http.ResponseWriter, r *http.Request) {
 		handleOptions(w, r)
 		return
 	}
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/devops/external-status"), "/")
+	// The clouds have no portal sign-in. These two check the secret of a webhook instead.
+	switch rest {
+	case "ingress/aws-health":
+		serveExternalStatusAWSHealthIngress(w, r)
+		return
+	case "ingress/azure-service-health":
+		serveExternalStatusAzureHealthIngress(w, r)
+		return
+	}
 	userID, ok := requireDevopsUser(w, r)
 	if !ok {
 		return
 	}
-	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/devops/external-status"), "/")
 	if serveExternalStatusPhase23Routes(w, r, userID, rest) {
 		return
 	}
@@ -46,10 +55,6 @@ func externalStatusHandler(w http.ResponseWriter, r *http.Request) {
 		serveExternalStatusIncident(w, r, userID, id)
 	case rest == "incidents":
 		serveExternalStatusIncidents(w, r, userID)
-	case rest == "ingress/aws-health":
-		serveExternalStatusAWSHealthIngress(w, r)
-	case rest == "ingress/azure-service-health":
-		serveExternalStatusAzureHealthIngress(w, r)
 	default:
 		writeAPIError(w, r, http.StatusNotFound, "Unknown external status route.", nil)
 	}
@@ -695,23 +700,9 @@ func inboundWebhookSecretValid(secret string) bool {
 	if expected != "" && subtleConstantTimeEq(expected, secret) {
 		return true
 	}
-	if DB == nil {
-		return false
-	}
-	rows, err := DB.Query(`
-		SELECT COALESCE(secret,'') FROM inbound_webhook_sources
-		WHERE enabled = TRUE AND COALESCE(secret,'') <> ''
-	`)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var stored string
-		if err := rows.Scan(&stored); err != nil {
-			return false
-		}
-		if subtleConstantTimeEq(strings.TrimSpace(stored), secret) {
+	// Only a webhook made for outside status may send it. A pipeline or alert secret is refused.
+	for _, stored := range listEnabledInboundWebhookSecrets("status") {
+		if subtleConstantTimeEq(stored, secret) {
 			return true
 		}
 	}

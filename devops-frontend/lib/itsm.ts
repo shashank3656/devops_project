@@ -139,6 +139,16 @@ export function slaClockLabel(sla: IncidentSLA | null | undefined, kind: 'respon
   return staleRemaining(remaining) ? 'Stale' : remaining;
 }
 
+/** The next target in words: first the time to respond, then the time to resolve. */
+export function slaWords(sla: IncidentSLA | null | undefined): string {
+  const kind = sla?.responded_at ? 'resolve' : 'response';
+  const name = kind === 'response' ? 'Response' : 'Resolution';
+  const label = slaClockLabel(sla, kind);
+  if (label === 'Met') return '';
+  if (label === '—' || label === 'Stale') return `${name} time unknown`;
+  return /^breached/i.test(label) ? `${name} overdue` : `${name} due in ${label.replace(/ left$/, '')}`;
+}
+
 export function slaClockTone(sla: IncidentSLA | null | undefined, kind: 'response' | 'resolve'): 'ok' | 'danger' | 'stale' | 'neutral' {
   const label = slaClockLabel(sla, kind);
   if (label === 'Met') return 'ok';

@@ -49,18 +49,16 @@ func runChangeWatchCycle() {
 }
 
 func listExpiredWatchChanges(now time.Time) ([]changeRequestRecord, error) {
-	items, err := listChangeRequests(0, "", "", "")
-	if err != nil {
-		return nil, err
-	}
 	out := []changeRequestRecord{}
-	for _, item := range items {
-		status := strings.ToLower(strings.TrimSpace(item.Status))
-		if status != "implemented" && status != "monitoring" {
-			continue
+	for _, status := range []string{"implemented", "monitoring"} {
+		items, err := listChangeRequests(0, "", status, "")
+		if err != nil {
+			return nil, err
 		}
-		if !changeIsInWatchWindow(item, now) {
-			out = append(out, item)
+		for _, item := range items {
+			if !changeIsInWatchWindow(item, now) {
+				out = append(out, item)
+			}
 		}
 	}
 	return out, nil
@@ -139,7 +137,7 @@ func evaluateChangeWatch(item changeRequestRecord, now time.Time) error {
 }
 
 func changeHasOpenRegression(changeID int) bool {
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`i.suspected_change_id = $1`, changeID)
 	if err != nil {
 		return false
 	}

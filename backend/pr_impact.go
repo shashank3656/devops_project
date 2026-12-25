@@ -67,21 +67,23 @@ type prImpactBrief struct {
 
 var prURLPattern = regexp.MustCompile(`github\.com/([^/]+)/([^/]+)/pull/(\d+)`)
 
-func requestPRImpactHandler(w http.ResponseWriter, r *http.Request, requestID, userID int) {
+func requestPRImpactHandler(w http.ResponseWriter, r *http.Request, req *PRRequest, userID int, breakGlass bool) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r, http.MethodGet, http.MethodPost)
 		return
 	}
-	req, err := GetPRRequestByID(requestID)
-	if err != nil || req == nil {
-		writeAPIError(w, r, http.StatusNotFound, "request not found", err)
-		return
-	}
 	if r.Method == http.MethodPost {
+		acknowledge := r.URL.Query().Get("acknowledge") == "1"
+		if acknowledge && !breakGlass && !canAcknowledgePRImpact(userID, req) {
+			writeAPIError(w, r, http.StatusForbidden, "only an approver can acknowledge this", nil)
+			return
+		}
 		brief := refreshPRImpactForRequest(req, "")
-		if r.URL.Query().Get("acknowledge") == "1" {
-			brief.Acknowledged = true
-			_ = savePRImpactBrief(brief)
+		if acknowledge {
+			if err := acknowledgePRImpact(&brief, req, userID); err != nil {
+				writeAPIError(w, r, http.StatusInternalServerError, "the acknowledgement was not saved", err)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "impact": brief})
@@ -92,13 +94,33 @@ func requestPRImpactHandler(w http.ResponseWriter, r *http.Request, requestID, u
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "impact": brief})
 }
 
+// canAcknowledgePRImpact allows the people who may approve the request. An acknowledgement
+// lets a high-risk change move to production.
+func canAcknowledgePRImpact(userID int, req *PRRequest) bool {
+	return req != nil && (devopsUserIsManager(userID) || CanApproveByManager(req, userID))
+}
+
+func acknowledgePRImpact(brief *prImpactBrief, req *PRRequest, userID int) error {
+	brief.Acknowledged = true
+	if err := savePRImpactBrief(*brief); err != nil {
+		return err
+	}
+	var actor *int
+	if userID > 0 {
+		actor = &userID
+	}
+	AppendAuditLog(actor, "pr_impact_acknowledge", "pr_request", strconv.Itoa(req.ID), "risk="+brief.RiskLevel)
+	return nil
+}
+
 func devopsPRImpactHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
 	if r.Method == http.MethodOptions {
 		handleOptions(w, r)
 		return
 	}
-	if _, ok := requireDevopsUser(w, r); !ok {
+	userID, ok := requireDevopsUser(w, r)
+	if !ok {
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -111,16 +133,24 @@ func devopsPRImpactHandler(w http.ResponseWriter, r *http.Request) {
 	if requestID > 0 {
 		req, _ = GetPRRequestByID(requestID)
 	} else if number > 0 {
-		req = findRequestByPRNumber(number)
+		owner := firstNonEmpty(strings.TrimSpace(r.URL.Query().Get("owner")), GitHubOwner)
+		repo := firstNonEmpty(strings.TrimSpace(r.URL.Query().Get("repo")), GitHubRepo)
+		req = findRequestForPullRequest(owner, repo, number)
 	}
-	if req == nil {
+	if req == nil || !callerCanOpenRequest(userID, req) {
 		writeAPIError(w, r, http.StatusNotFound, "PR impact not found", nil)
 		return
 	}
 	brief := loadOrBuildPRImpact(req)
 	if r.Method == http.MethodPost && r.URL.Query().Get("acknowledge") == "1" {
-		brief.Acknowledged = true
-		_ = savePRImpactBrief(brief)
+		if !canAcknowledgePRImpact(userID, req) {
+			writeAPIError(w, r, http.StatusForbidden, "only an approver can acknowledge this", nil)
+			return
+		}
+		if err := acknowledgePRImpact(&brief, req, userID); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "the acknowledgement was not saved", err)
+			return
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "impact": brief})
@@ -190,7 +220,7 @@ func buildPRImpactFromRequest(req *PRRequest) prImpactBrief {
 		CommitCount:     1,
 		FileCount:       len(files),
 		Environment:     req.Env,
-		NextEnvironment: nextEnvironment(req.Env),
+		NextEnvironment: nextReleaseEnvironment(req.ProjectID, req.Env),
 		BlastRadius:     blastRadiusFromRequest(req, files),
 		Files:           files,
 		Factors:         []prImpactFactor{},
@@ -364,9 +394,9 @@ func scorePRImpact(brief *prImpactBrief, req *PRRequest) {
 		score += 16
 		factors = append(factors, prImpactFactor{"open-incident", "Open incident on this change", "high", 16, "An incident is still open for the linked request or project."})
 	}
-	if envEqualsProd(env) && activeFreezeReason() != "" {
+	if freeze := impactFreezeReason(req, env); freeze != "" {
 		score += 20
-		factors = append(factors, prImpactFactor{"freeze", "Production freeze is active", "high", 20, activeFreezeReason()})
+		factors = append(factors, prImpactFactor{"freeze", "Production freeze is active", "high", 20, freeze})
 	}
 	for _, factor := range attachPlanDelta(brief, req) {
 		score += factor.Weight
@@ -507,12 +537,29 @@ func openIncidentCountForRequest(req *PRRequest) int {
 	return count
 }
 
-func findRequestByPRNumber(number int) *PRRequest {
-	if DB == nil || number <= 0 {
+func impactFreezeReason(req *PRRequest, env string) string {
+	if !envEqualsProd(env) {
+		return ""
+	}
+	var projectID *int
+	if req != nil {
+		projectID = req.ProjectID
+	}
+	return activeFreezeReason(projectID, env)
+}
+
+// findRequestForPullRequest matches the repository and the exact number, both saved with the request.
+func findRequestForPullRequest(owner, repo string, number int) *PRRequest {
+	owner, repo = strings.ToLower(strings.TrimSpace(owner)), strings.ToLower(strings.TrimSpace(repo))
+	if DB == nil || number <= 0 || owner == "" || repo == "" {
 		return nil
 	}
 	var id int
-	err := DB.QueryRow(`SELECT id FROM pr_requests WHERE pr_url LIKE $1 ORDER BY updated_at DESC LIMIT 1`, "%/pull/"+strconv.Itoa(number)+"%").Scan(&id)
+	err := DB.QueryRow(`
+		SELECT id FROM pr_requests
+		WHERE pr_number = $3 AND pr_repo_owner = $1 AND pr_repo_name = $2
+		ORDER BY updated_at DESC LIMIT 1
+	`, owner, repo, number).Scan(&id)
 	if err != nil || id <= 0 {
 		return nil
 	}

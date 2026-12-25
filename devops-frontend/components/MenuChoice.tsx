@@ -1,7 +1,7 @@
 import { Card, Field } from '@infragate/ui';
 import { chooseMenu, useMenuChoice } from '../lib/menuChoice';
 
-/** Lets each person try the regrouped menu and go back (SHA-77). */
+/** Lets each person go back to the longer menu (SHA-77). */
 export default function MenuChoice() {
   const choice = useMenuChoice();
   return (

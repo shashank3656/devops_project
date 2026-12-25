@@ -4,11 +4,11 @@ func migrateSREObservabilitySchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS criticality VARCHAR(40) NOT NULL DEFAULT 'unclassified'`)
-	_, _ = DB.Exec(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS support_team VARCHAR(200) NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS escalation_route TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS runbook_url TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`
+	tableChange(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS criticality VARCHAR(40) NOT NULL DEFAULT 'unclassified'`)
+	tableChange(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS support_team VARCHAR(200) NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS escalation_route TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE service_map ADD COLUMN IF NOT EXISTS runbook_url TEXT NOT NULL DEFAULT ''`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS observability_connectors (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
@@ -24,8 +24,8 @@ func migrateSREObservabilitySchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_observability_connectors_project ON observability_connectors (project_id)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_observability_connectors_project ON observability_connectors (project_id)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS service_monitors (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL REFERENCES service_map(id) ON DELETE CASCADE,
@@ -43,8 +43,8 @@ func migrateSREObservabilitySchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_service_monitors_service ON service_monitors (service_id, environment)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_service_monitors_service ON service_monitors (service_id, environment)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS service_monitor_versions (
 			id SERIAL PRIMARY KEY,
 			monitor_id INTEGER NOT NULL REFERENCES service_monitors(id) ON DELETE CASCADE,
@@ -72,7 +72,7 @@ func migrateSREObservabilitySchema() {
 			UNIQUE (monitor_id, version)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_evaluation_batches (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL REFERENCES service_map(id) ON DELETE CASCADE,
@@ -90,8 +90,8 @@ func migrateSREObservabilitySchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_monitor_eval_batches_scope ON monitor_evaluation_batches (service_id, environment, created_at DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_monitor_eval_batches_scope ON monitor_evaluation_batches (service_id, environment, created_at DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_evaluation_runs (
 			id SERIAL PRIMARY KEY,
 			batch_id INTEGER NOT NULL REFERENCES monitor_evaluation_batches(id) ON DELETE CASCADE,
@@ -118,8 +118,8 @@ func migrateSREObservabilitySchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_monitor_eval_runs_monitor ON monitor_evaluation_runs (monitor_id, evaluated_at DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_monitor_eval_runs_monitor ON monitor_evaluation_runs (monitor_id, evaluated_at DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_findings (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL REFERENCES service_map(id) ON DELETE CASCADE,
@@ -146,18 +146,18 @@ func migrateSREObservabilitySchema() {
 			UNIQUE (service_id, identity_key)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_monitor_findings_service ON monitor_findings (service_id, environment, lifecycle, severity)`)
-	_, _ = DB.Exec(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS base_url TEXT NOT NULL DEFAULT ''`)
-	_, _ = DB.Exec(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS ingest_delay_minutes INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS timeout_seconds INTEGER NOT NULL DEFAULT 15`)
-	_, _ = DB.Exec(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT TRUE`)
-	_, _ = DB.Exec(`ALTER TABLE service_monitors ADD COLUMN IF NOT EXISTS schedule_minutes INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE service_monitors ADD COLUMN IF NOT EXISTS last_known_good_version INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE service_monitors ADD COLUMN IF NOT EXISTS ingest_delay_minutes INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE monitor_findings ADD COLUMN IF NOT EXISTS incident_id INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE monitor_findings ADD COLUMN IF NOT EXISTS episode_id INTEGER NOT NULL DEFAULT 0`)
-	_, _ = DB.Exec(`ALTER TABLE monitor_findings ALTER COLUMN monitor_id DROP NOT NULL`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_monitor_findings_service ON monitor_findings (service_id, environment, lifecycle, severity)`)
+	tableChange(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS base_url TEXT NOT NULL DEFAULT ''`)
+	tableChange(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS ingest_delay_minutes INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS timeout_seconds INTEGER NOT NULL DEFAULT 15`)
+	tableChange(`ALTER TABLE observability_connectors ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT TRUE`)
+	tableChange(`ALTER TABLE service_monitors ADD COLUMN IF NOT EXISTS schedule_minutes INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE service_monitors ADD COLUMN IF NOT EXISTS last_known_good_version INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE service_monitors ADD COLUMN IF NOT EXISTS ingest_delay_minutes INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE monitor_findings ADD COLUMN IF NOT EXISTS incident_id INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE monitor_findings ADD COLUMN IF NOT EXISTS episode_id INTEGER NOT NULL DEFAULT 0`)
+	tableChange(`ALTER TABLE monitor_findings ALTER COLUMN monitor_id DROP NOT NULL`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_private_samples (
 			id SERIAL PRIMARY KEY,
 			connector_id INTEGER NOT NULL REFERENCES observability_connectors(id) ON DELETE CASCADE,
@@ -170,8 +170,8 @@ func migrateSREObservabilitySchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_monitor_private_samples ON monitor_private_samples (connector_id, service_id, environment, observed_at DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_monitor_private_samples ON monitor_private_samples (connector_id, service_id, environment, observed_at DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_routing_policies (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL REFERENCES service_map(id) ON DELETE CASCADE,
@@ -184,7 +184,7 @@ func migrateSREObservabilitySchema() {
 			UNIQUE (service_id, environment)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_guardrail_policies (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL REFERENCES service_map(id) ON DELETE CASCADE,
@@ -199,7 +199,7 @@ func migrateSREObservabilitySchema() {
 			UNIQUE (service_id, environment)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_guardrail_decisions (
 			id SERIAL PRIMARY KEY,
 			policy_id INTEGER,
@@ -218,8 +218,8 @@ func migrateSREObservabilitySchema() {
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_monitor_guardrail_decisions_change ON monitor_guardrail_decisions (change_id, created_at DESC)`)
-	_, _ = DB.Exec(`
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_monitor_guardrail_decisions_change ON monitor_guardrail_decisions (change_id, created_at DESC)`)
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_webhook_receipts (
 			id SERIAL PRIMARY KEY,
 			source VARCHAR(40) NOT NULL DEFAULT '',
@@ -228,7 +228,7 @@ func migrateSREObservabilitySchema() {
 			UNIQUE (source, body_sha)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS monitor_alert_episodes (
 			id SERIAL PRIMARY KEY,
 			service_id INTEGER NOT NULL REFERENCES service_map(id) ON DELETE CASCADE,
@@ -245,5 +245,5 @@ func migrateSREObservabilitySchema() {
 			UNIQUE (service_id, fingerprint, sequence)
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_monitor_alert_episodes_service ON monitor_alert_episodes (service_id, environment, status)`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_monitor_alert_episodes_service ON monitor_alert_episodes (service_id, environment, status)`)
 }

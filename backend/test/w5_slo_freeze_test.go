@@ -47,7 +47,7 @@ func TestBuiltinPolicyBlocksSLOFreezeReason(t *testing.T) {
 }
 
 func TestEmergencyIncidentBypassesWithoutCatalog(t *testing.T) {
-	if emergencyIncidentBypassesFreeze("checkout", "prod") {
+	if emergencyIncidentBypassesFreeze(nil, "checkout", "prod") {
 		t.Fatal("empty catalog must not bypass")
 	}
 }

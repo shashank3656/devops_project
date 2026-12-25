@@ -70,6 +70,11 @@ type login2FAResponse struct {
 	otpPlain     string
 }
 
+// codeSendKey limits how many codes one person can be sent. Each new code brings five new tries.
+func codeSendKey(userID int) failureLimit {
+	return failureLimit{failureKey("code", fmt.Sprint(userID)), codeSendLimit}
+}
+
 func beginLoginEmail2FA(userID int) (*login2FAResponse, error) {
 	if DB == nil {
 		return nil, fmt.Errorf("database not available")
@@ -78,6 +83,7 @@ func beginLoginEmail2FA(userID int) (*login2FAResponse, error) {
 	if err != nil || user == nil {
 		return nil, fmt.Errorf("user not found")
 	}
+	recordFailure([]failureLimit{codeSendKey(userID)})
 	otp, err := generateNumericOTP(6)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate OTP")
@@ -156,6 +162,9 @@ func resend2faHandler(w http.ResponseWriter, r *http.Request) {
 	).Scan(&userID)
 	if err != nil || userID <= 0 {
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid or expired 2FA session — sign in again", nil)
+		return
+	}
+	if denyIfTooManyFailures(w, r, []failureLimit{codeSendKey(userID)}) {
 		return
 	}
 	_, _ = DB.Exec("DELETE FROM pending_2fa WHERE token = $1", token)

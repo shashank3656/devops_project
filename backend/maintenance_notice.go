@@ -406,7 +406,7 @@ func migrateMaintenanceNoticeSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS maintenance_notices (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

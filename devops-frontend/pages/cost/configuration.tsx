@@ -349,7 +349,7 @@ export default function CostConfigurationPage() {
           <h2 className="portal-surface__title">Collection</h2>
           <p className="portal-surface__subtitle">On-demand labelled import only. Schedule stays Not scheduled until automated collection exists.</p>
           {!awsConnections.length ? (
-            <div className="empty-state">Enable Cost on an AWS account to see source configuration and last success.</div>
+            <div className="empty-state">Choose an AWS account under “Enable on an existing AWS account” above. Its source and last success appear here.</div>
           ) : (
             <table className="portal-table">
               <thead>
@@ -391,7 +391,7 @@ export default function CostConfigurationPage() {
         <section className="portal-surface portal-surface--table">
           <h2 className="portal-surface__title">Connections</h2>
           {!awsConnections.length ? (
-            <div className="empty-state">No AWS Cost connections yet.</div>
+            <div className="empty-state">No AWS Cost connections yet. They appear here after you enable Cost above.</div>
           ) : (
             <table className="portal-table">
               <thead>
@@ -438,7 +438,7 @@ export default function CostConfigurationPage() {
             Paste CUR 2.0 JSON. Kind import, backfill, or correction. Backfill is limited to 13 months. A replay of the same export does not double spend. A correction supersedes the window and keeps history. This form is AWS only.
           </p>
           {!awsConnections.length ? (
-            <div className="empty-state">Enable Cost on an AWS account first.</div>
+            <div className="empty-state">Enable Cost on an AWS account above first. Then you can import its billing data here.</div>
           ) : (
             <>
               <div className="portal-form-grid">
@@ -465,7 +465,7 @@ export default function CostConfigurationPage() {
               <label className="label">CUR 2.0 JSON
                 <textarea className="input" rows={14} value={importJSON} onChange={(event) => setImportJSON(event.target.value)} />
               </label>
-              <button type="button" className="btn btn-primary" disabled={!importConnection || !!acting || data?.can_operate === false} onClick={() => void importCUR()}>
+              <button type="button" className={awsEligible.length ? 'btn btn-secondary' : 'btn btn-primary'} disabled={!importConnection || !!acting || data?.can_operate === false} onClick={() => void importCUR()}>
                 {acting === 'import' ? 'Importing…' : 'Import CUR export'}
               </button>
             </>
@@ -525,7 +525,7 @@ export default function CostConfigurationPage() {
               placeholder="Search services you can see"
             />
           </div>
-          <button type="button" className="btn btn-primary" disabled={!matchValue || !!acting || data?.can_operate === false} onClick={() => void addRule()}>
+          <button type="button" className="btn btn-secondary" disabled={!matchValue || !!acting || data?.can_operate === false} onClick={() => void addRule()}>
             {acting === 'rule' ? 'Saving…' : 'Save rule'}
           </button>
           {(data?.rules || []).length ? (
@@ -565,7 +565,7 @@ export default function CostConfigurationPage() {
         <section className="portal-surface portal-surface--table">
           <h2 className="portal-surface__title">Ingest history</h2>
           {!(data?.batches || []).length ? (
-            <div className="empty-state">No imports yet. History is kept when a window is corrected.</div>
+            <div className="empty-state">No imports yet. Import billing data above to start. History is kept when a window is corrected.</div>
           ) : (
             <table className="portal-table">
               <thead>

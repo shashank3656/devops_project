@@ -427,7 +427,7 @@ func repoDeployEventFromOpenPR(ctx context.Context, client *github.Client, owner
 	if pr != nil {
 		number = pr.GetNumber()
 	}
-	req := findRequestByPRNumber(number)
+	req := findRequestForPullRequest(owner, name, number)
 	if req == nil && pr != nil && pr.GetHTMLURL() != "" {
 		req = findRequestByPRURL(pr.GetHTMLURL())
 	}

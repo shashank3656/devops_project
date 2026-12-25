@@ -536,7 +536,7 @@ func githubGraphQL(ctx context.Context, query string, variables map[string]inter
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+GitHubToken)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -1069,7 +1069,7 @@ func devopsDeployIntelSuggestTicketHandler(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-	if existing := findRequestByPRNumber(body.PRNumber); existing != nil {
+	if existing := findRequestForPullRequest(owner, name, body.PRNumber); existing != nil {
 		w.Header().Set("Content-Type", "application/json")
 		encodeJSON(w, map[string]interface{}{
 			"status":     "ok",

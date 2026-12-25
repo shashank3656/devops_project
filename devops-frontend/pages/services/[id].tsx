@@ -480,7 +480,7 @@ export default function ServiceDetailPage() {
           </div>
           <div className="portal-page__actions">
             {isManager && item && !editing ? (
-              <button type="button" className="btn btn-primary" onClick={() => startEdit()}>Edit</button>
+              <button type="button" className="btn btn-secondary" onClick={() => startEdit()}>Edit</button>
             ) : null}
             {isManager && item && editing ? (
               <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setEditing(false)}>Cancel edit</button>
@@ -685,7 +685,7 @@ export default function ServiceDetailPage() {
                         repo={item.repo}
                         overview={(
                           <div className="portal-page__actions">
-                            <Link href={serviceTicketHref('/changes/new', item)} className="btn btn-primary">Create change</Link>
+                            <Link href={serviceTicketHref('/changes/new', item)} className={editing ? 'btn btn-secondary' : 'btn btn-primary'}>Create change</Link>
                             <Link href={serviceTicketHref('/incidents/new', item)} className="btn btn-secondary">Report incident</Link>
                           </div>
                         )}

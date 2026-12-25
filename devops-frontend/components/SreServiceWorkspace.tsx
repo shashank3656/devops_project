@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { InspectorDrawer, buildPortalApiUrl, formatOperationalTime } from '@infragate/ui';
+import { FilterBar, options, InspectorDrawer, buildPortalApiUrl, formatOperationalTime } from '@infragate/ui';
 import { useUnsavedChanges } from '../lib/useUnsavedChanges';
 import { CONNECTOR_SOURCES, MEASUREMENT_TYPES, SERVICE_CLASSES, budgetDisplay, formatBps, measurementTypeLabel, previewFindingRule, qualityLabel, scheduleModeCopy, scoreDisplay, serviceClassLabel, sparklineHeights, validSecretRefName, type ServiceWorkspaceTab, workspaceTab } from '../lib/sreMonitoring';
 import ServiceActivityTimeline from './ServiceActivityTimeline';
@@ -672,7 +672,7 @@ export default function SreServiceWorkspace({
 
   const score = (monitor?: Monitor) => monitor?.latest?.measurement;
   const primaryAction = tab === 'overview'
-    ? <button type="button" className="btn btn-primary" onClick={() => setTab('observability')}>Open observability</button>
+    ? <button type="button" className="btn btn-secondary" onClick={() => setTab('observability')}>Open observability</button>
     : tab === 'observability'
       ? (
         <div className="portal-page__actions">
@@ -684,7 +684,7 @@ export default function SreServiceWorkspace({
         ? (
           <div className="portal-page__actions">
             <button type="button" className="btn btn-secondary" onClick={() => setTab('observability')}>Open observability</button>
-            {isManager ? <button type="button" className="btn btn-primary" onClick={() => setTab('configuration')}>Open configuration</button> : null}
+            {isManager ? <button type="button" className="btn btn-secondary" onClick={() => setTab('configuration')}>Open configuration</button> : null}
           </div>
         )
         : null;
@@ -881,46 +881,58 @@ export default function SreServiceWorkspace({
         <div className="sre-panel">
           <p className="form-section__copy">Monitor findings stay here. Dependency advisories are under Security → Global Vulnerabilities & Patches.</p>
           <p><Link href={`/security/vulnerabilities?tab=findings&service_id=${serviceId}`}>Open dependency findings</Link></p>
-          <div className="sre-filter-bar">
-            <label>Severity
-              <select className="input" value={findingFilter.severity} onChange={(event) => setFindingFilter({ ...findingFilter, severity: event.target.value })}>
-                <option value="">All</option>
-                <option value="critical">Critical</option>
-                <option value="warning">Warning</option>
-                <option value="info">Info</option>
-              </select>
-            </label>
-            <label>Lifecycle
-              <select className="input" value={findingFilter.lifecycle} onChange={(event) => setFindingFilter({ ...findingFilter, lifecycle: event.target.value })}>
-                <option value="">All</option>
-                <option value="open">Open</option>
-                <option value="acknowledged">Acknowledged</option>
-                <option value="resolved">Resolved</option>
-              </select>
-            </label>
-            <label>Source
-              <select className="input" value={findingFilter.source} onChange={(event) => setFindingFilter({ ...findingFilter, source: event.target.value })}>
-                <option value="">All</option>
-                {Array.from(new Set(findings.map((item) => item.source_type).filter(Boolean))).map((source) => (
-                  <option key={source} value={source}>{source}</option>
-                ))}
-              </select>
-            </label>
-            <label>Monitor
-              <select className="input" value={findingFilter.monitor} onChange={(event) => setFindingFilter({ ...findingFilter, monitor: event.target.value })}>
-                <option value="">All</option>
-                {monitors.map((monitor) => (
-                  <option key={monitor.id} value={String(monitor.id)}>{monitor.name}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <FilterBar
+            noun="finding"
+            fields={[
+              { key: 'severity', label: 'Severity', value: findingFilter.severity, options: [{ value: 'critical', label: 'Critical' }, { value: 'warning', label: 'Warning' }, { value: 'info', label: 'Info' }], onChange: (value) => setFindingFilter({ ...findingFilter, severity: value }) },
+              { key: 'lifecycle', label: 'Lifecycle', value: findingFilter.lifecycle, options: [{ value: 'open', label: 'Open' }, { value: 'acknowledged', label: 'Acknowledged' }, { value: 'resolved', label: 'Resolved' }], onChange: (value) => setFindingFilter({ ...findingFilter, lifecycle: value }) },
+              { key: 'source', label: 'Source', value: findingFilter.source, options: options(findings.map((item) => item.source_type)), onChange: (value) => setFindingFilter({ ...findingFilter, source: value }) },
+              { key: 'monitor', label: 'Monitor', value: findingFilter.monitor, options: monitors.map((monitor) => ({ value: String(monitor.id), label: monitor.name })), onChange: (value) => setFindingFilter({ ...findingFilter, monitor: value }) },
+            ]}
+            old={
+              <div className="sre-filter-bar">
+                <label>Severity
+                  <select className="input" value={findingFilter.severity} onChange={(event) => setFindingFilter({ ...findingFilter, severity: event.target.value })}>
+                    <option value="">All</option>
+                    <option value="critical">Critical</option>
+                    <option value="warning">Warning</option>
+                    <option value="info">Info</option>
+                  </select>
+                </label>
+                <label>Lifecycle
+                  <select className="input" value={findingFilter.lifecycle} onChange={(event) => setFindingFilter({ ...findingFilter, lifecycle: event.target.value })}>
+                    <option value="">All</option>
+                    <option value="open">Open</option>
+                    <option value="acknowledged">Acknowledged</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                </label>
+                <label>Source
+                  <select className="input" value={findingFilter.source} onChange={(event) => setFindingFilter({ ...findingFilter, source: event.target.value })}>
+                    <option value="">All</option>
+                    {Array.from(new Set(findings.map((item) => item.source_type).filter(Boolean))).map((source) => (
+                      <option key={source} value={source}>{source}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>Monitor
+                  <select className="input" value={findingFilter.monitor} onChange={(event) => setFindingFilter({ ...findingFilter, monitor: event.target.value })}>
+                    <option value="">All</option>
+                    {monitors.map((monitor) => (
+                      <option key={monitor.id} value={String(monitor.id)}>{monitor.name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            }
+          />
           {episodes.length ? (
             <section className="portal-surface">
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Alert episodes</h2>
                 </div>
+                <Link className="btn btn-secondary btn-sm" href="/alert-suggestions">Suggested alert changes</Link>
               </div>
               <ul className="sre-monitor-list">
                 {episodes.map((episode) => (
@@ -971,7 +983,7 @@ export default function SreServiceWorkspace({
                 <h2 className="portal-surface__title">Monitors and queries</h2>
                 <p className="portal-surface__subtitle">Credentials stay on the server. A dashboard URL is evidence, not an executable query.</p>
               </div>
-              {isManager && !formOpen ? <button type="button" className="btn btn-primary" onClick={startAddMonitor}>Add monitor</button> : null}
+              {isManager && !formOpen ? <button type="button" className={connectorOpen ? 'btn btn-secondary' : 'btn btn-primary'} onClick={startAddMonitor}>Add monitor</button> : null}
             </div>
             {monitors.length ? (
               <ul className="sre-monitor-list">
@@ -1093,7 +1105,7 @@ export default function SreServiceWorkspace({
                 <h2 className="portal-surface__title">Connectors</h2>
                 <p className="portal-surface__subtitle">Secret values stay in environment variables. This form only stores the variable name.</p>
               </div>
-              {isManager && !connectorOpen ? <button type="button" className="btn btn-primary" onClick={startAddConnector}>Add connector</button> : null}
+              {isManager && !connectorOpen ? <button type="button" className="btn btn-secondary" onClick={startAddConnector}>Add connector</button> : null}
             </div>
             {connectors.length ? connectors.map((item) => (
               <div key={item.id} className="sre-connector">
@@ -1149,7 +1161,7 @@ export default function SreServiceWorkspace({
                   <p className="form-section__copy">Private samples are HMAC-signed pushes from workers/. Use GRAFANA_TOKEN for Grafana, SPLUNK_TOKEN for Splunk, and PRIVATE_SAMPLE_SECRET for the OpsTrellis push. They are not a public scrape.</p>
                 ) : null}
                 <div className="portal-form-actions">
-                  <button type="submit" className="btn btn-primary">Save connector</button>
+                  <button type="submit" className={formOpen ? 'btn btn-secondary' : 'btn btn-primary'}>Save connector</button>
                   <button type="button" className="btn btn-secondary" onClick={() => { setConnectorOpen(false); setConnectorForm(EMPTY_CONNECTOR_FORM); setEditingConnectorId(0); }}>Cancel</button>
                 </div>
               </form>

@@ -53,6 +53,11 @@ type iamGrant struct {
 	ExpiresAt          time.Time `json:"expiresAt,omitempty"`
 	ScheduledStatus    string    `json:"scheduledStatus"`
 	ProviderRevocation string    `json:"providerRevocation"`
+
+	removalAskedAt  time.Time
+	removalNoticeAt time.Time
+	removalTries    int
+	removalReported string // access numbers the workflow reported as removed
 }
 
 type iamStore struct {
@@ -158,6 +163,16 @@ func iamHandler(w http.ResponseWriter, r *http.Request) {
 		iamApprovals(w, r, userID)
 	case len(parts) == 3 && parts[0] == "approvals" && parts[2] == "decision" && r.Method == http.MethodPost:
 		iamDecide(w, r, parts[1], userID)
+	case len(parts) == 3 && parts[0] == "access-grants" && parts[2] == "confirm-removed" && r.Method == http.MethodPost:
+		if !iamDevopsApprover(userID) {
+			writeAPIError(w, r, http.StatusForbidden, "Only a DevOps approver can confirm this.", nil)
+			return
+		}
+		if problem, status := iamConfirmRemovalByHand(parts[1], userID); problem != "" {
+			writeAPIError(w, r, status, problem, nil)
+			return
+		}
+		writeIAM(w, http.StatusOK, map[string]string{"status": "ok", "providerRevocation": removalConfirmed})
 	case len(parts) == 3 && parts[0] == "access-grants" && parts[2] == "revoke":
 		writeAPIError(w, r, http.StatusConflict, "no provider-confirmed grant can be revoked", nil)
 	default:

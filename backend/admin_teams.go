@@ -460,7 +460,7 @@ func adminUserDetailHandler(w http.ResponseWriter, r *http.Request) {
 		if req.Verified != nil {
 			verified = *req.Verified
 		}
-		if err := UpdateUserProfile(id, username, email, role, verified); err != nil {
+		if err := recordedAccessChange(adminIDPtr, "user_update", "user", strconv.Itoa(id), username, func() error { return UpdateUserProfile(id, username, email, role, verified) }); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "failed to update user profile", err)
 			return
 		}
@@ -485,7 +485,6 @@ func adminUserDetailHandler(w http.ResponseWriter, r *http.Request) {
 				_, _ = DB.Exec("UPDATE users SET is_portal_manager = $1 WHERE id = $2", val == 1, id)
 			}
 		}
-		AppendAuditLog(adminIDPtr, "user_update", "user", strconv.Itoa(id), username)
 		updated, _ := GetUserByID(id)
 		if updated == nil {
 			updated = user
@@ -519,7 +518,7 @@ func adminUserDetailHandler(w http.ResponseWriter, r *http.Request) {
 		encodeAdminTeamJSON(w, map[string]interface{}{"user": respUser, "status": "ok"})
 		return
 	case "DELETE":
-		if err := DeleteUser(id); err != nil {
+		if err := recordedAccessChange(adminIDPtr, "user_delete", "user", strconv.Itoa(id), user.Username, func() error { return DeleteUser(id) }); err != nil {
 			if err.Error() == "user not found" {
 				writeAPIError(w, r, http.StatusNotFound, "user not found", err)
 			} else {
@@ -527,7 +526,6 @@ func adminUserDetailHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		AppendAuditLog(adminIDPtr, "user_delete", "user", strconv.Itoa(id), user.Username)
 		w.Header().Set("Content-Type", "application/json")
 		encodeAdminTeamJSON(w, map[string]interface{}{"status": "ok", "message": "user deleted"})
 		return
@@ -730,11 +728,10 @@ func adminTeamDeleteHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusNotFound, "team not found", err)
 		return
 	}
-	if err := DeleteTeam(teamID); err != nil {
+	if err := recordedAccessChange(adminIDPtr, "team_delete", "team", strconv.Itoa(teamID), fmt.Sprintf("name=%s", team.Name), func() error { return DeleteTeam(teamID) }); err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to delete team", err)
 		return
 	}
-	AppendAuditLog(adminIDPtr, "team_delete", "team", strconv.Itoa(teamID), fmt.Sprintf("name=%s", team.Name))
 	w.Header().Set("Content-Type", "application/json")
 	encodeAdminTeamJSON(w, map[string]interface{}{"message": "team deleted", "status": "ok"})
 }
@@ -795,13 +792,16 @@ func adminTeamMembersAddHandler(w http.ResponseWriter, r *http.Request) {
 	var added []interface{}
 	var failed []int
 	for _, uid := range idsToAdd {
-		member, err := AddTeamMember(teamID, uid, role)
+		var member *TeamMember
+		err := recordedAccessChange(adminIDPtr, "team_member_add", "team", strconv.Itoa(teamID), fmt.Sprintf("user_id=%d", uid), func() (addErr error) {
+			member, addErr = AddTeamMember(teamID, uid, role)
+			return addErr
+		})
 		if err != nil {
 			failed = append(failed, uid)
 			continue
 		}
 		added = append(added, member)
-		AppendAuditLog(adminIDPtr, "team_member_add", "team", strconv.Itoa(teamID), fmt.Sprintf("user_id=%d", uid))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if len(added) == 1 && len(failed) == 0 {
@@ -853,11 +853,10 @@ func adminTeamMemberUpdateRoleHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 		return
 	}
-	if err := UpdateTeamMemberRole(teamID, userID, body.Role); err != nil {
+	if err := recordedAccessChange(adminIDPtr, "team_member_role_update", "team", strconv.Itoa(teamID), fmt.Sprintf("user_id=%d,role=%s", userID, body.Role), func() error { return UpdateTeamMemberRole(teamID, userID, body.Role) }); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "failed to update member role", err)
 		return
 	}
-	AppendAuditLog(adminIDPtr, "team_member_role_update", "team", strconv.Itoa(teamID), fmt.Sprintf("user_id=%d,role=%s", userID, body.Role))
 	w.Header().Set("Content-Type", "application/json")
 	encodeAdminTeamJSON(w, map[string]interface{}{"message": "role updated", "status": "ok"})
 }
@@ -898,11 +897,10 @@ func adminTeamMembersRemoveHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid team id or user id", nil)
 		return
 	}
-	if err := RemoveTeamMember(teamID, userID); err != nil {
+	if err := recordedAccessChange(adminIDPtr, "team_member_remove", "team", strconv.Itoa(teamID), fmt.Sprintf("user_id=%d", userID), func() error { return RemoveTeamMember(teamID, userID) }); err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to remove team member", err)
 		return
 	}
-	AppendAuditLog(adminIDPtr, "team_member_remove", "team", strconv.Itoa(teamID), fmt.Sprintf("user_id=%d", userID))
 	w.Header().Set("Content-Type", "application/json")
 	encodeAdminTeamJSON(w, map[string]interface{}{"message": "member removed", "status": "ok"})
 }

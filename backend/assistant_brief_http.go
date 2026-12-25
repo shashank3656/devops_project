@@ -81,7 +81,7 @@ func saveBriefReply(task string, recordID int, fingerprint, reply string) {
 
 var briefTasks = map[string]string{
 	"incident": assistantTaskIncident, "request": assistantTaskApproval, "review": assistantTaskReview,
-	"handover": assistantTaskHandover, "overview": assistantTaskAway,
+	"handover": assistantTaskHandover, "overview": assistantTaskAway, "alert": assistantTaskAlert,
 }
 
 // loadBriefDraft gathers the facts for one record. It returns nil when this person cannot open it.
@@ -94,6 +94,16 @@ func loadBriefDraft(record assistantRef, userID int, since time.Time) (draft *br
 			return nil, false
 		}
 		return handoverSuggestion(row), len(row.Items)+len(row.Actions) > 0
+	case "alert":
+		all, err := loadAlertSuggestions(userID, overviewScope{})
+		if err != nil {
+			return nil, false
+		}
+		item := findAlertSuggestion(all, record.ID)
+		if item == nil {
+			return nil, false
+		}
+		return alertSuggestionDraft(*item), true
 	case "overview":
 		return awaySuggestion(loadAwayFacts(since), authzSubjectForUser(userID), record.ID)
 	}

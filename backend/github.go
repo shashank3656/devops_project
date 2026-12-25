@@ -7,6 +7,7 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/go-github/v61/github"
 	"golang.org/x/oauth2"
@@ -19,7 +20,7 @@ func CheckGitHubConnectivity() (ok bool, err error) {
 	}
 	ctx := context.Background()
 	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: GitHubToken})
-	tc := oauth2.NewClient(ctx, ts)
+	tc := gitHubHTTPClient(ctx, ts)
 	client := github.NewClient(tc)
 	_, _, err = client.Repositories.Get(ctx, GitHubOwner, GitHubRepo)
 	if err != nil {
@@ -52,7 +53,7 @@ func createGitHubPROn(identity gitHubRepoIdentity, branchName, filePath string, 
 	ts := oauth2.StaticTokenSource(
 		&oauth2.Token{AccessToken: GitHubToken},
 	)
-	tc := oauth2.NewClient(ctx, ts)
+	tc := gitHubHTTPClient(ctx, ts)
 	client := github.NewClient(tc)
 
 	title, bodyStr := buildInfrastructurePRTitleAndBody(branchName, filePath, applicationID)
@@ -677,7 +678,7 @@ func createGitHubPRWithFilesOn(identity gitHubRepoIdentity, branchName string, f
 	ts := oauth2.StaticTokenSource(
 		&oauth2.Token{AccessToken: GitHubToken},
 	)
-	tc := oauth2.NewClient(ctx, ts)
+	tc := gitHubHTTPClient(ctx, ts)
 	client := github.NewClient(tc)
 
 	baseRef, _, err := client.Git.GetRef(
@@ -852,4 +853,25 @@ func extractServiceFromBranch(branchName string) string {
 		return parts[5]
 	}
 	return ""
+}
+
+// openPullRequestOnBranch gives the open pull request of a branch, or "" when there is none.
+func openPullRequestOnBranch(identity gitHubRepoIdentity, branchName string) (string, error) {
+	if GitHubToken == "" {
+		return "", fmt.Errorf("GITHUB_TOKEN environment variable is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	owner, repo, base := writeCoords(identity)
+	client := github.NewClient(oauth2.NewClient(ctx, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: GitHubToken})))
+	prs, _, err := client.PullRequests.List(ctx, owner, repo, &github.PullRequestListOptions{
+		State: "open", Head: owner + ":" + branchName, Base: base,
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to check existing PRs: %w", err)
+	}
+	if len(prs) == 0 {
+		return "", nil
+	}
+	return prs[0].GetHTMLURL(), nil
 }

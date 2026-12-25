@@ -21,7 +21,7 @@ func meIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items, err := listPortalIncidents(r)
+	items, _, err := listPortalIncidents(r)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to load incidents", err)
 		return

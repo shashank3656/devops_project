@@ -63,11 +63,12 @@ type NotificationEmailJob struct {
 }
 
 type WebhookJob struct {
-	URL     string            `json:"url"`
-	Event   string            `json:"event"`
-	Secret  string            `json:"secret,omitempty"`
-	Payload map[string]any    `json:"payload"`
-	Headers map[string]string `json:"headers,omitempty"`
+	URL       string            `json:"url"`
+	Event     string            `json:"event"`
+	WebhookID int               `json:"webhook_id,omitempty"` // the saved webhook, read when the message is sent
+	Secret    string            `json:"-"`                    // never saved with the message
+	Payload   map[string]any    `json:"payload"`
+	Headers   map[string]string `json:"headers,omitempty"`
 }
 
 type QueueJob struct {
@@ -88,7 +89,7 @@ func InitRuntimeResilience() {
 			redisClient.enabled = false
 		} else {
 			log.Printf("[Redis] connected addr=%s db=%d", redisClient.addr, redisClient.db)
-			go startRedisJobWorker(redisClient)
+			go moveRedisJobs(redisClient)
 		}
 	}
 }
@@ -408,34 +409,32 @@ func cacheJSON[T any](namespace string, ttl time.Duration, keyParts []string, bu
 	return out, nil
 }
 
+// enqueueJob saves a message before it is sent, so a restart cannot lose it.
 func enqueueJob(jobType string, payload any) {
-	if redisClient == nil || !redisClient.enabled {
-		processInlineJob(jobType, payload)
-		return
+	if DB != nil {
+		err := saveOutboundMessage(jobType, payload)
+		if err == nil {
+			return
+		}
+		log.Printf("[Messages] %s was not saved, sending it now: %v", jobType, err)
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		log.Printf("[Jobs] marshal %s failed: %v", jobType, err)
+		log.Printf("[Messages] %s: %v", jobType, err)
 		return
 	}
-	jobBody, err := json.Marshal(QueueJob{Type: jobType, Data: body})
-	if err != nil {
-		log.Printf("[Jobs] queue %s failed: %v", jobType, err)
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if err := redisClient.LPush(ctx, redisClient.jobQueue, string(jobBody)); err != nil {
-		log.Printf("[Jobs] enqueue %s failed, running inline: %v", jobType, err)
-		processInlineJob(jobType, payload)
+	if err := sendQueuedMessage(outboundMessage{Kind: jobType, Payload: string(body)}); err != nil {
+		log.Printf("[Messages] %s: %v", jobType, err)
+		recordOpsDeliveryFailure(jobType, "", payload, err)
 	}
 }
 
-func startRedisJobWorker(client *RedisClient) {
-	if client == nil || !client.enabled {
-		return
-	}
-	for {
+// moveRedisJobs moves messages that an older version left in Redis to the table.
+func moveRedisJobs(client *RedisClient) {
+	for !apiStopping.Load() {
+		if DB == nil {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), client.pollTimeout+2*time.Second)
 		item, err := client.BRPop(ctx, client.jobQueue, client.pollTimeout)
 		cancel()
@@ -443,61 +442,46 @@ func startRedisJobWorker(client *RedisClient) {
 			continue
 		}
 		if err != nil {
-			log.Printf("[Jobs] dequeue failed: %v", err)
-			time.Sleep(2 * time.Second)
+			log.Printf("[Messages] read from Redis: %v", err)
+			time.Sleep(10 * time.Second)
 			continue
 		}
 		var job QueueJob
 		if err := json.Unmarshal([]byte(item), &job); err != nil {
-			log.Printf("[Jobs] decode failed: %v", err)
+			log.Printf("[Messages] a Redis message could not be read: %v", err)
 			continue
 		}
-		switch job.Type {
-		case "notification_email":
-			var payload NotificationEmailJob
-			if err := json.Unmarshal(job.Data, &payload); err == nil {
-				processInlineJob(job.Type, payload)
+		body, _ := withoutWebhookSecret(string(job.Data), savedWebhookFor)
+		if err := saveOutboundMessage(job.Type, json.RawMessage(body)); err != nil {
+			log.Printf("[Messages] move from Redis: %v", err)
+			putBack, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			if err := client.LPush(putBack, client.jobQueue, item); err != nil {
+				log.Printf("[Messages] put back in Redis: %v", err)
 			}
-		case "webhook":
-			var payload WebhookJob
-			if err := json.Unmarshal(job.Data, &payload); err == nil {
-				processInlineJob(job.Type, payload)
-			}
-		default:
-			log.Printf("[Jobs] unknown job type %s", job.Type)
-		}
-	}
-}
-
-func processInlineJob(jobType string, payload any) {
-	switch jobType {
-	case "notification_email":
-		job, ok := payload.(NotificationEmailJob)
-		if !ok {
-			return
-		}
-		user, err := GetUserByID(job.UserID)
-		if err != nil || user == nil || user.Email == "" {
-			recordOpsDeliveryFailure("notification_email", "", job, fmt.Errorf("email recipient not available"))
-			return
-		}
-		if err := SendEmail(user.Email, job.Subject, job.Body); err != nil {
-			log.Printf("[Jobs] email failed: %v", err)
-			recordOpsDeliveryFailure("notification_email", user.Email, job, err)
-		}
-	case "webhook":
-		job, ok := payload.(WebhookJob)
-		if !ok {
-			return
-		}
-		if err := executeWebhookJob(job); err != nil {
-			log.Printf("[Jobs] webhook failed: %v", err)
-			recordOpsDeliveryFailure("webhook", job.URL, job, err)
+			stop()
+			time.Sleep(10 * time.Second)
 		}
 	}
 }
 
 func executeWebhookJob(job WebhookJob) error {
+	if job.WebhookID > 0 {
+		saved, err := getOutboundWebhook(job.WebhookID)
+		if err != nil {
+			return err
+		}
+		if saved == nil || !saved.Enabled {
+			return errMessageNotNeeded
+		}
+		job.URL, job.Secret = saved.URL, saved.Secret
+	}
+	return postWebhook(job)
+}
+
+func postWebhook(job WebhookJob) error {
+	if err := checkWebhookAddress(job.URL); err != nil {
+		return err
+	}
 	body, err := json.Marshal(job.Payload)
 	if err != nil {
 		return err
@@ -517,9 +501,9 @@ func executeWebhookJob(job WebhookJob) error {
 		signature := buildWebhookSignature(job.Secret, body)
 		req.Header.Set("X-Webhook-Signature", signature)
 	}
-	resp, err := httpClient.Do(req)
+	resp, err := webhookClient.Do(req)
 	if err != nil {
-		return err
+		return withoutAddress(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

@@ -3,12 +3,19 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import {
+  EmptyState,
   BulkBar,
+  ColumnChooser,
   DataTable,
+  FilterBar,
   InspectorDrawer,
+  NothingFound,
   PageFilters,
   SavedViews,
+  Status,
   UndoToaster,
+  options,
+  useNewLook,
   useSavedFilterViews,
   CopyButton,
   RelativeTime,
@@ -16,6 +23,8 @@ import {
   buildPortalApiUrl,
   portalFetch,
   type DataTableColumn,
+  type FilterField,
+  type StatusLevel,
   type RowKey,
   type SavedView,
 } from '@infragate/ui';
@@ -52,6 +61,18 @@ const STATUS_OPTIONS = [
   { value: 'rejected', label: 'Rejected' },
 ];
 
+const SORTS = [
+  { value: 'created_at:desc', label: 'Newest' },
+  { value: 'created_at:asc', label: 'Oldest' },
+  { value: 'updated_at:desc', label: 'Last updated' },
+  { value: 'updated_at:asc', label: 'Longest without an update' },
+  { value: 'priority:desc', label: 'Highest priority' },
+  { value: 'priority:asc', label: 'Lowest priority' },
+  { value: 'due_date:asc', label: 'Due first' },
+  { value: 'due_date:desc', label: 'Due last' },
+];
+const STATUS_LEVELS: Record<string, StatusLevel> = { completed: 'healthy', rejected: 'critical', in_progress: 'info' };
+
 interface TicketFilters {
   idFilter: string;
   team: string;
@@ -85,6 +106,7 @@ interface ProjectSummary {
 
 export default function DevOpsTickets() {
   const router = useRouter();
+  const newLook = useNewLook();
   const apiUrl = useApiUrl();
   const [requests, setRequests] = useState<TicketRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -378,6 +400,7 @@ export default function DevOpsTickets() {
       header: 'Priority',
       sortable: true,
       cell: (req) => {
+        if (newLook) return requestPriorityName(typeof req.priority === 'string' && req.priority.trim() ? req.priority.trim().toLowerCase() : 'medium');
         const priority = typeof req.priority === 'string' && req.priority.trim() ? req.priority.trim().toLowerCase() : 'medium';
         return <span className={`ig-priority ig-priority--${priorityTone(priority)}`}>{requestPriorityName(priority)}</span>;
       },
@@ -389,7 +412,7 @@ export default function DevOpsTickets() {
       cell: (req) => (
         <div className="ig-cell-stack">
           <span className="ig-cell-meta">{formatDateOnly(req.due_date)}</span>
-          {req.due_status === 'stale' ? <span className="ig-badge ig-badge--medium">Stale</span> : null}
+          {req.due_status === 'stale' && req.status !== 'completed' && req.status !== 'rejected' ? <span className="ig-badge ig-badge--medium">Stale</span> : null}
           {req.pr_url && req.due_status === 'overdue' && req.status !== 'completed' && req.status !== 'rejected' ? (
             <span className="ig-badge ig-badge--medium" title="A merged pull request does not complete this request.">Awaiting verify</span>
           ) : req.due_status === 'overdue' && req.status !== 'completed' && req.status !== 'rejected' ? (
@@ -406,7 +429,7 @@ export default function DevOpsTickets() {
         pendingDecisions[req.id] ? (
           <span className="ig-badge ig-badge--info">{pendingDecisions[req.id]}…</span>
         ) : (
-          <span className={`ticket-status ${getStatusBadgeClass(req.status)}`}>{formatStatus(req.status)}</span>
+          newLook ? <Status level={STATUS_LEVELS[req.status] || (req.status.startsWith('pending') ? 'warning' : 'unknown')}>{formatStatus(req.status)}</Status> : <span className={`ticket-status ${getStatusBadgeClass(req.status)}`}>{formatStatus(req.status)}</span>
         ),
     },
     {
@@ -566,6 +589,29 @@ export default function DevOpsTickets() {
 
   const currentFilters: TicketFilters = { idFilter, team, projectId, cloud, status, search, requester, sortBy, sortOrder, atRisk, mine };
 
+  const searchBox = { value: search, onChange: setSearch, label: 'Search requests', placeholder: 'Project, team, service, or requester' };
+  const filterFields: FilterField[] = [
+    { key: 'status', label: 'Status', value: status, options: STATUS_OPTIONS, onChange: setStatus },
+    { key: 'id', label: 'Request', kind: 'text', placeholder: 'REQ0000013', value: idFilter, onChange: setIdFilter },
+    { key: 'team', label: 'Team', kind: 'text', placeholder: 'Team name', value: team, onChange: setTeam },
+    { key: 'cloud', label: 'Cloud', value: cloud, options: options(CLOUDS), onChange: setCloud },
+    { key: 'requester', label: 'Requester', kind: 'text', placeholder: 'Username or user ID', value: requester, onChange: setRequester },
+    { key: 'mine', label: 'Assigned to me or raised by me', kind: 'yes', value: mine ? '1' : '', onChange: (value) => setMine(value === '1') },
+    { key: 'at_risk', label: 'Overdue or due soon', kind: 'yes', value: atRisk ? '1' : '', onChange: (value) => setAtRisk(value === '1') },
+  ];
+  const savedViews = (
+    <SavedViews<TicketFilters>
+      storageKey="infragate.devops.tickets.views"
+      current={currentFilters}
+      onApply={applyFilterSet}
+      presets={TICKET_VIEW_PRESETS}
+      canSave={activeFilterCount > 0}
+      serverViews={savedViewsReady ? remoteViews : undefined}
+      onServerSave={saveRemote}
+      onServerDelete={deleteRemote}
+    />
+  );
+
   return (
     <>
       <Head>
@@ -596,6 +642,16 @@ export default function DevOpsTickets() {
             </div>
           </div>
 
+          {newLook ? savedViews : null}
+          <FilterBar
+            noun="request"
+            count={loading || listError ? null : total}
+            search={searchBox}
+            fields={filterFields}
+            sort={{ value: `${sortBy}:${sortOrder}`, options: SORTS, onChange: (value) => { const [key, order] = value.split(':'); setSortBy(key); setSortOrder(order); setOffset(0); } }}
+            onClear={() => applyFilterSet({ ...DEFAULT_TICKET_FILTERS, sortBy, sortOrder })}
+            actions={<ColumnChooser storageKey="opstrellis-ticket-columns" options={[{ id: 'updated_at', label: 'Updated' }, { id: 'pr', label: 'Pull request' }]} hidden={hiddenColumns} onChange={setHiddenColumns} />}
+            old={
           <div className="devops-filter-ribbon card">
             <PageFilters
               chips={[
@@ -666,16 +722,7 @@ export default function DevOpsTickets() {
             </div>
 
             <div className="devops-filter-ribbon__footer">
-              <SavedViews<TicketFilters>
-                storageKey="infragate.devops.tickets.views"
-                current={currentFilters}
-                onApply={applyFilterSet}
-                presets={TICKET_VIEW_PRESETS}
-                canSave={activeFilterCount > 0}
-                serverViews={savedViewsReady ? remoteViews : undefined}
-                onServerSave={saveRemote}
-                onServerDelete={deleteRemote}
-              />
+              {savedViews}
             </div>
 
             {filterExpanded && (
@@ -744,6 +791,8 @@ export default function DevOpsTickets() {
               </div>
             )}
           </div>
+            }
+          />
 
           {actionError ? (
             <div className="alert alert-error" role="alert">
@@ -765,7 +814,7 @@ export default function DevOpsTickets() {
             </div>
           ) : (
             <>
-              <div className="devops-tickets-summary">
+              {newLook ? null : <div className="devops-tickets-summary">
                 <span>{loading ? '—' : `Showing ${requests.length} of ${total} requests`}</span>
                 <div className="devops-tickets-summary__columns">
                   <label className="devops-tickets-filter-checkbox">
@@ -797,7 +846,7 @@ export default function DevOpsTickets() {
                     <span>Pull request</span>
                   </label>
                 </div>
-              </div>
+              </div>}
               <div className="devops-tickets-table-card card ig-table-card">
                 <DataTable<TicketRow>
                   label="DevOps request queue"
@@ -815,7 +864,13 @@ export default function DevOpsTickets() {
                   onSortChange={handleSortChange}
                   rowClassName={(req) => (pendingDecisions[req.id] ? 'is-pending' : undefined)}
                   rowVersion={(req) => req.status}
-                  empty={
+                  empty={newLook && hasActiveFilters ? <NothingFound nouns="requests" search={searchBox} fields={filterFields} onClear={clearFilters} /> : !hasActiveFilters ? (
+                    <EmptyState
+                      title="No requests yet"
+                      body="A request for access, a resource or a release appears here after someone raises it."
+                      action={<Link href="/requests/new" className="btn btn-secondary btn-sm">New request</Link>}
+                    />
+                  ) :
                     <div className="ig-table-empty">
                       <strong>No requests match these filters</strong>
                       <p>Clear a filter or two to bring the queue back.</p>

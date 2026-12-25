@@ -157,7 +157,7 @@ func handleRequestTags(w http.ResponseWriter, r *http.Request, requestID int, re
 }
 
 // requestDiffHandler GET /api/request/:id/diff?compare_with=:id - compare two requests
-func requestDiffHandler(w http.ResponseWriter, r *http.Request, baseID int, userID int) {
+func requestDiffHandler(w http.ResponseWriter, r *http.Request, baseID int, userID int, breakGlass bool) {
 	if r.Method != "GET" {
 		writeMethodNotAllowed(w, r)
 		return
@@ -174,7 +174,7 @@ func requestDiffHandler(w http.ResponseWriter, r *http.Request, baseID int, user
 	}
 	base, _ := GetPRRequestByID(baseID)
 	compare, _ := GetPRRequestByID(compareID)
-	if base == nil || compare == nil {
+	if base == nil || compare == nil || (!breakGlass && !callerCanOpenRequest(userID, compare)) {
 		writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
 		return
 	}
@@ -204,7 +204,6 @@ func requestDiffHandler(w http.ResponseWriter, r *http.Request, baseID int, user
 	}
 	w.Header().Set("Content-Type", "application/json")
 	encodeJSON(w, map[string]interface{}{"status": "ok", "diff": diff})
-	_ = userID
 }
 
 // GetSLAMetrics returns avg time (hours) from created to completed for completed requests

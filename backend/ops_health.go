@@ -39,7 +39,7 @@ func buildOpsHealth(projectID int, environment string) (*opsHealthPayload, error
 	if err != nil {
 		return nil, err
 	}
-	incidents, err := listRequestIncidents("")
+	incidents, err := findIncidents(`($1 = 0 OR i.project_id = $1)`, max(projectID, 0))
 	if err != nil {
 		return nil, err
 	}

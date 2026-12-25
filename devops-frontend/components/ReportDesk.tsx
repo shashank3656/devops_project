@@ -8,6 +8,7 @@ import {
   AUTOMATION_TRIGGERS,
   DeskError,
   DeskStateChip,
+  MoreDetails,
   REPORT_DRAFT_MESSAGE,
   REPORT_METRICS,
   REPORT_TIMEZONE,
@@ -24,8 +25,9 @@ import {
   reportPublishBlock,
   type AutomationRuleView,
   type ReportViewModel,
+  useWorkspaceScope,
 } from '@infragate/ui';
-import { actorId, deskCall, sessionRole, useDeskScope } from './deskClient';
+import { actorId, deskCall, sessionRole } from './deskClient';
 
 function staticError(body: unknown, fallback: string): string {
   const message = deskErrorText(body);
@@ -34,7 +36,7 @@ function staticError(body: unknown, fallback: string): string {
 
 export default function ReportDesk() {
   const apiUrl = useApiUrl();
-  const scope = useDeskScope();
+  const { scope } = useWorkspaceScope();
   const role = sessionRole();
   const [metric, setMetric] = useState<(typeof REPORT_METRICS)[number]>('delivery');
   const [view, setView] = useState<ReportViewModel | null>(null);
@@ -165,7 +167,8 @@ export default function ReportDesk() {
       <header className="work-page__head">
         <div>
           <h1>Reports and automation</h1>
-          <p>A report is a count over a count, in UTC. A rule can notify. It cannot run a change.</p>
+          <p>Save a report for this environment, or a rule that notifies people. A rule cannot run a change.</p>
+          {canWrite ? null : <p>You can read reports here. Your role cannot save them.</p>}
         </div>
       </header>
       {error ? <DeskError message={error} /> : null}
@@ -175,28 +178,16 @@ export default function ReportDesk() {
           <div className="portal-surface__header">
             <h2 className="portal-surface__title">Report</h2>
           </div>
+          <p className="alert-hint">A report is one count divided by another. Times are in {REPORT_TIMEZONE}.</p>
           <form className="alert-channels" onSubmit={onDefine}>
             <label className="label">Metric
               <select className="input" value={metric} onChange={(event) => setMetric(event.target.value as (typeof REPORT_METRICS)[number])}>
                 {REPORT_METRICS.map((item) => <option key={item} value={item}>{deskWord(item)}</option>)}
               </select>
             </label>
-            <label className="label">Timezone<input className="input" value={REPORT_TIMEZONE} readOnly /></label>
             <div className="alert-channel--wide portal-page__actions">
-              <button type="submit" className="btn btn-primary" disabled={!canWrite}>{canWrite ? 'Save report' : 'Read only'}</button>
+              <button type="submit" className="btn btn-primary" disabled={!canWrite}>Save report</button>
               <button type="button" className="btn btn-secondary" onClick={() => void onView()}>Read view</button>
-            </div>
-          </form>
-          <form className="alert-channels" onSubmit={onDraft}>
-            <label className="label alert-channel--wide">Draft
-              <input className="input" value={draftText} onChange={(event) => setDraftText(event.target.value)} />
-            </label>
-            <label className="label">Reviewer
-              <input className="input" value={reviewerId} onChange={(event) => setReviewerId(event.target.value)} />
-            </label>
-            <div className="portal-page__actions" style={{ alignSelf: 'end' }}>
-              <button type="submit" className="btn btn-secondary" disabled={!canWrite}>{canWrite ? 'Save draft' : 'Read only'}</button>
-              <button type="button" className="btn btn-primary" disabled={!canWrite} onClick={() => onPublish()}>{canWrite ? 'Publish' : 'Read only'}</button>
             </div>
           </form>
           {view ? (
@@ -205,36 +196,52 @@ export default function ReportDesk() {
               <DeskStateChip value={reportCoverageState(view.coverage)} />
             </p>
           ) : null}
+          <MoreDetails title="Draft and publish" note="Off until it is enabled">
+            <form className="alert-channels" onSubmit={onDraft}>
+              <label className="label alert-channel--wide">Draft
+                <input className="input" value={draftText} onChange={(event) => setDraftText(event.target.value)} />
+              </label>
+              <label className="label">Reviewer
+                <input className="input" value={reviewerId} onChange={(event) => setReviewerId(event.target.value)} />
+              </label>
+              <div className="portal-page__actions" style={{ alignSelf: 'end' }}>
+                <button type="submit" className="btn btn-secondary" disabled={!canWrite}>Save draft</button>
+                <button type="button" className="btn btn-secondary" disabled={!canWrite} onClick={() => onPublish()}>Publish</button>
+              </div>
+            </form>
+          </MoreDetails>
         </section>
         <section className="portal-surface" aria-label="Automation">
           <div className="portal-surface__header">
             <h2 className="portal-surface__title">Automation</h2>
           </div>
+          <p className="alert-hint">When this happens, notify. Nothing is run.</p>
           <form className="alert-channels alert-channels--stack" onSubmit={onRule}>
             <label className="label">Trigger
               <select className="input" value={trigger} onChange={(event) => setTrigger(event.target.value as (typeof AUTOMATION_TRIGGERS)[number])}>
                 {AUTOMATION_TRIGGERS.map((item) => <option key={item} value={item}>{deskWord(item)}</option>)}
               </select>
             </label>
-            <label className="label">Action<input className="input" value={AUTOMATION_ACTION} readOnly /></label>
-            <button type="submit" className="btn btn-primary" disabled={!canWrite}>{canWrite ? 'Save rule' : 'Read only'}</button>
-          </form>
-          <form className="alert-channels alert-channels--stack" onSubmit={onRun}>
-            <label className="label">Source
-              <select className="input" value={sourceKind} onChange={(event) => setSourceKind(event.target.value as (typeof AUTOMATION_SOURCES)[number])}>
-                {AUTOMATION_SOURCES.map((item) => <option key={item} value={item}>{deskWord(item)}</option>)}
-              </select>
-            </label>
-            <label className="label">Source id<input className="input" value={sourceId} onChange={(event) => setSourceId(event.target.value)} /></label>
-            <label className="label">Result
-              <select className="input" value={resultName} onChange={(event) => setResultName(event.target.value as (typeof AUTOMATION_RESULTS)[number])}>
-                {AUTOMATION_RESULTS.map((item) => <option key={item} value={item}>{deskWord(item)}</option>)}
-              </select>
-            </label>
-            <label className="label">Depth<input className="input" value={depth} onChange={(event) => setDepth(event.target.value)} /></label>
-            <button type="submit" className="btn btn-primary" disabled={!canWrite}>{canWrite ? 'Record notification' : 'Read only'}</button>
+            <button type="submit" className="btn btn-secondary" disabled={!canWrite}>Save rule</button>
           </form>
           {rule ? <p className="alert-hint">{rule.trigger}, version {rule.version}. Notify only.</p> : null}
+          <MoreDetails title="Record a notification" note="Source, result, depth">
+            <form className="alert-channels alert-channels--stack" onSubmit={onRun}>
+              <label className="label">Source
+                <select className="input" value={sourceKind} onChange={(event) => setSourceKind(event.target.value as (typeof AUTOMATION_SOURCES)[number])}>
+                  {AUTOMATION_SOURCES.map((item) => <option key={item} value={item}>{deskWord(item)}</option>)}
+                </select>
+              </label>
+              <label className="label">Source id<input className="input" value={sourceId} onChange={(event) => setSourceId(event.target.value)} /></label>
+              <label className="label">Result
+                <select className="input" value={resultName} onChange={(event) => setResultName(event.target.value as (typeof AUTOMATION_RESULTS)[number])}>
+                  {AUTOMATION_RESULTS.map((item) => <option key={item} value={item}>{deskWord(item)}</option>)}
+                </select>
+              </label>
+              <label className="label">Depth<input className="input" value={depth} onChange={(event) => setDepth(event.target.value)} /></label>
+              <button type="submit" className="btn btn-secondary" disabled={!canWrite}>Record notification</button>
+            </form>
+          </MoreDetails>
           {runId ? <p className="alert-hint">Notification {runId} recorded. Nothing was executed.</p> : null}
         </section>
       </div>

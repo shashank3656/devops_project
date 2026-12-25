@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -33,11 +32,9 @@ func escalationAfterMinutes() int {
 func startIncidentEscalationWorker() {
 	go func() {
 		time.Sleep(45 * time.Second)
-		runIncidentEscalationCycle(time.Now().UTC())
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		for range ticker.C {
-			runIncidentEscalationCycle(time.Now().UTC())
+		for {
+			onOneInstance("incident pages", func() { runIncidentEscalationCycle(time.Now().UTC()) })
+			time.Sleep(time.Minute)
 		}
 	}()
 }
@@ -59,7 +56,7 @@ func runIncidentEscalationCycle(now time.Time) {
 	if DB == nil {
 		return
 	}
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`NOT (` + incidentIsClosedSQL + `) AND i.created_at > CURRENT_TIMESTAMP - INTERVAL '48 hours'`)
 	if err != nil {
 		log.Printf("[Escalation] list failed: %v", err)
 		return
@@ -77,74 +74,10 @@ func runIncidentEscalationCycle(now time.Time) {
 		if age > 24*time.Hour {
 			continue
 		}
-		for _, level := range escalationLevelsDue(age, after) {
-			if incidentLevelPaged(item.ID, level) {
-				continue
-			}
-			escalateIncidentLevel(&item, level, now, after)
+		if err := pageIncidentLevels(&item, now, after); err != nil {
+			log.Printf("[Escalation] incident=%d: %v", item.ID, err)
 		}
 	}
-}
-
-func incidentLevelPaged(incidentID int, level string) bool {
-	var n int
-	_ = queryRowContext(`SELECT COUNT(*) FROM incident_page_events WHERE incident_id = $1 AND level = $2`, incidentID, level).Scan(&n)
-	return n > 0
-}
-
-func escalateIncidentLevel(item *requestIncident, level string, now time.Time, afterMinutes int) {
-	number := firstNonEmpty(item.IncidentNumber, formatIncidentNumber(item.ID))
-	primary := oncallUsersToPage(item)
-	var ids []int
-	reason := ""
-	switch level {
-	case "primary":
-		ids = primary
-		reason = "New unacknowledged " + strings.ToUpper(item.Severity) + " incident."
-	case "secondary":
-		ids = oncallBackupUsersToPage(item)
-		reason = fmt.Sprintf("Primary did not acknowledge within %d minutes.", afterMinutes)
-	case "manager":
-		ids = managersOf(primary)
-		reason = fmt.Sprintf("Still unacknowledged after %d minutes.", 2*afterMinutes)
-	}
-	// Skip anyone already paged for this incident at an earlier level.
-	paged := incidentPagedUsers(item.ID)
-	projectID := 0
-	if item.ProjectID != nil {
-		projectID = *item.ProjectID
-	}
-	sent := 0
-	for _, id := range ids {
-		if id <= 0 || paged[id] {
-			continue
-		}
-		notifyOncallUser(id, projectID, "incident_escalation", "Incident "+number+" needs acknowledgement",
-			fmt.Sprintf("%s (%s, %s): %s Acknowledge it in the incident view.", number, item.Severity, level, firstNonEmpty(item.Summary, reason)))
-		recordIncidentPage(item.ID, id, level, reason, now)
-		sent++
-	}
-	if sent == 0 {
-		// Placeholder row so an empty level is not recomputed every cycle.
-		recordIncidentPage(item.ID, 0, level, "no one to page at this level", now)
-	}
-}
-
-func incidentPagedUsers(incidentID int) map[int]bool {
-	out := map[int]bool{}
-	rows, cancel, err := queryRowsWithTimeout(`SELECT DISTINCT user_id FROM incident_page_events WHERE incident_id = $1 AND user_id > 0`, incidentID)
-	if err != nil {
-		return out
-	}
-	defer cancel()
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id int
-		if rows.Scan(&id) == nil {
-			out[id] = true
-		}
-	}
-	return out
 }
 
 func managersOf(userIDs []int) []int {
@@ -227,26 +160,6 @@ func isAfterHours(at time.Time, loc *time.Location) bool {
 	return local.Hour() < afterHoursStart || local.Hour() >= afterHoursEnd
 }
 
-func recordIncidentPage(incidentID, userID int, level, reason string, at time.Time) {
-	if DB == nil || incidentID <= 0 {
-		return
-	}
-	timezone := "UTC"
-	if userID > 0 {
-		var teamID int
-		_ = DB.QueryRow(`SELECT team_id FROM oncall_roster WHERE user_id = $1 ORDER BY position, team_id LIMIT 1`, userID).Scan(&teamID)
-		timezone = resolveOncallTimezone(0, teamID, "")
-	}
-	loc, err := time.LoadLocation(timezone)
-	if err != nil {
-		loc = time.UTC
-	}
-	_, _ = execContext(`
-		INSERT INTO incident_page_events (incident_id, user_id, level, reason, after_hours, paged_at)
-		VALUES ($1,$2,$3,$4,$5,$6)
-	`, incidentID, userID, level, reason, isAfterHours(at, loc), at.UTC())
-}
-
 // afterHoursDuration estimates how much of [start,end] fell outside business hours (5-minute steps, capped at 12h).
 func afterHoursDuration(start, end time.Time, loc *time.Location) time.Duration {
 	if !end.After(start) {
@@ -290,6 +203,7 @@ func buildOncallPageLoad(days int, now time.Time) []oncallPageLoad {
 		LEFT JOIN users u ON u.id = p.user_id
 		LEFT JOIN request_incidents i ON i.id = p.incident_id
 		WHERE p.user_id > 0 AND p.paged_at >= $1
+		  AND (p.email_result IN ('', 'delivered') OR p.app_result = 'delivered')
 	`, now.UTC().AddDate(0, 0, -days))
 	if err != nil {
 		return []oncallPageLoad{}

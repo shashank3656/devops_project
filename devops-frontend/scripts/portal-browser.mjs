@@ -18,7 +18,7 @@ const user = {
   teams: [],
   grants: { requests: true, daily: true, operations: true, cost: true, infrastructure: true, security: true, records: true, portalAccess: true, manager: true },
 };
-const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'] };
+const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'], team_access: [], approval_rules: [], ready_for_requests: true, onboarding_stage: 'ready' };
 const request = {
   id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending_devops_approval',
   priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
@@ -47,6 +47,21 @@ export function sampleIncident() {
     alert_source: 'grafana', fingerprint: 'checkout-latency', service: 'checkout', environment: 'prod', category: 'software', subcategory: 'application', created_at: ago(80), updated_at: ago(20),
     sla: { respond_minutes: 30, resolve_minutes: 480, responded_at: ago(70), resolve_remaining: '6h 40m' },
   };
+}
+
+function sampleDay() {
+  const release = (id, service, title, minutes) => ({ id, number: `CHG000000${id}`, title, service, environment: 'prod', at: ago(minutes) });
+  const row = (id, service, title, severity, started, ended) => ({ id, number: `INC000000${id}`, title, service, environment: 'prod', severity, open: ended === undefined, started_at: ago(started), ended_at: ended ? ago(ended) : null });
+  return {
+    since: ago(1440), now: ago(0), unavailable: [], partial: false,
+    incidents: [row(4, 'checkout', 'Checkout is slow', 'high', 300), row(5, 'orders', 'Card retries are high after the last release', 'medium', 240), row(3, 'mail', 'Late emails', 'low', 900, 700)],
+    releases: [release(7, 'checkout', 'Checkout speed', 314), release(8, 'orders', 'Orders 2.4', 1300), release(9, 'search', 'Search index', 60)],
+  };
+}
+
+function otherIncidents() {
+  const more = (id, summary, status, severity, environment, owner_username, minutes) => ({ ...sampleIncident(), id, incident_number: `INC000000${id}`, summary, status, severity, environment, owner_username, owner_user_id: owner_username ? 2 : 0, request_service: 'orders', suspected_change_id: 0, created_at: ago(minutes), updated_at: ago(minutes / 2), sla: { respond_minutes: 30, resolve_minutes: 480, response_remaining: '12m', resolve_remaining: '7h' } });
+  return [more(5, 'Card retries are high after the last release', 'open', 'medium', 'prod', '', 240), more(6, 'Late emails', 'acknowledged', 'low', 'dev', 'dev.one', 400), more(2, 'Checkout slow after a release', 'resolved', 'high', 'prod', 'dev.one', 90000)];
 }
 
 function sampleHandover() {
@@ -96,6 +111,10 @@ function briefReply(state, { record, version }) {
     };
   }
   const draft = { answer_id: 902, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: `${record.kind} 1`, plan_hash: '', record: cite.incident };
+  if (record.kind === 'alert') {
+    const home = { kind: 'alert', id: 40, number: 'Alert history', title: 'High latency on checkout', href: '/alert-suggestions?alert=40' };
+    return { ...draft, record: home, sections: [{ key: 'why', title: 'The change', statements: [said('High latency on checkout fired 6 times in 11 days. 5 recovered with nobody acting.', home)] }] };
+  }
   if (record.kind === 'review') {
     return {
       ...draft,
@@ -140,7 +159,7 @@ function briefReply(state, { record, version }) {
   };
 }
 
-function answer(state, method, path, body) {
+function answer(state, method, path, body, query = new URLSearchParams()) {
   const incident = state.incident;
   const ok = (value) => ({ status: 200, value: { status: 'ok', ...value } });
   if (path === '/api/devops/me') return ok({ user, devops_profile: { is_manager: true } });
@@ -154,7 +173,97 @@ function answer(state, method, path, body) {
       },
     });
   }
+  if (path === '/api/devops/project-analytics') {
+    const row = { id: 1, name: project.name, code: project.code, status: 'active', stage: 'ready', requests: 22, pending: 2, completed: 20, services: 3, teams: 1 };
+    const split = (...parts) => parts.map(([label, count]) => ({ key: label, label, count }));
+    return ok({
+      analytics: {
+        summary: { project_count: 1, ready_count: 1, needs_setup_count: 0, archived_count: 0, total_request_count: 22, pending_request_count: 2, completed_request_count: 20, active_user_count: 3, mapped_team_count: 1 },
+        environment_request_distribution: split(['dev', 19], ['uat', 3]), cloud_request_distribution: split(['gcp', 22]),
+        service_request_distribution: split(['gcp:cloud-storage', 12], ['gcp:storage', 5], ['gcp:gke', 4], ['gcp:cloud-sql', 1]), risk_distribution: split(['high', 1]),
+        lead_time: { average_hours: 233.1, completed_requests: 20 }, top_projects_by_requests: [row], approval_bottlenecks: [row], top_risk_projects: [row],
+      },
+    });
+  }
+  if (path === '/api/devops/approval-sla') {
+    const part = (label, pending) => ({ key: label, label, pending_count: pending, overdue_count: 1, avg_age_hours: 9.4, oldest_age_hours: 26.2 });
+    return ok({
+      sla: {
+        summary: { pending_count: 3, overdue_count: 1, due_soon_count: 1, avg_age_hours: 9.4, oldest_age_hours: 26.2, manager_queue: 1, devops_queue: 2, final_review_queue: 0 },
+        by_project: [part(project.name, 3)], by_environment: [part('prod', 2), part('dev', 1)], by_team: [part('Payments', 3)], by_approver: [],
+        aging_buckets: [['< 4h', 1], ['4h - 12h', 1], ['12h - 24h', 0], ['24h - 72h', 1], ['> 72h', 0]].map(([label, count]) => ({ key: label, label, count })),
+      },
+    });
+  }
+  if (path === '/api/devops/credential-audit') {
+    const item = { item_key: 'a', category: 'credential', source: 'env', resource_name: 'SAMPLE_TOKEN', resource_type: 'Long-lived process secret', days_remaining: 0, status: 'expiring_30d', recommendation: 'Replace with a short-lived identity, then remove it from CI.', workflow_state: 'acknowledged', workflow_note: 'Owner notified', workflow_updated_at: ago(300), workflow_updated_by_username: 'dev.one' };
+    return ok({
+      entries: [],
+      expiry_tracker: {
+        summary: { total_items: 2, actionable_count: 1, acknowledged_count: 1, in_progress_count: 0, rotated_count: 0, credential_items: 1, secret_items: 1, certificate_items: 0, expired_count: 1, expiring_within_30_days: 1, expiring_within_60_days: 1, healthy_count: 0 },
+        items: [item, { ...item, item_key: 'b', resource_name: 'orders-db', resource_type: 'secret', project_name: project.name, project_code: project.code, cloud: 'aws', environment: 'prod', namespace: 'orders', expires_at: ago(3000), status: 'expired', workflow_state: 'open', workflow_note: '', workflow_updated_at: '', workflow_updated_by_username: '' }],
+      },
+    });
+  }
+  if (path === '/api/devops/scorecards') {
+    const checks = [['owner', 'Owner', 'pass'], ['slo', 'SLO', 'unknown'], ['incidents', 'Open incidents', 'pass'], ['runbook', 'Runbook', 'fail'], ['change', 'Last change', 'unknown']].map(([key, label, state]) => ({ key, label, state, passed: state === 'pass' }));
+    return ok({ scorecards: [{ service_id: 3, service: 'checkout', team: 'Payments', score: 67, score_state: 'known', open_incidents: 0, checks, dora: [{ key: 'deploy_frequency', label: 'Deploy frequency', value: 0, unit: '', band: 'none' }] }], items: [] });
+  }
+  if (path === '/api/devops/promotions') {
+    const move = { request_id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', environment: 'dev', next_environment: 'uat', cloud: 'gcp', service: 'checkout', status: 'completed', client_name: 'checkout-api' };
+    const check = (key, label, status, detail) => ({ key, label, status, detail });
+    const passed = check('incidents', 'Open incidents', 'ready', 'No open incident for this service.');
+    const gate = { target_environment: 'uat', status: 'ready', summary: 'All checks passed.', can_promote: true, checks: [passed], approval_history: [] };
+    const approval = { id: 3, approved_by: 1, approved_by_username: 'sample.person', approved_at: ago(60), expires_at: ago(-1380), note: 'Tested on Monday', state: 'active' };
+    const risky = { ...check('recent_high_risk_merge', 'Recent high-risk merge', 'attention', 'A high-risk merge went in 2 days ago.'), change_brief: { headline: 'Changes the payment retry rules', changing: [], risk_because: ['It touches a payment path'] } };
+    return ok({ promotions: [
+      { ...move, gate },
+      { ...move, request_id: 40, service: 'orders-queue', environment: 'uat', next_environment: 'prod', gate: { ...gate, status: 'attention', summary: 'A recent merge needs a second look.', can_promote: false, requires_acknowledgement: true, comment_required: true, checks: [passed, risky] } },
+      { ...move, request_id: 39, service: 'invoices-db', environment: 'uat', next_environment: 'prod', cloud: 'aws', latest_promoted_id: 44, latest_promoted_env: 'prod', latest_promoted_status: 'in_progress', gate: { ...gate, approved: true, approval, approval_history: [approval], summary: 'Approval recorded by sample.person.' } },
+      { ...move, request_id: 38, service: 'search', gate: { ...gate, status: 'blocked', can_promote: false, summary: 'One critical incident is still open.', checks: [{ ...passed, status: 'blocked', detail: 'INC0000004 is open.' }] } },
+      ...[30, 29, 28].map((request_id) => ({ ...move, request_id, service: 'cloud-storage', gate: { ...gate, checks: [], summary: 'No gate is set.' } })),
+    ] });
+  }
+  if (path === '/api/devops/deploy-intelligence') {
+    if (!query.get('owner')) return ok({ repos: [{ id: 1, owner: 'sample', name: 'checkout', merge_count: 2, last_merged_at: ago(400) }, { id: 2, owner: 'sample', name: 'docs', merge_count: 0 }], projects: [] });
+    const merge = (pr_number, title, risk_level, minutes) => ({ id: pr_number, repo_owner: 'sample', repo_name: 'checkout', pr_number, title, author: 'dev.one', merged_at: ago(minutes), risk_level, score: 40, commit_count: 3, pr_url: `https://github.com/sample/checkout/pull/${pr_number}` });
+    return ok({ events: [merge(61, 'Change payment retry rules', 'high', 400), merge(60, 'Show the order number on the receipt', 'low', 3000)] });
+  }
+  if (path === '/api/devops/security/overview') {
+    return ok({ critical_findings: 2, high_findings: 5, affected_services: 2, registered_services: 24, scanned_repositories: 6, unscanned_repositories: 3, kev_matches: 1, overdue: 1, intelligence_synced_at: ago(90), intel_new_matches: 1, intel_repos_assessed: 6, intel_open_matches: 4, github_token_configured: true });
+  }
+  if (path === '/api/devops/security/findings') {
+    const finding = (id, package_name, severity, more = {}) => ({ id, repository: 'sample/checkout', service: 'checkout', canonical_id: `CVE-2026-10${id}`, title: `Sample issue in ${package_name}`, severity, priority: 'review', lifecycle: 'open', patch_state: 'fix_available', package_name, installed_version: '4.17.20', first_fixed_version: '4.17.21', kev: false, direct: true, match_source: 'scan', last_seen_at: ago(200), ...more });
+    return ok({ findings: [
+      finding(11, 'express', 'critical', { priority: 'urgent', due_at: ago(-8000), owner: 'Payments' }),
+      finding(12, 'left-over-parser', 'medium', { patch_state: 'no_known_fix', first_fixed_version: '', service: '' }),
+      finding(13, 'lodash', 'high', { kev: true, overdue: true, priority: 'emergency', due_at: ago(3000), owner: 'Payments' }),
+      finding(14, 'jsonwebtoken', 'high', { priority: 'high', direct: false, parent_package: 'auth-kit', lifecycle: 'in_remediation' }),
+    ] });
+  }
+  if (path === '/api/devops/security/services') {
+    const row = { service_id: 3, service: 'checkout', repository: 'sample/checkout', team: 'Payments', technologies: ['Node.js'], critical_findings: 2, high_findings: 3, patch_readiness: 'Upgrade candidate', coverage: 'Scanned', last_scan_at: ago(200) };
+    return ok({ services: [row, { ...row, service_id: 4, service: 'search', repository: '', critical_findings: 0, high_findings: 0, technologies: [], patch_readiness: 'Unknown', coverage: 'Not scanned', last_scan_at: '' }] });
+  }
+  if (path === '/api/devops/security/scans') {
+    const scan = { id: 9, state: 'succeeded', stage: 'done', repository: 'sample/checkout', repo_id: 1, commit_sha: 'abcdef1234567', discovered_modules: 3, assessed_modules: 3, finding_count: 4, created_at: ago(205), finished_at: ago(200) };
+    return ok({ scans: [scan, { ...scan, id: 8, state: 'failed', stage: 'clone', repository: 'sample/docs', error: 'The repository could not be read.', finding_count: 0, assessed_modules: 0 }] });
+  }
+  if (path === '/api/devops/security/plans') return ok({ plans: [{ id: 5, repository: 'sample/checkout', package_name: 'lodash', current_version: '4.17.20', target_version: '4.17.21', action: 'upgrade_package', status: 'fix_available', label: 'Upgrade lodash', estimated: true }] });
+  if (path === '/api/devops/security/repositories') return ok({ repositories: [{ id: 1, repository: 'sample/checkout', collection_mode: 'hosted', schedule_minutes: 1440, alert_min_severity: 'high', branch: 'main', access_state: 'reachable', last_inventory_at: ago(200), enabled: true }] });
+  if (path === '/api/devops/workspace/day') return ok(sampleDay());
+  if (path === '/api/devops/services') {
+    return ok({ services: [], total: 24, folders: [], gaps: [{ key: 'owner', count: 3, detail: 'Of 24 services' }, { key: 'slo', count: 9, detail: 'Of 24 services' }, { key: 'certificates', count: 1, detail: 'Of 12 certificates' }, { key: 'cost', count: null, detail: 'Billing data could not be checked' }] });
+  }
   if (path === '/api/devops/projects') return ok({ projects: [project], owner_teams: [], portal_teams: [] });
+  if (path === '/api/devops/outbound-webhooks') {
+    return ok({
+      webhooks: [{ id: 4, url: 'https://tool.example.com/hooks/opstrellis', events: 'approved,rejected', enabled: true, has_secret: true }],
+      events: [{ id: 'approved', label: 'Request approved', hint: 'A person approved a request.' }, { id: 'rejected', label: 'Request rejected', hint: 'A person rejected a request.' }],
+    });
+  }
+  if (path === '/api/devops/inbound-sources') return ok({ sources: [{ id: 1, kind: 'change,grafana', name: 'Checkout deploy', has_secret: true, enabled: true }] });
+  if (path === '/api/me/api-keys') return ok({ api_keys: [{ id: 1, name: 'Nightly report', scopes: 'history:read', last_used_at: ago(90), created_at: ago(9000) }, { id: 2, name: 'Old job', scopes: 'history:raed', last_used_at: null, created_at: ago(90000) }] });
   if (path === '/api/copilot') return state.assistantDown ? { status: 500, value: { error: 'internal' } } : ok(assistantReply(state, body));
   if (path === '/api/copilot/brief') {
     state.briefs += 1;
@@ -179,16 +288,67 @@ function answer(state, method, path, body) {
       ],
     });
   }
-  if (path === '/api/devops/approval-queue') return ok({ requests: [request], total_count: 1 });
-  if (path === '/api/devops/requests') return ok({ requests: [request], total_count: 1, limit: 25, offset: 0 });
+  if (path === '/api/devops/alert-suggestions') {
+    if (method === 'POST') {
+      if (!state.alerts) return { status: 404, value: { error: 'This suggestion is no longer offered.' } };
+      state.turnedDown = body.reject ? { reason: body.reason, by: 'sample.person', at: ago(0) } : null;
+      return ok({});
+    }
+    const past = (days, minutes, outcome = 'alone', more = {}) => ({ started_at: ago(days * 1440), minutes, outcome, quiet: minutes !== null && minutes < 5, ...more });
+    const item = {
+      id: 40, title: 'High latency on checkout', service: 'checkout', service_id: 1, environment: 'prod', change: 'wait', wait_minutes: 5, fired: 6, days: 11, recovered_alone: 5, incidents: 1, acted: 1, unknown: 1, quieted: 4, missed: 0, can_decide: !state.readOnly,
+      text: 'Make this alert wait 5 more minutes before it fires. 4 of the last 6 alerts would not have fired, and no alert that somebody acted on would have been missed. A real problem would be reported 5 minutes later.',
+      past: [past(1, null), past(3, 45, 'acted', { incident_id: 4, incident_number: 'INC0000004' }), past(5, 2), past(7, 4), past(9, 3), past(11, 0)],
+      ...(state.turnedDown ? { rejected: state.turnedDown } : {}),
+    };
+    return ok({ suggestions: state.alerts && !state.turnedDown ? [item] : [], rejected: state.turnedDown ? [item] : [], alerts: state.alerts ? 4 : 0, too_little: state.alerts ? 2 : 0, kept_as_is: state.alerts ? 1 : 0, period_days: 90 });
+  }
+  if (path === '/api/devops/approval-queue') {
+    const waiting = [request, { ...request, id: 42, service: 'mail-queue', risk: { level: 'low', reasons: [], missing: [] }, due_date: null, due_status: '' }].filter((one) => (one.id === 41 || state.twoWaiting) && !state.decided.some((made) => made.id === one.id));
+    return ok({ requests: waiting, total_count: waiting.length });
+  }
+  const decision = /^\/api\/devops\/requests\/(\d+)\/(approve|reject)$/.exec(path);
+  if (decision) {
+    state.decided.push({ id: Number(decision[1]), action: decision[2], reason: body.reason });
+    return ok({});
+  }
+  if (path === '/api/devops/requests/42') return ok({ request: { ...request, id: 42, service: 'mail-queue', plan_review: { has_plan: false }, evidence: { ...request.evidence, risk: { level: 'unknown', reasons: [], missing: ['No plan'] } } } });
+  if (path === '/api/devops/requests/42/comments' || path === '/api/devops/requests/42/timeline') return ok({ comments: [], timeline: [] });
+  if (path === '/api/devops/incidents/4/acknowledge') {
+    Object.assign(incident, { status: 'acknowledged', owner_user_id: incident.owner_user_id || 1, owner_username: incident.owner_username || 'sample.person' });
+    return ok({ incident });
+  }
+  if (path === '/api/devops/requests') {
+    const past = [['gke', 'in_progress'], ['cloud-storage', 'completed'], ['a-service-with-a-long-name', 'completed'], ['cloud-sql', 'rejected']].map(([service, status], index) => ({ ...request, id: 30 - index, service, status, env: index ? 'dev' : 'prod', created_by_username: 'a.person.with.a.long.name', updated_at: ago(3000 * (index + 1)) }));
+    return ok({ requests: [request, ...past], total_count: 5, limit: 25, offset: 0 });
+  }
+  if (path === '/api/oncall/days') {
+    const month = query.get('month') || new Date().toISOString().slice(0, 7);
+    const people = [{ user_id: 1, name: 'sample.person' }, { user_id: 2, name: 'dev.one' }, { user_id: 3, name: 'dev.two' }];
+    const now = new Date().toISOString().slice(0, 10);
+    const count = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+    const days = Array.from({ length: count }, (_, index) => {
+      const date = `${month}-${String(index + 1).padStart(2, '0')}`;
+      const turn = Math.floor(Date.parse(date) / 86400000 / 3);
+      const [first, second] = [people[turn % 3], people[(turn + 1) % 3]];
+      return { date, label: date, weekday: '', today: date === now, teams: [
+        { team_id: 1, team_name: 'Payments', ...first, backup_user_id: second.user_id, backup_name: second.name, status: 'scheduled' },
+        { team_id: 2, team_name: 'Search and catalogue', ...(turn % 3 ? second : { user_id: 0, name: '' }), status: 'scheduled' },
+        { team_id: 3, team_name: 'Platform', user_id: 0, name: '', status: 'scheduled' },
+      ] };
+    });
+    return ok({ days, teams: [1, 2, 3].map((team_id) => ({ team_id, roster: people })) });
+  }
   if (path === '/api/devops/requests/41') return ok({ request: { ...request, plan_review: { ...request.plan_review, plan_hash: state.shownPlan || 'plan-1' } } });
   if (path === '/api/devops/requests/41/comments') return ok({ comments: [] });
   if (path === '/api/devops/requests/41/timeline') return ok({ timeline: [{ id: 1, kind: 'audit', action: 'created', details: 'Opened', username: 'dev.one', created_at: ago(3000) }] });
+  if (path === '/api/devops/changes') return ok({ changes: [change] });
   if (path === '/api/devops/changes/7') return ok({ change, linked_incidents: [{ id: 4, incident_number: 'INC0000004', summary: incident.summary, severity: 'high', status: incident.status }] });
   if (path === '/api/me') return ok({ user, devops_profile: { is_manager: true }, teams: [] });
+  if (path === '/api/devops/incidents' && query.get('mode') === 'count') return ok({ open: [incident, ...otherIncidents()].filter((item) => !['resolved', 'closed', 'cancelled'].includes(item.status)).length });
   if (path === '/api/devops/incidents' || path === '/api/admin/incidents') {
     return ok({
-      incidents: [incident], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
+      incidents: [incident, ...otherIncidents()], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
       team_members_by_team: { 3: [{ id: 1, user_id: 1, username: 'sample.person', role: 'lead' }, { id: 2, user_id: 2, username: 'dev.one@example.com', role: 'member' }] },
     });
   }
@@ -271,7 +431,7 @@ function answer(state, method, path, body) {
   }
   if (path === '/api/devops/incidents/4') {
     return ok({
-      incident, can_update: true, review: {}, rollback: null, journal: [], downstream: { services: [{ service: 'orders', team: 'Fulfilment' }] },
+      incident, can_update: !state.readOnly, review: {}, rollback: null, journal: [], downstream: { services: [{ service: 'orders', team: 'Fulfilment' }] },
       actions: [{ id: 1, title: 'Alert on pool use', owner_username: 'dev.one', due_at: ago(-9000), status: 'implemented', evidence_ref: '' }, ...state.actions],
       timeline: [{ at: ago(80), kind: 'alert', title: 'Alert fired', detail: 'grafana: latency' }, { at: ago(70), kind: 'ack', title: 'Acknowledged', actor: 'sample.person' }, ...state.notes],
     });
@@ -303,18 +463,20 @@ export async function startPortal() {
   };
 }
 
-export async function openPortal(browser, { theme = 'light', menu = '', signedIn = true, width = 1440, height = 1000 } = {}) {
-  const state = { incident: sampleIncident(), notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
+/** `look: ''` opens the page as somebody who never chose a look. */
+export async function openPortal(browser, { theme = 'light', menu = '', look = 'today', signedIn = true, width = 1440, height = 1000 } = {}) {
+  const state = { incident: sampleIncident(), decided: [], alerts: true, turnedDown: null, notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
-    ({ theme: wanted, menu: chosen, person }) => {
+    ({ theme: wanted, menu: chosen, look: chosenLook, person }) => {
       localStorage.setItem('opstrellis-theme', wanted);
       if (chosen) localStorage.setItem('opstrellis-menu', chosen);
+      if (chosenLook) localStorage.setItem('opstrellis-look', chosenLook);
       if (!person) return;
       localStorage.setItem('devops_token', 'sample.session.token');
       localStorage.setItem('devops_user', JSON.stringify(person));
     },
-    { theme, menu, person: signedIn ? user : null },
+    { theme, menu, look, person: signedIn ? user : null },
   );
   await context.route('**/*', async (route) => {
     const address = new URL(route.request().url());
@@ -329,7 +491,7 @@ export async function openPortal(browser, { theme = 'light', menu = '', signedIn
     } catch {
       // Not JSON.
     }
-    const result = answer(state, route.request().method(), address.pathname, body);
+    const result = answer(state, route.request().method(), address.pathname, body, address.searchParams);
     return route.fulfill({ status: result.status, headers, json: result.value });
   });
   const page = await context.newPage();

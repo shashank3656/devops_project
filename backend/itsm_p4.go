@@ -58,14 +58,23 @@ func shouldOpenProblem(fingerprint string, incidents []requestIncident, now time
 	return count >= 3
 }
 
-func emergencyBypassesFreeze(service, environment string) bool {
-	items, err := listChangeRequests(0, environment, "", "")
+// emergencyBypassesFreeze lets a release through for an open emergency change, or a serious open
+// incident, on the same project, service and environment.
+func emergencyBypassesFreeze(projectID *int, service, environment string) bool {
+	id := 0
+	if projectID != nil {
+		id = *projectID
+	}
+	items, err := listChangeRequests(id, "", "", "")
 	if err != nil {
-		return emergencyIncidentBypassesFreeze(service, environment)
+		return emergencyIncidentBypassesFreeze(projectID, service, environment)
 	}
 	now := time.Now()
 	for _, item := range items {
 		if normalizeChangeType(item.ChangeType) != "emergency" {
+			continue
+		}
+		if environment != "" && !sameEnvironment(item.Environment, environment) {
 			continue
 		}
 		if service != "" && item.Service != "" && !strings.EqualFold(item.Service, service) {
@@ -79,7 +88,7 @@ func emergencyBypassesFreeze(service, environment string) bool {
 			return true
 		}
 	}
-	return emergencyIncidentBypassesFreeze(service, environment)
+	return emergencyIncidentBypassesFreeze(projectID, service, environment)
 }
 
 func resolveLinkedIncidentID(id int, number string) int {
@@ -92,16 +101,11 @@ func resolveLinkedIncidentID(id int, number string) int {
 	if trimmed == "" {
 		return 0
 	}
-	items, err := listRequestIncidents("")
-	if err != nil {
+	item, err := findIncidentByNumber(trimmed)
+	if err != nil || item == nil {
 		return 0
 	}
-	for _, item := range items {
-		if strings.EqualFold(item.IncidentNumber, trimmed) {
-			return item.ID
-		}
-	}
-	return 0
+	return item.ID
 }
 
 func userCanAuthorizeChange(userID int) bool {
@@ -225,7 +229,8 @@ func applyMajorIncidentMode(item *requestIncident, major bool, statusNote, confe
 	if major && !item.Major {
 		text := "Major incident " + item.IncidentNumber + ": " + firstNonEmpty(note, item.Summary)
 		SendSlackNotification(text, nil)
-		pageMajorIncidentOncall(item, note, conferenceURL)
+		paged := *item
+		go pageMajorIncidentOncall(&paged, note, conferenceURL)
 		thread = "posted"
 		if item.OwnerUserID == nil {
 			if owner := activeOncallUserID(); owner != nil {
@@ -280,17 +285,11 @@ func changeBriefFromChangeRequest(item changeRequestRecord) *deployIntelChangeBr
 }
 
 func listIncidentsForChange(id int) []requestIncident {
-	items, err := listRequestIncidents("")
+	items, err := findIncidents(`i.suspected_change_id = $1`, id)
 	if err != nil {
 		return nil
 	}
-	out := []requestIncident{}
-	for _, item := range items {
-		if item.SuspectedChangeID != nil && *item.SuspectedChangeID == id {
-			out = append(out, item)
-		}
-	}
-	return out
+	return items
 }
 
 func formatProblemNumber(id int) string {

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { formatOperationalTime } from '@infragate/ui';
+import { serviceTicketHref } from '../lib/scopeHref';
 import { recordReference } from '../lib/recordRef';
 import ServiceActivityTimeline from './ServiceActivityTimeline';
 import ServiceEnvironmentMatrix from './ServiceEnvironmentMatrix';
@@ -333,7 +334,7 @@ export default function Service360({
         </>
       ) : null}
       {tab === 'resources' && !loading ? (
-        resources.length === 0 ? <p className="work-empty">No cloud resources matched this service. An empty list is not a healthy inventory.</p> : (
+        resources.length === 0 ? <p className="work-empty">No cloud resources matched this service. An empty list is not a healthy inventory. <Link href={projectId ? `/cloud-resources?project_id=${projectId}` : '/cloud-resources'}>Open cloud resources</Link></p> : (
           <ul className="request-timeline">
             {resources.map((item) => (
               <li key={item.id}>
@@ -347,7 +348,7 @@ export default function Service360({
         )
       ) : null}
       {tab === 'changes' && !loading ? (
-        changes.length === 0 ? <p className="work-empty">No changes for this service.</p> : (
+        changes.length === 0 ? <p className="work-empty">No changes for this service yet.{serviceId ? <> <Link href={serviceTicketHref('/changes/new', { id: serviceId, project_id: projectId, environment, service: serviceName })}>Create a change</Link></> : null}</p> : (
           <ul className="request-timeline">
             {changes.map((item) => (
               <li key={item.id}>
@@ -359,7 +360,7 @@ export default function Service360({
         )
       ) : null}
       {tab === 'incidents' && !loading ? (
-        incidents.length === 0 ? <p className="work-empty">No incidents for this service.</p> : (
+        incidents.length === 0 ? <p className="work-empty">No incidents recorded for this service.{serviceId ? <> <Link href={serviceTicketHref('/incidents/new', { id: serviceId, project_id: projectId, environment, service: serviceName })}>Report an incident</Link></> : null}</p> : (
           <ul className="request-timeline">
             {incidents.map((item) => (
               <li key={item.id}>

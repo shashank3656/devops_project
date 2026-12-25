@@ -440,50 +440,11 @@ export interface K8sPodExecProfileData extends K8sResourceMeta {
   recent_events: EventItem[];
 }
 
-export interface K8sTerminalLaunchData extends K8sResourceMeta {
-  session_id: string;
-  status: string;
-  cluster: K8sClusterListItem | null;
-  pod: PodItem | null;
-  container: string;
-  shell: string;
-  command_preview: string;
-  reason: string;
-  created_at: string;
-  expires_at: string;
-  last_activity_at: string;
-  access_model: string;
-  audit_hint: string;
-  initial_output: string[];
-}
-
-export interface K8sTerminalSessionData extends K8sResourceMeta {
-  session_id: string;
-  status: string;
-  cluster: K8sClusterListItem | null;
-  pod: PodItem | null;
-  container: string;
-  shell: string;
-  command_preview: string;
-  reason: string;
-  created_at: string;
-  expires_at: string;
-  last_activity_at: string;
-  transcript: string[];
-}
-
 export interface K8sLogAttachEventData {
   type: string;
   timestamp: string;
   message: string;
   data: K8sLogStreamData | null;
-}
-
-export interface K8sTerminalAttachEventData {
-  type: string;
-  timestamp: string;
-  message: string;
-  data: K8sTerminalSessionData | null;
 }
 
 export interface K8sIngressDetailData extends K8sResourceMeta {
@@ -503,39 +464,12 @@ export interface K8sWorkspaceFilters {
   environment?: string;
 }
 
-export interface K8sWorkloadActionPayload {
-  project_id: number;
-  cluster_name: string;
-  namespace: string;
-  environment?: string;
-  workload_name: string;
-  action: 'restart' | 'scale' | 'resume';
-  replicas?: number;
-  reason?: string;
-}
-
 export interface K8sLogStreamFilters extends K8sWorkspaceFilters {
   cursor?: string;
   workload_name?: string;
   pod_name?: string;
   container?: string;
   level?: string;
-}
-
-export interface K8sTerminalLaunchPayload {
-  project_id: number;
-  cluster_name: string;
-  namespace: string;
-  environment?: string;
-  pod_name: string;
-  container?: string;
-  shell?: string;
-  reason?: string;
-}
-
-export interface K8sTerminalCommandPayload {
-  session_id: string;
-  command: string;
 }
 
 export function clearDevOpsSessionAndRedirect() {
@@ -1260,52 +1194,6 @@ function normalizePodExecProfileData(value: unknown): K8sPodExecProfileData {
   };
 }
 
-function normalizeTerminalLaunchData(value: unknown): K8sTerminalLaunchData {
-  const meta = normalizeResourceMeta(value);
-  const data = asRecord(value);
-  const clusterItems = normalizeClusterItems(data.cluster ? [data.cluster] : []);
-  const podItems = normalizePodItems(data.pod ? [data.pod] : []);
-  return {
-    ...meta,
-    session_id: getString(data.session_id),
-    status: getString(data.status) || 'pending',
-    cluster: clusterItems[0] || null,
-    pod: podItems[0] || null,
-    container: getString(data.container),
-    shell: getString(data.shell),
-    command_preview: getString(data.command_preview),
-    reason: getString(data.reason),
-    created_at: getString(data.created_at),
-    expires_at: getString(data.expires_at),
-    last_activity_at: getString(data.last_activity_at),
-    access_model: getString(data.access_model),
-    audit_hint: getString(data.audit_hint),
-    initial_output: normalizeStringArray(data.initial_output),
-  };
-}
-
-function normalizeTerminalSessionData(value: unknown): K8sTerminalSessionData {
-  const meta = normalizeResourceMeta(value);
-  const data = asRecord(value);
-  const clusterItems = normalizeClusterItems(data.cluster ? [data.cluster] : []);
-  const podItems = normalizePodItems(data.pod ? [data.pod] : []);
-  return {
-    ...meta,
-    session_id: getString(data.session_id),
-    status: getString(data.status) || 'attached',
-    cluster: clusterItems[0] || null,
-    pod: podItems[0] || null,
-    container: getString(data.container),
-    shell: getString(data.shell),
-    command_preview: getString(data.command_preview),
-    reason: getString(data.reason),
-    created_at: getString(data.created_at),
-    expires_at: getString(data.expires_at),
-    last_activity_at: getString(data.last_activity_at),
-    transcript: normalizeStringArray(data.transcript),
-  };
-}
-
 function normalizeLogAttachEventData(value: unknown): K8sLogAttachEventData {
   const data = asRecord(value);
   return {
@@ -1313,16 +1201,6 @@ function normalizeLogAttachEventData(value: unknown): K8sLogAttachEventData {
     timestamp: getString(data.timestamp),
     message: getString(data.message),
     data: data.data ? normalizeLogStreamData(data.data) : null,
-  };
-}
-
-function normalizeTerminalAttachEventData(value: unknown): K8sTerminalAttachEventData {
-  const data = asRecord(value);
-  return {
-    type: getString(data.type) || 'snapshot',
-    timestamp: getString(data.timestamp),
-    message: getString(data.message),
-    data: data.data ? normalizeTerminalSessionData(data.data) : null,
   };
 }
 
@@ -1652,65 +1530,6 @@ export async function fetchK8sPodExecProfile(
   return normalizePodExecProfileData(payload.data);
 }
 
-export async function launchK8sTerminalSession(
-  apiUrl: string,
-  body: K8sTerminalLaunchPayload
-): Promise<K8sTerminalLaunchData> {
-  const payload = await fetchAuthorizedJson(apiUrl, '/api/devops/k8s-terminal-launch', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
-  return normalizeTerminalLaunchData(payload.data);
-}
-
-export async function fetchK8sTerminalSession(
-  apiUrl: string,
-  filters: K8sWorkspaceFilters & { session_id: string }
-): Promise<K8sTerminalSessionData> {
-  const params = new URLSearchParams();
-  if (filters.project_id) params.set('project_id', filters.project_id);
-  if (filters.cluster_name) params.set('cluster_name', filters.cluster_name);
-  if (filters.namespace) params.set('namespace', filters.namespace);
-  if (filters.environment) params.set('environment', filters.environment);
-  params.set('session_id', filters.session_id);
-  const payload = await fetchAuthorizedJson(apiUrl, `/api/devops/k8s-terminal-session?${params.toString()}`);
-  return normalizeTerminalSessionData(payload.data);
-}
-
-export async function streamK8sTerminalAttach(
-  apiUrl: string,
-  filters: K8sWorkspaceFilters & { session_id: string },
-  onEvent: (event: K8sTerminalAttachEventData) => void,
-  signal?: AbortSignal,
-) {
-  const params = new URLSearchParams();
-  if (filters.project_id) params.set('project_id', filters.project_id);
-  if (filters.cluster_name) params.set('cluster_name', filters.cluster_name);
-  if (filters.namespace) params.set('namespace', filters.namespace);
-  if (filters.environment) params.set('environment', filters.environment);
-  params.set('session_id', filters.session_id);
-  await streamAuthorizedNdjson(apiUrl, `/api/devops/k8s-terminal-attach?${params.toString()}`, (value) => {
-    onEvent(normalizeTerminalAttachEventData(value));
-  }, signal);
-}
-
-export async function sendK8sTerminalCommand(
-  apiUrl: string,
-  body: K8sTerminalCommandPayload
-): Promise<K8sTerminalSessionData> {
-  const payload = await fetchAuthorizedJson(apiUrl, '/api/devops/k8s-terminal-command', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
-  return normalizeTerminalSessionData(payload.data);
-}
-
 export async function fetchK8sIngressDetail(
   apiUrl: string,
   filters: K8sWorkspaceFilters & { ingress_name: string }
@@ -1750,17 +1569,6 @@ export async function testK8sConnection(apiUrl: string, body: K8sConnectionPaylo
     body: JSON.stringify(body),
   });
   return getString(payload.message, 'Connection test passed');
-}
-
-export async function triggerK8sWorkloadAction(apiUrl: string, body: K8sWorkloadActionPayload): Promise<string> {
-  const payload = await fetchAuthorizedJson(apiUrl, '/api/devops/k8s-workload-actions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
-  return getString(payload.message, 'K8s workload action queued');
 }
 
 export function buildClusterCatalog(overview: K8sOverviewData): K8sClusterCatalogItem[] {
@@ -1837,4 +1645,14 @@ export function buildClusterCatalog(overview: K8sOverviewData): K8sClusterCatalo
     if (a.cluster_name !== b.cluster_name) return a.cluster_name.localeCompare(b.cluster_name);
     return a.environment.localeCompare(b.environment);
   });
+}
+
+/** The commands a person runs for a workload. OpsTrellis only reads the cluster. */
+export function workloadCommands(item: { name: string; namespace: string; replicas: number }): { label: string; command: string }[] {
+  const target = `deployment/${item.name} -n ${item.namespace}`;
+  return [
+    { label: 'Restart', command: `kubectl rollout restart ${target}` },
+    { label: 'Scale', command: `kubectl scale ${target} --replicas=${item.replicas}` },
+    { label: 'Resume rollout', command: `kubectl rollout resume ${target}` },
+  ];
 }

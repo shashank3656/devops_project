@@ -5,32 +5,9 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 )
 
-var envPromotionOrder = []string{"dev", "stage", "staging", "prod", "production"}
-
-func nextEnv(current string) string {
-	curr := strings.ToLower(strings.TrimSpace(current))
-	for i, e := range envPromotionOrder {
-		if e == curr && i+1 < len(envPromotionOrder) {
-			return envPromotionOrder[i+1]
-		}
-	}
-	// Default: dev -> stage -> prod
-	switch curr {
-	case "dev":
-		return "stage"
-	case "stage", "staging":
-		return "prod"
-	case "prod", "production":
-		return ""
-	default:
-		return "stage"
-	}
-}
-
-// handleRequestPromote POST /api/request/:id/promote - create new request for next environment (dev→staging→prod)
+// handleRequestPromote POST /api/request/:id/promote - create new request for next environment (the order is in release_order.go)
 func handleRequestPromote(w http.ResponseWriter, r *http.Request, id int, req *PRRequest, userID int) {
 	if r.Method != "POST" {
 		writeMethodNotAllowed(w, r)
@@ -53,9 +30,17 @@ func handleRequestPromote(w http.ResponseWriter, r *http.Request, id int, req *P
 		writeAPIError(w, r, http.StatusBadRequest, "resource verification is required before promotion. A pull request or approval is not enough", nil)
 		return
 	}
-	nextEnvironment := nextEnv(req.Env)
+	nextEnvironment, stepErr := releaseStep(req.ProjectID, req.Env)
+	if stepErr != nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "the project's environments could not be read. Try again in a minute", stepErr)
+		return
+	}
 	if nextEnvironment == "" {
 		writeAPIError(w, r, http.StatusBadRequest, "already at production; no next environment", nil)
+		return
+	}
+	if held := releaseHeldReason(req.ProjectID, nextEnvironment, req.Service); held != "" {
+		writeAPIError(w, r, http.StatusConflict, "releases to "+nextEnvironment+" are held: "+held, nil)
 		return
 	}
 	var promoteBody struct {

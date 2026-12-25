@@ -8,7 +8,7 @@ import DevOpsLayout from '../../components/DevOpsLayout';
 import ScopedLink from '../../components/ScopedLink';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { providerChipTone, providerLabel, normalizeCloudProvider, type CloudProviderId } from '../../lib/cloudProviders';
-import { DataTable, EmptyState, PageHeader, portalFetch, type DataTableColumn } from '@infragate/ui';
+import { FilterBar, DataTable, EmptyState, PageHeader, portalFetch, type DataTableColumn } from '@infragate/ui';
 
 interface CloudAccount {
   id: number;
@@ -163,7 +163,7 @@ export default function CloudAccountsPage() {
           eyebrow="Cloud workspace"
           title="Cloud accounts"
           subtitle="Connect AWS, Azure or GCP. Resources appear under Inventory once connected."
-          actions={
+          actions={showEmptyCatalog ? undefined :
             <ScopedLink href="/cloud-accounts/new" className="btn btn-primary">
               Onboard account
             </ScopedLink>
@@ -220,50 +220,60 @@ export default function CloudAccountsPage() {
             />
           ) : (
             <>
-              <section className="devops-incident-filter-surface cloud-accounts-filter-surface">
-                <div className="devops-incident-filter-row">
-                  <input
-                    className="input"
-                    type="search"
-                    placeholder="Search name, account ID, or team"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    aria-label="Search cloud accounts"
-                  />
-                  <label className="devops-incident-filter-chip">
-                    <span className="devops-incident-filter-chip__label">Status</span>
-                    <select
-                      className="devops-incident-filter-chip__control"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      aria-label="Filter by status"
-                    >
-                      {STATUS_FILTER_OPTIONS.map((option) => (
-                        <option key={option.value || 'all'} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="devops-incident-filter-row__actions">
-                    {hasLocalFilters ? (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => {
-                          setQuery('');
-                          setStatusFilter('');
-                        }}
-                      >
-                        Clear
-                      </button>
-                    ) : null}
-                    <span className="ig-table-toolbar__count">
-                      {loading ? 'Loading…' : `${visible.length} shown`}
-                    </span>
-                  </div>
-                </div>
-              </section>
+              <FilterBar
+                noun="account"
+                count={loading ? null : visible.length}
+                search={{ value: query, onChange: setQuery, placeholder: 'Search name, account ID, or team' }}
+                fields={[
+                  { key: 'status', label: 'Status', value: statusFilter, options: STATUS_FILTER_OPTIONS, onChange: setStatusFilter },
+                ]}
+                old={
+                  <section className="devops-incident-filter-surface cloud-accounts-filter-surface">
+                    <div className="devops-incident-filter-row">
+                      <input
+                        className="input"
+                        type="search"
+                        placeholder="Search name, account ID, or team"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        aria-label="Search cloud accounts"
+                      />
+                      <label className="devops-incident-filter-chip">
+                        <span className="devops-incident-filter-chip__label">Status</span>
+                        <select
+                          className="devops-incident-filter-chip__control"
+                          value={statusFilter}
+                          onChange={(e) => setStatusFilter(e.target.value)}
+                          aria-label="Filter by status"
+                        >
+                          {STATUS_FILTER_OPTIONS.map((option) => (
+                            <option key={option.value || 'all'} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="devops-incident-filter-row__actions">
+                        {hasLocalFilters ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setQuery('');
+                              setStatusFilter('');
+                            }}
+                          >
+                            Clear
+                          </button>
+                        ) : null}
+                        <span className="ig-table-toolbar__count">
+                          {loading ? 'Loading…' : `${visible.length} shown`}
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+                }
+              />
 
               <DataTable
                 columns={columns}

@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
-import { ScorecardTable } from '@infragate/ui';
+import { EmptyState, ScorecardTable } from '@infragate/ui';
 import CollectionStatus, { collectionStateFromSync } from '../components/CollectionStatus';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -94,7 +94,13 @@ export default function ScorecardsPage() {
             variant="devops"
             rows={items}
             loading={loading}
-            empty={<div className="empty-state">Add services to see scorecards. Fix-gap links appear after a service is scored. <Link href="/services/new" className="btn btn-primary btn-sm">Add service</Link></div>}
+            empty={error ? null : (
+              <EmptyState
+                title="No scorecards yet"
+                body="A service gets a scorecard after it is in the inventory. Links to fix each gap appear beside its score."
+                action={<Link href="/services/new" className="btn btn-primary">Add service</Link>}
+              />
+            )}
           />
         </section>
       </div>

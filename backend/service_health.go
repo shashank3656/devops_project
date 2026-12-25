@@ -358,7 +358,7 @@ func migrateSLOSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS slo_definitions (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -373,7 +373,7 @@ func migrateSLOSchema() {
 			UNIQUE (project_id, service_key, environment, version)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS slo_evaluations (
 			id SERIAL PRIMARY KEY,
 			definition_id INTEGER NOT NULL,
@@ -389,7 +389,7 @@ func migrateSLOSchema() {
 			UNIQUE (definition_id, sample_count, covered_minutes, freshness)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS watch_runs (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,

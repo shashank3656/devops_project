@@ -224,7 +224,7 @@ func migrateRemediationSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS remediation_links (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -242,7 +242,7 @@ func migrateRemediationSchema() {
 			UNIQUE (project_id, finding_key, pull_request)
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS verification_runs (
 			id SERIAL PRIMARY KEY,
 			link_id INTEGER NOT NULL,

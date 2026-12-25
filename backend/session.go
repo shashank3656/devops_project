@@ -171,6 +171,17 @@ func sessionSigningKey() ([]byte, error) {
 	return []byte(devSessionSecretFallback), nil
 }
 
+// missingWebhookSecrets names the settings a webhook needs before it accepts anything.
+func missingWebhookSecrets() []string {
+	missing := []string{}
+	for _, name := range []string{"GITHUB_WEBHOOK_SECRET", "CI_WEBHOOK_SECRET", "SLACK_SIGNING_SECRET", "TEAMS_OUTGOING_SECRET"} {
+		if strings.TrimSpace(os.Getenv(name)) == "" {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
 func validateRuntimeSecrets() error {
 	if !isProductionRuntime() {
 		return nil
@@ -228,7 +239,7 @@ func signSessionToken(userID int) (string, error) {
 	if userID <= 0 {
 		return "", fmt.Errorf("invalid user id")
 	}
-	now := sessionNow().Unix()
+	now := sessionStart(userID)
 	return signSessionClaims(sessionClaims{
 		UserID: userID,
 		Iat:    now,
@@ -304,14 +315,14 @@ func migrateRevokedSessionsSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS revoked_sessions (
 			jti VARCHAR(64) PRIMARY KEY,
 			expires_at TIMESTAMP NOT NULL
 		)
 	`)
-	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_revoked_sessions_expires ON revoked_sessions(expires_at)`)
-	_, _ = DB.Exec(`DELETE FROM revoked_sessions WHERE expires_at <= NOW()`)
+	tableChange(`CREATE INDEX IF NOT EXISTS idx_revoked_sessions_expires ON revoked_sessions(expires_at)`)
+	tableChange(`DELETE FROM revoked_sessions WHERE expires_at <= NOW()`)
 }
 
 func loadRevokedSessions() {
@@ -450,6 +461,13 @@ func validateToken(token string) (int, error) {
 	}
 	if sessionRevoked(claims.JTI) {
 		return 0, fmt.Errorf("session revoked")
+	}
+	state, err := personMayAct(claims.UserID)
+	if err != nil {
+		return 0, err
+	}
+	if claims.Iat < state.ValidFrom {
+		return 0, fmt.Errorf("session expired, please sign in again")
 	}
 	return claims.UserID, nil
 }

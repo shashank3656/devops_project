@@ -44,6 +44,8 @@ const iamRequestColumns = `id, requester_id, requester_name, status, evaluation,
 const iamGrantColumns = `id, request_id, requester_id, principal_id, role_name, role_id, scope, status,
 	access_number, incident_number, granted_at, expires_at, scheduled_status, provider_revocation`
 
+const iamGrantReadColumns = iamGrantColumns + `, removal_asked_at, removal_tries, removal_notice_at, removal_reported`
+
 const iamEvaluationRetention = 24 * time.Hour
 
 func migrateIAMSchema() {
@@ -628,7 +630,7 @@ func iamListGrants(userID int, all bool, now time.Time) ([]iamGrant, error) {
 		cloudAccess.mu.Unlock()
 		return grants, nil
 	}
-	query := `SELECT ` + iamGrantColumns + ` FROM iam_grants`
+	query := `SELECT ` + iamGrantReadColumns + ` FROM iam_grants`
 	args := []any{}
 	if !all {
 		query += ` WHERE requester_id = $1`
@@ -642,15 +644,9 @@ func iamListGrants(userID int, all bool, now time.Time) ([]iamGrant, error) {
 	defer cancel()
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var grant iamGrant
-		var expires sql.NullTime
-		if err := rows.Scan(&grant.ID, &grant.RequestID, &grant.RequesterID, &grant.PrincipalID, &grant.RoleName, &grant.RoleID,
-			&grant.Scope, &grant.Status, &grant.AccessNumber, &grant.IncidentNumber, &grant.GrantedAt, &expires,
-			&grant.ScheduledStatus, &grant.ProviderRevocation); err != nil {
+		grant, err := scanIAMGrantRow(rows)
+		if err != nil {
 			return nil, err
-		}
-		if expires.Valid {
-			grant.ExpiresAt = expires.Time
 		}
 		grants = append(grants, classifyIAMGrant(grant, now))
 	}

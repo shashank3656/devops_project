@@ -19,6 +19,7 @@ func runExpiryCheckJob(jobID, assetID int) {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return
 	}
+	defer startWork(expiryWork, jobID)()
 	row, err := scanExpiryAsset(queryRowContext(expiryAssetSelect+` WHERE id = $1`, assetID))
 	if err != nil {
 		_, _ = execContext(`UPDATE expiry_check_jobs SET state = 'failed', error_message = $2, finished_at = CURRENT_TIMESTAMP WHERE id = $1`, jobID, "asset missing")
@@ -94,6 +95,9 @@ func drainExpiryCheckJobs() {
 		}
 	}
 	for _, item := range jobs {
+		if apiStopping.Load() {
+			return
+		}
 		runExpiryCheckJob(item.id, item.assetID)
 	}
 }

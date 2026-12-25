@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { PROBLEM_STATES, priorityLabel, problemStateLabel } from '../../lib/itsm';
-import { CopyButton } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, CopyButton } from '@infragate/ui';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 
@@ -62,6 +62,8 @@ export default function ProblemsPage() {
     });
   }, [items, query, status]);
 
+  const noneYet = !loading && !error && !filtering && !items.length;
+
   function clearFilters() {
     setQuery('');
     setStatus('');
@@ -79,44 +81,56 @@ export default function ProblemsPage() {
             <h1 className="portal-page__title">Problems</h1>
             <p className="portal-page__subtitle">Open a problem for root cause, or let three matching alerts in 14 days open one.</p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => void router.push('/problems/new')}>
+          {noneYet ? null : <button type="button" className="btn btn-primary" onClick={() => void router.push('/problems/new')}>
             Create problem
-          </button>
+          </button>}
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
-          <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
-            <label>
-              Search
-              <input
-                className="input"
-                type="search"
-                value={query}
-                placeholder="Number, summary, service, or fingerprint"
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            <label>
-              State
-              <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
-                <option value="">All states</option>
-                {PROBLEM_STATES.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
-            </label>
-            <div className="iam-filters__actions">
-              {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : null}
-            </div>
-          </form>
+          <FilterBar
+            noun="problem"
+            count={loading ? null : visible.length}
+            total={items.length}
+            search={{ value: query, onChange: setQuery, placeholder: 'Number, summary, service, or fingerprint' }}
+            fields={[
+              { key: 'status', label: 'State', value: status, options: PROBLEM_STATES, onChange: setStatus },
+            ]}
+            onClear={clearFilters}
+            old={
+              <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
+                <label>
+                  Search
+                  <input
+                    className="input"
+                    type="search"
+                    value={query}
+                    placeholder="Number, summary, service, or fingerprint"
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </label>
+                <label>
+                  State
+                  <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
+                    <option value="">All states</option>
+                    {PROBLEM_STATES.map((item) => (
+                      <option key={item.value} value={item.value}>{item.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="iam-filters__actions">
+                  {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : null}
+                </div>
+              </form>
+            }
+          />
           {loading ? <div className="empty-state">Loading problems...</div> : null}
-          {!loading && !visible.length ? (
-            <div className="empty-state">
-              <p>{filtering ? 'No problems match this filter.' : 'No recurring problems yet. Mark a closed incident as recurring or create a problem for root cause.'}</p>
-              {!filtering ? (
-                <Link href="/problems/new" className="btn btn-primary btn-sm">Create problem</Link>
-              ) : null}
-            </div>
+          {!loading && !visible.length && filtering ? <NothingFound nouns="problems" onClear={clearFilters} /> : null}
+          {noneYet ? (
+            <EmptyState
+              title="No problems yet"
+              body="Create one to look for the root cause of incidents that keep coming back, or mark a closed incident as recurring."
+              action={<Link href="/problems/new" className="btn btn-primary">Create problem</Link>}
+            />
           ) : null}
           {visible.length ? (
             <table className="templates-table">

@@ -41,6 +41,7 @@ export interface IncidentRecord {
   parent_incident_id: number;
   parent_incident_number: string;
   child_incidents: IncidentChild[];
+  created_at: string;
   sla: IncidentSLA | null;
 }
 
@@ -86,6 +87,7 @@ export function readIncident(raw: unknown): IncidentRecord {
     parent_incident_id: id('parent_incident_id'),
     parent_incident_number: text('parent_incident_number'),
     child_incidents: Array.isArray(item.child_incidents) ? (item.child_incidents as IncidentChild[]) : [],
+    created_at: text('created_at'),
     sla: normalizeSLA(item.sla),
   };
 }

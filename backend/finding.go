@@ -236,7 +236,7 @@ func migrateFindingSchema() {
 	if DB == nil {
 		return
 	}
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS cloud_findings (
 			id SERIAL PRIMARY KEY,
 			project_id INTEGER NOT NULL,
@@ -254,7 +254,7 @@ func migrateFindingSchema() {
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 		)
 	`)
-	_, _ = DB.Exec(`
+	tableChange(`
 		CREATE TABLE IF NOT EXISTS finding_observations (
 			id SERIAL PRIMARY KEY,
 			finding_id INTEGER NOT NULL,

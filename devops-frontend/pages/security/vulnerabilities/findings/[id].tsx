@@ -83,7 +83,7 @@ export default function VulnFindingDetailPage() {
   const load = useCallback(async () => {
     if (!id) return;
     const result = await vulnRequest(apiUrl, `/api/devops/security/findings/${id}`);
-    if (result.status !== 200) {
+    if (result.status !== 200 || !result.body.finding) {
       setError('That finding was not found in your authorized projects.');
       setFinding(null);
       return;
