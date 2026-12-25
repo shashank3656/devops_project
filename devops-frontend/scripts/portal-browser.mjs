@@ -256,6 +256,7 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
     return ok({ services: [], total: 24, folders: [], gaps: [{ key: 'owner', count: 3, detail: 'Of 24 services' }, { key: 'slo', count: 9, detail: 'Of 24 services' }, { key: 'certificates', count: 1, detail: 'Of 12 certificates' }, { key: 'cost', count: null, detail: 'Billing data could not be checked' }] });
   }
   if (path === '/api/devops/projects') return ok({ projects: [project], owner_teams: [], portal_teams: [] });
+  if (path === '/api/me/api-keys') return ok({ api_keys: [{ id: 1, name: 'Nightly report', scopes: 'history:read', last_used_at: ago(90), created_at: ago(9000) }, { id: 2, name: 'Old job', scopes: 'history:raed', last_used_at: null, created_at: ago(90000) }] });
   if (path === '/api/copilot') return state.assistantDown ? { status: 500, value: { error: 'internal' } } : ok(assistantReply(state, body));
   if (path === '/api/copilot/brief') {
     state.briefs += 1;

@@ -1388,12 +1388,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             </span>
           </div>
           <div className="devops-navbar__right">
-            <SearchTrigger placeholder="Search tickets, services, infrastructure, people…" />
+            <SearchTrigger placeholder={newLook ? 'Search or jump to…' : 'Search tickets, services, infrastructure, people…'} />
             <div className="devops-navbar__actions">
               <div className="ig-new-menu" ref={newMenuRef}>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className={`btn btn-sm ${newLook ? 'btn-secondary' : 'btn-primary'}`}
                   aria-haspopup="menu"
                   aria-expanded={newMenuOpen}
                   aria-label="Create new"
@@ -1403,7 +1403,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                     setProfileOpen(false);
                   }}
                 >
-                  {newLook ? <>+<span className="ig-new-menu__word"> New</span></> : '+ New'}
+                  {newLook ? <><span className="ig-new-menu__plus" aria-hidden>+</span><span className="ig-new-menu__word"> New</span></> : '+ New'}
                 </button>
                 {newMenuOpen ? (
                   <div className="ig-new-menu__panel" role="menu" aria-label="Create new">

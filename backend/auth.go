@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -437,6 +438,27 @@ func validateTokenOrAPIKey(token string) (userID int, scopes string, err error) 
 	return uid, "", nil
 }
 
+var apiKeyScopes = []string{"request:create", "history:read"}
+
+// normalizeAPIKeyScopes refuses a scope no route knows. A key with a misspelled scope would never work.
+func normalizeAPIKeyScopes(scopes string) (string, error) {
+	kept := make([]string, 0, len(apiKeyScopes))
+	for _, part := range strings.Split(scopes, ",") {
+		scope := strings.ToLower(strings.TrimSpace(part))
+		if scope == "" || slices.Contains(kept, scope) {
+			continue
+		}
+		if !slices.Contains(apiKeyScopes, scope) {
+			return "", fmt.Errorf("unknown scope %q: use %s", scope, strings.Join(apiKeyScopes, " or "))
+		}
+		kept = append(kept, scope)
+	}
+	if len(kept) == 0 {
+		return "", fmt.Errorf("choose at least one scope")
+	}
+	return strings.Join(kept, ","), nil
+}
+
 // hasScope returns true if scope is in the comma-separated scopes list
 func hasScope(scopes, need string) bool {
 	if scopes == "" {
@@ -621,6 +643,12 @@ func meAPIKeysHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scopes := strings.TrimSpace(body.Scopes)
+	if scopes != "" {
+		if scopes, err = normalizeAPIKeyScopes(scopes); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, err.Error(), nil)
+			return
+		}
+	}
 	rawKey, rec, err := CreateAPIKey(userID, name, scopes)
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, err.Error(), err)

@@ -110,6 +110,18 @@ const PAGES = [
   },
   { name: 'new-look-sign-in', path: '/login', ready: 'Check the work', look: 'new', signedIn: false },
   { name: 'settings', path: '/profile', ready: 'Use the menu grouped by work' },
+  {
+    name: 'new-look-api-keys',
+    path: '/profile/api-keys',
+    ready: 'Nightly report',
+    look: 'new',
+    then: async (page) => {
+      await page.getByLabel('What the key can do').selectOption({ label: 'Read request history' });
+      await page.getByText('Not recognised: history:raed').waitFor();
+      await page.getByRole('button', { name: 'Project: All projects' }).click();
+      await page.getByLabel('Find a project').waitFor();
+    },
+  },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
     name: 'assistant-answer',

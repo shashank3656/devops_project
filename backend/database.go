@@ -3367,7 +3367,9 @@ func CreateAPIKey(userID int, name, scopes string) (rawKey string, rec *APIKeyRe
 	if scopes == "" {
 		scopes = "request:create,history:read"
 	}
-	scopes = strings.TrimSpace(strings.ReplaceAll(scopes, " ", ""))
+	if scopes, err = normalizeAPIKeyScopes(scopes); err != nil {
+		return "", nil, err
+	}
 	bytes := make([]byte, 32)
 	if _, err := rand.Read(bytes); err != nil {
 		return "", nil, err

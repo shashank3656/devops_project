@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
+import { API_KEY_CHOICES, apiKeyAccess } from './apiKeyScopes';
 import { buildPortalApiUrl, portalFetch } from './apiRuntime';
+import EmptyState from './EmptyState';
+import { exactTimeTitle, formatShortTime } from './time';
+import { Button, Field } from './parts';
 
 export type PortalProfileAccount = {
   id: number;
@@ -59,7 +63,9 @@ export default function PortalProfileSettings({
   const [apiKeys, setApiKeys] = useState<APIKeyRecord[]>([]);
   const [apiKeysLoading, setApiKeysLoading] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
-  const [newKeyScopes, setNewKeyScopes] = useState('request:create,history:read');
+  const [newKeyScopes, setNewKeyScopes] = useState<string>(API_KEY_CHOICES[0].value);
+  const [apiKeysFailed, setApiKeysFailed] = useState(false);
+  const [apiKeysTry, setApiKeysTry] = useState(0);
   const [creatingKey, setCreatingKey] = useState(false);
   const [createdKeyValue, setCreatedKeyValue] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<number | null>(null);
@@ -76,14 +82,17 @@ export default function PortalProfileSettings({
   useEffect(() => {
     if (!token) return;
     setApiKeysLoading(true);
+    setApiKeysFailed(false);
     portalFetch(buildPortalApiUrl(apiUrl, '/api/me/api-keys'), { token })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
-        if (res.ok && Array.isArray(data.api_keys)) setApiKeys(data.api_keys);
+        // No keys comes back as null, so only the answer itself says if the list was read.
+        if (res.ok) setApiKeys(Array.isArray(data.api_keys) ? data.api_keys : []);
+        else setApiKeysFailed(true);
       })
-      .catch(() => {})
+      .catch(() => setApiKeysFailed(true))
       .finally(() => setApiKeysLoading(false));
-  }, [apiUrl, token]);
+  }, [apiUrl, token, apiKeysTry]);
 
   useEffect(() => {
     if (!token) return;
@@ -145,7 +154,7 @@ export default function PortalProfileSettings({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newKeyName.trim(),
-          scopes: newKeyScopes.trim() || 'request:create,history:read',
+          scopes: newKeyScopes,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -436,9 +445,9 @@ export default function PortalProfileSettings({
         <div className="portal-surface__header">
           <div>
             <span className="portal-surface__eyebrow">API keys</span>
-            <h2 className="portal-surface__title">Programmatic access</h2>
+            <h2 className="portal-surface__title">New key</h2>
             <p className="portal-surface__subtitle">
-              Create keys for API access without browser login. Use them in the <code>Authorization: Bearer ip_xxx</code>{' '}
+              Send the key in the <code>Authorization: Bearer ip_xxx</code>{' '}
               header.
             </p>
           </div>
@@ -473,16 +482,11 @@ export default function PortalProfileSettings({
                 placeholder="CI job"
               />
             </div>
-            <div>
-              <label className="label" htmlFor="profile-scopes">Scopes</label>
-              <input id="profile-scopes"
-                type="text"
-                className="input"
-                value={newKeyScopes}
-                onChange={(e) => setNewKeyScopes(e.target.value)}
-                placeholder="request:create,history:read"
-              />
-            </div>
+            <Field label="What the key can do" hint={API_KEY_CHOICES.find((choice) => choice.value === newKeyScopes)?.hint}>
+              <select className="input" value={newKeyScopes} onChange={(e) => setNewKeyScopes(e.target.value)}>
+                {API_KEY_CHOICES.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+              </select>
+            </Field>
           </div>
           <div className="portal-form-actions">
             <button type="submit" className="btn btn-primary" disabled={creatingKey || !newKeyName.trim()}>
@@ -493,25 +497,27 @@ export default function PortalProfileSettings({
 
         {apiKeysLoading ? (
           <div className="empty-state profile-page__api-state">Loading keys...</div>
+        ) : apiKeysFailed && apiKeys.length === 0 ? (
+          <EmptyState title="Your keys did not load" body="Keys you already have still work." action={<Button onClick={() => setApiKeysTry((count) => count + 1)}>Try again</Button>} />
         ) : apiKeys.length === 0 ? (
-          <div className="empty-state profile-page__api-state">No API keys yet. Enter a name above, then select Create API key.</div>
+          <EmptyState title="No API keys yet" body="Name a key, choose what it can do, then create it. The key is shown once." />
         ) : (
           <div className="table-wrap profile-page__table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Scopes</th>
+                  <th>What it can do</th>
                   <th>Last used</th>
-                  <th />
+                  <th><span className="ig-sr-only">Revoke</span></th>
                 </tr>
               </thead>
               <tbody>
                 {apiKeys.map((key) => (
                   <tr key={key.id}>
                     <td>{key.name}</td>
-                    <td>{key.scopes || '—'}</td>
-                    <td>{key.last_used_at ? new Date(key.last_used_at).toLocaleString() : '—'}</td>
+                    <td>{apiKeyAccess(key.scopes)}</td>
+                    <td title={key.last_used_at ? exactTimeTitle(key.last_used_at) : undefined}>{key.last_used_at ? formatShortTime(key.last_used_at) : 'Never'}</td>
                     <td>
                       <button
                         type="button"
