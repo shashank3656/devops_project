@@ -68,6 +68,21 @@ const steps = [
     assert.ok(await onScreen(page, rows(page).first()), 'the first incident is on the first screen');
   }],
 
+  ['the menu fits a laptop, and its incident number is the one in the heading', LAPTOP, async (page) => {
+    await page.setViewportSize({ width: 1440, height: 820 });
+    await page.goto(`${SITE}/incidents`);
+    const entry = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Incidents \d+ open/ });
+    await entry.waitFor({ timeout: 20000 });
+    const heading = await page.getByRole('heading', { level: 1, name: /open incident/ }).textContent();
+    assert.equal(parseInt(heading, 10), Number((await entry.textContent()).match(/\d+/)[0]));
+    const menu = await page.evaluate(() => { const nav = document.querySelector('.devops-sidebar-new__nav'); return nav.scrollHeight - nav.clientHeight; });
+    assert.ok(menu <= 0, `the menu is ${menu}px too long`);
+    const drawings = await page.evaluate(() => [...document.querySelectorAll('.devops-sidebar-new__icon')].map((icon) => icon.innerHTML));
+    assert.equal(new Set(drawings).size, drawings.length, 'two menu entries have the same icon');
+    await page.getByRole('button', { name: /account menu/ }).click();
+    for (const name of ['Profile settings', 'Help & guides', 'Log out']) await page.getByRole('menuitem', { name }).waitFor();
+  }],
+
   ['an empty list names the filter to remove', LAPTOP, async (page) => {
     await page.goto(`${SITE}/incidents?severity=p2&status=on_hold`);
     await page.locator('.nothing-found').waitFor();

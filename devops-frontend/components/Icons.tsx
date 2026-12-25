@@ -283,3 +283,100 @@ export function IconFileText({ className = '' }: { className?: string }) {
     </svg>
   );
 }
+
+export function IconCheckCircle({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M12 21a9 9 0 100-18 9 9 0 000 18z" />
+      <path d="M8.5 12.2l2.4 2.4 4.6-4.8" />
+    </svg>
+  );
+}
+
+export function IconCloud({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M7 18.5a4.25 4.25 0 01-.4-8.48A6 6 0 0118 9.7a4.45 4.45 0 01-.6 8.8z" />
+    </svg>
+  );
+}
+
+export function IconInbox({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M4 13L6.5 5h11L20 13v6H4z" />
+      <path d="M4 13h5l1 2.5h4l1-2.5h5" />
+    </svg>
+  );
+}
+
+export function IconLayers({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M12 3L3 8l9 5 9-5z" />
+      <path d="M3 13l9 5 9-5" />
+    </svg>
+  );
+}
+
+export function IconList({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <path d="M4 6l.8.8L6.3 5.2M4 12l.8.8 1.5-1.6M4 18l.8.8 1.5-1.6" />
+    </svg>
+  );
+}
+
+export function IconMoney({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M12 3v18" />
+      <path d="M16.5 7.5C16 6 14.3 5.5 12 5.5c-2.6 0-4.3 1.1-4.3 3S9.4 11.6 12 12s4.5 1.3 4.5 3.3-1.9 3.2-4.5 3.2-4.3-.8-4.7-2.5" />
+    </svg>
+  );
+}
+
+export function IconPhone({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" />
+    </svg>
+  );
+}
+
+export function IconRocket({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M9 15l-2.5-2.5C8 7 12.5 3.5 20 4c.5 7.5-3 12-8.5 13.5z" />
+      <path d="M6.5 17.5L4 20M9.5 8.5L5 9l-1.5 3h3M15.5 14.5L15 19l-3 1.5v-3" />
+      <path d="M14.8 9.2h.01" />
+    </svg>
+  );
+}
+
+export function IconSliders({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <path d="M15 9a2 2 0 100-4 2 2 0 000 4zM9 19a2 2 0 100-4 2 2 0 000 4z" />
+    </svg>
+  );
+}
+
+export function IconSwap({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M4 8h15M15.5 4.5L19 8l-3.5 3.5" />
+      <path d="M20 16H5M8.5 12.5L5 16l3.5 3.5" />
+    </svg>
+  );
+}
+
+export function IconWrench({ className = '' }: { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M14.7 6.3a4.2 4.2 0 00-5.3 5.3L4 17l3 3 5.4-5.4a4.2 4.2 0 005.3-5.3L15 12l-3-3z" />
+    </svg>
+  );
+}

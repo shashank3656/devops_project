@@ -1090,6 +1090,17 @@ func incidentIsActive(status string) bool {
 	}
 }
 
+// countOpenIncidents is the number beside Incidents in the menu, the same as in the heading of that page.
+func countOpenIncidents(items []requestIncident) int {
+	open := 0
+	for _, item := range items {
+		if incidentIsActive(item.Status) {
+			open++
+		}
+	}
+	return open
+}
+
 func incidentBlocksPromotion(item requestIncident) bool {
 	if !incidentIsActive(item.Status) {
 		return false
@@ -1889,6 +1900,12 @@ func devopsIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		items, err := listRequestIncidents(strings.TrimSpace(r.URL.Query().Get("status")))
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to list incidents", err)
+			return
+		}
+		if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("mode")), "count") {
+			items = filterIncidentsInScope(items, authzSubjectForUser(managerID))
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"open": countOpenIncidents(items), "status": "ok"})
 			return
 		}
 		items = filterIncidentsInScope(filterIncidentsForPortal(

@@ -19,6 +19,17 @@ import {
   IconFileText,
   IconChevronDown,
   IconUser,
+  IconCheckCircle,
+  IconCloud,
+  IconInbox,
+  IconLayers,
+  IconList,
+  IconMoney,
+  IconPhone,
+  IconRocket,
+  IconSliders,
+  IconSwap,
+  IconWrench,
 } from './Icons';
 import { SupportHub } from '@infragate/ui';
 import { assistantRecordFor } from '../lib/assistantRecord';
@@ -200,9 +211,9 @@ function formatTime(iso: string): string {
 }
 
 const WORK_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  Overview: IconWorkload, 'My work': IconBookOpen, Approvals: IconShield, Incidents: IconAlertTriangle, Changes: IconFileText, Requests: IconTickets, Problems: IconHelpCircle,
-  'On-call': IconBell, Services: IconProjects, Kubernetes: IconK8s, Maintenance: IconAlertTriangle, Projects: IconProjects, Releases: IconFileText, Cloud: IconWorkload,
-  Cost: IconFileText, Security: IconShield, Knowledge: IconBookOpen, 'Settings and access': IconUser,
+  Overview: IconWorkload, 'My work': IconList, Approvals: IconCheckCircle, Incidents: IconAlertTriangle, Changes: IconSwap, Requests: IconInbox, Problems: IconHelpCircle,
+  'On-call': IconPhone, Services: IconLayers, Kubernetes: IconK8s, Maintenance: IconWrench, Projects: IconProjects, Releases: IconRocket, Cloud: IconCloud,
+  Cost: IconMoney, Security: IconShield, Knowledge: IconBookOpen, 'Settings and access': IconSliders,
 };
 
 export default function DevOpsLayout({ children }: { children: ReactNode }) {
@@ -219,6 +230,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const [sessionReady, setSessionReady] = useState(() => (hydrated ? Boolean(readStoredUser()) : false));
   const [sessionError, setSessionError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
+  const [openIncidents, setOpenIncidents] = useState<number | null>(null);
   const [pendingCountKnown, setPendingCountKnown] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -657,6 +669,27 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshPendingCount();
   }, [refreshPendingCount]);
+
+  // The open incidents beside the menu entry. A count that did not load shows nothing, never zero.
+  const countsIncidents = newLook && menuChoice === 'work' && Boolean(user) && pathAllowed('/incidents', portalGrants(user));
+  useEffect(() => {
+    if (!countsIncidents || !apiUrl) return;
+    let current = true;
+    const load = () => {
+      const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
+      if (!token) return;
+      fetch(`${apiUrl}/api/devops/incidents?mode=count`, { headers: { Authorization: `Bearer ${token}` } })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => { if (current) setOpenIncidents(typeof data?.open === 'number' ? data.open : null); })
+        .catch(() => { if (current) setOpenIncidents(null); });
+    };
+    load();
+    window.addEventListener('focus', load);
+    return () => {
+      current = false;
+      window.removeEventListener('focus', load);
+    };
+  }, [apiUrl, countsIncidents, pathname]);
 
   useEffect(() => {
     refreshInbox();
@@ -1141,6 +1174,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
         ? 'Sign in required'
         : 'Checking session…';
   const getSidebarBadge = (href: string): string | null => {
+    if (href === '/incidents' && countsIncidents && openIncidents) return openIncidents > 99 ? '99+' : String(openIncidents);
     if ((href === '/approval-center' || href === '/service-desk' || href === '/tickets') && isManager && pendingCountKnown && pendingCount > 0) {
       return pendingCount > 99 ? '99+' : String(pendingCount);
     }
@@ -1189,7 +1223,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     const onThisPage = item.active ?? leafIsActive(href);
     const groupActive = itemIsActive(item);
     // The waiting count sits on Approvals. Service desk carries it only when Approvals is not in the menu.
-    const badge = approvalsVisible && (href === serviceDeskHref || (workMenu && href !== '/approval-center')) ? null : getSidebarBadge(href);
+    const badge = approvalsVisible && (href === serviceDeskHref || (workMenu && href !== '/approval-center' && href !== '/incidents')) ? null : getSidebarBadge(href);
+    const badgeWord = href === '/incidents' ? 'open' : 'waiting';
     const hasChildren = Boolean(children?.length) && !sidebarCollapsed;
     const groupOpen = openNavGroups[href] === undefined ? groupActive : Boolean(openNavGroups[href]);
 
@@ -1204,12 +1239,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               setMobileMenuOpen(false);
             }}
             aria-current={!hasChildren && onThisPage ? 'page' : undefined}
-            aria-label={sidebarCollapsed ? label : undefined}
-            data-tooltip={sidebarCollapsed ? label : undefined}
+            aria-label={sidebarCollapsed ? (newLook && badge ? `${label}, ${badge} ${badgeWord}` : label) : undefined}
+            data-tooltip={sidebarCollapsed ? (newLook && badge ? `${label}: ${badge} ${badgeWord}` : label) : undefined}
           >
             <Icon className="devops-sidebar-new__icon" />
             {!sidebarCollapsed && <span className="devops-sidebar-new__label">{label}</span>}
-            {!sidebarCollapsed && badge && <span className="devops-sidebar-new__badge">{badge}<span className="ig-sr-only"> waiting</span></span>}
+            {!sidebarCollapsed && badge && <span className="devops-sidebar-new__badge">{badge}<span className="ig-sr-only"> {badgeWord}</span></span>}
           </Link>
           {hasChildren ? (
             <button
@@ -1284,10 +1319,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               ? sidebarSections.filter((section) => section.items.length > 0).map((section) => {
                   const active = section.items.some((item) => itemIsActive(item));
                   const defaultOpen = section.title === 'Daily' || section.title === 'Requests' || section.title === 'Portal Access' || Boolean(workMenu) || active;
-                  const open = sidebarCollapsed || !section.title || (openSections[section.title] === undefined ? defaultOpen : openSections[section.title]);
+                  // The menu grouped by work fits on the screen, so its groups have names and do not close.
+                  const plainGroup = newLook && Boolean(workMenu);
+                  const open = plainGroup || sidebarCollapsed || !section.title || (openSections[section.title] === undefined ? defaultOpen : openSections[section.title]);
                   return (
                     <div key={section.title}>
-                      {!sidebarCollapsed && section.title ? (
+                      {plainGroup && section.title ? <p className={`devops-sidebar-new__section${sidebarCollapsed ? ' ig-sr-only' : ''}`}>{section.title}</p> : null}
+                      {!plainGroup && !sidebarCollapsed && section.title ? (
                         <button
                           type="button"
                           className={`devops-sidebar-new__section${open ? ' is-open' : ''}`}
@@ -1304,7 +1342,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                 })
               : null}
           </nav>
-          <div className="devops-sidebar-new__footer">
+          {/* The new look has these three in the account menu at the top right only. */}
+          {newLook ? null : <div className="devops-sidebar-new__footer">
             <Link
               href={scopedHref('/profile')}
               className={`devops-sidebar-new__link ${leafIsActive('/profile') ? 'devops-sidebar-new__link--active' : ''}`}
@@ -1344,7 +1383,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               <IconLogout className="devops-sidebar-new__icon" />
               {!sidebarCollapsed && <span className="devops-sidebar-new__label">Log out</span>}
             </button>
-          </div>
+          </div>}
         </div>
       </aside>
 
@@ -1664,7 +1703,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                       setSupportOpen(true);
                     }}
                   >
-                    Help and support
+                    {newLook ? 'Help & guides' : 'Help and support'}
                   </button>
                   <button
                     type="button"

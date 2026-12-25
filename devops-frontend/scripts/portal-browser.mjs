@@ -338,6 +338,7 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
   if (path === '/api/devops/changes') return ok({ changes: [change] });
   if (path === '/api/devops/changes/7') return ok({ change, linked_incidents: [{ id: 4, incident_number: 'INC0000004', summary: incident.summary, severity: 'high', status: incident.status }] });
   if (path === '/api/me') return ok({ user, devops_profile: { is_manager: true }, teams: [] });
+  if (path === '/api/devops/incidents' && query.get('mode') === 'count') return ok({ open: [incident, ...otherIncidents()].filter((item) => !['resolved', 'closed', 'cancelled'].includes(item.status)).length });
   if (path === '/api/devops/incidents' || path === '/api/admin/incidents') {
     return ok({
       incidents: [incident, ...otherIncidents()], teams: [{ id: 3, name: 'Payments', slug: 'payments' }], callers: [{ id: 1, username: 'sample.person' }],
