@@ -282,7 +282,7 @@ export default function CredentialAuditPage() {
             <FilterBar
               noun="entry"
               nouns="entries"
-              count={loading ? null : entries.length}
+              count={loading || (error && !entries.length) ? null : entries.length}
               fields={[
                 { key: 'cloud', label: 'Cloud', value: cloudFilter, options: options(['AWS', 'GCP', 'Azure']), onChange: setCloudFilter },
                 { key: 'project', label: 'Project', value: projectId, options: projects.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : project.name })), onChange: setProjectId },

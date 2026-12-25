@@ -165,6 +165,17 @@ const steps = [
     await page.reload();
     await page.getByText('No alert reached the portal in the last 90 days.').waitFor();
   }],
+
+  ['On-call says coverage is unknown when the roster cannot be loaded, then recovers', LAPTOP, async (page) => {
+    await page.route(/\/api\/oncall\/days/, (route) => route.abort());
+    await page.goto(`${SITE}/on-call`);
+    await page.getByText('The roster could not be loaded, so coverage is unknown.').waitFor({ timeout: 20000 });
+    assert.equal(await page.getByText(/No teams match|Gaps in the next|On call today/).count(), 0, 'a failed load is not an empty roster');
+    await page.unroute(/\/api\/oncall\/days/);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByRole('heading', { level: 2, name: /On call today/ }).waitFor();
+    await page.getByText(/Gaps in the next/).waitFor();
+  }],
 ];
 
 try {

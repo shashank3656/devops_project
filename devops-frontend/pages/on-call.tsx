@@ -451,6 +451,8 @@ export default function OnCallPage() {
     unassignedOnly ? { key: 'unassigned', label: 'Coverage', value: 'Unassigned' } : null,
   ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
   const pageFiltersActive = filterChips.length > 0;
+  /* A failed load is Unknown. It never reads as no teams, no gaps or a filter that matched nothing. */
+  const loadFailed = !loading && Boolean(error) && projects.length === 0;
   const noMatchingTeams = !loading && pageFiltersActive && scheduleTeams.length === 0;
   const setEnvironmentFilter = (environment: string) => {
     updateScope({ environment });
@@ -890,18 +892,18 @@ export default function OnCallPage() {
         {fresh ? null : <section className="portal-stat-grid portal-stat-grid--three oncall-summary" aria-label="On-call summary">
           <button type="button" className="portal-stat-card" onClick={goToday}>
             <span className="portal-stat-card__label">Teams covered</span>
-            <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : `${teamsCoveredNow}/${teamsToday.size || 0}`}</span>
-            <p className="portal-stat-card__copy">{noMatchingTeams ? 'No teams match these filters—coverage not evaluated' : 'Primary and backup in place today'}</p>
+            <span className="portal-stat-card__value">{loading || loadFailed ? '—' : noMatchingTeams ? '—' : `${teamsCoveredNow}/${teamsToday.size || 0}`}</span>
+            <p className="portal-stat-card__copy">{loadFailed ? 'Coverage unknown' : noMatchingTeams ? 'No teams match these filters—coverage not evaluated' : 'Primary and backup in place today'}</p>
           </button>
           <button type="button" className="portal-stat-card" onClick={reviewGaps}>
             <span className="portal-stat-card__label">Critical services uncovered</span>
-            <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : criticalWithoutPrimary.length}</span>
-            <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : 'Missing primary coverage today'}</p>
+            <span className="portal-stat-card__value">{loading || loadFailed ? '—' : noMatchingTeams ? '—' : criticalWithoutPrimary.length}</span>
+            <p className="portal-stat-card__copy">{loadFailed ? 'Coverage unknown' : noMatchingTeams ? 'Coverage not evaluated' : 'Missing primary coverage today'}</p>
           </button>
           <button type="button" className="portal-stat-card" onClick={reviewGaps}>
             <span className="portal-stat-card__label">Upcoming gaps</span>
-            <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : affectedDates.size}</span>
-            <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Coverage forecast' : scoreCopy}</p>
+            <span className="portal-stat-card__value">{loading || loadFailed ? '—' : noMatchingTeams ? '—' : affectedDates.size}</span>
+            <p className="portal-stat-card__copy">{loadFailed ? 'Coverage unknown' : noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Coverage forecast' : scoreCopy}</p>
           </button>
         </section>}
 
@@ -1023,7 +1025,9 @@ export default function OnCallPage() {
 
           {loading ? <div className="empty-state">Loading on-call…</div> : null}
 
-          {!loading && calendarView === 'week' ? (
+          {loadFailed ? <p className="access-hint">The roster could not be loaded, so coverage is unknown.</p> : null}
+
+          {!loading && !loadFailed && calendarView === 'week' ? (
             <>
               <div className={`oncall-grid${fresh ? ' duty-week' : ''}`} role="group" aria-label={`Weekly schedule ${rangeLabel}`}>
                 <div className="oncall-grid__corner" />
@@ -1083,7 +1087,7 @@ export default function OnCallPage() {
             </>
           ) : null}
 
-          {!loading && calendarView === 'month' ? (
+          {!loading && !loadFailed && calendarView === 'month' ? (
             <>
               {noMatchingTeams ? (
                 <div className="empty-state" role="status">
@@ -1143,7 +1147,7 @@ export default function OnCallPage() {
           ) : null}
         </section>
 
-        {!loading ? (
+        {!loading && !loadFailed ? (
           <details
             id="oncall-gaps"
             className="oncall-gaps"
