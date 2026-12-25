@@ -52,7 +52,7 @@ The Approvals and incident pages use only these parts, and a test keeps it so.
 
 ## Colours and font sizes
 
-`npm run test:unit` fails when a change adds a hex colour or font size outside `tokens.css`, or uses an old one more often. Use a `--ig-*` value. `node scripts/unused-styles.mjs` lists styles that no page uses, and `--remove` deletes them. A test fails when there are any. After removing old styles, keep the lower numbers with:
+`npm run test:unit` fails when a change adds a hex colour or font size outside `tokens.css`, or uses an old one more often. Use a `--ig-*` value. `node scripts/unused-styles.mjs` lists styles that no page uses, and `--remove` deletes them. A test fails when there are any. `npm run check:pages` opens every page in the new look and reports accessibility problems, script errors and sideways scrolling on a phone. The try-out before the new look becomes the default is in [NEW_LOOK_TRYOUT.md](NEW_LOOK_TRYOUT.md). After removing old styles, keep the lower numbers with:
 
 ```bash
 node scripts/style-values.mjs --lower

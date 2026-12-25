@@ -818,12 +818,12 @@ export default function OnCallPage() {
             <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : `${teamsCoveredNow}/${teamsToday.size || 0}`}</span>
             <p className="portal-stat-card__copy">{noMatchingTeams ? 'No teams match these filters—coverage not evaluated' : 'Primary and backup in place today'}</p>
           </button>
-          <button type="button" className="portal-stat-card" onClick={reviewGaps} aria-label="Critical services uncovered. Open coverage gaps">
+          <button type="button" className="portal-stat-card" onClick={reviewGaps}>
             <span className="portal-stat-card__label">Critical services uncovered</span>
             <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : criticalWithoutPrimary.length}</span>
             <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : 'Missing primary coverage today'}</p>
           </button>
-          <button type="button" className="portal-stat-card" onClick={reviewGaps} aria-label={`Upcoming coverage gaps ${loading ? '' : scoreCopy}`}>
+          <button type="button" className="portal-stat-card" onClick={reviewGaps}>
             <span className="portal-stat-card__label">Upcoming gaps</span>
             <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : affectedDates.size}</span>
             <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Coverage forecast' : scoreCopy}</p>
@@ -950,7 +950,7 @@ export default function OnCallPage() {
 
           {!loading && calendarView === 'week' ? (
             <>
-              <div className="oncall-grid" role="grid" aria-label={`Weekly schedule ${rangeLabel}`}>
+              <div className="oncall-grid" role="group" aria-label={`Weekly schedule ${rangeLabel}`}>
                 <div className="oncall-grid__corner" />
                 {weekDates.map((date) => (
                   <div key={date} className={`oncall-grid__head${date === todayDate ? ' is-today' : ''}`}>
@@ -960,7 +960,7 @@ export default function OnCallPage() {
                   </div>
                 ))}
                 {scheduleTeams.map((item) => (
-                  <div key={item.key} className="oncall-grid__row" role="row">
+                  <div key={item.key} className="oncall-grid__row">
                     <div className="oncall-grid__team">
                       <strong>{known(item.teamName)}</strong>
                       {hideProjectFilter ? null : <span>{known(item.project.name)}</span>}
@@ -968,7 +968,7 @@ export default function OnCallPage() {
                     </div>
                     {weekDates.map((date) => {
                       const row = weekRows.find((itemRow) => itemRow.project.id === item.project.id && itemRow.shift.team_id === item.teamId && itemRow.day.date === date);
-                      return <div key={`${item.key}-${date}`} role="gridcell">{renderCell(row, date)}</div>;
+                      return <div key={`${item.key}-${date}`}>{renderCell(row, date)}</div>;
                     })}
                   </div>
                 ))}
@@ -1014,7 +1014,7 @@ export default function OnCallPage() {
                   </div>
                 </div>
               ) : null}
-              <div className="oncall-month-grid" role="grid" aria-label={monthTitle(month)}>
+              <div className="oncall-month-grid" role="group" aria-label={monthTitle(month)}>
                 {WEEK_LETTERS.map((letter) => <span key={letter} className="oncall-month-grid__dow">{letter}</span>)}
                 {calendarCells(month).map((cell, index) => {
                   if (!cell) return <span key={`empty-${index}`} className="oncall-month-grid__cell is-empty" />;

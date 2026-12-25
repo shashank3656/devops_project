@@ -238,12 +238,12 @@ export default function CertificatesPage() {
             <span className="portal-pill">Domains {summary.domains}</span>
           </div>
         </section>
-        <div className="portal-tabs" role="tablist">
-          <button type="button" className={`btn btn-sm ${tab === 'certificate' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('certificate')}>Certificates</button>
-          <button type="button" className={`btn btn-sm ${tab === 'domain' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('domain')}>Domains</button>
-          <button type="button" className={`btn btn-sm ${tab === 'renewal' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('renewal')}>Renewal queue</button>
-          <button type="button" className={`btn btn-sm ${tab === 'history' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('history')}>Check history</button>
-          <button type="button" className={`btn btn-sm ${tab === 'collectors' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('collectors')}>Private collectors</button>
+        <div className="portal-tabs" role="group" aria-label="What to show">
+          <button type="button" aria-pressed={tab === 'certificate'} className={`btn btn-sm ${tab === 'certificate' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('certificate')}>Certificates</button>
+          <button type="button" aria-pressed={tab === 'domain'} className={`btn btn-sm ${tab === 'domain' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('domain')}>Domains</button>
+          <button type="button" aria-pressed={tab === 'renewal'} className={`btn btn-sm ${tab === 'renewal' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('renewal')}>Renewal queue</button>
+          <button type="button" aria-pressed={tab === 'history'} className={`btn btn-sm ${tab === 'history' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('history')}>Check history</button>
+          <button type="button" aria-pressed={tab === 'collectors'} className={`btn btn-sm ${tab === 'collectors' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('collectors')}>Private collectors</button>
         </div>
         <section className="portal-surface portal-surface--table">
           {tab === 'history' ? (

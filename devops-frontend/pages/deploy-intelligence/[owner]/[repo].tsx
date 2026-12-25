@@ -120,7 +120,9 @@ export default function DeployIntelligenceRepoPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
   const confirm = useConfirm();
-  const canManage = canManageDeliveryRepos();
+  // The server does not know who is signed in, so this waits for the browser.
+  const [canManage, setCanManage] = useState(false);
+  useEffect(() => setCanManage(canManageDeliveryRepos()), []);
   const owner = typeof router.query.owner === 'string' ? router.query.owner : '';
   const repo = typeof router.query.repo === 'string' ? router.query.repo : '';
   const [section, setSection] = useState<RepoSection>('open');
@@ -546,7 +548,7 @@ export default function DeployIntelligenceRepoPage() {
           ) : null}
         </header>
 
-        <div className="delivery-subtabs" role="tablist" aria-label="Repository views">
+        <div className="delivery-subtabs" role="group" aria-label="Repository views">
           {(
             [
               ['open', `Open PRs (${openCount})`],
@@ -557,6 +559,7 @@ export default function DeployIntelligenceRepoPage() {
             <button
               key={id}
               type="button"
+              aria-pressed={section === id}
               className={`delivery-subtab${section === id ? ' is-active' : ''}`}
               onClick={() => setSection(id)}
             >

@@ -396,6 +396,8 @@ html[data-look='new'][data-theme] .devops-layout .delivery-empty-panel { border:
 @media (max-width: 1100px) {
   html[data-look='new'][data-theme] .devops-layout .today__columns { grid-template-columns: minmax(0, 1fr); gap: 28px; }
 }
+html[data-look='new'][data-theme] .devops-layout :is(p, .empty-state, .portal-note, .access-hint, .blocked-action__reason) a:not([class]) { text-decoration: underline; }
+
 @media (max-width: 768px) {
   html[data-look='new'][data-theme] .devops-layout .today__head h1 { font-size: var(--ig-text-2xl); }
   html[data-look='new'][data-theme] .devops-layout .day { padding: 14px 16px; }

@@ -145,12 +145,12 @@ export default function IamHomePage() {
       <IamFrame title="IAM" lede="A request stays New until review, then In progress. Approval moves it to Provisioning until the access file is applied, then Active. Rejected and Cancelled stop the grant.">
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         {grantError ? <div className="alert alert-error" role="alert">{grantError}</div> : null}
-        <div className="service-360__tabs" role="tablist" aria-label="Access review">
-          <button type="button" className={grantView === '' ? 'is-selected' : ''} onClick={() => setGrantView('')}>Requests</button>
-          <button type="button" className={grantView === 'active' ? 'is-selected' : ''} onClick={() => setGrantView('active')}>Active grants</button>
-          <button type="button" className={grantView === 'expiring' ? 'is-selected' : ''} onClick={() => setGrantView('expiring')}>Expiring soon</button>
-          <button type="button" className={grantView === 'expired' ? 'is-selected' : ''} onClick={() => setGrantView('expired')}>Expired</button>
-          <button type="button" className={grantView === 'review' ? 'is-selected' : ''} onClick={() => setGrantView('review')}>Review required</button>
+        <div className="service-360__tabs" role="group" aria-label="Access review">
+          <button type="button" aria-pressed={grantView === ''} className={grantView === '' ? 'is-selected' : ''} onClick={() => setGrantView('')}>Requests</button>
+          <button type="button" aria-pressed={grantView === 'active'} className={grantView === 'active' ? 'is-selected' : ''} onClick={() => setGrantView('active')}>Active grants</button>
+          <button type="button" aria-pressed={grantView === 'expiring'} className={grantView === 'expiring' ? 'is-selected' : ''} onClick={() => setGrantView('expiring')}>Expiring soon</button>
+          <button type="button" aria-pressed={grantView === 'expired'} className={grantView === 'expired' ? 'is-selected' : ''} onClick={() => setGrantView('expired')}>Expired</button>
+          <button type="button" aria-pressed={grantView === 'review'} className={grantView === 'review' ? 'is-selected' : ''} onClick={() => setGrantView('review')}>Review required</button>
         </div>
         {grantView ? (
           <div className="portal-surface table-wrap">

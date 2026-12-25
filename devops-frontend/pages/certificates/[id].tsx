@@ -275,9 +275,9 @@ export default function CertificateAssetDetailPage() {
               {item.paused ? <span className="portal-pill">Paused</span> : null}
               {item.shared_count && item.shared_count > 1 ? <span className="portal-pill">Shared cert on {item.shared_count} endpoints</span> : null}
             </div>
-            <div className="portal-tabs">
+            <div className="portal-tabs" role="group" aria-label="What to show">
               {['overview', 'evidence', 'renewal', 'history'].map((key) => (
-                <button key={key} type="button" className={`btn btn-sm ${tab === key ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab(key)}>{key[0].toUpperCase() + key.slice(1)}</button>
+                <button key={key} type="button" aria-pressed={tab === key} className={`btn btn-sm ${tab === key ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab(key)}>{key[0].toUpperCase() + key.slice(1)}</button>
               ))}
             </div>
             {tab === 'overview' ? (

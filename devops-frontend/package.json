@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "a11y:smoke": "node ./scripts/a11y-smoke.mjs",
     "a11y:pages": "node ./scripts/a11y-pages.mjs",
+    "check:pages": "node ./scripts/every-page.mjs",
     "check:incident": "node ./scripts/incident-page-check.mjs",
     "check:assistant": "node ./scripts/assistant-check.mjs",
     "check:look": "node ./scripts/new-look-check.mjs",

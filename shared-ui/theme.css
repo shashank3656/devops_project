@@ -5969,10 +5969,10 @@ html[data-theme] .devops-navbar {
   margin-left: 6px;
 }
 .ops-setup li.is-done {
-  color: var(--ig-ok-fg, #1a7a4c);
+  color: var(--ig-success);
 }
 .ops-setup li.is-done small {
-  color: var(--ig-ok-fg, #1a7a4c);
+  color: var(--ig-success);
   font-weight: 600;
 }
 

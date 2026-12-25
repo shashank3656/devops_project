@@ -803,7 +803,7 @@ a:hover { color: var(--color-primary-hover); text-decoration: underline; }
 .portal-note {
   padding: 14px 16px;
   border: 1px dashed rgba(56, 189, 248, 0.24);
-  background: rgba(15, 23, 42, 0.48);
+  background: var(--ig-bg-subtle);
   color: var(--color-text-muted);
   font-size: 13px;
   line-height: 1.7;
@@ -986,7 +986,7 @@ a:hover { color: var(--color-primary-hover); text-decoration: underline; }
 .portal-detail-card {
   padding: 14px 16px;
   border-radius: 18px;
-  background: rgba(15, 23, 42, 0.42);
+  background: var(--ig-bg-subtle);
   border: 1px solid rgba(148, 163, 184, 0.1);
 }
 .portal-detail-card__value {
@@ -1000,7 +1000,7 @@ a:hover { color: var(--color-primary-hover); text-decoration: underline; }
   padding: 16px 18px;
   border-radius: 18px;
   border: 1px solid rgba(148, 163, 184, 0.1);
-  background: rgba(2, 6, 23, 0.78);
+  background: var(--ig-bg-subtle);
   color: var(--color-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, monospace;
   font-size: 12px;
@@ -3169,7 +3169,7 @@ html[data-theme='dark'] .project-edit__danger {
   padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid rgba(34, 112, 177, 0.16);
-  background: rgba(4, 16, 30, 0.42);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-workspace-rail__label {
@@ -3285,14 +3285,14 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px 14px;
   border-radius: 16px;
   border: 1px solid rgba(34, 112, 177, 0.18);
-  background: rgba(4, 16, 30, 0.38);
+  background: var(--ig-bg-subtle);
   text-decoration: none;
   transition: border-color 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
 }
 
 .k8s-operator-card:hover {
   border-color: rgba(56, 189, 248, 0.45);
-  background: rgba(7, 20, 36, 0.72);
+  background: var(--ig-bg-subtle);
   transform: translateY(-1px);
 }
 
@@ -3315,7 +3315,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 4px 9px;
   border-radius: 999px;
   border: 1px solid rgba(34, 112, 177, 0.18);
-  background: rgba(4, 16, 30, 0.3);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-summary-card__label {
@@ -3330,7 +3330,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   font-size: 12px;
   line-height: 1;
   letter-spacing: 0;
-  color: #dff6ff;
+  color: var(--ig-text);
 }
 
 .k8s-filterbar {
@@ -3395,7 +3395,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #7dc6f4;
-  background: rgba(3, 12, 24, 0.68);
+  background: var(--ig-bg-subtle);
   border-bottom: 1px solid rgba(34, 112, 177, 0.12);
 }
 
@@ -3406,7 +3406,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
 }
 
 .k8s-data-table tbody tr:hover td {
-  background: rgba(8, 31, 56, 0.48);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-data-table tbody tr.is-clickable {
@@ -3414,7 +3414,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
 }
 
 .k8s-data-table tbody tr.is-active td {
-  background: rgba(10, 35, 66, 0.72);
+  background: var(--ig-bg-subtle);
   border-top-color: rgba(34, 112, 177, 0.24);
 }
 
@@ -3435,7 +3435,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   gap: 16px;
   padding: 14px 16px;
   border-top: 1px solid rgba(34, 112, 177, 0.08);
-  background: rgba(5, 18, 34, 0.52);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-inline-action__copy {
@@ -3519,7 +3519,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid rgba(34, 112, 177, 0.16);
-  background: rgba(5, 18, 34, 0.44);
+  background: var(--ig-bg-subtle);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
@@ -3533,31 +3533,31 @@ html[data-theme] .ig-k8s-tabs a.is-active {
 .k8s-data-pill--normal {
   background: rgba(34, 197, 94, 0.12);
   border-color: rgba(34, 197, 94, 0.22);
-  color: #dcfce7;
+  color: var(--ig-success);
 }
 
 .k8s-data-pill--warning {
   background: rgba(245, 158, 11, 0.12);
   border-color: rgba(245, 158, 11, 0.24);
-  color: #fde68a;
+  color: var(--ig-warning);
 }
 
 .k8s-data-pill--healthy {
   background: rgba(34, 197, 94, 0.12);
   border-color: rgba(34, 197, 94, 0.22);
-  color: #dcfce7;
+  color: var(--ig-success);
 }
 
 .k8s-data-pill--expiring {
   background: rgba(245, 158, 11, 0.14);
   border-color: rgba(245, 158, 11, 0.28);
-  color: #fde68a;
+  color: var(--ig-warning);
 }
 
 .k8s-data-pill--critical {
   background: rgba(248, 113, 113, 0.14);
   border-color: rgba(248, 113, 113, 0.28);
-  color: #fecaca;
+  color: var(--ig-danger);
 }
 
 .k8s-detail-grid {
@@ -3573,7 +3573,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(5, 18, 34, 0.42);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-detail-card__label {
@@ -3609,7 +3609,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.14);
-  background: rgba(6, 23, 42, 0.56);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-diagnostic-card__label {
@@ -3623,7 +3623,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
 .k8s-diagnostic-card__value {
   font-size: 18px;
   line-height: 1.1;
-  color: #dff6ff;
+  color: var(--ig-text);
 }
 
 .k8s-diagnostic-card__meta {
@@ -3642,7 +3642,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
 .k8s-health-score__value {
   font-size: 26px;
   line-height: 1;
-  color: #dff6ff;
+  color: var(--ig-text);
 }
 
 .k8s-spotlight-grid {
@@ -3657,7 +3657,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(5, 18, 34, 0.42);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-spotlight-card__header {
@@ -3707,7 +3707,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.1);
-  background: rgba(5, 18, 34, 0.36);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-feed__header {
@@ -3746,7 +3746,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 11px 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.1);
-  background: rgba(5, 18, 34, 0.36);
+  background: var(--ig-bg-subtle);
   font-size: 12px;
   line-height: 1.65;
   color: var(--color-text-muted);
@@ -3763,7 +3763,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.1);
-  background: rgba(5, 18, 34, 0.36);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-activity-item__header {
@@ -3814,7 +3814,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 8px 10px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.1);
-  background: rgba(5, 18, 34, 0.3);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-service-chip strong {
@@ -3841,7 +3841,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.1);
-  background: rgba(5, 18, 34, 0.3);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-compare-card__label {
@@ -3875,7 +3875,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.1);
-  background: rgba(5, 18, 34, 0.36);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-trace-item__header {
@@ -3915,7 +3915,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   background: rgba(93, 33, 12, 0.34);
   font-size: 12px;
   line-height: 1.4;
-  color: #ffd6bb;
+  color: var(--ig-text);
 }
 
 .k8s-rollout-timeline {
@@ -3929,7 +3929,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.1);
-  background: rgba(5, 18, 34, 0.36);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-rollout-step__header {
@@ -3959,7 +3959,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.14);
-  background: rgba(3, 12, 24, 0.82);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-command-block code {
@@ -3968,7 +3968,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   word-break: break-word;
   font-size: 12px;
   line-height: 1.7;
-  color: #d7f0ff;
+  color: var(--ig-text);
 }
 
 .k8s-terminal-grid {
@@ -3984,7 +3984,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(5, 18, 34, 0.42);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-terminal-panel__field {
@@ -4022,8 +4022,8 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 8px 12px;
   border-radius: 999px;
   border: 1px solid rgba(34, 112, 177, 0.14);
-  background: rgba(8, 22, 40, 0.68);
-  color: #d7f0ff;
+  background: var(--ig-bg-subtle);
+  color: var(--ig-text);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -4034,14 +4034,14 @@ html[data-theme] .ig-k8s-tabs a.is-active {
 
 .k8s-terminal-targets__chip:hover {
   border-color: rgba(35, 210, 255, 0.34);
-  background: rgba(10, 28, 48, 0.82);
+  background: var(--ig-bg-subtle);
   transform: translateY(-1px);
 }
 
 .k8s-terminal-targets__chip--active {
   border-color: rgba(35, 210, 255, 0.48);
-  background: rgba(11, 40, 66, 0.88);
-  color: #eefaff;
+  background: var(--ig-bg-subtle);
+  color: var(--ig-text);
   box-shadow: 0 0 0 1px rgba(35, 210, 255, 0.12);
 }
 
@@ -4058,7 +4058,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(3, 12, 24, 0.82);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-terminal-transcript code {
@@ -4067,7 +4067,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   word-break: break-word;
   font-size: 12px;
   line-height: 1.65;
-  color: #d7f0ff;
+  color: var(--ig-text);
 }
 
 .k8s-terminal-console {
@@ -4076,7 +4076,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(2, 10, 19, 0.92);
+  background: var(--ig-bg-subtle);
   max-height: 280px;
   overflow: auto;
 }
@@ -4087,7 +4087,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   word-break: break-word;
   font-size: 12px;
   line-height: 1.7;
-  color: #d7f0ff;
+  color: var(--ig-text);
 }
 
 .k8s-terminal-command-form {
@@ -4117,7 +4117,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(5, 18, 34, 0.38);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-terminal-snippet__command {
@@ -4136,7 +4136,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(5, 18, 34, 0.38);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-terminal-live-tail {
@@ -4163,7 +4163,7 @@ html[data-theme] .ig-k8s-tabs a.is-active {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid rgba(34, 112, 177, 0.12);
-  background: rgba(5, 18, 34, 0.38);
+  background: var(--ig-bg-subtle);
 }
 
 .k8s-route-card__header {
@@ -4509,7 +4509,7 @@ td {
   padding: 20px;
   border: 1px solid rgba(148, 163, 184, 0.12);
   border-radius: 24px;
-  background: rgba(15, 23, 42, 0.42);
+  background: var(--ig-bg-subtle);
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -4555,7 +4555,7 @@ td {
   padding: 12px 14px;
   border-radius: 18px;
   border: 1px solid rgba(148, 163, 184, 0.08);
-  background: rgba(2, 6, 23, 0.36);
+  background: var(--ig-bg-subtle);
 }
 
 .gitops-project-card__metric span {
@@ -4588,12 +4588,12 @@ td {
   padding: 16px;
   border-radius: 20px;
   border: 1px solid rgba(148, 163, 184, 0.08);
-  background: rgba(15, 23, 42, 0.38);
+  background: var(--ig-bg-subtle);
 }
 
 .gitops-env-card--active {
   border-color: rgba(45, 212, 191, 0.34);
-  background: rgba(13, 26, 36, 0.52);
+  background: var(--ig-bg-subtle);
 }
 
 .gitops-env-card__header {
@@ -4634,7 +4634,7 @@ td {
   padding: 8px 12px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.12);
-  background: rgba(2, 6, 23, 0.48);
+  background: var(--ig-bg-subtle);
   color: var(--color-text);
   font-size: 12px;
   font-weight: 700;
@@ -4666,7 +4666,7 @@ td {
   padding: 14px 16px;
   border-radius: 18px;
   border: 1px solid rgba(148, 163, 184, 0.08);
-  background: rgba(15, 23, 42, 0.4);
+  background: var(--ig-bg-subtle);
 }
 
 .gitops-change-list__item strong {
@@ -4708,7 +4708,7 @@ td {
 .gitops-tree__line {
   padding: 10px 12px;
   border-radius: 14px;
-  background: rgba(2, 6, 23, 0.58);
+  background: var(--ig-bg-subtle);
   border: 1px solid rgba(148, 163, 184, 0.08);
   color: var(--color-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, monospace;
@@ -4754,11 +4754,11 @@ td {
   padding: 18px;
   border-radius: 20px;
   border: 1px solid rgba(148, 163, 184, 0.1);
-  background: rgba(2, 6, 23, 0.34);
+  background: var(--ig-bg-subtle);
 }
 
 .gitops-builder-section--preview {
-  background: rgba(15, 23, 42, 0.5);
+  background: var(--ig-bg-subtle);
 }
 
 .gitops-builder-section__header {
@@ -5088,7 +5088,7 @@ td {
   padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid rgba(148, 163, 184, 0.12);
-  background: rgba(15, 23, 42, 0.38);
+  background: var(--ig-bg-subtle);
   color: var(--color-text);
   font-size: 12px;
   font-weight: 600;
@@ -6356,13 +6356,13 @@ html[data-theme='dark'] .sec-vuln-filters__chip.is-on {
   gap: 6px;
   align-items: center;
   font-size: 13px;
-  color: #c4b5fd;
+  color: var(--ig-muted);
 }
 .cost-crumbs a {
-  color: #c4b5fd;
+  color: var(--ig-link, var(--ig-accent));
 }
 .cost-crumbs a:hover {
-  color: #f5f7fc;
+  color: var(--ig-text);
 }
 .cost-crumbs__sep {
   color: #58677f;
@@ -10790,7 +10790,7 @@ html.dark {
 .cnet-setup-steps--compact li span {
   font-size: 12px;
   font-weight: 400;
-  color: var(--cnet-muted, #94a3b8);
+  color: var(--ig-muted);
 }
 @media (max-width: 900px) {
   .cnet-setup-steps--compact {
