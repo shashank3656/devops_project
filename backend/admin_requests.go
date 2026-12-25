@@ -545,6 +545,10 @@ func adminBulkApproveHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
+	adminID, ok := requireAdmin(w, r)
+	if !ok {
+		return
+	}
 	var body struct {
 		IDs []int `json:"ids"`
 	}
@@ -552,47 +556,15 @@ func adminBulkApproveHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "ids array required", err)
 		return
 	}
-	var approved, failed []int
-	for _, id := range body.IDs {
-		if id <= 0 {
-			continue
-		}
-		req, err := GetPRRequestByID(id)
-		if err != nil || req == nil {
-			failed = append(failed, id)
-			continue
-		}
-		if req.Status == "pending_user_manager_approval" {
-			if err := UpdatePRRequestStatus(id, "pending_devops_approval"); err != nil {
-				failed = append(failed, id)
-				continue
-			}
-			approved = append(approved, id)
-			continue
-		}
-		if req.Status != "pending_approval" && req.Status != "pending_devops_approval" {
-			failed = append(failed, id)
-			continue
-		}
-		prURL, err := createPullRequestForRequest(req)
-		if err != nil {
-			log.Printf("Bulk approve id %d: %v", id, err)
-			failed = append(failed, id)
-			continue
-		}
-		if err := UpdatePRRequestWithPR(id, prURL); err != nil {
-			failed = append(failed, id)
-			continue
-		}
-		_ = AssignRequestByPriority(id)
-		approved = append(approved, id)
-	}
-	w.Header().Set("Content-Type", "application/json")
-	encodeAdminJSON(w, map[string]interface{}{
-		"status":   "ok",
-		"approved": approved,
-		"failed":   failed,
+	result := decideMany(body.IDs, func(req *PRRequest) approvalResult {
+		return approveRequest(req, approvalCall{ActorID: adminID, Route: "admin", From: waitingStatuses})
 	})
+	writeBulkDecision(w, "approved", result)
+}
+
+func writeBulkDecision(w http.ResponseWriter, word string, result bulkDecision) {
+	w.Header().Set("Content-Type", "application/json")
+	encodeAdminJSON(w, map[string]interface{}{"status": "ok", word: result.Done, "failed": result.Failed, "errors": result.Errors})
 }
 
 // adminBulkRejectHandler POST /api/admin/requests/bulk-reject with body {"ids": [1,2,3], "reason": "optional"}
@@ -613,38 +585,9 @@ func adminBulkRejectHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "ids array required", err)
 		return
 	}
-	reason := strings.TrimSpace(body.Reason)
-	var adminIDPtr *int
-	if adminID > 0 {
-		adminIDPtr = &adminID
-	}
-	var rejected, failed []int
-	for _, id := range body.IDs {
-		if id <= 0 {
-			continue
-		}
-		req, err := GetPRRequestByID(id)
-		if err != nil || req == nil {
-			failed = append(failed, id)
-			continue
-		}
-		if req.Status != "pending_approval" && req.Status != "pending_devops_approval" && req.Status != "pending_user_manager_approval" {
-			failed = append(failed, id)
-			continue
-		}
-		if err := UpdatePRRequestReject(id, reason); err != nil {
-			failed = append(failed, id)
-			continue
-		}
-		AppendAuditLog(adminIDPtr, "request_reject", "pr_request", strconv.Itoa(id), reason)
-		rejected = append(rejected, id)
-	}
-	w.Header().Set("Content-Type", "application/json")
-	encodeAdminJSON(w, map[string]interface{}{
-		"status":   "ok",
-		"rejected": rejected,
-		"failed":   failed,
-	})
+	writeBulkDecision(w, "rejected", decideMany(body.IDs, func(req *PRRequest) approvalResult {
+		return rejectRequest(req, adminID, "admin", body.Reason, waitingStatuses)
+	}))
 }
 
 // adminBulkStatusHandler POST /api/admin/requests/bulk-status with body {"ids": [1,2,3], "status": "completed"}
@@ -669,28 +612,24 @@ func adminBulkStatusHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "status must be in_progress, completed, or rejected", nil)
 		return
 	}
-	var adminIDPtr *int
-	if adminID > 0 {
-		adminIDPtr = &adminID
+	writeBulkDecision(w, "updated", decideMany(body.IDs, func(req *PRRequest) approvalResult {
+		return setRequestStatusByHand(req, adminID, body.Status)
+	}))
+}
+
+// setRequestStatusByHand is an admin correcting a status. It never approves: that has its own checks.
+func setRequestStatusByHand(req *PRRequest, adminID int, status string) approvalResult {
+	if problem := adminStatusMoveProblem(req, status); problem != "" {
+		return approvalRefused(http.StatusConflict, problem)
 	}
-	var updated, failed []int
-	for _, id := range body.IDs {
-		if id <= 0 {
-			continue
-		}
-		if err := UpdatePRRequestStatus(id, body.Status); err != nil {
-			failed = append(failed, id)
-			continue
-		}
-		AppendAuditLog(adminIDPtr, "request_status", "pr_request", strconv.Itoa(id), "bulk:"+body.Status)
-		updated = append(updated, id)
+	if status == "rejected" {
+		return rejectRequest(req, adminID, "admin", "", append([]string{"in_progress"}, waitingStatuses...))
 	}
-	w.Header().Set("Content-Type", "application/json")
-	encodeAdminJSON(w, map[string]interface{}{
-		"status":  "ok",
-		"updated": updated,
-		"failed":  failed,
-	})
+	if err := moveRequest(requestMove{ID: req.ID, From: []string{req.Status}, To: status,
+		ActorID: &adminID, Action: "request_status", Details: req.Status + " to " + status}); err != nil {
+		return approvalMoveFailed(err)
+	}
+	return approvalResult{OK: true, Status: http.StatusOK, Message: "Status updated"}
 }
 
 // maskConfigForAdmin redacts common secret-like keys in JSON config (recursive). Keys matched case-insensitive (password, secret, token, key, api_key, etc).
@@ -880,66 +819,10 @@ func adminRequestActionHandler(w http.ResponseWriter, r *http.Request) {
 			writeMethodNotAllowed(w, r)
 			return
 		}
-		if req.Status != "pending_approval" && req.Status != "pending_devops_approval" && req.Status != "pending_user_manager_approval" {
-			writeAPIError(w, r, http.StatusBadRequest, "only pending requests can be approved", nil)
-			return
-		}
-		var approveBody struct {
-			HighRiskMergeAcknowledged bool     `json:"high_risk_merge_acknowledged"`
-			AckReasons                []string `json:"ack_reasons"`
-		}
-		if r.Body != nil {
-			_ = json.NewDecoder(r.Body).Decode(&approveBody)
-		}
-		highRiskGate := evaluateHighRiskMergeAck(req)
-		if highRiskGate.Required && !approveBody.HighRiskMergeAcknowledged {
-			writeHighRiskMergeAckRequired(w, highRiskGate)
-			return
-		}
-		if highRiskGate.Event != nil && (approveBody.HighRiskMergeAcknowledged || highRiskGate.Required) {
-			persistAckForGate(req, highRiskGate, adminID, approveBody.AckReasons)
-		}
-		// Admin full control: if pending_user_manager_approval, just move to pending_devops_approval; else create PR and assign
-		if req.Status == "pending_user_manager_approval" {
-			if err := UpdatePRRequestStatus(id, "pending_devops_approval"); err != nil {
-				writeAPIError(w, r, http.StatusInternalServerError, "failed to move request to pending_devops_approval", err)
-				return
-			}
-			NotifyRequestApproved(req, "Request #"+strconv.Itoa(id)+" was approved by your manager and is now pending DevOps approval.")
-			FireOutboundWebhooks("approved", RequestPayloadForWebhook(req))
-			AppendAuditLog(adminIDPtr, "request_approve", "pr_request", strconv.Itoa(id), "admin_step_to_devops_approval")
-			w.Header().Set("Content-Type", "application/json")
-			encodeAdminJSON(w, map[string]interface{}{"status": "ok", "message": "Request moved to pending DevOps approval"})
-			return
-		}
-		// pending_approval or pending_devops_approval: create PR and assign
-		prURL, err := createPullRequestForRequest(req)
-		if err != nil {
-			log.Printf("Admin approve: create PR failed: %v", err)
-			writeAPIError(w, r, http.StatusInternalServerError, "failed to create PR", err)
-			return
-		}
-		if err := UpdatePRRequestWithPR(id, prURL); err != nil {
-			log.Printf("Admin approve: update request failed: %v", err)
-			writeAPIError(w, r, http.StatusInternalServerError, "failed to update request with PR link", err)
-			return
-		}
-		_ = AssignRequestByPriority(id)
-		updated, _ := GetPRRequestByID(id)
-		if updated != nil {
-			NotifyPRCreated(updated, prURL)
-			p := RequestPayloadForWebhook(updated)
-			p["pr_url"] = prURL
-			FireOutboundWebhooks("pr_created", p)
-			if updated.AssignedTo != nil && *updated.AssignedTo > 0 {
-				NotifyTicketAssigned(updated, *updated.AssignedTo)
-				FireOutboundWebhooks("assigned", RequestPayloadForWebhook(updated))
-			}
-		}
-		AppendAuditLog(adminIDPtr, "request_approve", "pr_request", strconv.Itoa(id), prURL)
-		LogCredentialAuditFromConfig(id, req.Team, req.Env, req.Cloud, req.Config, req.CreatedBy, adminIDPtr)
-		w.Header().Set("Content-Type", "application/json")
-		encodeAdminJSON(w, map[string]interface{}{"status": "ok", "pr_url": prURL, "message": "PR created and request set to in_progress"})
+		call := approvalCall{}
+		_ = json.NewDecoder(r.Body).Decode(&call)
+		call.ActorID, call.Route, call.From = adminID, "admin", waitingStatuses
+		writeApprovalResult(w, approveRequest(req, call))
 		return
 
 	case "reject":
@@ -947,28 +830,11 @@ func adminRequestActionHandler(w http.ResponseWriter, r *http.Request) {
 			writeMethodNotAllowed(w, r)
 			return
 		}
-		if req.Status != "pending_approval" && req.Status != "pending_devops_approval" && req.Status != "pending_user_manager_approval" {
-			writeAPIError(w, r, http.StatusBadRequest, "only pending requests can be rejected", nil)
-			return
-		}
-		reason := ""
 		var bodyReject struct {
 			Reason string `json:"reason"`
 		}
-		if json.NewDecoder(r.Body).Decode(&bodyReject) == nil && bodyReject.Reason != "" {
-			reason = strings.TrimSpace(bodyReject.Reason)
-		}
-		if err := UpdatePRRequestReject(id, reason); err != nil {
-			writeAPIError(w, r, http.StatusInternalServerError, "failed to reject request", err)
-			return
-		}
-		NotifyRequestRejected(req, reason)
-		p := RequestPayloadForWebhook(req)
-		p["reject_reason"] = reason
-		FireOutboundWebhooks("rejected", p)
-		AppendAuditLog(adminIDPtr, "request_reject", "pr_request", strconv.Itoa(id), reason)
-		w.Header().Set("Content-Type", "application/json")
-		encodeAdminJSON(w, map[string]interface{}{"status": "ok", "message": "Request rejected"})
+		_ = json.NewDecoder(r.Body).Decode(&bodyReject)
+		writeApprovalResult(w, rejectRequest(req, adminID, "admin", bodyReject.Reason, waitingStatuses))
 		return
 
 	case "status":
@@ -983,16 +849,8 @@ func adminRequestActionHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
 			return
 		}
-		switch body.Status {
-		case "in_progress", "completed", "rejected":
-			// allow admin to set completed (e.g. when PR merged) or revert
-			break
-		default:
-			writeAPIError(w, r, http.StatusBadRequest, "status must be in_progress, completed, or rejected", nil)
-			return
-		}
-		if err := UpdatePRRequestStatus(id, body.Status); err != nil {
-			writeAPIError(w, r, http.StatusInternalServerError, "failed to update request status", err)
+		if result := setRequestStatusByHand(req, adminID, body.Status); !result.OK {
+			writeApprovalResult(w, result)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

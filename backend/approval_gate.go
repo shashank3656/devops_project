@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 var (
@@ -168,8 +171,8 @@ func evaluatePromotionGates(environment, policy, approvalState, telemetry, datab
 	gates := []promotionGate{
 		policyGate(environment, policy, activePromotionException(approvalID, "policy", now)),
 		approvalGate(approvalState),
-		evidenceGate("telemetry", telemetry, "fresh", "stale", "stale telemetry blocks release", "telemetry is unknown"),
-		evidenceGate("database compatibility", databaseCompatibility, "verified", "unverified", "database compatibility is unverified", "database compatibility is unknown"),
+		evidenceGate("telemetry", telemetry, "fresh", "stale", "stale telemetry blocks release", "telemetry is unknown", activePromotionException(approvalID, "telemetry", now)),
+		evidenceGate("database compatibility", databaseCompatibility, "verified", "unverified", "database compatibility is unverified", "database compatibility is unknown", activePromotionException(approvalID, "database compatibility", now)),
 	}
 	return gates
 }
@@ -191,7 +194,7 @@ func activePromotionException(approvalID int, gate string, now time.Time) *promo
 }
 
 func policyGate(environment, policy string, exception *promotionException) promotionGate {
-	if environment == "prod" && (policy == "" || policy == "unknown") {
+	if isProductionEnvironment(environment) && (policy == "" || policy == "unknown") {
 		if exception != nil {
 			return promotionGate{Name: "policy", State: "exception", Reason: "audited exception until " + exception.ExpiresAt.UTC().Format(time.RFC3339) + ": " + exception.Reason}
 		}
@@ -218,13 +221,16 @@ func approvalGate(state string) promotionGate {
 	}
 }
 
-func evidenceGate(name, value, passValue, failValue, failReason, unknownReason string) promotionGate {
+func evidenceGate(name, value, passValue, failValue, failReason, unknownReason string, exception *promotionException) promotionGate {
 	switch value {
 	case passValue:
 		return promotionGate{Name: name, State: "pass", Reason: name + " is " + passValue}
 	case failValue:
 		return promotionGate{Name: name, State: "fail", Reason: failReason}
 	default:
+		if exception != nil {
+			return promotionGate{Name: name, State: "exception", Reason: "audited exception until " + exception.ExpiresAt.UTC().Format(time.RFC3339) + ": " + exception.Reason}
+		}
 		return promotionGate{Name: name, State: "unknown", Reason: unknownReason}
 	}
 }
@@ -256,7 +262,7 @@ func promotionPreflightAt(environment, policy, approvalState, telemetry, databas
 	return promotionDecision{Decision: decision, Gates: gates, Blockers: blockers, ExecutionRequested: false}
 }
 
-func releasePromotion(actor authzSubject, approvalID int, current approvalSubject, policy, telemetry, databaseCompatibility string) (promotionExecution, error) {
+func releasePromotion(actor authzSubject, approvalID int, current approvalSubject) (promotionExecution, error) {
 	saved, err := reuseApprovalSubject(actor, approvalID, current)
 	if err != nil {
 		if errors.Is(err, errApprovalHidden) || errors.Is(err, errApprovalDenied) {
@@ -264,11 +270,77 @@ func releasePromotion(actor authzSubject, approvalID int, current approvalSubjec
 		}
 		return promotionExecution{}, errPromotionDeclined
 	}
-	decision := promotionPreflightAt(saved.Environment, policy, saved.State, telemetry, databaseCompatibility, saved.ID, promotionClock())
+	evidence, err := loadReleaseEvidence(saved)
+	if err != nil {
+		return promotionExecution{}, errPromotionDeclined
+	}
+	decision := promotionPreflightAt(saved.Environment, evidence.Policy, saved.State, evidence.Telemetry, evidence.Database, saved.ID, promotionClock())
 	if decision.Decision != "pass" {
 		return promotionExecution{}, errPromotionDeclined
 	}
 	return savePromotionExecution(promotionExecution{ProjectID: saved.ProjectID, ApprovalID: saved.ID})
+}
+
+type releaseEvidence struct {
+	Policy    string
+	Telemetry string
+	Database  string
+}
+
+const telemetryFreshFor = time.Hour
+
+// loadReleaseEvidence reads what was saved for this commit and environment. The caller's word is not used.
+// Nothing saved stays empty, which is Unknown. No part of the product saves a database result yet, so that
+// one is Unknown until someone records an exception with a reason.
+var loadReleaseEvidence = func(item approvalSubject) (releaseEvidence, error) {
+	out := releaseEvidence{}
+	if DB == nil {
+		return out, nil
+	}
+	var decision string
+	err := DB.QueryRow(`
+		SELECT decision FROM security_gate_decisions
+		WHERE project_id = $1 AND LOWER(commit_sha) = LOWER($2)
+		ORDER BY policy_version DESC, id DESC LIMIT 1
+	`, item.ProjectID, item.CommitHash).Scan(&decision)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	out.Policy = savedPolicyResult(decision)
+	var freshness string
+	var measured time.Time
+	err = DB.QueryRow(`
+		SELECT e.freshness, e.created_at FROM slo_evaluations e
+		JOIN slo_definitions d ON d.id = e.definition_id
+		WHERE d.project_id = $1 AND LOWER(d.environment) = ANY($2)
+		ORDER BY e.id DESC LIMIT 1
+	`, item.ProjectID, pq.Array(environmentNames(item.Environment))).Scan(&freshness, &measured)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	out.Telemetry = savedTelemetryResult(freshness, promotionClock().Sub(measured))
+	return out, nil
+}
+
+func savedPolicyResult(decision string) string {
+	switch strings.ToLower(strings.TrimSpace(decision)) {
+	case "pass":
+		return "allow"
+	case "":
+		return ""
+	default:
+		return "deny"
+	}
+}
+
+func savedTelemetryResult(freshness string, age time.Duration) string {
+	if strings.EqualFold(strings.TrimSpace(freshness), "fresh") && age <= telemetryFreshFor {
+		return "fresh"
+	}
+	return "stale"
 }
 
 func migrateApprovalSchema() {
@@ -464,7 +536,14 @@ func promotionPreflightHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_ = writeJSONResponse(w, http.StatusOK, promotionPreflightAt(body.Environment, body.Policy, body.ApprovalState, body.Telemetry, body.DatabaseCompatibility, body.ApprovalID, promotionClock()))
+	_ = writeJSONResponse(w, http.StatusOK, struct {
+		promotionDecision
+		Preview bool   `json:"preview"`
+		Note    string `json:"note"`
+	}{
+		promotionPreflightAt(body.Environment, body.Policy, body.ApprovalState, body.Telemetry, body.DatabaseCompatibility, body.ApprovalID, promotionClock()),
+		true, "This is a preview of the values you sent. A release reads the saved results instead.",
+	})
 }
 
 func promotionExceptionHandler(w http.ResponseWriter, r *http.Request) {
@@ -511,17 +590,14 @@ func promotionReleaseHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ApprovalID            int             `json:"approval_id"`
-		Current               approvalSubject `json:"current"`
-		Policy                string          `json:"policy"`
-		Telemetry             string          `json:"telemetry"`
-		DatabaseCompatibility string          `json:"database_compatibility"`
+		ApprovalID int             `json:"approval_id"`
+		Current    approvalSubject `json:"current"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeApprovalError(w, r, errApprovalInvalid)
 		return
 	}
-	item, err := releasePromotion(actor, body.ApprovalID, body.Current, body.Policy, body.Telemetry, body.DatabaseCompatibility)
+	item, err := releasePromotion(actor, body.ApprovalID, body.Current)
 	if err != nil {
 		writeApprovalError(w, r, err)
 		return

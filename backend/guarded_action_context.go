@@ -56,15 +56,8 @@ func deploymentFreezeBlocksDay2(projectID int, env string) (bool, string) {
 	if projectID > 0 {
 		pid = &projectID
 	}
-	if active, reason, _ := activeDeploymentFreeze(pid, env); active {
-		return true, reason
-	}
-	if strings.EqualFold(env, "prod") {
-		if reason := activeFreezeReason(); reason != "" {
-			return true, reason
-		}
-	}
-	return false, ""
+	reason := activeFreezeReason(pid, env)
+	return reason != "", reason
 }
 
 func devopsGuardedActionContextHandler(w http.ResponseWriter, r *http.Request) {
@@ -145,12 +138,6 @@ func buildK8sGuardedContext(userID int, action string, projectID int, environmen
 	envKey := strings.ToLower(strings.TrimSpace(environment))
 	if envKey != "" {
 		active, reason, ends := activeDeploymentFreeze(&projectID, envKey)
-		if !active && strings.EqualFold(envKey, "prod") {
-			if globalReason := activeFreezeReason(); globalReason != "" {
-				active = true
-				reason = globalReason
-			}
-		}
 		ctx.Freeze = guardedFreezeBrief{Active: active, Reason: reason, EndsAt: ends}
 		if active {
 			ctx.CanAct = false
@@ -189,7 +176,7 @@ func buildPromoteGuardedContext(userID, requestID int) guardedActionContext {
 			return ctx
 		}
 	}
-	nextEnv := nextEnv(req.Env)
+	nextEnv := nextReleaseEnvironment(req.ProjectID, req.Env)
 	ctx.Environment = req.Env
 	ctx.TargetEnv = nextEnv
 	ctx.ResourceLabel = "#" + strconv.Itoa(requestID) + " · " + strings.TrimSpace(req.Service)
@@ -207,11 +194,8 @@ func buildPromoteGuardedContext(userID, requestID int) guardedActionContext {
 		pid = req.ProjectID
 	}
 	active, reason, ends := activeDeploymentFreeze(pid, nextEnv)
-	if !active && strings.EqualFold(nextEnv, "prod") {
-		if globalReason := activeFreezeReason(); globalReason != "" && !emergencyBypassesFreeze(req.Service, nextEnv) {
-			active = true
-			reason = globalReason
-		}
+	if active && reason != freezeUnreadable && emergencyBypassesFreeze(pid, req.Service, nextEnv) {
+		active, reason, ends = false, "", ""
 	}
 	ctx.Freeze = guardedFreezeBrief{Active: active, Reason: reason, EndsAt: ends}
 	if active {
@@ -285,12 +269,6 @@ func buildChangeRollbackGuardedContext(userID, changeID int) guardedActionContex
 	}
 	if change.ProjectID != nil && *change.ProjectID > 0 {
 		active, reason, ends := activeDeploymentFreeze(change.ProjectID, change.Environment)
-		if !active && isHighControlEnvironment(change.Environment) {
-			if globalReason := activeFreezeReason(); globalReason != "" {
-				active = true
-				reason = globalReason
-			}
-		}
 		ctx.Freeze = guardedFreezeBrief{Active: active, Reason: reason, EndsAt: ends}
 		if active {
 			ctx.Warnings = append(ctx.Warnings, "Deployment freeze is active for "+change.Environment+": "+reason)

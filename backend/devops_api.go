@@ -862,76 +862,22 @@ func devopsBulkActionHandler(w http.ResponseWriter, r *http.Request, managerID i
 		encodeDevopsJSON(w, map[string]interface{}{"error": "maximum 50 requests per bulk action", "status": "error"})
 		return
 	}
-	adminIDPtr := &managerID
-	approved := 0
-	rejected := 0
-	var errs []string
-	for _, id := range body.IDs {
-		if id <= 0 {
-			continue
-		}
-		req, err := GetPRRequestByID(id)
-		if err != nil || req == nil {
-			errs = append(errs, fmt.Sprintf("#%d: not found", id))
-			continue
-		}
-		if visible, visErr := projectPointerVisible(managerID, req.ProjectID); visErr != nil || !visible {
-			errs = append(errs, fmt.Sprintf("#%d: not found", id))
-			continue
-		}
-		if req.Status != "pending_devops_approval" {
-			errs = append(errs, fmt.Sprintf("#%d: not pending_devops_approval", id))
-			continue
-		}
+	result := decideMany(body.IDs, func(req *PRRequest) approvalResult {
 		if action == "bulk-approve" {
-			prURL, err := createPullRequestForRequest(req)
-			if err != nil {
-				errs = append(errs, fmt.Sprintf("#%d: %v", id, err))
-				continue
-			}
-			if err := UpdatePRRequestWithPR(id, prURL); err != nil {
-				errs = append(errs, fmt.Sprintf("#%d: update failed", id))
-				continue
-			}
-			_ = AssignRequestByPriority(id)
-			updated, _ := GetPRRequestByID(id)
-			if updated != nil {
-				NotifyPRCreated(updated, prURL)
-				p := RequestPayloadForWebhook(updated)
-				p["pr_url"] = prURL
-				FireOutboundWebhooks("pr_created", p)
-				if updated.AssignedTo != nil && *updated.AssignedTo > 0 {
-					NotifyTicketAssigned(updated, *updated.AssignedTo)
-					FireOutboundWebhooks("assigned", RequestPayloadForWebhook(updated))
-				}
-			}
-			AppendAuditLog(adminIDPtr, "request_approve", "pr_request", strconv.Itoa(id), "devops_manager:"+prURL)
-			LogCredentialAuditFromConfig(id, req.Team, req.Env, req.Cloud, req.Config, req.CreatedBy, adminIDPtr)
-			approved++
-		} else {
-			reason := strings.TrimSpace(body.Reason)
-			if err := UpdatePRRequestReject(id, reason); err != nil {
-				errs = append(errs, fmt.Sprintf("#%d: reject failed", id))
-				continue
-			}
-			NotifyRequestRejected(req, reason)
-			p := RequestPayloadForWebhook(req)
-			p["reject_reason"] = reason
-			FireOutboundWebhooks("rejected", p)
-			AppendAuditLog(adminIDPtr, "request_reject", "pr_request", strconv.Itoa(id), "devops_manager:"+reason)
-			rejected++
+			return approveRequest(req, approvalCall{ActorID: managerID, Route: "devops_manager"})
 		}
+		return rejectRequest(req, managerID, "devops_manager", body.Reason, []string{"pending_devops_approval"})
+	})
+	word := "approved"
+	if action != "bulk-approve" {
+		word = "rejected"
 	}
-	resp := map[string]interface{}{"status": "ok"}
-	if action == "bulk-approve" {
-		resp["approved"] = approved
-		resp["message"] = fmt.Sprintf("%d request(s) approved", approved)
-	} else {
-		resp["rejected"] = rejected
-		resp["message"] = fmt.Sprintf("%d request(s) rejected", rejected)
+	resp := map[string]interface{}{
+		"status": "ok", word: len(result.Done), "done_ids": result.Done, "failed": result.Failed,
+		"message": fmt.Sprintf("%d request(s) %s", len(result.Done), word),
 	}
-	if len(errs) > 0 {
-		resp["errors"] = errs
+	if len(result.Errors) > 0 {
+		resp["errors"] = result.Errors
 	}
 	w.Header().Set("Content-Type", "application/json")
 	encodeDevopsJSON(w, resp)
@@ -1165,10 +1111,6 @@ func devopsRequestActionHandler(w http.ResponseWriter, r *http.Request) {
 		encodeDevopsJSON(w, map[string]interface{}{"error": "request not found", "status": "error"})
 		return
 	}
-	var adminIDPtr *int
-	if managerID > 0 {
-		adminIDPtr = &managerID
-	}
 	switch action {
 	case "comments":
 		devopsRequestCommentsHandler(w, r, id, managerID)
@@ -1199,97 +1141,21 @@ func devopsRequestActionHandler(w http.ResponseWriter, r *http.Request) {
 			writeMethodNotAllowed(w, r)
 			return
 		}
-		if req.Status != "pending_devops_approval" {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			encodeDevopsJSON(w, map[string]interface{}{"error": "only pending_devops_approval requests can be approved", "status": "error"})
-			return
-		}
-		var approveBody struct {
-			RunbookAcknowledged       bool     `json:"runbook_acknowledged"`
-			HighRiskMergeAcknowledged bool     `json:"high_risk_merge_acknowledged"`
-			AckReasons                []string `json:"ack_reasons"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&approveBody)
-		runbookGate := evaluateProdRunbookGate(req)
-		if runbookGate.Required && !approveBody.RunbookAcknowledged {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusPreconditionRequired)
-			encodeDevopsJSON(w, map[string]interface{}{
-				"status":           "error",
-				"error":            runbookGate.Message,
-				"runbook_required": true,
-				"runbooks":         runbookGate.Runbooks,
-			})
-			return
-		}
-		highRiskGate := evaluateHighRiskMergeAck(req)
-		if highRiskGate.Required && !approveBody.HighRiskMergeAcknowledged {
-			writeHighRiskMergeAckRequired(w, highRiskGate)
-			return
-		}
-		if highRiskGate.Event != nil && (approveBody.HighRiskMergeAcknowledged || highRiskGate.Required) {
-			persistAckForGate(req, highRiskGate, managerID, approveBody.AckReasons)
-		}
-		prURL, err := createPullRequestForRequest(req)
-		if err != nil {
-			log.Printf("DevOps approve: create PR failed: %v", err)
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusInternalServerError)
-			encodeDevopsJSON(w, map[string]interface{}{"error": fmt.Sprintf("failed to create PR: %v", err), "status": "error"})
-			return
-		}
-		if err := UpdatePRRequestWithPR(id, prURL); err != nil {
-			log.Printf("DevOps approve: update request failed: %v", err)
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		_ = AssignRequestByPriority(id)
-		updated, _ := GetPRRequestByID(id)
-		if updated != nil {
-			NotifyPRCreated(updated, prURL)
-			p := RequestPayloadForWebhook(updated)
-			p["pr_url"] = prURL
-			FireOutboundWebhooks("pr_created", p)
-			if updated.AssignedTo != nil && *updated.AssignedTo > 0 {
-				NotifyTicketAssigned(updated, *updated.AssignedTo)
-				FireOutboundWebhooks("assigned", RequestPayloadForWebhook(updated))
-			}
-		}
-		AppendAuditLog(adminIDPtr, "request_approve", "pr_request", strconv.Itoa(id), "devops_manager:"+prURL)
-		LogCredentialAuditFromConfig(id, req.Team, req.Env, req.Cloud, req.Config, req.CreatedBy, adminIDPtr)
-		w.Header().Set("Content-Type", "application/json")
-		encodeDevopsJSON(w, map[string]interface{}{"status": "ok", "pr_url": prURL, "message": "PR created and request set to in_progress"})
+		call := approvalCall{}
+		_ = json.NewDecoder(r.Body).Decode(&call)
+		call.ActorID, call.Route = managerID, "devops_manager"
+		writeApprovalResult(w, approveRequest(req, call))
 		return
 	case "reject":
 		if r.Method != "POST" {
 			writeMethodNotAllowed(w, r)
 			return
 		}
-		if req.Status != "pending_devops_approval" {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			encodeDevopsJSON(w, map[string]interface{}{"error": "only pending_devops_approval requests can be rejected", "status": "error"})
-			return
-		}
-		reason := ""
 		var bodyReject struct {
 			Reason string `json:"reason"`
 		}
-		if json.NewDecoder(r.Body).Decode(&bodyReject) == nil && bodyReject.Reason != "" {
-			reason = strings.TrimSpace(bodyReject.Reason)
-		}
-		if err := UpdatePRRequestReject(id, reason); err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		NotifyRequestRejected(req, reason)
-		p := RequestPayloadForWebhook(req)
-		p["reject_reason"] = reason
-		FireOutboundWebhooks("rejected", p)
-		AppendAuditLog(adminIDPtr, "request_reject", "pr_request", strconv.Itoa(id), "devops_manager:"+reason)
-		w.Header().Set("Content-Type", "application/json")
-		encodeDevopsJSON(w, map[string]interface{}{"status": "ok", "message": "Request rejected"})
+		_ = json.NewDecoder(r.Body).Decode(&bodyReject)
+		writeApprovalResult(w, rejectRequest(req, managerID, "devops_manager", bodyReject.Reason, []string{"pending_devops_approval"}))
 		return
 	default:
 		http.NotFound(w, r)

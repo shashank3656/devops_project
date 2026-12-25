@@ -35,6 +35,17 @@ var schemaSteps = []schemaStep{
 			page_challenge VARCHAR(64) NOT NULL,
 			expires_at BIGINT NOT NULL
 		)`},
+	{4, "approvals are claimed, and a request knows its exact pull request", `
+		ALTER TABLE pr_requests ADD COLUMN IF NOT EXISTS approval_from_status VARCHAR(50);
+		ALTER TABLE pr_requests ADD COLUMN IF NOT EXISTS pr_repo_owner VARCHAR(200);
+		ALTER TABLE pr_requests ADD COLUMN IF NOT EXISTS pr_repo_name VARCHAR(200);
+		ALTER TABLE pr_requests ADD COLUMN IF NOT EXISTS pr_number INTEGER;
+		UPDATE pr_requests
+		   SET pr_repo_owner = LOWER(SUBSTRING(pr_url FROM 'github\.com/([^/]+)/')),
+		       pr_repo_name = LOWER(REGEXP_REPLACE(SUBSTRING(pr_url FROM 'github\.com/[^/]+/([^/]+)/pull/'), '\.git$', '')),
+		       pr_number = SUBSTRING(pr_url FROM '/pull/([0-9]{1,9})')::INTEGER
+		 WHERE pr_number IS NULL AND pr_url ~ 'github\.com/[^/]+/[^/]+/pull/[0-9]{1,9}([^0-9]|$)';
+		CREATE INDEX IF NOT EXISTS idx_pr_requests_pull_request ON pr_requests(pr_repo_owner, pr_repo_name, pr_number)`},
 }
 
 // withSchemaLock lets one instance change tables at a time. The others wait.

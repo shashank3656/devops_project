@@ -245,59 +245,66 @@ func checkPortalUser(r *http.Request) (userID int, ok bool) {
 	return id, true
 }
 
+// requestTeamProblem says why this person cannot raise a request for a team, or "".
+// A read that fails is a refusal, not a pass.
+var requestTeamProblem = func(userID int, team string, projectChecked bool) string {
+	if DB == nil {
+		return ""
+	}
+	teams, err := GetTeamsForUserWithDetails(userID)
+	if err != nil {
+		return "your teams could not be checked. Try again in a minute"
+	}
+	for _, item := range teams {
+		if item.Slug == team || item.Name == team {
+			return ""
+		}
+	}
+	if len(teams) == 0 && projectChecked {
+		return ""
+	}
+	if callerSeesEveryProject(userID) && len(teams) == 0 {
+		return ""
+	}
+	if len(teams) == 0 {
+		return "you are not in a team yet. Ask an administrator to add you to one"
+	}
+	return "you can only create requests for a team you belong to"
+}
+
+// createPRHandler saves a request and approves it in one step, for administrators.
+// The request is saved first and goes through every approval check, so nothing is opened without a record.
 func createPRHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
-
 	if r.Method == "OPTIONS" {
 		handleOptions(w, r)
 		return
 	}
-
 	if r.Method != "POST" {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-
-	// Require auth and user-based access: verified + role contributor or admin
 	userID, canCreate := checkCanCreatePR(r)
 	if !canCreate {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		encodeJSON(w, map[string]interface{}{
-			"error":  "you do not have permission to create PRs. Verify your email and ensure your account has contributor or admin role.",
-			"status": "error",
-		})
+		writeAPIError(w, r, http.StatusForbidden, "you do not have permission to create PRs. Verify your email and ensure your account has the admin role.", nil)
 		return
 	}
-
+	if user, err := GetUserByID(userID); err != nil || user == nil || user.Role != "admin" {
+		writeAPIError(w, r, http.StatusForbidden, "only an administrator can open a pull request directly. Send a request for approval instead.", nil)
+		return
+	}
 	var payload InfraRequest
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		log.Printf("Error decoding JSON: %v", err)
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  fmt.Sprintf("invalid json: %v", err),
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusBadRequest)
-		encodeJSON(w, errorResponse)
+		writeAPIError(w, r, http.StatusBadRequest, "invalid json", nil)
 		return
 	}
-	serviceBundleEntries, err := canonicalizeRequestBundlePayload(payload)
+	bundle, err := canonicalizeRequestBundlePayload(payload)
 	if err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "request failed", err)
 		return
 	}
-
-	// Validate required fields
 	if err := validatePayload(payload); err != nil {
-		log.Printf("Validation error: %v", err)
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  err.Error(),
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusBadRequest)
-		encodeJSON(w, errorResponse)
+		writeAPIError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 	if err := applyTemplateRender(payload); err != nil {
@@ -308,190 +315,73 @@ func createPRHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
-
-	// Ensure user can only create PRs for a team they belong to
-	if userID > 0 && DB != nil {
-		userTeams, err := GetTeamsForUserWithDetails(userID)
-		if err == nil && len(userTeams) > 0 {
-			teamStr, _ := payload["team"].(string)
-			allowed := false
-			for _, t := range userTeams {
-				if t.Slug == teamStr || t.Name == teamStr {
-					allowed = true
-					break
-				}
-			}
-			if !allowed {
-				writeAPIError(w, r, http.StatusForbidden, "you can only create PRs for a team you belong to", nil)
-				return
-			}
+	text := map[string]string{}
+	for _, key := range []string{"team", "env", "cloud", "service"} {
+		value, ok := payload[key].(string)
+		if !ok {
+			writeAPIError(w, r, http.StatusBadRequest, key+" must be a string", nil)
+			return
 		}
+		text[key] = value
 	}
-
-	// Safely extract fields with type checking
-	team, ok := payload["team"].(string)
-	if !ok {
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  "team must be a string",
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusBadRequest)
-		encodeJSON(w, errorResponse)
+	env, err := validateSingleEnvironment(text["env"])
+	if err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
-	env, ok := payload["env"].(string)
-	if !ok {
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  "env must be a string",
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusBadRequest)
-		encodeJSON(w, errorResponse)
-		return
-	}
-	if normalizedEnv, envErr := validateSingleEnvironment(env); envErr != nil {
-		writeAPIError(w, r, http.StatusBadRequest, envErr.Error(), envErr)
-		return
-	} else {
-		env = normalizedEnv
-		payload["env"] = env
-	}
-	cloud, ok := payload["cloud"].(string)
-	if !ok {
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  "cloud must be a string",
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusBadRequest)
-		encodeJSON(w, errorResponse)
-		return
-	}
-	service, ok := payload["service"].(string)
-	if !ok {
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  "service must be a string",
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusBadRequest)
-		encodeJSON(w, errorResponse)
-		return
-	}
-	projectID := parseProjectIDFromPayload(payload)
+	payload["env"] = env
 	clientName, _ := payload["client_name"].(string)
 	payload["client_name"] = clientName
-
-	log.Printf("Creating PR for: team=%s, env=%s, cloud=%s, service=%s", team, env, cloud, service)
-
-	appID, appErr := GenerateApplicationID()
-	if appErr != nil {
-		log.Printf("GenerateApplicationID: %v", appErr)
-		writeAPIError(w, r, http.StatusInternalServerError, "failed to generate application id", nil)
-		return
-	}
-	filePath, branchName := BuildRequestGitArtifacts(func() *int {
-		if projectID > 0 {
-			id := projectID
-			return &id
-		}
-		return nil
-	}(), team, cloud, env, service, appID)
-
-	// Save to database (use authenticated user ID)
-	var userIDPtr *int
-	if userID > 0 {
-		userIDPtr = &userID
-	}
+	projectID := parseProjectIDFromPayload(payload)
 	if projectID > 0 {
-		if _, err := validateProjectBundleRequestForUser(userID, projectID, team, env, cloud, service, serviceBundleEntries); err != nil {
+		if _, err := validateProjectBundleRequestForUser(userID, projectID, text["team"], env, text["cloud"], text["service"], bundle); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "request failed", err)
 			return
 		}
 	}
+	if problem := requestTeamProblem(userID, text["team"], projectID > 0); problem != "" {
+		writeAPIError(w, r, http.StatusForbidden, problem, nil)
+		return
+	}
+	appID, err := GenerateApplicationID()
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "failed to generate application id", err)
+		return
+	}
 	ensureRequestPayloadApplicationID(payload, appID)
-
-	// Marshal payload with indentation for readability after defaults/validation are applied.
 	content, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		log.Printf("Error marshaling JSON: %v", err)
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  "error processing request",
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusInternalServerError)
-		encodeJSON(w, errorResponse)
+		writeAPIError(w, r, http.StatusInternalServerError, "error processing request", err)
 		return
 	}
-
-	prURL, err := CreateGitHubPR(branchName, filePath, content, appID)
-	if err != nil {
-		log.Printf("Error creating PR: %v", err)
-		w.Header().Set("Content-Type", "application/json")
-		errorResponse := map[string]interface{}{
-			"error":  fmt.Sprintf("failed to create PR: %v", err),
-			"status": "error",
-		}
-		w.WriteHeader(http.StatusInternalServerError)
-		encodeJSON(w, errorResponse)
+	project := intPointerIfPositive(projectID)
+	filePath, branchName := BuildRequestGitArtifacts(project, text["team"], text["cloud"], env, text["service"], appID)
+	request := &PRRequest{
+		ProjectID: project, Team: text["team"], Env: env, Cloud: text["cloud"], Service: text["service"],
+		ClientName: clientName, ApplicationID: appID, Priority: "medium", Branch: branchName, FilePath: filePath,
+		Status: "pending_devops_approval", Config: string(content), CreatedBy: &userID,
+	}
+	applyRequestBundleEntries(request, bundle)
+	if err := saveDirectRequest(request); err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "the request was not saved, so no pull request was opened", err)
 		return
 	}
-
-	prRequest := &PRRequest{
-		ProjectID: func() *int {
-			if projectID > 0 {
-				id := projectID
-				return &id
-			}
-			return nil
-		}(),
-		Team:          team,
-		Env:           env,
-		Cloud:         cloud,
-		Service:       service,
-		ClientName:    clientName,
-		ApplicationID: appID,
-		PRURL:         prURL,
-		Branch:        branchName,
-		FilePath:      filePath,
-		Status:        "pending",
-		Config:        string(content),
-		CreatedBy:     userIDPtr,
-	}
-	applyRequestBundleEntries(prRequest, serviceBundleEntries)
-
-	if err := SavePRRequest(prRequest); err != nil {
-		log.Printf("Warning: failed to save PR request to database: %v", err)
-		// Don't fail the request, just log the warning
-	}
-	AppendUserActivity(userIDPtr, "request_create", "pr_request", strconv.Itoa(prRequest.ID), "direct PR created")
-
+	AppendUserActivity(&userID, "request_create", "pr_request", strconv.Itoa(request.ID), "direct request")
+	result := approveRequest(request, approvalCall{ActorID: userID, Route: "admin direct"})
 	w.Header().Set("Content-Type", "application/json")
-	response := map[string]interface{}{
-		"pr_url": prURL,
-		"status": "created",
-		"branch": branchName,
-		"id":     prRequest.ID,
-	}
-
-	if err := json.NewEncoder(w).Encode(response); err != nil {
-		requestID := requestIDFromContext(r.Context())
-		traceID, spanID := traceAndSpanIDs(r.Context())
-		log.Printf(
-			"[HTTP] error_response_encode_failed request_id=%s trace_id=%s span_id=%s method=%s path=%s err=%v",
-			requestID,
-			traceID,
-			spanID,
-			r.Method,
-			r.URL.Path,
-			err,
-		)
+	if !result.OK {
+		NotifyRequestRaised(request)
+		w.WriteHeader(http.StatusAccepted)
+		encodeJSON(w, map[string]interface{}{
+			"id": request.ID, "status": request.Status, "branch": branchName,
+			"message": "The request is saved and waiting for approval. " + result.Problem,
+		})
 		return
 	}
+	encodeJSON(w, map[string]interface{}{"pr_url": result.PRURL, "status": "created", "branch": branchName, "id": request.ID})
 }
+
+var saveDirectRequest = SavePRRequest
 
 // createRequestHandler creates a request in pending_approval state (no PR yet). Admin must approve to create PR.
 func createRequestHandler(w http.ResponseWriter, r *http.Request) {
@@ -537,25 +427,6 @@ func createRequestHandler(w http.ResponseWriter, r *http.Request) {
 	if err := recordSandboxVerification(payload, "9c7c3a7a", listSandboxObservations()); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
-	}
-
-	// Ensure user can only submit requests for a team they belong to
-	if userID > 0 && DB != nil {
-		userTeams, err := GetTeamsForUserWithDetails(userID)
-		if err == nil && len(userTeams) > 0 {
-			teamStr, _ := payload["team"].(string)
-			allowed := false
-			for _, t := range userTeams {
-				if t.Slug == teamStr || t.Name == teamStr {
-					allowed = true
-					break
-				}
-			}
-			if !allowed {
-				writeAPIError(w, r, http.StatusForbidden, "you can only create requests for a team you belong to", nil)
-				return
-			}
-		}
 	}
 
 	team, _ := payload["team"].(string)
@@ -619,6 +490,10 @@ func createRequestHandler(w http.ResponseWriter, r *http.Request) {
 			clientName = validation.Project.Name
 			payload["client_name"] = clientName
 		}
+	}
+	if problem := requestTeamProblem(userID, team, projectID > 0); problem != "" {
+		writeAPIError(w, r, http.StatusForbidden, problem, nil)
+		return
 	}
 	ensureRequestPayloadApplicationID(payload, appID)
 	content, err := json.MarshalIndent(payload, "", "  ")
@@ -1178,6 +1053,7 @@ func main() {
 		startIAMExpiryWorker()
 		startPreviewExpiryWorker()
 		startIncidentEscalationWorker()
+		startApprovalRecovery()
 	}
 	InitRuntimeResilience()
 
@@ -1206,7 +1082,7 @@ func main() {
 		log.Printf("%s is not set, so messages that need it are refused", name)
 	}
 	log.Println("Endpoints:")
-	log.Println("  POST /create-pr      - Create infrastructure PR directly (verified contributor/admin only)")
+	log.Println("  POST /create-pr      - Save a request and approve it in one step (admin only)")
 	log.Println("  POST /api/request    - Submit request for approval (pending_approval; admin approves to create PR)")
 	log.Println("  GET  /api/history     - Get PR request history")
 	log.Println("  GET  /api/history/:id - Get single PR request details")

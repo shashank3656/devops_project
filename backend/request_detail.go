@@ -283,8 +283,8 @@ func handleRequestSubmit(w http.ResponseWriter, r *http.Request, id int, req *PR
 		return
 	}
 	initialStatus := determineApprovalStatusForRequest(req.ProjectID, userID, req.Team, req.Env)
-	if err := UpdatePRRequestStatus(id, initialStatus); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+	if err := moveRequest(requestMove{ID: id, From: []string{"draft"}, To: initialStatus}); err != nil {
+		writeRequestMoveError(w, r, err)
 		return
 	}
 	applyProjectDefaultLifetimeIfEligible(id, req.ProjectID, req.Env)
@@ -369,8 +369,9 @@ func handleRequestApproveByManager(w http.ResponseWriter, r *http.Request, id in
 		return
 	}
 	nextStatus := determinePostManagerApprovalStatus(req.ProjectID, req.Env)
-	if err := UpdatePRRequestStatus(id, nextStatus); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+	if err := moveRequest(requestMove{ID: id, From: []string{"pending_user_manager_approval"}, To: nextStatus,
+		ActorID: &userID, Action: "request_approve", Details: "manager step approved"}); err != nil {
+		writeRequestMoveError(w, r, err)
 		return
 	}
 	AppendUserActivity(req.CreatedBy, "request_approved_by_manager", "pr_request", strconv.Itoa(id), strings.ReplaceAll(nextStatus, "_", " "))
@@ -475,8 +476,8 @@ func handleRequestCancel(w http.ResponseWriter, r *http.Request, id int, req *PR
 		writeAPIError(w, r, http.StatusBadRequest, "only draft or pending requests can be cancelled", nil)
 		return
 	}
-	if err := UpdatePRRequestReject(id, "Cancelled by creator"); err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
+	if err := moveRequest(requestMove{ID: id, From: append([]string{"draft"}, waitingStatuses...), To: "rejected", Reason: "Cancelled by creator"}); err != nil {
+		writeRequestMoveError(w, r, err)
 		return
 	}
 	AppendUserActivity(req.CreatedBy, "request_cancel", "pr_request", strconv.Itoa(id), "cancelled by creator")

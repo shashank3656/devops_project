@@ -99,7 +99,7 @@ func devopsFreezesHandler(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":        "ok",
 			"freezes":       listDeploymentFreezesFiltered(projectID, env),
-			"active_reason": activeFreezeReason(),
+			"active_reason": storedActiveFreezeReason(),
 		})
 	case http.MethodPost:
 		userID, ok := requireDevopsManager(w, r)

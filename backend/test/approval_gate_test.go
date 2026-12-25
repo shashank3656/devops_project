@@ -121,7 +121,8 @@ func TestDeclinedPromotionCreatesNoExecution(t *testing.T) {
 	}
 	changed := exactApproval()
 	changed.PlanHash = "plan-2"
-	if _, err := releasePromotion(approvalOperator(), saved.ID, changed, "allow", "fresh", "verified"); err != errPromotionDeclined || mem.executions != 0 {
+	savedEvidence("allow", "fresh", "verified")
+	if _, err := releasePromotion(approvalOperator(), saved.ID, changed); err != errPromotionDeclined || mem.executions != 0 {
 		t.Fatalf("declined err %v executions %d", err, mem.executions)
 	}
 	fresh := exactApproval()
@@ -129,10 +130,12 @@ func TestDeclinedPromotionCreatesNoExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := releasePromotion(approvalOperator(), released.ID, fresh, "unknown", "stale", "unverified"); err != errPromotionDeclined || mem.executions != 0 || mem.items[len(mem.items)-1].State != "approved" {
+	savedEvidence("unknown", "stale", "unverified")
+	if _, err := releasePromotion(approvalOperator(), released.ID, fresh); err != errPromotionDeclined || mem.executions != 0 || mem.items[len(mem.items)-1].State != "approved" {
 		t.Fatalf("blocked err %v executions %d state %s", err, mem.executions, mem.items[len(mem.items)-1].State)
 	}
-	execution, err := releasePromotion(approvalOperator(), released.ID, fresh, "allow", "fresh", "verified")
+	savedEvidence("allow", "fresh", "verified")
+	execution, err := releasePromotion(approvalOperator(), released.ID, fresh)
 	if err != nil || execution.ID != 1 || mem.executions != 1 || execution.ApprovalID != released.ID {
 		t.Fatalf("release %+v err %v executions %d", execution, err, mem.executions)
 	}
@@ -199,17 +202,20 @@ func TestAuditedExceptionExpiresAndStaysExplicit(t *testing.T) {
 		t.Fatalf("expired %+v", expired)
 	}
 	now = now.Add(2 * time.Hour)
-	if _, err := releasePromotion(approvalOperator(), saved.ID, exactApproval(), "unknown", "fresh", "verified"); err != errPromotionDeclined || mem.executions != 0 {
+	savedEvidence("unknown", "fresh", "verified")
+	if _, err := releasePromotion(approvalOperator(), saved.ID, exactApproval()); err != errPromotionDeclined || mem.executions != 0 {
 		t.Fatalf("late release err %v executions %d", err, mem.executions)
 	}
 	now = now.Add(-2 * time.Hour)
-	execution, err := releasePromotion(approvalOperator(), saved.ID, exactApproval(), "unknown", "fresh", "verified")
+	savedEvidence("unknown", "fresh", "verified")
+	execution, err := releasePromotion(approvalOperator(), saved.ID, exactApproval())
 	if err != nil || execution.ID != 1 || mem.executions != 1 {
 		t.Fatalf("excepted release %+v err %v executions %d", execution, err, mem.executions)
 	}
 	changed := exactApproval()
 	changed.PlanHash = "plan-2"
-	if _, err := releasePromotion(approvalOperator(), saved.ID, changed, "unknown", "fresh", "verified"); err != errPromotionDeclined || mem.executions != 1 {
+	savedEvidence("unknown", "fresh", "verified")
+	if _, err := releasePromotion(approvalOperator(), saved.ID, changed); err != errPromotionDeclined || mem.executions != 1 {
 		t.Fatalf("changed plan err %v executions %d", err, mem.executions)
 	}
 }
@@ -221,4 +227,29 @@ func exceptionGate(decision promotionDecision, reason string) bool {
 		}
 	}
 	return false
+}
+
+func savedEvidence(policy, telemetry, database string) {
+	loadReleaseEvidence = func(approvalSubject) (releaseEvidence, error) {
+		return releaseEvidence{Policy: policy, Telemetry: telemetry, Database: database}, nil
+	}
+}
+
+func TestReleaseIgnoresWhatTheCallerSays(t *testing.T) {
+	useFakeDB(t)
+	before := loadReleaseEvidence
+	t.Cleanup(func() { loadReleaseEvidence = before })
+	for _, item := range []releaseEvidence{{}, {Policy: "allow"}, {Policy: "allow", Telemetry: "fresh"}} {
+		savedEvidence(item.Policy, item.Telemetry, item.Database)
+		mem := &approvalMem{}
+		restore := mem.install()
+		saved, err := recordApprovalSubject(approvalOperator(), exactApproval())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := releasePromotion(approvalOperator(), saved.ID, exactApproval()); err != errPromotionDeclined || mem.executions != 0 {
+			t.Fatalf("%+v was released: err %v executions %d", item, err, mem.executions)
+		}
+		restore()
+	}
 }

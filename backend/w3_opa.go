@@ -95,7 +95,9 @@ func applyChangePolicies(id int, payload parsedChangeWebhook) {
 	impact := payload.Impact
 	summary := payload.Summary
 	cabApproved := false
+	var projectID *int
 	if existing, err := getChangeRequestByID(id); err == nil && existing != nil {
+		projectID = existing.ProjectID
 		environment = firstNonEmpty(environment, existing.Environment)
 		changeType = firstNonEmpty(changeType, existing.ChangeType)
 		service = firstNonEmpty(service, existing.Service)
@@ -114,8 +116,8 @@ func applyChangePolicies(id int, payload parsedChangeWebhook) {
 		"public":        strings.Contains(strings.ToLower(impact+summary), "public"),
 		"freeze_reason": "",
 	}
-	if isHighControlEnvironment(environment) && !emergencyBypassesFreeze(service, environment) {
-		input["freeze_reason"] = activeFreezeReason()
+	if isHighControlEnvironment(environment) {
+		input["freeze_reason"] = releaseHeldReason(projectID, environment, service)
 	}
 	denied := evaluatePolicyRules("change", input)
 	status := "pass"

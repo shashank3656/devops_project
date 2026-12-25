@@ -58,14 +58,23 @@ func shouldOpenProblem(fingerprint string, incidents []requestIncident, now time
 	return count >= 3
 }
 
-func emergencyBypassesFreeze(service, environment string) bool {
-	items, err := listChangeRequests(0, environment, "", "")
+// emergencyBypassesFreeze lets a release through for an open emergency change, or a serious open
+// incident, on the same project, service and environment.
+func emergencyBypassesFreeze(projectID *int, service, environment string) bool {
+	id := 0
+	if projectID != nil {
+		id = *projectID
+	}
+	items, err := listChangeRequests(id, "", "", "")
 	if err != nil {
-		return emergencyIncidentBypassesFreeze(service, environment)
+		return emergencyIncidentBypassesFreeze(projectID, service, environment)
 	}
 	now := time.Now()
 	for _, item := range items {
 		if normalizeChangeType(item.ChangeType) != "emergency" {
+			continue
+		}
+		if environment != "" && !sameEnvironment(item.Environment, environment) {
 			continue
 		}
 		if service != "" && item.Service != "" && !strings.EqualFold(item.Service, service) {
@@ -79,7 +88,7 @@ func emergencyBypassesFreeze(service, environment string) bool {
 			return true
 		}
 	}
-	return emergencyIncidentBypassesFreeze(service, environment)
+	return emergencyIncidentBypassesFreeze(projectID, service, environment)
 }
 
 func resolveLinkedIncidentID(id int, number string) int {

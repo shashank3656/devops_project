@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -92,7 +93,9 @@ func ciWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	if shouldMarkRequestCompletedFromCIStatus(normalizedStatus) && req.Status != "completed" {
 		if !requestHasVerificationEvidence(req) {
 			recordRequestActivityOnce(req.CreatedBy, req.ID, "request_verification_missing", "completion withheld")
-		} else if err := UpdatePRRequestStatus(req.ID, "completed"); err != nil {
+		} else if err := moveRequest(requestMove{ID: req.ID, From: []string{"in_progress", "pending"}, To: "completed"}); errors.Is(err, errRequestMoved) {
+			recordRequestActivityOnce(req.CreatedBy, req.ID, "request_completion_skipped", "status="+req.Status)
+		} else if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to mark request completed", err)
 			return
 		} else {

@@ -674,7 +674,7 @@ func buildDeploymentGatePolicyEngine(
 				Detail: "No active incidents are blocking this environment.",
 			})
 		}
-		if reason := sloBudgetFreezeReason(environment); reason != "" && !emergencyBypassesFreeze("", environment) {
+		if reason := sloBudgetFreezeReason(environment); reason != "" && !emergencyBypassesFreeze(nil, "", environment) {
 			checks = append(checks, deploymentGateCheck{
 				Key:    "slo_budget",
 				Label:  "Error budget",

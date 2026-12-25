@@ -133,7 +133,9 @@ func devopsPRImpactHandler(w http.ResponseWriter, r *http.Request) {
 	if requestID > 0 {
 		req, _ = GetPRRequestByID(requestID)
 	} else if number > 0 {
-		req = findRequestByPRNumber(number)
+		owner := firstNonEmpty(strings.TrimSpace(r.URL.Query().Get("owner")), GitHubOwner)
+		repo := firstNonEmpty(strings.TrimSpace(r.URL.Query().Get("repo")), GitHubRepo)
+		req = findRequestForPullRequest(owner, repo, number)
 	}
 	if req == nil || !callerCanOpenRequest(userID, req) {
 		writeAPIError(w, r, http.StatusNotFound, "PR impact not found", nil)
@@ -218,7 +220,7 @@ func buildPRImpactFromRequest(req *PRRequest) prImpactBrief {
 		CommitCount:     1,
 		FileCount:       len(files),
 		Environment:     req.Env,
-		NextEnvironment: nextEnvironment(req.Env),
+		NextEnvironment: nextReleaseEnvironment(req.ProjectID, req.Env),
 		BlastRadius:     blastRadiusFromRequest(req, files),
 		Files:           files,
 		Factors:         []prImpactFactor{},
@@ -392,9 +394,9 @@ func scorePRImpact(brief *prImpactBrief, req *PRRequest) {
 		score += 16
 		factors = append(factors, prImpactFactor{"open-incident", "Open incident on this change", "high", 16, "An incident is still open for the linked request or project."})
 	}
-	if envEqualsProd(env) && activeFreezeReason() != "" {
+	if freeze := impactFreezeReason(req, env); freeze != "" {
 		score += 20
-		factors = append(factors, prImpactFactor{"freeze", "Production freeze is active", "high", 20, activeFreezeReason()})
+		factors = append(factors, prImpactFactor{"freeze", "Production freeze is active", "high", 20, freeze})
 	}
 	for _, factor := range attachPlanDelta(brief, req) {
 		score += factor.Weight
@@ -535,12 +537,29 @@ func openIncidentCountForRequest(req *PRRequest) int {
 	return count
 }
 
-func findRequestByPRNumber(number int) *PRRequest {
-	if DB == nil || number <= 0 {
+func impactFreezeReason(req *PRRequest, env string) string {
+	if !envEqualsProd(env) {
+		return ""
+	}
+	var projectID *int
+	if req != nil {
+		projectID = req.ProjectID
+	}
+	return activeFreezeReason(projectID, env)
+}
+
+// findRequestForPullRequest matches the repository and the exact number, both saved with the request.
+func findRequestForPullRequest(owner, repo string, number int) *PRRequest {
+	owner, repo = strings.ToLower(strings.TrimSpace(owner)), strings.ToLower(strings.TrimSpace(repo))
+	if DB == nil || number <= 0 || owner == "" || repo == "" {
 		return nil
 	}
 	var id int
-	err := DB.QueryRow(`SELECT id FROM pr_requests WHERE pr_url LIKE $1 ORDER BY updated_at DESC LIMIT 1`, "%/pull/"+strconv.Itoa(number)+"%").Scan(&id)
+	err := DB.QueryRow(`
+		SELECT id FROM pr_requests
+		WHERE pr_number = $3 AND pr_repo_owner = $1 AND pr_repo_name = $2
+		ORDER BY updated_at DESC LIMIT 1
+	`, owner, repo, number).Scan(&id)
 	if err != nil || id <= 0 {
 		return nil
 	}

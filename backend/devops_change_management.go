@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1133,7 +1134,7 @@ func buildRollbackCandidate(req PRRequest, incidentCount, runbookCount, rollback
 	}
 }
 
-func buildRollbackConsolePayload(projectID, requestID int) (*rollbackConsolePayload, error) {
+func buildRollbackConsolePayload(viewerID, projectID, requestID int) (*rollbackConsolePayload, error) {
 	projects, err := listProjectCatalogs()
 	if err != nil {
 		return nil, err
@@ -1154,7 +1155,13 @@ func buildRollbackConsolePayload(projectID, requestID int) (*rollbackConsolePayl
 			runbookCountByProject[project.ID] = len(runbooks)
 		}
 	}
+	canSee, err := projectFilterFor(viewerID)
+	if err != nil {
+		return nil, err
+	}
+	projects = slices.DeleteFunc(projects, func(item ProjectCatalog) bool { return !canSee(&item.ID) })
 	operations, _ := listRollbackOperationRecords(projectID, 0, 30)
+	operations = slices.DeleteFunc(operations, func(item rollbackOperationRecord) bool { return !canSee(item.ProjectID) })
 	rollbackCountByRequest := make(map[int]int)
 	for _, operation := range operations {
 		rollbackCountByRequest[operation.SourceRequestID]++
@@ -1166,7 +1173,7 @@ func buildRollbackConsolePayload(projectID, requestID int) (*rollbackConsolePayl
 		Items:            make([]rollbackCandidate, 0),
 	}
 	for _, req := range requests {
-		if requestID > 0 && req.ID != requestID {
+		if (requestID > 0 && req.ID != requestID) || !canSee(req.ProjectID) {
 			continue
 		}
 		candidate := buildRollbackCandidate(req, incidentCountByRequest[req.ID], runbookCountByProject[valueOrZero(req.ProjectID)], rollbackCountByRequest[req.ID])
@@ -1462,7 +1469,7 @@ func devopsRollbackConsoleHandler(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		projectID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("project_id")))
 		requestID, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("request_id")))
-		payload, err := buildRollbackConsolePayload(projectID, requestID)
+		payload, err := buildRollbackConsolePayload(managerID, projectID, requestID)
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "failed to build rollback console", err)
 			return
@@ -1482,6 +1489,11 @@ func devopsRollbackConsoleHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid payload", err)
+			return
+		}
+		source, readErr := GetPRRequestByID(body.SourceRequestID)
+		if readErr != nil || source == nil || !callerCanOpenRequest(managerID, source) {
+			writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
 			return
 		}
 		operation, rollbackRequest, err := createRollbackConsoleRequest(managerID, body.SourceRequestID, body.HistoryID, body.Reason, body.Notes)

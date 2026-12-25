@@ -189,7 +189,7 @@ func processGitHubPullRequestWebhook(payload map[string]interface{}) {
 		baseRef, _ = base["ref"].(string)
 	}
 
-	req := findRequestByPRNumber(number)
+	req := findRequestForPullRequest(owner, repo, number)
 	if req == nil && htmlURL != "" {
 		req = findRequestByPRURL(htmlURL)
 	}
@@ -559,7 +559,7 @@ func devopsDeployIntelligenceHandler(w http.ResponseWriter, r *http.Request) {
 	refreshNumber, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("refresh_pr")))
 	var refreshPost *deployIntelGitHubPost
 	if refreshNumber > 0 && section != "open" && repoIsOnboarded(owner, repo) {
-		req := findRequestByPRNumber(refreshNumber)
+		req := findRequestForPullRequest(owner, repo, refreshNumber)
 		brief := analyzeGitHubPullRequest(owner, repo, refreshNumber, req, "merged")
 		brief.MergeState = "merged"
 		var reqID *int

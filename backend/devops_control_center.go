@@ -1320,13 +1320,16 @@ func listPromotionCenterItems() ([]promotionCenterItem, error) {
 			value := int(projectID.Int64)
 			item.ProjectID = &value
 		}
-		item.NextEnvironment = nextEnv(item.Environment)
 		if promotedID.Valid {
 			value := int(promotedID.Int64)
 			item.LatestPromotedID = &value
 		}
 		out = append(out, item)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	setNextEnvironments(out)
 	return out, nil
 }
 
@@ -1428,7 +1431,7 @@ func evaluatePromotionGateForRequest(req *PRRequest) (*promotionGateDecision, er
 	}
 	if !requestHasVerificationEvidence(req) {
 		decision := buildPromotionGateDecision(
-			nextEnv(req.Env),
+			nextReleaseEnvironment(req.ProjectID, req.Env),
 			nil,
 			nil,
 			"Resource verification is required before promotion. A pull request or approval is not enough.",
@@ -1438,7 +1441,7 @@ func evaluatePromotionGateForRequest(req *PRRequest) (*promotionGateDecision, er
 		return decision, nil
 	}
 
-	targetEnvironment := nextEnv(req.Env)
+	targetEnvironment := nextReleaseEnvironment(req.ProjectID, req.Env)
 	if strings.TrimSpace(targetEnvironment) == "" {
 		return buildPromotionGateDecision(
 			req.Env,
@@ -1508,7 +1511,10 @@ func approvePromotionGateAsDevops(requestID int, userID int, note string, expire
 	if req.Status != "completed" && req.Status != "in_progress" {
 		return nil, nil, fmt.Errorf("only completed or in-progress requests can be reviewed for promotion")
 	}
-	nextEnvironment := nextEnv(req.Env)
+	nextEnvironment, err := releaseStep(req.ProjectID, req.Env)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the project's environments could not be read. Try again in a minute")
+	}
 	if nextEnvironment == "" {
 		return nil, nil, fmt.Errorf("request is already at the highest environment")
 	}
@@ -1563,7 +1569,10 @@ func revokePromotionGateAsDevops(requestID int, userID int, note string) (*deplo
 	if req == nil {
 		return nil, nil, fmt.Errorf("request not found")
 	}
-	nextEnvironment := nextEnv(req.Env)
+	nextEnvironment, err := releaseStep(req.ProjectID, req.Env)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the project's environments could not be read. Try again in a minute")
+	}
 	if nextEnvironment == "" {
 		return nil, nil, fmt.Errorf("request is already at the highest environment")
 	}
@@ -1597,14 +1606,17 @@ func promoteRequestAsDevops(requestID int, userID int) (*PRRequest, *promotionGa
 	if !requestHasVerificationEvidence(req) {
 		return nil, nil, nil, fmt.Errorf("resource verification is required before promotion. A pull request or approval is not enough")
 	}
-	nextEnvironment := nextEnv(req.Env)
+	nextEnvironment, err := releaseStep(req.ProjectID, req.Env)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("the project's environments could not be read. Try again in a minute")
+	}
 	if nextEnvironment == "" {
 		return nil, nil, nil, fmt.Errorf("request is already at the highest environment")
 	}
-	if strings.EqualFold(nextEnvironment, "prod") {
-		if reason := activeFreezeReason(); reason != "" && !emergencyBypassesFreeze(req.Service, nextEnvironment) {
-			return nil, nil, nil, fmt.Errorf("production freeze is active: %s", reason)
-		}
+	if held := releaseHeldReason(req.ProjectID, nextEnvironment, req.Service); held != "" {
+		return nil, nil, nil, fmt.Errorf("releases to %s are held: %s", nextEnvironment, held)
+	}
+	if isProductionEnvironment(nextEnvironment) {
 		brief := loadOrBuildPRImpact(req)
 		if strings.EqualFold(brief.RiskLevel, "high") && !brief.Acknowledged {
 			return nil, nil, nil, fmt.Errorf("high-risk PR impact brief must be acknowledged before promoting to prod")
@@ -1996,6 +2008,11 @@ func devopsIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		if body.RequestID <= 0 {
 			item, err = createStandaloneIncident(body.TeamID, severity, normalizedStatus, body.EscalationLevel, body.OwnerUserID, body.Summary, body.Notes, &managerID, body.ProjectID, body.Service, body.Environment)
 		} else {
+			linked, readErr := GetPRRequestByID(body.RequestID)
+			if readErr != nil || linked == nil || !callerCanOpenRequest(managerID, linked) {
+				writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
+				return
+			}
 			item, err = createOrUpdateRequestIncident(body.RequestID, body.TeamID, severity, normalizedStatus, body.EscalationLevel, body.OwnerUserID, body.Summary, body.Notes, &managerID)
 		}
 		if err != nil {

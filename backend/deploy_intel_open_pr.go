@@ -1069,7 +1069,7 @@ func devopsDeployIntelSuggestTicketHandler(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-	if existing := findRequestByPRNumber(body.PRNumber); existing != nil {
+	if existing := findRequestForPullRequest(owner, name, body.PRNumber); existing != nil {
 		w.Header().Set("Content-Type", "application/json")
 		encodeJSON(w, map[string]interface{}{
 			"status":     "ok",

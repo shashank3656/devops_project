@@ -113,7 +113,7 @@ func buildTicketResourceContext(userID, requestID int) (*devopsResourceContext, 
 	delivery := buildRequestDeliveryVisibility(req)
 	out.Delivery = &delivery
 
-	targetEnv := nextEnv(req.Env)
+	targetEnv := nextReleaseEnvironment(req.ProjectID, req.Env)
 	out.TargetEnvironment = targetEnv
 	freeze, incidents, hints := readOnlyPromoteSignals(req)
 	out.Freeze = freeze
@@ -177,7 +177,7 @@ func buildChangeResourceContext(userID, changeID int) (*devopsResourceContext, e
 	delivery := buildChangeDeliveryVisibility(item)
 	out.Delivery = &delivery
 
-	targetEnv := nextEnv(item.Environment)
+	targetEnv := nextReleaseEnvironment(item.ProjectID, item.Environment)
 	out.TargetEnvironment = targetEnv
 	signalsApplied := false
 	if item.RequestID != nil && *item.RequestID > 0 {
@@ -289,11 +289,8 @@ func targetEnvironmentSignals(projectID int, targetEnv, service string) (guarded
 	}
 	pid := projectID
 	active, reason, ends := activeDeploymentFreeze(&pid, targetEnv)
-	if !active && strings.EqualFold(targetEnv, "prod") {
-		if globalReason := activeFreezeReason(); globalReason != "" && !emergencyBypassesFreeze(service, targetEnv) {
-			active = true
-			reason = globalReason
-		}
+	if active && reason != freezeUnreadable && emergencyBypassesFreeze(&pid, service, targetEnv) {
+		active, reason, ends = false, "", ""
 	}
 	freeze = guardedFreezeBrief{Active: active, Reason: reason, EndsAt: ends}
 	incidents = listGuardedOpenIncidents(projectID, targetEnv, guardedActionMaxIncidents)
@@ -307,7 +304,7 @@ func readOnlyPromoteSignals(req *PRRequest) (guardedFreezeBrief, []guardedIncide
 	if req == nil {
 		return freeze, incidents, nil
 	}
-	next := nextEnv(req.Env)
+	next := nextReleaseEnvironment(req.ProjectID, req.Env)
 	if next == "" {
 		hints.Warnings = append(hints.Warnings, "This request is already at the highest environment.")
 		return freeze, incidents, hints

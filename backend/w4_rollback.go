@@ -57,7 +57,7 @@ func planChangeSHARollback(incidentID, changeID int) (*changeRollbackPlan, error
 		return plan, nil
 	}
 	if isHighControlEnvironment(change.Environment) {
-		if reason := activeFreezeReason(); reason != "" && !emergencyBypassesFreeze(change.Service, change.Environment) {
+		if reason := releaseHeldReason(change.ProjectID, change.Environment, change.Service); reason != "" {
 			plan.FreezeReason = reason
 			plan.BlockReason = "production freeze is active: " + reason
 			return plan, nil

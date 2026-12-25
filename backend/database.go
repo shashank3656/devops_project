@@ -839,15 +839,19 @@ func createTables() error {
 // SavePRRequest saves a PR request to the database (pr_url may be "" for pending_approval or draft)
 func SavePRRequest(req *PRRequest) error {
 	query := `
-		INSERT INTO pr_requests (project_id, team, env, cloud, service, client_name, application_id, priority, due_date, pr_url, branch, file_path, status, config, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		INSERT INTO pr_requests (project_id, team, env, cloud, service, client_name, application_id, priority, due_date, pr_url, branch, file_path, status, config, created_by, pr_repo_owner, pr_repo_name, pr_number)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		RETURNING id, created_at, updated_at
 	`
+	var owner, repo, number any
+	if o, r, n, ok := parseGitHubPRURL(req.PRURL); ok {
+		owner, repo, number = strings.ToLower(o), strings.ToLower(r), n
+	}
 	err := queryRowContext(
 		query,
 		req.ProjectID, req.Team, req.Env, req.Cloud, req.Service, req.ClientName,
 		req.ApplicationID, req.Priority, req.DueDate, req.PRURL, req.Branch, req.FilePath, req.Status,
-		req.Config, req.CreatedBy,
+		req.Config, req.CreatedBy, owner, repo, number,
 	).Scan(&req.ID, &req.CreatedAt, &req.UpdatedAt)
 
 	if err != nil {
@@ -1037,45 +1041,6 @@ func hydrateRequestBundleMetadataBatch(requests []PRRequest) []PRRequest {
 		hydrateRequestBundleMetadata(&requests[index])
 	}
 	return requests
-}
-
-// UpdatePRRequestStatus sets status and updated_at for a request
-func UpdatePRRequestStatus(id int, status string) error {
-	_, err := execContext(
-		"UPDATE pr_requests SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-		status, id,
-	)
-	if err == nil {
-		invalidateCacheNamespaces(cacheNamespaceAdmin, cacheNamespaceTeam, cacheNamespaceOnboard)
-		refreshRequestSummaryViewAsync()
-	}
-	return err
-}
-
-// UpdatePRRequestReject sets status to rejected and optional reject_reason
-func UpdatePRRequestReject(id int, reason string) error {
-	_, err := execContext(
-		"UPDATE pr_requests SET status = 'rejected', reject_reason = COALESCE(NULLIF(TRIM($1),''), reject_reason), updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-		reason, id,
-	)
-	if err == nil {
-		invalidateCacheNamespaces(cacheNamespaceAdmin, cacheNamespaceTeam, cacheNamespaceOnboard)
-		refreshRequestSummaryViewAsync()
-	}
-	return err
-}
-
-// UpdatePRRequestWithPR sets pr_url and status to in_progress after PR is created
-func UpdatePRRequestWithPR(id int, prURL string) error {
-	_, err := execContext(
-		"UPDATE pr_requests SET pr_url = $1, status = 'in_progress', updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-		prURL, id,
-	)
-	if err == nil {
-		invalidateCacheNamespaces(cacheNamespaceAdmin, cacheNamespaceTeam, cacheNamespaceOnboard)
-		refreshRequestSummaryViewAsync()
-	}
-	return err
 }
 
 // UpdatePRRequestAssignedTo sets assigned_to for a request (used after PR creation)
