@@ -283,7 +283,7 @@ func TestReleaseRulesAgainstPostgres(t *testing.T) {
 	}
 	shop, bank := projects["shop"], projects["bank"]
 	add := func(project int, env, link string) *PRRequest {
-		req := &PRRequest{ProjectID: &project, Team: "core", Env: env, Cloud: "aws", Service: "api", ApplicationID: fmt.Sprintf("app-%d", time.Now().UnixNano()), Priority: "medium",
+		req := &PRRequest{ProjectID: &project, Team: "core", Env: env, Cloud: "aws", Service: "api", ApplicationID: fmt.Sprintf("a%d", time.Now().UnixMicro()%1e9), Priority: "medium",
 			PRURL: link, Branch: "b", FilePath: "f", Status: "pending_devops_approval", Config: "{}", CreatedBy: &maker}
 		if err := SavePRRequest(req); err != nil {
 			t.Fatal(err)
