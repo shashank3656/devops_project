@@ -1588,6 +1588,7 @@ func MigrateDatabase() error {
 	migrateServiceGovernanceSchema()
 	migrateIncidentTimelineSchema()
 	migrateAlertSuggestions()
+	migrateGitHubWebhookDeliveries()
 	migrateSimilarIncidentSchema()
 	migrateAssistantSchema()
 	migrateIncidentRuledOutSchema()

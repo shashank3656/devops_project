@@ -1202,6 +1202,9 @@ func main() {
 	} else {
 		log.Println("Slack notifications: disabled (set SLACK_WEBHOOK_URL to enable)")
 	}
+	if githubWebhookSecret() == "" {
+		log.Println("GitHub webhook: every event is refused until GITHUB_WEBHOOK_SECRET is set")
+	}
 	log.Println("Endpoints:")
 	log.Println("  POST /create-pr      - Create infrastructure PR directly (verified contributor/admin only)")
 	log.Println("  POST /api/request    - Submit request for approval (pending_approval; admin approves to create PR)")

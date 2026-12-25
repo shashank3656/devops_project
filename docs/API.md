@@ -603,7 +603,11 @@ Infra pipeline events: Terraform plan, Infracost, apply success/fail. Attached t
 
 ### `POST /api/webhooks/github`
 
-GitHub webhook secret. PR opened/synced/closed → Deploy intel change brief + `OpsTrellis/deploy-intel` check run.
+Secret: `GITHUB_WEBHOOK_SECRET`. GitHub signs each event with it (`X-Hub-Signature-256`). With no secret set, or a wrong signature, the answer is **401** and nothing is saved.
+
+Set it up in GitHub under **Settings → Webhooks**: content type `application/json`, the same secret, and the **Pull requests** and **Pushes** events. Set the secret in the API's settings first. The same event sent twice is handled once. Bodies over 5 MB get 413.
+
+PR opened/synced/closed → Deploy intel change brief + `OpsTrellis/deploy-intel` check run.
 
 ### `POST /api/webhooks/slack` / `POST /api/webhooks/teams`
 

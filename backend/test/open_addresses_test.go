@@ -61,12 +61,10 @@ var openAddresses = map[string]string{
 	"POST /api/webhooks/inbox/1":                "needs the connection's signature",
 	"POST /api/webhooks/monitoring-samples":     "needs a signature once the source is known",
 
-	"POST /api/webhooks/github":          "open until SHA-99",
-	"POST /api/security/webhooks/github": "open until SHA-99",
-	"POST /api/webhooks/slack":           "open without a secret until SHA-100",
-	"POST /api/webhooks/teams":           "open without a secret until SHA-100",
-	"POST /api/webhooks/ci":              "open without a secret until SHA-101",
-	"POST /api/webhooks/jira":            "open without a secret until SHA-101",
+	"POST /api/webhooks/slack": "open without a secret until SHA-100",
+	"POST /api/webhooks/teams": "open without a secret until SHA-100",
+	"POST /api/webhooks/ci":    "open without a secret until SHA-101",
+	"POST /api/webhooks/jira":  "open without a secret until SHA-101",
 }
 
 // Addresses that tell a stranger "not found" in place of "sign in". Each one checks the caller first.
@@ -90,6 +88,7 @@ var sampleAddresses = map[string]string{
 func TestEveryAddressAsksWhoIsCalling(t *testing.T) {
 	t.Setenv("CI_WEBHOOK_SECRET", "")
 	t.Setenv("CHATOPS_SECRET", "")
+	t.Setenv("GITHUB_WEBHOOK_SECRET", "")
 	source, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatal(err)

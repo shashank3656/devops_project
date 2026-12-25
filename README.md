@@ -210,7 +210,7 @@ Auth: User / Admin / DevOps send `Authorization: Bearer …`. Admin may send `X-
 | POST | `/api/webhooks/alerts` | `ALERT_WEBHOOK_SECRET` |
 | POST | `/api/webhooks/watch-metrics` | alert / CI secret |
 | POST | `/api/webhooks/ci` | `CI_WEBHOOK_SECRET` |
-| POST | `/api/webhooks/github` | GitHub webhook secret |
+| POST | `/api/webhooks/github` | `X-Hub-Signature-256` made with `GITHUB_WEBHOOK_SECRET` |
 | POST | `/api/webhooks/slack` | Slack signing |
 | POST | `/api/webhooks/teams` | Teams signing |
 

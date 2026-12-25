@@ -6,7 +6,8 @@ import (
 	"net/http"
 )
 
-// githubWebhookHandler POST /api/webhooks/github - receives GitHub webhook events
+// githubWebhookHandler POST /api/webhooks/github - receives GitHub webhook events.
+// Auth: X-Hub-Signature-256 made with GITHUB_WEBHOOK_SECRET.
 func githubWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
 	if r.Method == "OPTIONS" {
@@ -17,14 +18,35 @@ func githubWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
+	body, ok := readGitHubWebhook(w, r)
+	if !ok {
+		return
+	}
 	// GitHub sends X-GitHub-Event header
 	eventType := r.Header.Get("X-GitHub-Event")
 	if eventType == "" {
 		eventType = "ping"
 	}
 	var payload map[string]interface{}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid json payload", err)
+	if err := json.Unmarshal(body, &payload); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid json payload. Set the webhook content type to application/json", err)
+		return
+	}
+	if eventType == "ping" {
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "event": eventType})
+		return
+	}
+	if DB == nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "database not available", nil)
+		return
+	}
+	key, fresh, err := claimGitHubDelivery(body, r.Header.Get("X-GitHub-Delivery"))
+	if err != nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "event was not saved. Send it again", err)
+		return
+	}
+	if !fresh {
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "event": eventType, "duplicate": true})
 		return
 	}
 	// Log the event
@@ -36,10 +58,11 @@ func githubWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	if eventType == "pull_request" {
 		handleGitHubPullRequestEvent(payload)
 	}
-	go handleVulnGitHubEvent(eventType, payload)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	encodeJSON(w, map[string]interface{}{"status": "ok", "event": eventType})
+	go func() {
+		handleVulnGitHubEvent(eventType, payload)
+		finishGitHubDelivery(key)
+	}()
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "event": eventType})
 	log.Printf("GitHub webhook: %s", eventType)
 }
 
