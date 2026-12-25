@@ -1320,8 +1320,9 @@ func listPromotionCenterItems() ([]promotionCenterItem, error) {
 }
 
 func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error {
+	projectCache := make(map[int]*ProjectCatalog)
 	projectGateCache := make(map[int]*projectReleaseDashboard)
-	projectExistsCache := make(map[int]bool)
+	mergeChecks := make([]func(), 0, len(items))
 
 	for index := range items {
 		targetEnvironment := items[index].NextEnvironment
@@ -1348,27 +1349,17 @@ func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error 
 		}
 
 		projectID := *items[index].ProjectID
-		dashboard, cached := projectGateCache[projectID]
-		projectExists, hasExistsValue := projectExistsCache[projectID]
+		project, cached := projectCache[projectID]
 		if !cached {
-			project, err := getProjectCatalogByID(projectID)
+			loaded, err := getProjectCatalogByID(projectID)
 			if err != nil {
 				return err
 			}
-			projectExists = project != nil
-			projectExistsCache[projectID] = projectExists
-			if projectExists {
-				builtDashboard, err := buildProjectReleaseDashboard(*project)
-				if err != nil {
-					return err
-				}
-				dashboard = builtDashboard
-			}
-			projectGateCache[projectID] = dashboard
-			hasExistsValue = true
+			project = loaded
+			projectCache[projectID] = project
 		}
 
-		if hasExistsValue && !projectExists {
+		if project == nil {
 			items[index].Gate = buildPromotionGateDecision(
 				targetEnvironment,
 				nil,
@@ -1379,10 +1370,24 @@ func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error 
 			continue
 		}
 
-		gate := findDeploymentGateEnvironment(dashboard.DeploymentGates, targetEnvironment)
+		var gate *deploymentGateEnvironment
+		if projectListsEnvironment(*project, targetEnvironment) {
+			dashboard, built := projectGateCache[projectID]
+			if !built {
+				loaded, err := buildProjectReleaseCore(*project)
+				if err != nil {
+					return err
+				}
+				dashboard = loaded
+				projectGateCache[projectID] = dashboard
+			}
+			gate = findDeploymentGateEnvironment(dashboard.DeploymentGates, targetEnvironment)
+		}
 		if gate == nil {
 			items[index].Gate = buildUngatedPromotionDecision(targetEnvironment)
-			applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+			mergeChecks = append(mergeChecks, func() {
+				applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+			})
 			continue
 		}
 		approval, err := getActiveDeploymentGateApproval(items[index].RequestID, targetEnvironment, items[index].UpdatedAt)
@@ -1395,9 +1400,14 @@ func enrichPromotionItemsWithDeploymentGates(items []promotionCenterItem) error 
 		}
 		items[index].Gate = buildPromotionGateDecision(targetEnvironment, gate, approval, "", false)
 		items[index].Gate.ApprovalHistory = history
-		applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+		mergeChecks = append(mergeChecks, func() {
+			applyHighRiskMergePromotionCheck(items[index].Gate, items[index].RequestID, targetEnvironment)
+		})
 	}
 
+	if len(mergeChecks) > 0 && hasRecentHighRiskMerge(highRiskMergeWindow) {
+		runParallel(4, mergeChecks...)
+	}
 	return nil
 }
 
@@ -1452,7 +1462,7 @@ func evaluatePromotionGateForRequest(req *PRRequest) (*promotionGateDecision, er
 		), nil
 	}
 
-	dashboard, err := buildProjectReleaseDashboard(*project)
+	dashboard, err := buildProjectReleaseCore(*project)
 	if err != nil {
 		return nil, err
 	}

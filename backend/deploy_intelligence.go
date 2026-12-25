@@ -295,6 +295,24 @@ func intFromAny(value interface{}) int {
 	}
 }
 
+const highRiskMergeWindow = 14 * 24 * time.Hour
+
+// hasRecentHighRiskMerge says if any repository has a merge that latestHighRiskMergeForRequest could
+// return, so a list asks once and not for every request. A failed read says yes: each request is then checked.
+func hasRecentHighRiskMerge(within time.Duration) bool {
+	if DB == nil {
+		return false
+	}
+	var found bool
+	err := queryRowContext(`
+		SELECT EXISTS (
+			SELECT 1 FROM repo_deploy_events
+			 WHERE merged_at >= $1 AND lower(risk_level) = 'high'
+		)
+	`, time.Now().UTC().Add(-within)).Scan(&found)
+	return err != nil || found
+}
+
 func latestHighRiskMergeForRequest(requestID int, within time.Duration) (*repoDeployEvent, error) {
 	return lookupLatestMergeForRequest(requestID, within, true)
 }
@@ -394,7 +412,7 @@ func applyHighRiskMergePromotionCheck(decision *promotionGateDecision, requestID
 	if !isHighControlEnvironment(targetEnvironment) {
 		return
 	}
-	ev, err := latestHighRiskMergeForRequest(requestID, 14*24*time.Hour)
+	ev, err := latestHighRiskMergeForRequest(requestID, highRiskMergeWindow)
 	if err != nil || ev == nil {
 		return
 	}
