@@ -8,10 +8,10 @@ import {
   DataTable,
   formatOperationalTime,
   PageHeader,
+  useWorkspaceScope,
   WORKSPACE_SCOPE_EVENT,
   portalFetch,
   queryString,
-  readWorkspaceScope,
   type DataTableColumn,
 } from '@infragate/ui';
 
@@ -56,7 +56,7 @@ export default function OperatorActivityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [scopeTick, setScopeTick] = useState(0);
-  const scope = readWorkspaceScope();
+  const { scope } = useWorkspaceScope();
   const projectFilter = queryString(router.query, 'project_id') || scope.projectId;
   const environmentFilter = queryString(router.query, 'environment') || scope.environment;
 

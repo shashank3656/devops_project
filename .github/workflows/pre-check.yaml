@@ -250,6 +250,9 @@ jobs:
       - name: Fill in the short forms
         if: always()
         run: npm run check:forms
+      - name: Open pages with a remembered project
+        if: always()
+        run: npm run check:scope
 
       - name: Upload page pictures
         if: always()

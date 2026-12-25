@@ -7,7 +7,7 @@ import {
   ConfirmProvider,
   installApiUrlRewrite,
   PortalErrorBoundary,
-  queryToScope,
+  serverScope,
   WorkspaceScopeProvider,
   type WorkspaceScope,
 } from '@infragate/ui';
@@ -25,7 +25,7 @@ installApiUrlRewrite(process.env.NEXT_PUBLIC_API_URL);
 purgeUnsignedDevopsSession();
 
 type PortalAppProps = AppProps & {
-  ssrScope?: Partial<WorkspaceScope>;
+  ssrScope?: WorkspaceScope;
 };
 
 export default function PortalApp({ Component, pageProps, ssrScope }: PortalAppProps) {
@@ -57,6 +57,6 @@ export default function PortalApp({ Component, pageProps, ssrScope }: PortalAppP
 
 PortalApp.getInitialProps = async (appContext: AppContext) => {
   const appProps = await App.getInitialProps(appContext);
-  const ssrScope = queryToScope(appContext.ctx.query || {});
+  const ssrScope = serverScope(appContext.ctx.req?.headers.cookie, appContext.ctx.query || {});
   return { ...appProps, ssrScope };
 };
