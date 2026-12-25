@@ -106,6 +106,28 @@ export function Field({ label, required, hint, error, look = 'stacked', classNam
   );
 }
 
+type MoreDetailsProps = { title?: string; note?: ReactNode; filled?: boolean; children: ReactNode };
+
+/**
+ * Fields few people need, closed at first. It opens by itself when one of them is filled in (`filled`) or not
+ * accepted. A field the form cannot be sent without stays outside.
+ */
+export function MoreDetails({ title = 'More details', note, filled = false, children }: MoreDetailsProps) {
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (filled && box.current) box.current.open = true;
+  }, [filled]);
+  return (
+    <details ref={box} className="onboard-advanced" onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
+      <summary>
+        {title}
+        {note ? <span className="onboard-optional">{note}</span> : null}
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 export type TabItem<T extends string = string> = { id: T; label: ReactNode; disabled?: boolean };
 
 /** Tabs that change part of a page. Arrow keys, Home and End move between them. */

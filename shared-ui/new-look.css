@@ -685,3 +685,9 @@ html[data-look='new'][data-theme] .devops-layout p:has(+ .ops-minis, + .work-pag
 
 /* A switch that is on is shaded. Violet is only for the one main button of a page. */
 html[data-look='new'][data-theme] .devops-layout .btn.btn-secondary:is([aria-pressed='true'], .is-on):not(.portal-tabs *, .ext-status *) { border-color: var(--ig-accent); background: var(--ig-accent-soft); color: var(--ig-text); font-weight: 600; }
+
+/* More details: an arrow says it opens. */
+html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary { list-style: none; white-space: nowrap; }
+html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 6px 0 2px; border-right: 1.5px solid var(--ig-muted); border-bottom: 1.5px solid var(--ig-muted); transform: rotate(-45deg); }
+html[data-look='new'][data-theme] .devops-layout .onboard-advanced[open] > summary::before { transform: rotate(45deg); }
+html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary .onboard-optional { overflow: hidden; text-overflow: ellipsis; }

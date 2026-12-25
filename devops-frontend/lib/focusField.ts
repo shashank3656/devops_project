@@ -2,6 +2,8 @@
 export function focusField(id: string, message: string) {
   const field = document.getElementById(id);
   if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement)) return;
+  const folded = field.closest('details');
+  if (folded) folded.open = true;
   field.setAttribute('aria-invalid', 'true');
   field.setCustomValidity(message);
   field.focus();

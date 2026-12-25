@@ -10,7 +10,7 @@ import { FALLBACK_ITSM_CATEGORIES, IMPACT_URGENCY, INCIDENT_STATES, ITSM_PRIORIT
 import { asRecord, getString } from '../../lib/payload';
 import { expireSession } from '../../lib/sessionExpiry';
 import { forgetAttempt, outcomeForFailedSubmit, rememberAttempt } from '../../lib/submitAttempt';
-import { PageHead, Button, ButtonLink, Card, Field, defaultEnvironmentForProject, useConfirm, useWorkspaceScope } from '@infragate/ui';
+import { PageHead, Button, ButtonLink, Card, Field, MoreDetails, defaultEnvironmentForProject, useConfirm, useWorkspaceScope } from '@infragate/ui';
 
 const INCIDENT_ATTEMPT_KEY = 'opstrellis-incident-attempt';
 const DEVOPS_TOKEN_KEY = 'devops_token';
@@ -702,99 +702,13 @@ export default function NewIncidentPage() {
             <>
               <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
               <fieldset className="form-section">
-                <legend className="form-section__title">Affected scope</legend>
-                <div className="portal-form-grid">
-                  <Field label="Project" required>
-                    <select
-                      id="incident-project"
-                      className="input"
-                      required
-                      value={projectChoice}
-                      onChange={(event) => {
-                        setProjectChoice(event.target.value);
-                        setIncidentEnvironment('');
-                        setIncidentService('');
-                      }}
-                    >
-                      <option value="">Select a project</option>
-                      <option value="cross">Unknown / cross-project</option>
-                      {scopeProjects.map((project) => (
-                        <option key={project.id} value={project.id}>{project.code ? `${project.name} (${project.code})` : project.name}</option>
-                      ))}
-                    </select>
-                    <small>Changing project resets environment and service. Use Unknown / cross-project when it is not one project.</small>
-                  </Field>
-                  <Field label="Environment">
-                    <select
-                      id="incident-environment"
-                      className="input"
-                      value={incidentEnvironment}
-                      onChange={(event) => {
-                        setIncidentEnvironment(event.target.value);
-                        setIncidentService('');
-                      }}
-                      disabled={!projectChoice || projectChoice === 'cross'}
-                    >
-                      <option value="">{projectChoice === 'cross' ? 'Not tied to one environment' : projectChoice ? 'Select an environment' : 'Select a project first'}</option>
-                      {projectChoice && projectChoice !== 'cross'
-                        ? (() => {
-                          const listed = scopeProjects.find((item) => String(item.id) === projectChoice)?.environments || [];
-                          return (listed.length ? listed : ['dev', 'uat', 'prod']).map((name) => (
-                            <option key={name} value={name}>{name}</option>
-                          ));
-                        })()
-                        : null}
-                    </select>
-                  </Field>
-                  <Field label="Service">
-                    <select
-                      id="incident-service"
-                      className="input"
-                      value={incidentService}
-                      onChange={(event) => setIncidentService(event.target.value)}
-                      disabled={!projectChoice || projectChoice === 'cross' || servicesStatus === 'loading' || (servicesStatus === 'ready' && !scopedInventory.length)}
-                    >
-                      <option value="">{servicePrompt}</option>
-                      {scopedInventory.map((item) => (
-                        <option key={item.id} value={item.service}>{item.service}</option>
-                      ))}
-                    </select>
-                    {projectChoice && projectChoice !== 'cross' && servicesStatus === 'loading' ? (
-                      <small>Loading services…</small>
-                    ) : null}
-                    {projectChoice && projectChoice !== 'cross' && servicesStatus === 'failed' ? (
-                      <small>
-                        Service inventory could not be loaded.{' '}
-                        <Button look="ghost" small onClick={() => void loadScopeOptions()}>Retry</Button>
-                      </small>
-                    ) : null}
-                    {projectChoice && projectChoice !== 'cross' && servicesStatus === 'ready' && !scopedInventory.length ? (
-                      <>
-                        <small>No services available for this project/environment.</small>
-                        <span className="incident-service-next">
-                          <Button
-                            small
-                            onClick={() => document.getElementById('incident-environment')?.focus()}
-                          >
-                            Change environment
-                          </Button>
-                          <ButtonLink href={`/services?project_id=${encodeURIComponent(projectChoice)}`} look="ghost" small>
-                            Open service inventory
-                          </ButtonLink>
-                        </span>
-                      </>
-                    ) : null}
-                  </Field>
-                </div>
-              </fieldset>
-              <fieldset className="form-section">
                 <legend className="form-section__title">What happened</legend>
                 <Field label="Short description" required>
                   <input id="incident-summary" className="input" required value={summary} onChange={(event) => setSummary(event.target.value)} placeholder="Production checkout is returning 5xx" />
                 </Field>
                 {(shownIncidentMatches.length || suggestedServices.length || suggestedRunbooks.length) ? (
                   <div className="incident-suggest">
-                    <p className="form-section__copy">Suggestions from existing records. Confirm before applying. Nothing is changed until you confirm.</p>
+                    <p className="form-section__copy">From existing records. Nothing changes until you confirm.</p>
                     {shownIncidentMatches.length ? (
                       <div>
                         <p className="form-section__title">{relatedIncidents.length ? 'Related incidents' : 'Recent incidents in this project'}</p>
@@ -911,7 +825,7 @@ export default function NewIncidentPage() {
                         <option key={item.value} value={item.value}>{item.label}</option>
                       ))}
                     </select>
-                    <small>Derived from impact and urgency. You can adjust it.</small>
+                    <small>Set from impact and urgency. You can change it.</small>
                   </Field>
                 </div>
                 <Field look="check" label="Major incident — open a conference bridge">
@@ -927,6 +841,92 @@ export default function NewIncidentPage() {
                     </Field>
                   </>
                 ) : null}
+              </fieldset>
+              <fieldset className="form-section">
+                <legend className="form-section__title">Affected scope</legend>
+                <div className="portal-form-grid">
+                  <Field label="Project" required>
+                    <select
+                      id="incident-project"
+                      className="input"
+                      required
+                      value={projectChoice}
+                      onChange={(event) => {
+                        setProjectChoice(event.target.value);
+                        setIncidentEnvironment('');
+                        setIncidentService('');
+                      }}
+                    >
+                      <option value="">Select a project</option>
+                      <option value="cross">Unknown / cross-project</option>
+                      {scopeProjects.map((project) => (
+                        <option key={project.id} value={project.id}>{project.code ? `${project.name} (${project.code})` : project.name}</option>
+                      ))}
+                    </select>
+                    <small>Choose Unknown / cross-project when it is not one project.</small>
+                  </Field>
+                  <Field label="Environment">
+                    <select
+                      id="incident-environment"
+                      className="input"
+                      value={incidentEnvironment}
+                      onChange={(event) => {
+                        setIncidentEnvironment(event.target.value);
+                        setIncidentService('');
+                      }}
+                      disabled={!projectChoice || projectChoice === 'cross'}
+                    >
+                      <option value="">{projectChoice === 'cross' ? 'Not tied to one environment' : projectChoice ? 'Select an environment' : 'Select a project first'}</option>
+                      {projectChoice && projectChoice !== 'cross'
+                        ? (() => {
+                          const listed = scopeProjects.find((item) => String(item.id) === projectChoice)?.environments || [];
+                          return (listed.length ? listed : ['dev', 'uat', 'prod']).map((name) => (
+                            <option key={name} value={name}>{name}</option>
+                          ));
+                        })()
+                        : null}
+                    </select>
+                  </Field>
+                  <Field label="Service">
+                    <select
+                      id="incident-service"
+                      className="input"
+                      value={incidentService}
+                      onChange={(event) => setIncidentService(event.target.value)}
+                      disabled={!projectChoice || projectChoice === 'cross' || servicesStatus === 'loading' || (servicesStatus === 'ready' && !scopedInventory.length)}
+                    >
+                      <option value="">{servicePrompt}</option>
+                      {scopedInventory.map((item) => (
+                        <option key={item.id} value={item.service}>{item.service}</option>
+                      ))}
+                    </select>
+                    {projectChoice && projectChoice !== 'cross' && servicesStatus === 'loading' ? (
+                      <small>Loading services…</small>
+                    ) : null}
+                    {projectChoice && projectChoice !== 'cross' && servicesStatus === 'failed' ? (
+                      <small>
+                        Service inventory could not be loaded.{' '}
+                        <Button look="ghost" small onClick={() => void loadScopeOptions()}>Retry</Button>
+                      </small>
+                    ) : null}
+                    {projectChoice && projectChoice !== 'cross' && servicesStatus === 'ready' && !scopedInventory.length ? (
+                      <>
+                        <small>No services available for this project/environment.</small>
+                        <span className="incident-service-next">
+                          <Button
+                            small
+                            onClick={() => document.getElementById('incident-environment')?.focus()}
+                          >
+                            Change environment
+                          </Button>
+                          <ButtonLink href={`/services?project_id=${encodeURIComponent(projectChoice)}`} look="ghost" small>
+                            Open service inventory
+                          </ButtonLink>
+                        </span>
+                      </>
+                    ) : null}
+                  </Field>
+                </div>
               </fieldset>
               <fieldset className="form-section">
                 <legend className="form-section__title">Ownership</legend>
@@ -950,7 +950,52 @@ export default function NewIncidentPage() {
                         </option>
                       ))}
                     </select>
-                    <small>Assignment names an owner. It is not acknowledgement.</small>
+                    <small>They still have to acknowledge it.</small>
+                  </Field>
+                </div>
+              </fieldset>
+              <fieldset className="form-section">
+                <legend className="form-section__title">
+                  {recoveryRequired ? (
+                    <>Recovery note — required</>
+                  ) : (
+                    <>Notes <span className="onboard-optional">Optional</span></>
+                  )}
+                </legend>
+                <Field label={recoveryRequired ? (
+                    <>Recovery note<span className="form-req" aria-hidden="true"> *</span></>
+                  ) : (
+                    'Work note (internal)'
+                  )}><textarea
+                    id="incident-recovery-note"
+                    className="input"
+                    rows={4}
+                    required={recoveryRequired}
+                    aria-required={recoveryRequired}
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    placeholder={recoveryRequired ? 'What restored service' : 'Internal investigation note'}
+                  />
+                  <small>
+                    {recoveryRequired
+                      ? 'Needed for Resolved and Closed. A customer comment does not count.'
+                      : 'A draft stays in this browser until you submit.'}
+                  </small>
+                </Field>
+              </fieldset>
+
+              <MoreDetails
+                note="State, caller, category, comment"
+                filled={Boolean(requestedRequestId || requestId || callerUserId || subcategory || parentIncidentId || comment || status !== 'new' || escalationLevel !== 'monitoring')}
+              >
+                <div className="portal-form-grid">
+                  <Field label="State">
+                    <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
+                      {INCIDENT_STATES.map((item) => (
+                        <option key={item.value} value={item.value}>{item.label}</option>
+                      ))}
+                    </select>
+                    <small>Resolved and Closed need a recovery note.</small>
                   </Field>
                   <Field label="Escalation level">
                     <select className="input" value={escalationLevel} onChange={(event) => setEscalationLevel(event.target.value)}>
@@ -960,25 +1005,12 @@ export default function NewIncidentPage() {
                       <option value="executive">Executive</option>
                     </select>
                   </Field>
-                  <Field label="State">
-                    <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
-                      {INCIDENT_STATES.map((item) => (
-                        <option key={item.value} value={item.value}>{item.label}</option>
-                      ))}
-                    </select>
-                    <small>Resolved and Closed need a recovery note in the work note field below.</small>
-                  </Field>
-                </div>
-              </fieldset>
-              <details className="onboard-advanced" open={Boolean(requestId || callerUserId || subcategory || parentIncidentId) || undefined}>
-                <summary>More details <span className="onboard-optional">Optional</span></summary>
-                <div className="portal-form-grid">
                   {requestedRequestId ? (
                     <Field label="Linked request">
                       <input className="input" value={`#${requestedRequestId}`} readOnly />
                     </Field>
                   ) : (
-                    <Field label="Linked request (optional)">
+                    <Field label="Linked request">
                       <input
                         className="input"
                         value={requestId}
@@ -1021,41 +1053,11 @@ export default function NewIncidentPage() {
                     </select>
                   </Field>
                 </div>
-              </details>
-              <fieldset className="form-section">
-                <legend className="form-section__title">
-                  {recoveryRequired ? (
-                    <>Recovery note — required</>
-                  ) : (
-                    <>Notes <span className="onboard-optional">Optional</span></>
-                  )}
-                </legend>
-                <Field label={recoveryRequired ? (
-                    <>Recovery note<span className="form-req" aria-hidden="true"> *</span></>
-                  ) : (
-                    'Work note (internal)'
-                  )}><textarea
-                    id="incident-recovery-note"
-                    className="input"
-                    rows={4}
-                    required={recoveryRequired}
-                    aria-required={recoveryRequired}
-                    value={notes}
-                    onChange={(event) => setNotes(event.target.value)}
-                    placeholder={recoveryRequired ? 'What restored service' : 'Internal investigation note'}
-                  />
-                  <small>
-                    {recoveryRequired
-                      ? 'This work note is the recovery note required for Resolved and Closed. Customer comment does not satisfy that requirement.'
-                      : 'A draft stays in this browser. The timeline records provenance after save. Resolve or close needs a recovery note here.'}
-                  </small>
-                </Field>
                 <Field label="Customer comment">
                   <textarea className="input" rows={3} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Visible update for the caller" />
                   {recoveryRequired ? <small>Optional. This is not the recovery note.</small> : null}
                 </Field>
-              </fieldset>
-
+              </MoreDetails>
               <div className="portal-form-actions">
                 <Button
                   disabled={saving}

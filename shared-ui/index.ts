@@ -227,4 +227,4 @@ export type {
   Tone,
   WorkspacePayload,
 } from './types';
-export { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, PageHead, TabLinks, Tabs, buttonClass, type ButtonLook, type TabItem } from './parts';
+export { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, MoreDetails, PageHead, TabLinks, Tabs, buttonClass, type ButtonLook, type TabItem } from './parts';

@@ -175,13 +175,16 @@ export default function CloudAccountOnboardPage() {
           subtitle={copy.onboardBlurb}
         />
         {error ? <div className="alert alert-error">{error}</div> : null}
-        <CloudTrustSetupGuide provider={provider} />
         <form className="portal-surface" onSubmit={(e) => void submit(e)}>
           <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
           <fieldset className="form-section">
             <legend className="form-section__title">Account</legend>
             <div className="portal-form-grid">
-          <div className="label" style={{ gridColumn: '1 / -1' }}>
+          <label className="label">
+            Display name<span className="form-req" aria-hidden="true"> *</span>
+            <input className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required placeholder="Platform production" />
+          </label>
+          <div className="label">
             <span>Cloud provider</span>
             <SegmentedControl
               label="Cloud provider"
@@ -205,15 +208,11 @@ export default function CloudAccountOnboardPage() {
               {copy.accountIdHint}
             </span>
           </label>
-          <label className="label">
-            Display name<span className="form-req" aria-hidden="true"> *</span>
-            <input className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required placeholder="Platform production" />
-          </label>
             </div>
           </fieldset>
           <fieldset className="form-section">
             <legend className="form-section__title">Scope</legend>
-            <p className="form-section__copy">Teams and environments come from the project. They stay empty until a project is selected.</p>
+            <p className="form-section__copy">Teams and environments come from the project.</p>
             <div className="portal-form-grid">
           <label className="label">
             Project<span className="form-req" aria-hidden="true"> *</span>
@@ -237,11 +236,11 @@ export default function CloudAccountOnboardPage() {
               ))}
             </select>
             <span className="ig-muted" style={{ fontSize: 12 }}>
-              {!projectId ? 'Select a project to load its teams.' : envsLoading ? 'Loading teams...' : teams.length === 0 ? 'This project has no teams.' : 'These are the teams on the selected project.'}
+              {projectId && !envsLoading && teams.length === 0 ? 'This project has no teams.' : null}
             </span>
           </label>
           <label className="label">
-            Environments
+            Environments<span className="form-req" aria-hidden="true"> *</span>
             <select
               className="input"
               value=""
@@ -280,19 +279,14 @@ export default function CloudAccountOnboardPage() {
               </span>
             ) : null}
             <span className="ig-muted" style={{ fontSize: 12 }}>
-              {!projectId
-                ? 'Select a project to load its environments.'
-                : envsLoading
-                  ? 'Loading environments...'
-                  : envOptions.length === 0
-                    ? 'This project has no environments.'
-                    : 'Open the list and choose an environment. Add another the same way.'}
+              {projectId && !envsLoading && envOptions.length === 0 ? 'This project has no environments.' : 'You can choose more than one.'}
             </span>
           </label>
             </div>
           </fieldset>
           <fieldset className="form-section">
             <legend className="form-section__title">Access</legend>
+            <CloudTrustSetupGuide provider={provider} folded />
             <div className="portal-form-grid">
           <label className="label">
             Auth mode
@@ -320,7 +314,7 @@ export default function CloudAccountOnboardPage() {
           )}
             </div>
           <p className="portal-surface__subtitle" style={{ margin: '12px 0 0' }}>
-            The role, external ID, and secret reference are stored encrypted. The response returns the account you entered and whether those values are set. It does not return the values.
+            These values are stored encrypted and are never shown again.
           </p>
           </fieldset>
           <div className="portal-form-actions">

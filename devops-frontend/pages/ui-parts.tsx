@@ -1,6 +1,6 @@
 import Head from 'next/head';
 import { useState } from 'react';
-import { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, FilterBar, NothingFound, PageHead, Status, TabLinks, Tabs, useNewLook, type FilterField } from '@infragate/ui';
+import { Button, ButtonLink, Card, Dialog, EvidenceCard, Field, FilterBar, MoreDetails, NothingFound, PageHead, Status, TabLinks, Tabs, useNewLook, type FilterField } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 
 const TABS = [
@@ -80,6 +80,11 @@ export default function UiPartsPage() {
               <input type="checkbox" />
             </Field>
           </div>
+          <MoreDetails note="Region, cost centre">
+            <Field label="Cost centre">
+              <input className="input" />
+            </Field>
+          </MoreDetails>
         </Card>
 
         <Card aria-labelledby="parts-tabs">
