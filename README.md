@@ -177,7 +177,7 @@ Auth: User / Admin / DevOps send `Authorization: Bearer …`. Admin may send `X-
 
 `POST /api/request` · `GET /api/request/:id` · `POST /create-pr`  
 `GET /api/history` · `/api/history/:id` · `/api/stats` · `/api/search` · `/api/golden-paths` · `/api/cost-guardrail` · `POST /api/cost-estimate` · `POST /api/copilot` (grounded citations, including Cost calculation citations)  
-`GET /api/templates` · `/api/templates/:id` · `/api/logs/cloud` · `/api/logs/github`  
+`GET /api/templates` · `/api/templates/:id`  
 `GET /api/me/projects` · `/api/me/teams` · `/api/me/managed-teams` · `/api/me/changes` · `/api/me/incidents` · `/api/me/scorecards` · `/api/me/saved-configs` · `/api/me/pending-manager-approval`
 
 ### Admin

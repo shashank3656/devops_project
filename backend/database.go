@@ -1140,39 +1140,6 @@ func AppendGitHubLog(eventType, message, details string) {
 	)
 }
 
-// GitHubLogEntry is a single GitHub activity log row
-type GitHubLogEntry struct {
-	ID        int       `json:"id"`
-	EventType string    `json:"event_type"`
-	Message   string    `json:"message"`
-	Details   string    `json:"details"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-// GetGitHubLogs returns recent GitHub log entries, newest first
-func GetGitHubLogs(limit int) ([]GitHubLogEntry, error) {
-	if limit <= 0 {
-		limit = 50
-	}
-	rows, err := DB.Query(
-		"SELECT id, event_type, message, COALESCE(details,''), created_at FROM github_logs ORDER BY created_at DESC LIMIT $1",
-		limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []GitHubLogEntry
-	for rows.Next() {
-		var e GitHubLogEntry
-		if err := rows.Scan(&e.ID, &e.EventType, &e.Message, &e.Details, &e.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, nil
-}
-
 // UserNotification is a single in-app notification row
 type UserNotification struct {
 	ID          int        `json:"id"`

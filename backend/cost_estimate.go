@@ -17,6 +17,9 @@ func costEstimateHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
+	if _, _, ok := requireSignedIn(w, r); !ok {
+		return
+	}
 	cloud := r.URL.Query().Get("cloud")
 	service := r.URL.Query().Get("service")
 	env := r.URL.Query().Get("env")

@@ -89,9 +89,9 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | POST | `/api/request` | user | `{ team, env, cloud, service, project_id, config, template_id, … }` | Create an infra request. Status is pending manager or pending DevOps. |
 | GET | `/api/request/:id` | user | — | Request detail (must be visible to the user). |
 | POST | `/create-pr` | verified contributor / admin | same shape as request | Skip the queue and open a GitOps PR immediately. Rare; most users use `/api/request`. |
-| GET | `/api/history` | user | `?project_id=&environment=`/`env=` `&team=&status=` | The user's requests. ScopeBar sends project and environment. |
+| GET | `/api/history` | user | `?project_id=&environment=`/`env=` `&team=&status=` | The user's requests; a manager also sees teammates, admin and DevOps see all. `user_id=` works only for people the caller may see (403 otherwise). An API key needs `history:read`. ScopeBar sends project and environment. |
 | GET | `/api/history/:id` | user | — | Single history row + `delivery` (pipeline/SHA/promote snapshot, BRD-08). |
-| GET | `/api/stats` | user | — | Home counters. |
+| GET | `/api/stats` | user | — | Home counters. An API key needs `history:read`. |
 | GET | `/api/search` | user | `?q=` | Search requests / projects / templates. |
 | GET | `/api/golden-paths` | user | — | Suggested request paths. |
 | GET | `/api/cost-guardrail` | user | query | Whether the filled form exceeds policy. |
@@ -101,8 +101,6 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | POST | `/api/copilot/feedback` | signed-in, own answer | `{ answer_id, rating: useful\|not_right, reason? }` | 404 for someone else's answer. |
 | GET | `/api/templates` | user | — | Published templates. |
 | GET | `/api/templates/:id` | user | — | Template detail / schema. |
-| GET | `/api/logs/cloud` | user | `?cloud=` | Cloud activity for the user's work. |
-| GET | `/api/logs/github` | user | — | GitHub activity for the user's PRs. |
 | GET | `/api/me/saved-configs` | user | — | Saved form drafts. |
 | POST | `/api/me/saved-configs` | user | config object | Save a draft. |
 | GET/PATCH/DELETE | `/api/me/saved-configs/:id` | user | — | One draft. |
