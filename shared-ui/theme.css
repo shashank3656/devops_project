@@ -2946,7 +2946,6 @@ html[data-theme] .ig-table td.ig-cell-actions {
   background: var(--ig-accent-soft);
   overflow: hidden;
 }
-.ig-legacy-inline-action .k8s-inline-action { border-top: 0; background: transparent; }
 
 /* Cloud → service → template tree rendered as flat DataTable rows */
 

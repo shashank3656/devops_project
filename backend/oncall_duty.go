@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -1403,12 +1404,10 @@ func pageMajorIncidentOncall(item *requestIncident, note, conferenceURL string) 
 		message += " Conference: " + strings.TrimSpace(conferenceURL)
 	}
 	message += " Open the incident to take it."
-	projectID := 0
-	if item.ProjectID != nil {
-		projectID = *item.ProjectID
-	}
+	now := time.Now().UTC()
 	for _, userID := range oncallUsersToPage(item) {
-		notifyOncallUser(userID, projectID, "major_incident", "Major incident "+number, message)
-		recordIncidentPage(item.ID, userID, "major", "Major incident declared.", time.Now())
+		if _, err := sendIncidentPage(item, incidentPage{IncidentID: item.ID, UserID: userID, Level: "major", Reason: message, PagedAt: now}, now); err != nil {
+			log.Printf("[Escalation] major incident=%d user=%d: %v", item.ID, userID, err)
+		}
 	}
 }

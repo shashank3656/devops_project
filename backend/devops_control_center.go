@@ -2245,7 +2245,7 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "rollback": item.RollbackPlan, "review": review, "postmortem": postmortem, "journal": journal, "actions": actions,
 			"can_update": incidentInScope(subject, item, authzWrite),
-			"timeline":   timeline, "downstream": downstream, "status": "ok"})
+			"timeline":   timeline, "downstream": downstream, "paging": incidentPagingSummary(id), "status": "ok"})
 		return
 	}
 	if r.Method != "PATCH" {

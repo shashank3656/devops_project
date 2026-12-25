@@ -46,6 +46,17 @@ var schemaSteps = []schemaStep{
 		       pr_number = SUBSTRING(pr_url FROM '/pull/([0-9]{1,9})')::INTEGER
 		 WHERE pr_number IS NULL AND pr_url ~ 'github\.com/[^/]+/[^/]+/pull/[0-9]{1,9}([^0-9]|$)';
 		CREATE INDEX IF NOT EXISTS idx_pr_requests_pull_request ON pr_requests(pr_repo_owner, pr_repo_name, pr_number)`},
+	{5, "removal of cloud access is followed until it is confirmed", `
+		ALTER TABLE iam_grants ADD COLUMN IF NOT EXISTS removal_asked_at TIMESTAMPTZ;
+		ALTER TABLE iam_grants ADD COLUMN IF NOT EXISTS removal_notice_at TIMESTAMPTZ;
+		ALTER TABLE iam_grants ADD COLUMN IF NOT EXISTS removal_tries INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE iam_grants ADD COLUMN IF NOT EXISTS removal_reported TEXT NOT NULL DEFAULT '';
+		UPDATE iam_grants SET provider_revocation = 'pending' WHERE provider_revocation = 'skipped'`},
+	{6, "a page keeps its result on each channel", `
+		ALTER TABLE incident_page_events ADD COLUMN IF NOT EXISTS app_result TEXT NOT NULL DEFAULT '';
+		ALTER TABLE incident_page_events ADD COLUMN IF NOT EXISTS email_result TEXT NOT NULL DEFAULT '';
+		ALTER TABLE incident_page_events ADD COLUMN IF NOT EXISTS tries INTEGER NOT NULL DEFAULT 1;
+		ALTER TABLE incident_page_events ADD COLUMN IF NOT EXISTS tried_at TIMESTAMP`},
 }
 
 // withSchemaLock lets one instance change tables at a time. The others wait.

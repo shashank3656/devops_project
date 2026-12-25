@@ -196,7 +196,7 @@ export default function DevOpsK8sPodDetailPage() {
   const guidance = useMemo(() => {
     const items: string[] = [];
     if (diagnostics.restartPressure > 0) {
-      items.push('This pod has already restarted. Review recent logs before sending another restart or terminal command.');
+      items.push('This pod has already restarted. Review recent logs before you restart it.');
     }
     if (diagnostics.warningEvents > 0) {
       items.push('Pod warning events are active. Use the event trail to confirm whether the issue is scheduling, readiness, or runtime related.');
@@ -228,8 +228,8 @@ export default function DevOpsK8sPodDetailPage() {
             scopeNamespace,
             environment,
           ),
-          label: 'Terminal workspace',
-          detail: 'Open the operator terminal flow for this pod with the current cluster and namespace context preserved.',
+          label: 'Terminal command',
+          detail: 'Copy the kubectl command that opens a shell in this pod.',
         }]
       : []),
     {
@@ -400,7 +400,7 @@ export default function DevOpsK8sPodDetailPage() {
                       pod_name: pod?.name || podName,
                     })}
                   >
-                    Terminal
+                    Terminal command
                   </Link>
                   ) : null}
                   <Link className="btn btn-secondary btn-sm" href={buildScopedHref('/k8s/events', scopeProjectId, scopeCluster, scopeNamespace, environment)}>

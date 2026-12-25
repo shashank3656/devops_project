@@ -127,7 +127,7 @@ export function workRecordHref(projectId: string, environment: string, kind: str
 function queueKindToWorkKind(kind: string): WorkKind {
   const folded = kind.trim().toLowerCase();
   if (folded.includes('incident')) return 'incident';
-  if (folded.includes('security') || folded.includes('vuln') || folded.includes('finding')) return 'security';
+  if (folded.includes('security') || folded.includes('vuln') || folded.includes('finding') || folded === 'access') return 'security';
   if (folded.includes('resource') || folded.includes('cloud') || folded.includes('inventory')) return 'resource';
   if (
     folded.includes('change') ||

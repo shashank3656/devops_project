@@ -317,16 +317,10 @@ func adminSLABreachCheckHandler(w http.ResponseWriter, r *http.Request) {
 		encodeAdminJSON(w, map[string]interface{}{"notified": 0, "status": "ok"})
 		return
 	}
-	reqs, err := GetAtRiskRequestsForSLABreach(50)
+	notified, err := notifyLateRequests()
 	if err != nil {
 		writeAPIError(w, r, http.StatusInternalServerError, "failed to fetch at-risk requests", err)
 		return
-	}
-	notified := 0
-	for _, req := range reqs {
-		NotifySLABreach(&req)
-		_ = UpdateSLABreachNotified(req.ID)
-		notified++
 	}
 	encodeAdminJSON(w, map[string]interface{}{"notified": notified, "status": "ok"})
 }

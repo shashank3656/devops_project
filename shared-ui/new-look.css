@@ -518,12 +518,12 @@ html[data-look='new'][data-theme] .devops-layout :is(.gitops-builder-section, .p
 html[data-look='new'][data-theme] .devops-layout .k8s-summary-strip { gap: 4px 20px; }
 html[data-look='new'][data-theme] .devops-layout .k8s-summary-strip .k8s-summary-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
 html[data-look='new'][data-theme] .devops-layout .k8s-summary-strip .k8s-summary-card .k8s-summary-card__value { color: var(--ig-text); font-size: var(--ig-text-md); }
-html[data-look='new'][data-theme] .devops-layout :is(.k8s-summary-card__label, .k8s-detail-card__label, .k8s-diagnostic-card__label, .k8s-filterbar__label, .k8s-workspace-rail__label, .k8s-workspace-tabs__group-label, .ig-views__label, .ig-plan__action, .devops-approval-workspace__meta-label, .cost-kpi__label, .chg-lifecycle__label, .portal-kv__label, .work-kind, .cloud-hub-nav__pill, .k8s-terminal-targets__chip, .cost-analysis dt, .cost-analysis span, .approval-review summary) { letter-spacing: 0; text-transform: none; }
+html[data-look='new'][data-theme] .devops-layout :is(.k8s-summary-card__label, .k8s-detail-card__label, .k8s-diagnostic-card__label, .k8s-filterbar__label, .k8s-workspace-rail__label, .k8s-workspace-tabs__group-label, .ig-views__label, .ig-plan__action, .devops-approval-workspace__meta-label, .cost-kpi__label, .chg-lifecycle__label, .portal-kv__label, .work-kind, .cloud-hub-nav__pill, .cost-analysis dt, .cost-analysis span, .approval-review summary) { letter-spacing: 0; text-transform: none; }
 html[data-look='new'][data-theme] .devops-layout :is(.k8s-summary-card__label, .k8s-detail-card__label, .k8s-diagnostic-card__label, .k8s-filterbar__label, .k8s-workspace-rail__label, .k8s-workspace-tabs__group-label, .cost-kpi__label, .portal-kv__label, .work-kind) { color: var(--ig-muted); font-size: var(--ig-text-sm); font-weight: 500; }
 
 /* Choices in a row: the same corners as buttons. */
-html[data-look='new'][data-theme] .devops-layout :is(.cloud-hub-nav__pill, .k8s-terminal-targets__chip, .work-kinds button) { border: 1px solid var(--ig-border-strong); border-radius: 8px; background: var(--ig-surface); color: var(--ig-text); }
-html[data-look='new'][data-theme] .devops-layout :is(.cloud-hub-nav__pill.is-active, .k8s-terminal-targets__chip--active, .work-kinds button.is-selected) { border-color: var(--ig-accent); background: var(--ig-accent-soft); color: var(--ig-accent-text); }
+html[data-look='new'][data-theme] .devops-layout :is(.cloud-hub-nav__pill, .work-kinds button) { border: 1px solid var(--ig-border-strong); border-radius: 8px; background: var(--ig-surface); color: var(--ig-text); }
+html[data-look='new'][data-theme] .devops-layout :is(.cloud-hub-nav__pill.is-active, .work-kinds button.is-selected) { border-color: var(--ig-accent); background: var(--ig-accent-soft); color: var(--ig-accent-text); }
 html[data-look='new'][data-theme] .devops-layout dl dt { letter-spacing: 0; text-transform: none; }
 
 @media (max-width: 768px) {

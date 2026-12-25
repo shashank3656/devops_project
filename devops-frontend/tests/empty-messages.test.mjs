@@ -12,7 +12,7 @@ const SHORT_LINES = {
   'components/ServiceActivityTimeline.tsx': 1, 'components/ServiceEnvironmentMatrix.tsx': 1, 'components/SreServiceWorkspace.tsx': 2,
   'pages/approval-notification-analytics.tsx': 1, 'pages/certificates.tsx': 1, 'pages/cost/budgets.tsx': 1, 'pages/cost/configuration.tsx': 2,
   'pages/gitops-projects.tsx': 1, 'pages/k8s-failures/[id].tsx': 2, 'pages/k8s/ingresses/[ingress].tsx': 6, 'pages/k8s/namespaces/[name].tsx': 3,
-  'pages/k8s/pods/[pod].tsx': 4, 'pages/k8s/pods/[pod]/terminal.tsx': 3, 'pages/k8s/services.tsx': 5, 'pages/k8s/services/[name].tsx': 6,
+  'pages/k8s/pods/[pod].tsx': 4, 'pages/k8s/services.tsx': 5, 'pages/k8s/services/[name].tsx': 6,
   'pages/k8s/workloads/[workload]/rollout.tsx': 3, 'pages/my-teams.tsx': 1, 'pages/operations/freezes.tsx': 1, 'pages/portal-access/teams/[id].tsx': 1,
   'pages/portal-access/teams/new.tsx': 1, 'pages/projects/[id].tsx': 6, 'pages/requests/[id].tsx': 2, 'pages/team.tsx': 1, 'pages/workload.tsx': 1,
 };

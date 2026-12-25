@@ -64,6 +64,7 @@ type Surroundings = {
 };
 type Extra = {
   timeline: TimelineRow[];
+  notReached: string;
   actions: ImprovementAction[];
   rollback: RollbackPlan | null;
   downstream: { service?: string; team?: string }[];
@@ -71,7 +72,7 @@ type Extra = {
 };
 
 const NO_CHOICES: Choices = { teams: [], members: {}, callers: [], incidents: [], categories: FALLBACK_ITSM_CATEGORIES };
-const NO_EXTRA: Extra = { timeline: [], actions: [], rollback: null, downstream: [], draft: {} };
+const NO_EXTRA: Extra = { timeline: [], notReached: '', actions: [], rollback: null, downstream: [], draft: {} };
 const STATES: Option[] = [
   { value: 'open', label: 'New' },
   { value: 'acknowledged', label: 'Acknowledged' },
@@ -210,6 +211,7 @@ export default function IncidentPage() {
         setCanUpdate(result.body.can_update === true);
         setExtra({
           timeline: readTimeline(result.body.timeline),
+          notReached: asRecord(result.body.paging).state === 'not_reached' ? getString(asRecord(result.body.paging).detail, 'The pages were not delivered.') : '',
           actions: list<ImprovementAction>(result.body.actions),
           rollback: result.body.rollback && typeof result.body.rollback === 'object' ? (result.body.rollback as RollbackPlan) : null,
           downstream: list(asRecord(result.body.downstream).services),
@@ -803,6 +805,12 @@ export default function IncidentPage() {
           </Card>
         ) : null}
         {loading && !item ? <p className="work-empty">Loading incident…</p> : null}
+
+        {item && item.status === 'open' && extra.notReached ? (
+          <div className="alert alert-error" role="alert">
+            <strong>No one was reached.</strong> {extra.notReached}
+          </div>
+        ) : null}
 
         {item ? (
           <>

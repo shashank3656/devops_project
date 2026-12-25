@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -383,54 +382,6 @@ type k8sPodExecProfileResponse struct {
 	RecentEvents        []k8sEventItem      `json:"recent_events"`
 }
 
-type k8sTerminalLaunchInput struct {
-	ProjectID   int    `json:"project_id"`
-	ClusterName string `json:"cluster_name"`
-	Namespace   string `json:"namespace"`
-	Environment string `json:"environment"`
-	PodName     string `json:"pod_name"`
-	Container   string `json:"container"`
-	Shell       string `json:"shell"`
-	Reason      string `json:"reason"`
-}
-
-type k8sTerminalLaunchResponse struct {
-	k8sResourceMeta
-	SessionID      string              `json:"session_id"`
-	Status         string              `json:"status"`
-	Cluster        *k8sClusterListItem `json:"cluster"`
-	Pod            *k8sPodItem         `json:"pod"`
-	Container      string              `json:"container"`
-	Shell          string              `json:"shell"`
-	CommandPreview string              `json:"command_preview"`
-	Reason         string              `json:"reason"`
-	CreatedAt      string              `json:"created_at"`
-	ExpiresAt      string              `json:"expires_at"`
-	LastActivityAt string              `json:"last_activity_at"`
-	AccessModel    string              `json:"access_model"`
-	AuditHint      string              `json:"audit_hint"`
-	InitialOutput  []string            `json:"initial_output"`
-}
-
-type k8sTerminalSession struct {
-	SessionID      string
-	ManagerID      int
-	ProjectID      int
-	ClusterName    string
-	Namespace      string
-	Environment    string
-	PodName        string
-	Container      string
-	Shell          string
-	Reason         string
-	Status         string
-	CreatedAt      time.Time
-	ExpiresAt      time.Time
-	LastActivityAt time.Time
-	Transcript     []string
-	Subscribers    map[string]chan k8sTerminalStreamEvent
-}
-
 func parseK8sAuditDetails(details string) map[string]string {
 	parsed := make(map[string]string)
 	for _, rawPart := range strings.Split(details, ",") {
@@ -471,19 +422,25 @@ func humanizeK8sAction(action string, resourceName string, fields map[string]str
 		target = "resource"
 	}
 	switch action {
+	case "k8s_workload_restart_asked":
+		return fmt.Sprintf("Asked for the restart command for %s. Nothing was sent.", target)
+	case "k8s_workload_scale_asked":
+		return fmt.Sprintf("Asked for the scale command for %s. Nothing was sent.", target)
+	case "k8s_workload_resume_asked":
+		return fmt.Sprintf("Asked for the resume command for %s. Nothing was sent.", target)
 	case "k8s_workload_restart":
-		return fmt.Sprintf("Restart requested for %s", target)
+		return fmt.Sprintf("Asked to restart %s. Nothing was sent to the cluster.", target)
 	case "k8s_workload_scale":
 		if replicas := strings.TrimSpace(fields["desired_replicas"]); replicas != "" {
-			return fmt.Sprintf("Scaled %s to %s replica(s)", target, replicas)
+			return fmt.Sprintf("Asked to scale %s to %s replica(s). Nothing was sent to the cluster.", target, replicas)
 		}
-		return fmt.Sprintf("Scale updated for %s", target)
+		return fmt.Sprintf("Asked to scale %s. Nothing was sent to the cluster.", target)
 	case "k8s_workload_resume_rollout":
-		return fmt.Sprintf("Resumed rollout for %s", target)
+		return fmt.Sprintf("Asked to resume the rollout of %s. Nothing was sent to the cluster.", target)
 	case "k8s_pod_terminal_launch":
-		return fmt.Sprintf("Opened terminal session for %s", target)
+		return fmt.Sprintf("Opened a practice terminal for %s. Nothing ran in the pod.", target)
 	case "k8s_pod_terminal_command":
-		return fmt.Sprintf("Ran audited terminal command on %s", target)
+		return fmt.Sprintf("Typed a command in a practice terminal for %s. Nothing ran in the pod.", target)
 	case "k8s_onboarding_update":
 		return fmt.Sprintf("Updated K8s onboarding for %s", target)
 	default:
@@ -517,45 +474,12 @@ func buildK8sActivityDetail(action string, fields map[string]string) string {
 	return strings.Join(parts, " · ")
 }
 
-type k8sTerminalSessionResponse struct {
-	k8sResourceMeta
-	SessionID      string              `json:"session_id"`
-	Status         string              `json:"status"`
-	Cluster        *k8sClusterListItem `json:"cluster"`
-	Pod            *k8sPodItem         `json:"pod"`
-	Container      string              `json:"container"`
-	Shell          string              `json:"shell"`
-	CommandPreview string              `json:"command_preview"`
-	Reason         string              `json:"reason"`
-	CreatedAt      string              `json:"created_at"`
-	ExpiresAt      string              `json:"expires_at"`
-	LastActivityAt string              `json:"last_activity_at"`
-	Transcript     []string            `json:"transcript"`
-}
-
 type k8sLogAttachEvent struct {
 	Type      string                `json:"type"`
 	Timestamp string                `json:"timestamp"`
 	Message   string                `json:"message,omitempty"`
 	Data      *k8sLogStreamResponse `json:"data,omitempty"`
 }
-
-type k8sTerminalStreamEvent struct {
-	Type      string                      `json:"type"`
-	Timestamp string                      `json:"timestamp"`
-	Message   string                      `json:"message,omitempty"`
-	Data      *k8sTerminalSessionResponse `json:"data,omitempty"`
-}
-
-type k8sTerminalCommandInput struct {
-	SessionID string `json:"session_id"`
-	Command   string `json:"command"`
-}
-
-var (
-	k8sTerminalSessionMu sync.RWMutex
-	k8sTerminalSessions  = map[string]*k8sTerminalSession{}
-)
 
 type k8sIngressRouteItem struct {
 	Host              string `json:"host"`
@@ -683,132 +607,6 @@ func commandPreviewForPod(namespace, podName, container, shell string) string {
 	)
 }
 
-func k8sTerminalWorkingDir(namespace, podName string) string {
-	return fmt.Sprintf("/workspace/%s/%s", k8sSafeToken(namespace), k8sSafeToken(podName))
-}
-
-func getK8sTerminalSession(sessionID string) (*k8sTerminalSession, bool) {
-	now := time.Now()
-	k8sTerminalSessionMu.Lock()
-	defer k8sTerminalSessionMu.Unlock()
-
-	session, ok := k8sTerminalSessions[sessionID]
-	if !ok {
-		return nil, false
-	}
-	if now.After(session.ExpiresAt) {
-		delete(k8sTerminalSessions, sessionID)
-		return nil, false
-	}
-	copySession := *session
-	copySession.Transcript = append([]string{}, session.Transcript...)
-	copySession.Subscribers = nil
-	return &copySession, true
-}
-
-func upsertK8sTerminalSession(session *k8sTerminalSession) {
-	if session == nil {
-		return
-	}
-	copySession := *session
-	copySession.Transcript = append([]string{}, session.Transcript...)
-	if copySession.Subscribers == nil {
-		copySession.Subscribers = map[string]chan k8sTerminalStreamEvent{}
-	}
-	k8sTerminalSessionMu.Lock()
-	defer k8sTerminalSessionMu.Unlock()
-	k8sTerminalSessions[session.SessionID] = &copySession
-}
-
-func appendK8sTerminalTranscript(sessionID string, lines ...string) (*k8sTerminalSession, bool) {
-	now := time.Now()
-	k8sTerminalSessionMu.Lock()
-	defer k8sTerminalSessionMu.Unlock()
-
-	session, ok := k8sTerminalSessions[sessionID]
-	if !ok {
-		return nil, false
-	}
-	if now.After(session.ExpiresAt) {
-		delete(k8sTerminalSessions, sessionID)
-		return nil, false
-	}
-	session.Transcript = append(session.Transcript, lines...)
-	session.LastActivityAt = now
-	copySession := *session
-	copySession.Transcript = append([]string{}, session.Transcript...)
-	copySession.Subscribers = nil
-	return &copySession, true
-}
-
-func addK8sTerminalSubscriber(sessionID string, managerID int) (*k8sTerminalSession, string, chan k8sTerminalStreamEvent, string) {
-	now := time.Now()
-	k8sTerminalSessionMu.Lock()
-	defer k8sTerminalSessionMu.Unlock()
-
-	session, ok := k8sTerminalSessions[sessionID]
-	if !ok {
-		return nil, "", nil, "not_found"
-	}
-	if now.After(session.ExpiresAt) {
-		delete(k8sTerminalSessions, sessionID)
-		return nil, "", nil, "expired"
-	}
-	if session.ManagerID != managerID {
-		return nil, "", nil, "forbidden"
-	}
-	if session.Subscribers == nil {
-		session.Subscribers = map[string]chan k8sTerminalStreamEvent{}
-	}
-	subscriberID := fmt.Sprintf("sub-%d", now.UnixNano())
-	ch := make(chan k8sTerminalStreamEvent, 12)
-	session.Subscribers[subscriberID] = ch
-
-	copySession := *session
-	copySession.Transcript = append([]string{}, session.Transcript...)
-	copySession.Subscribers = nil
-	return &copySession, subscriberID, ch, ""
-}
-
-func removeK8sTerminalSubscriber(sessionID, subscriberID string) {
-	if sessionID == "" || subscriberID == "" {
-		return
-	}
-	k8sTerminalSessionMu.Lock()
-	defer k8sTerminalSessionMu.Unlock()
-
-	session, ok := k8sTerminalSessions[sessionID]
-	if !ok || session.Subscribers == nil {
-		return
-	}
-	delete(session.Subscribers, subscriberID)
-}
-
-func broadcastK8sTerminalEvent(sessionID string, event k8sTerminalStreamEvent) {
-	if sessionID == "" {
-		return
-	}
-
-	k8sTerminalSessionMu.RLock()
-	session, ok := k8sTerminalSessions[sessionID]
-	if !ok || len(session.Subscribers) == 0 {
-		k8sTerminalSessionMu.RUnlock()
-		return
-	}
-	subscribers := make([]chan k8sTerminalStreamEvent, 0, len(session.Subscribers))
-	for _, ch := range session.Subscribers {
-		subscribers = append(subscribers, ch)
-	}
-	k8sTerminalSessionMu.RUnlock()
-
-	for _, ch := range subscribers {
-		select {
-		case ch <- event:
-		default:
-		}
-	}
-}
-
 func writeK8sNDJSONEvent(w http.ResponseWriter, value any) error {
 	payload, err := json.Marshal(value)
 	if err != nil {
@@ -824,69 +622,6 @@ func writeK8sNDJSONEvent(w http.ResponseWriter, value any) error {
 		flusher.Flush()
 	}
 	return nil
-}
-
-func buildK8sTerminalSessionResponse(session *k8sTerminalSession) (k8sTerminalSessionResponse, error) {
-	payload, err := buildK8sDashboard(session.ProjectID, session.ClusterName, session.Namespace, session.Environment, false)
-	if err != nil {
-		return k8sTerminalSessionResponse{}, err
-	}
-	filterDashboardForReader(session.ManagerID, payload)
-
-	clusterItems := buildK8sClusterItems(payload)
-	selectedCluster := selectK8sClusterItem(clusterItems, session.ClusterName, session.Environment)
-	pod := findK8sPodInScope(payload, session.ClusterName, session.Namespace, session.PodName)
-	status := session.Status
-	if pod == nil && status == "attached" {
-		status = "stale"
-	}
-
-	return k8sTerminalSessionResponse{
-		k8sResourceMeta: buildK8sResourceMeta(payload, false),
-		SessionID:       session.SessionID,
-		Status:          status,
-		Cluster:         selectedCluster,
-		Pod:             pod,
-		Container:       session.Container,
-		Shell:           session.Shell,
-		CommandPreview:  commandPreviewForPod(session.Namespace, session.PodName, session.Container, session.Shell),
-		Reason:          session.Reason,
-		CreatedAt:       session.CreatedAt.UTC().Format(time.RFC3339),
-		ExpiresAt:       session.ExpiresAt.UTC().Format(time.RFC3339),
-		LastActivityAt:  session.LastActivityAt.UTC().Format(time.RFC3339),
-		Transcript:      append([]string{}, session.Transcript...),
-	}, nil
-}
-
-func simulateK8sTerminalCommandOutput(session *k8sTerminalSession, command string) []string {
-	normalized := strings.TrimSpace(command)
-	lower := strings.ToLower(normalized)
-	workingDir := k8sTerminalWorkingDir(session.Namespace, session.PodName)
-
-	switch {
-	case lower == "pwd":
-		return []string{workingDir}
-	case lower == "ls" || lower == "ls -la":
-		return []string{"app/  config/  logs/  tmp/  var/"}
-	case lower == "env":
-		return []string{
-			fmt.Sprintf("POD_NAME=%s", session.PodName),
-			fmt.Sprintf("POD_NAMESPACE=%s", session.Namespace),
-			fmt.Sprintf("CLUSTER_NAME=%s", session.ClusterName),
-			fmt.Sprintf("CONTAINER_NAME=%s", session.Container),
-		}
-	case lower == "whoami":
-		return []string{"root"}
-	case strings.Contains(lower, "kubectl"):
-		return []string{"kubectl is not installed inside the pod shell. Use the K8s workspace for control-plane actions."}
-	case strings.Contains(lower, "cat /var/run/secrets/kubernetes.io/serviceaccount/namespace"):
-		return []string{session.Namespace}
-	default:
-		return []string{
-			fmt.Sprintf("Recorded command for audited session %s.", session.SessionID),
-			fmt.Sprintf("Simulated exec output: %s", normalized),
-		}
-	}
 }
 
 func deploymentStatus(ready, replicas int) string {
@@ -2840,7 +2575,7 @@ func devopsK8sPodExecProfileHandler(w http.ResponseWriter, r *http.Request) {
 			AllowedShells:       []string{"/bin/sh", "/bin/bash"},
 			DefaultShell:        defaultShell,
 			CommandPreview:      commandPreview,
-			AccessModel:         "Live terminal sessions require write access on this project and are audited before a real interactive exec channel opens.",
+			AccessModel:         "OpsTrellis does not open a shell in the pod. Copy the command and run it yourself.",
 			AuditHint:           "Use this page to confirm the exact pod, container, and shell before enabling live exec in the next phase.",
 			RecentLogs:          recentLogs,
 			RecentEvents:        recentEvents,
@@ -3085,462 +2820,6 @@ func devopsK8sEventsHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func devopsK8sTerminalLaunchHandler(w http.ResponseWriter, r *http.Request) {
-	enableCORS(w)
-	if r.Method == "OPTIONS" {
-		handleOptions(w, r)
-		return
-	}
-	if r.Method != http.MethodPost {
-		writeMethodNotAllowed(w, r)
-		return
-	}
-
-	managerID, ok := requireDevopsUser(w, r)
-	if !ok {
-		return
-	}
-
-	var input k8sTerminalLaunchInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "invalid json", "status": "error"})
-		return
-	}
-
-	input.ClusterName = strings.TrimSpace(input.ClusterName)
-	input.Namespace = strings.TrimSpace(input.Namespace)
-	input.Environment = strings.ToLower(strings.TrimSpace(input.Environment))
-	input.PodName = strings.TrimSpace(input.PodName)
-	input.Container = strings.TrimSpace(input.Container)
-	input.Shell = strings.TrimSpace(input.Shell)
-	input.Reason = strings.Join(strings.Fields(strings.TrimSpace(input.Reason)), " ")
-
-	if input.ProjectID <= 0 {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "project is required", "status": "error"})
-		return
-	}
-	if input.ClusterName == "" || input.Namespace == "" || input.PodName == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "cluster, namespace, and pod are required", "status": "error"})
-		return
-	}
-	if input.Reason == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "reason is required for audited terminal access", "status": "error"})
-		return
-	}
-	if !ensureK8sWrite(w, r, managerID, input.ProjectID) {
-		return
-	}
-
-	payload, err := loadK8sDashboardForReader(managerID, input.ProjectID, input.ClusterName, input.Namespace, input.Environment, false)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		encodeDevopsJSON(w, map[string]any{"error": err.Error(), "status": "error"})
-		return
-	}
-
-	var pod *k8sPodItem
-	for i := range payload.Pods {
-		item := &payload.Pods[i]
-		if item.Name == input.PodName && item.ClusterName == input.ClusterName && item.Namespace == input.Namespace {
-			pod = item
-			break
-		}
-	}
-	if pod == nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		encodeDevopsJSON(w, map[string]any{"error": "pod not found in current cluster scope", "status": "error"})
-		return
-	}
-
-	containers := make([]string, 0, 3)
-	seenContainers := map[string]bool{}
-	for _, item := range payload.Logs {
-		if item.ClusterName != pod.ClusterName || item.Namespace != pod.Namespace {
-			continue
-		}
-		if item.Name != pod.Name && item.Name != pod.Deployment {
-			continue
-		}
-		container := strings.TrimSpace(item.Container)
-		if container == "" || seenContainers[container] {
-			continue
-		}
-		seenContainers[container] = true
-		containers = append(containers, container)
-	}
-	if len(containers) == 0 {
-		containers = append(containers, "main")
-	}
-
-	selectedContainer := containers[0]
-	if input.Container != "" {
-		validContainer := false
-		for _, item := range containers {
-			if item == input.Container {
-				validContainer = true
-				selectedContainer = input.Container
-				break
-			}
-		}
-		if !validContainer {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			encodeDevopsJSON(w, map[string]any{"error": "selected container is not available for this pod", "status": "error"})
-			return
-		}
-	}
-
-	allowedShells := map[string]bool{"/bin/sh": true, "/bin/bash": true}
-	selectedShell := "/bin/sh"
-	if input.Shell != "" {
-		if !allowedShells[input.Shell] {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			encodeDevopsJSON(w, map[string]any{"error": "unsupported shell for audited terminal launch", "status": "error"})
-			return
-		}
-		selectedShell = input.Shell
-	}
-
-	commandPreview := commandPreviewForPod(pod.Namespace, pod.Name, selectedContainer, selectedShell)
-
-	clusterItems := buildK8sClusterItems(payload)
-	selectedCluster := selectK8sClusterItem(clusterItems, pod.ClusterName, input.Environment)
-	createdAt := time.Now().UTC()
-	sessionID := fmt.Sprintf("term-%d-%d", managerID, createdAt.Unix())
-	expiresAt := createdAt.Add(10 * time.Minute)
-	initialOutput := []string{
-		fmt.Sprintf("Session %s attached to %s/%s.", sessionID, pod.Namespace, pod.Name),
-		fmt.Sprintf("Container: %s", selectedContainer),
-		fmt.Sprintf("Shell: %s", selectedShell),
-		fmt.Sprintf("Reason: %s", input.Reason),
-		fmt.Sprintf("Working directory: %s", k8sTerminalWorkingDir(pod.Namespace, pod.Name)),
-		"Audit logging enabled for this session.",
-		"Use the attached session console to send commands and watch transcript updates.",
-	}
-
-	upsertK8sTerminalSession(&k8sTerminalSession{
-		SessionID:      sessionID,
-		ManagerID:      managerID,
-		ProjectID:      input.ProjectID,
-		ClusterName:    pod.ClusterName,
-		Namespace:      pod.Namespace,
-		Environment:    input.Environment,
-		PodName:        pod.Name,
-		Container:      selectedContainer,
-		Shell:          selectedShell,
-		Reason:         input.Reason,
-		Status:         "attached",
-		CreatedAt:      createdAt,
-		ExpiresAt:      expiresAt,
-		LastActivityAt: createdAt,
-		Transcript:     initialOutput,
-	})
-
-	details := []string{
-		fmt.Sprintf("project_id=%d", input.ProjectID),
-		fmt.Sprintf("cluster=%s", pod.ClusterName),
-		fmt.Sprintf("namespace=%s", pod.Namespace),
-		fmt.Sprintf("pod=%s", pod.Name),
-		fmt.Sprintf("container=%s", selectedContainer),
-		fmt.Sprintf("shell=%s", selectedShell),
-		fmt.Sprintf("session=%s", sessionID),
-		fmt.Sprintf("reason=%s", input.Reason),
-	}
-	if input.Environment != "" {
-		details = append(details, fmt.Sprintf("environment=%s", input.Environment))
-	}
-	AppendAuditLog(&managerID, "k8s_pod_terminal_launch", "k8s_pod", fmt.Sprintf("%s:%s:%s", pod.ClusterName, pod.Namespace, pod.Name), strings.Join(details, ","))
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"status": "ok",
-		"data": k8sTerminalLaunchResponse{
-			k8sResourceMeta: buildK8sResourceMeta(payload, false),
-			SessionID:       sessionID,
-			Status:          "ready",
-			Cluster:         selectedCluster,
-			Pod:             pod,
-			Container:       selectedContainer,
-			Shell:           selectedShell,
-			CommandPreview:  commandPreview,
-			Reason:          input.Reason,
-			CreatedAt:       createdAt.Format(time.RFC3339),
-			ExpiresAt:       expiresAt.Format(time.RFC3339),
-			LastActivityAt:  createdAt.Format(time.RFC3339),
-			AccessModel:     "Live exec launch requires write access on this project, stays session-scoped, and is recorded through the audit trail.",
-			AuditHint:       "Use the generated session and command preview together so responders can prove who opened the shell, when, and why.",
-			InitialOutput:   initialOutput,
-		},
-	})
-}
-
-func devopsK8sTerminalSessionHandler(w http.ResponseWriter, r *http.Request) {
-	enableCORS(w)
-	if r.Method == "OPTIONS" {
-		handleOptions(w, r)
-		return
-	}
-	if r.Method != http.MethodGet {
-		writeMethodNotAllowed(w, r)
-		return
-	}
-
-	managerID, ok := requireDevopsUser(w, r)
-	if !ok {
-		return
-	}
-
-	sessionID := strings.TrimSpace(r.URL.Query().Get("session_id"))
-	if sessionID == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "session_id is required", "status": "error"})
-		return
-	}
-
-	session, found := getK8sTerminalSession(sessionID)
-	if !found {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusGone)
-		encodeDevopsJSON(w, map[string]any{"error": "terminal session expired or not found", "status": "error"})
-		return
-	}
-	if session.ManagerID != managerID {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		encodeDevopsJSON(w, map[string]any{"error": "terminal session is not available for this user", "status": "error"})
-		return
-	}
-	if !ensureK8sWrite(w, r, managerID, session.ProjectID) {
-		return
-	}
-
-	response, err := buildK8sTerminalSessionResponse(session)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		encodeDevopsJSON(w, map[string]any{"error": err.Error(), "status": "error"})
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "data": response})
-}
-
-func devopsK8sTerminalAttachHandler(w http.ResponseWriter, r *http.Request) {
-	enableCORS(w)
-	if r.Method == "OPTIONS" {
-		handleOptions(w, r)
-		return
-	}
-	if r.Method != http.MethodGet {
-		writeMethodNotAllowed(w, r)
-		return
-	}
-
-	managerID, ok := requireDevopsUser(w, r)
-	if !ok {
-		return
-	}
-
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeAPIError(w, r, http.StatusInternalServerError, "streaming is not supported", nil)
-		return
-	}
-
-	sessionID := strings.TrimSpace(r.URL.Query().Get("session_id"))
-	if sessionID == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "session_id is required", "status": "error"})
-		return
-	}
-
-	session, subscriberID, events, status := addK8sTerminalSubscriber(sessionID, managerID)
-	switch status {
-	case "not_found", "expired":
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusGone)
-		encodeDevopsJSON(w, map[string]any{"error": "terminal session expired or not found", "status": "error"})
-		return
-	case "forbidden":
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		encodeDevopsJSON(w, map[string]any{"error": "terminal session is not available for this user", "status": "error"})
-		return
-	}
-	defer removeK8sTerminalSubscriber(sessionID, subscriberID)
-	if session != nil && !ensureK8sWrite(w, r, managerID, session.ProjectID) {
-		return
-	}
-
-	response, err := buildK8sTerminalSessionResponse(session)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		encodeDevopsJSON(w, map[string]any{"error": err.Error(), "status": "error"})
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-	w.Header().Set("Connection", "keep-alive")
-
-	if err := writeK8sNDJSONEvent(w, k8sTerminalStreamEvent{
-		Type:      "snapshot",
-		Timestamp: time.Now().UTC().Format(time.RFC3339),
-		Data:      &response,
-	}); err != nil {
-		return
-	}
-	flusher.Flush()
-
-	heartbeat := time.NewTicker(10 * time.Second)
-	defer heartbeat.Stop()
-
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case event := <-events:
-			if err := writeK8sNDJSONEvent(w, event); err != nil {
-				return
-			}
-			flusher.Flush()
-		case <-heartbeat.C:
-			current, found := getK8sTerminalSession(sessionID)
-			if !found {
-				_ = writeK8sNDJSONEvent(w, k8sTerminalStreamEvent{
-					Type:      "closed",
-					Timestamp: time.Now().UTC().Format(time.RFC3339),
-					Message:   "Terminal session expired",
-				})
-				flusher.Flush()
-				return
-			}
-			snapshot, err := buildK8sTerminalSessionResponse(current)
-			if err != nil {
-				return
-			}
-			if err := writeK8sNDJSONEvent(w, k8sTerminalStreamEvent{
-				Type:      "heartbeat",
-				Timestamp: time.Now().UTC().Format(time.RFC3339),
-				Data:      &snapshot,
-			}); err != nil {
-				return
-			}
-			flusher.Flush()
-		}
-	}
-}
-
-func devopsK8sTerminalCommandHandler(w http.ResponseWriter, r *http.Request) {
-	enableCORS(w)
-	if r.Method == "OPTIONS" {
-		handleOptions(w, r)
-		return
-	}
-	if r.Method != http.MethodPost {
-		writeMethodNotAllowed(w, r)
-		return
-	}
-
-	managerID, ok := requireDevopsUser(w, r)
-	if !ok {
-		return
-	}
-
-	var input k8sTerminalCommandInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "invalid json", "status": "error"})
-		return
-	}
-	input.SessionID = strings.TrimSpace(input.SessionID)
-	input.Command = strings.TrimSpace(input.Command)
-
-	if input.SessionID == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "session_id is required", "status": "error"})
-		return
-	}
-	if input.Command == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		encodeDevopsJSON(w, map[string]any{"error": "command is required", "status": "error"})
-		return
-	}
-
-	session, found := getK8sTerminalSession(input.SessionID)
-	if !found {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusGone)
-		encodeDevopsJSON(w, map[string]any{"error": "terminal session expired or not found", "status": "error"})
-		return
-	}
-	if session.ManagerID != managerID {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		encodeDevopsJSON(w, map[string]any{"error": "terminal session is not available for this user", "status": "error"})
-		return
-	}
-	if !ensureK8sWrite(w, r, managerID, session.ProjectID) {
-		return
-	}
-
-	transcriptLines := []string{fmt.Sprintf("$ %s", input.Command)}
-	transcriptLines = append(transcriptLines, simulateK8sTerminalCommandOutput(session, input.Command)...)
-	session, found = appendK8sTerminalTranscript(input.SessionID, transcriptLines...)
-	if !found {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusGone)
-		encodeDevopsJSON(w, map[string]any{"error": "terminal session expired or not found", "status": "error"})
-		return
-	}
-
-	commandForAudit := input.Command
-	if len(commandForAudit) > 120 {
-		commandForAudit = commandForAudit[:117] + "..."
-	}
-	AppendAuditLog(&managerID, "k8s_pod_terminal_command", "k8s_pod", fmt.Sprintf("%s:%s:%s", session.ClusterName, session.Namespace, session.PodName), strings.Join([]string{
-		fmt.Sprintf("session=%s", session.SessionID),
-		fmt.Sprintf("container=%s", session.Container),
-		fmt.Sprintf("shell=%s", session.Shell),
-		fmt.Sprintf("command=%s", commandForAudit),
-	}, ","))
-
-	response, err := buildK8sTerminalSessionResponse(session)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		encodeDevopsJSON(w, map[string]any{"error": err.Error(), "status": "error"})
-		return
-	}
-
-	broadcastK8sTerminalEvent(session.SessionID, k8sTerminalStreamEvent{
-		Type:      "snapshot",
-		Timestamp: time.Now().UTC().Format(time.RFC3339),
-		Data:      &response,
-	})
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "data": response})
-}
-
 func devopsK8sWorkloadActionsHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
 	if r.Method == "OPTIONS" {
@@ -3657,26 +2936,45 @@ func devopsK8sWorkloadActionsHandler(w http.ResponseWriter, r *http.Request) {
 		details = append(details, fmt.Sprintf("reason=%s", input.Reason))
 	}
 
-	message := ""
-	switch input.Action {
-	case "restart":
-		AppendAuditLog(&managerID, "k8s_workload_restart", "k8s_workload", resourceID, strings.Join(details, ","))
-		message = fmt.Sprintf("Restart request queued for %s in %s.", workload.Name, workload.Namespace)
-	case "scale":
+	if input.Action == "scale" {
 		details = append(details, fmt.Sprintf("replicas=%d", input.Replicas))
-		AppendAuditLog(&managerID, "k8s_workload_scale", "k8s_workload", resourceID, strings.Join(details, ","))
-		message = fmt.Sprintf("Scale request queued for %s to %d replicas.", workload.Name, input.Replicas)
-	case "resume":
-		AppendAuditLog(&managerID, "k8s_workload_resume_rollout", "k8s_workload", resourceID, strings.Join(details, ","))
-		message = fmt.Sprintf("Rollout resume queued for %s in %s.", workload.Name, workload.Namespace)
 	}
-
+	AppendAuditLog(&managerID, "k8s_workload_"+input.Action+"_asked", "k8s_workload", resourceID, strings.Join(details, ","))
 	w.Header().Set("Content-Type", "application/json")
 	encodeDevopsJSON(w, map[string]any{
 		"status":  "ok",
-		"message": message,
+		"sent":    false,
 		"action":  input.Action,
+		"command": k8sWorkloadCommand(input.Action, workload.Namespace, workload.Name, input.Replicas),
+		"message": "Nothing was sent to the cluster. Run the command yourself to make this change.",
 	})
+}
+
+// k8sWorkloadCommand is the command a person runs. OpsTrellis only reads clusters.
+func k8sWorkloadCommand(action, namespace, name string, replicas int) string {
+	target := fmt.Sprintf("deployment/%s -n %s", name, namespace)
+	switch action {
+	case "scale":
+		return fmt.Sprintf("kubectl scale %s --replicas=%d", target, replicas)
+	case "resume":
+		return "kubectl rollout resume " + target
+	default:
+		return "kubectl rollout restart " + target
+	}
+}
+
+// devopsK8sTerminalUnavailableHandler answers the old terminal addresses. There never was a real terminal:
+// the earlier version showed made-up output.
+func devopsK8sTerminalUnavailableHandler(w http.ResponseWriter, r *http.Request) {
+	enableCORS(w)
+	if r.Method == http.MethodOptions {
+		handleOptions(w, r)
+		return
+	}
+	if _, ok := requireDevopsUser(w, r); !ok {
+		return
+	}
+	writeAPIError(w, r, http.StatusNotImplemented, "OpsTrellis does not run commands in a pod. Copy the kubectl command and run it yourself.", nil)
 }
 
 func devopsK8sRolloutDetailHandler(w http.ResponseWriter, r *http.Request) {

@@ -234,7 +234,8 @@ func applyMajorIncidentMode(item *requestIncident, major bool, statusNote, confe
 	if major && !item.Major {
 		text := "Major incident " + item.IncidentNumber + ": " + firstNonEmpty(note, item.Summary)
 		SendSlackNotification(text, nil)
-		pageMajorIncidentOncall(item, note, conferenceURL)
+		paged := *item
+		go pageMajorIncidentOncall(&paged, note, conferenceURL)
 		thread = "posted"
 		if item.OwnerUserID == nil {
 			if owner := activeOncallUserID(); owner != nil {

@@ -92,9 +92,9 @@ func NotifyPRCreated(req *PRRequest, prURL string) {
 }
 
 // NotifySLABreach notifies the assignee (or creator) when a request exceeds SLA (overdue or due in 24h)
-func NotifySLABreach(req *PRRequest) {
+func NotifySLABreach(req *PRRequest) error {
 	if req == nil {
-		return
+		return nil
 	}
 	targetID := 0
 	if req.AssignedTo != nil && *req.AssignedTo > 0 {
@@ -103,14 +103,17 @@ func NotifySLABreach(req *PRRequest) {
 		targetID = *req.CreatedBy
 	}
 	if targetID <= 0 {
-		return
+		return nil
 	}
 	msg := "Request #" + strconv.Itoa(req.ID) + " is overdue or due within 24h. Team: " + req.Team + " | " + req.Cloud + " " + req.Service
 	reqID := req.ID
-	_ = InsertUserNotification(targetID, &reqID, req.ProjectID, "sla_breach", msg)
+	if err := InsertUserNotification(targetID, &reqID, req.ProjectID, "sla_breach", msg); err != nil {
+		return err
+	}
 	sendNotificationEmailIfConfigured(targetID, "sla_breach", "SLA breach: Request overdue", msg)
 	NotifySlackSLABreach(req)
 	NotifyTeamsSLABreach(req, targetID)
+	return nil
 }
 
 // NotifyTicketAssigned notifies the assignee that a ticket was assigned to them.

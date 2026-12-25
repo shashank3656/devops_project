@@ -500,11 +500,11 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scal
 | GET | `/api/devops/k8s-storage` | PVCs / storage classes. |
 | GET | `/api/devops/k8s-events` | Events. |
 | GET | `/api/devops/k8s-certificates` | Certs. |
-| POST | `/api/devops/k8s-workload-actions` | Restart, scale, or resume. Requires Write. Freeze returns 409. |
-| POST | `/api/devops/k8s-terminal-launch` | Start an exec session. |
-| GET | `/api/devops/k8s-terminal-session` | Session status. |
-| GET | `/api/devops/k8s-terminal-attach` | Attach. |
-| POST | `/api/devops/k8s-terminal-command` | Send a command. |
+| POST | `/api/devops/k8s-workload-actions` | Answers with the `kubectl` command to restart, scale or resume. Nothing is sent to the cluster. Requires Write. Freeze returns 409. |
+| POST | `/api/devops/k8s-terminal-launch` | Always 501. There is no terminal. |
+| GET | `/api/devops/k8s-terminal-session` | Always 501. There is no terminal. |
+| GET | `/api/devops/k8s-terminal-attach` | Always 501. There is no terminal. |
+| POST | `/api/devops/k8s-terminal-command` | Always 501. There is no terminal. |
 
 ---
 

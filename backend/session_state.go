@@ -88,7 +88,7 @@ func personMayAct(userID int) (personState, error) {
 
 // endOtherSessions refuses every session made before now. It returns a new one for this device.
 func endOtherSessions(userID int) (string, error) {
-	if _, err := DB.Exec(`UPDATE users SET sessions_valid_from = GREATEST(sessions_valid_from, $2) WHERE id = $1`, userID, sessionNow().Unix()+1); err != nil {
+	if _, err := DB.Exec(`UPDATE users SET sessions_valid_from = GREATEST(sessions_valid_from + 1, $2) WHERE id = $1`, userID, sessionNow().Unix()+1); err != nil {
 		return "", err
 	}
 	forgetPersonState(userID)

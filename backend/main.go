@@ -812,10 +812,10 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/devops/k8s-events", devopsK8sEventsHandler)
 	mux.HandleFunc("/api/devops/k8s-certificates", devopsK8sCertificatesHandler)
 	mux.HandleFunc("/api/devops/k8s-workload-actions", devopsK8sWorkloadActionsHandler)
-	mux.HandleFunc("/api/devops/k8s-terminal-launch", devopsK8sTerminalLaunchHandler)
-	mux.HandleFunc("/api/devops/k8s-terminal-session", devopsK8sTerminalSessionHandler)
-	mux.HandleFunc("/api/devops/k8s-terminal-attach", devopsK8sTerminalAttachHandler)
-	mux.HandleFunc("/api/devops/k8s-terminal-command", devopsK8sTerminalCommandHandler)
+	mux.HandleFunc("/api/devops/k8s-terminal-launch", devopsK8sTerminalUnavailableHandler)
+	mux.HandleFunc("/api/devops/k8s-terminal-session", devopsK8sTerminalUnavailableHandler)
+	mux.HandleFunc("/api/devops/k8s-terminal-attach", devopsK8sTerminalUnavailableHandler)
+	mux.HandleFunc("/api/devops/k8s-terminal-command", devopsK8sTerminalUnavailableHandler)
 	mux.HandleFunc("/api/devops/runbooks/diagnostic", devopsRunbookDiagnosticHandler)
 	mux.HandleFunc("/api/devops/runbooks", devopsRunbooksHandler)
 	mux.HandleFunc("/api/devops/runbooks/", devopsRunbookDetailHandler)
@@ -1054,6 +1054,7 @@ func main() {
 		startPreviewExpiryWorker()
 		startIncidentEscalationWorker()
 		startApprovalRecovery()
+		startLateRequestCheck()
 	}
 	InitRuntimeResilience()
 

@@ -2858,12 +2858,6 @@ func GetAtRiskRequestsForSLABreach(limit int) ([]PRRequest, error) {
 	return reqs, rows.Err()
 }
 
-// UpdateSLABreachNotified sets sla_breach_notified_at for a request (after sending SLA breach alert)
-func UpdateSLABreachNotified(requestID int) error {
-	_, err := DB.Exec("UPDATE pr_requests SET sla_breach_notified_at = NOW() WHERE id = $1", requestID)
-	return err
-}
-
 // GetPendingApprovalCount returns the number of requests pending any approval (user manager, devops, or legacy pending_approval)
 func GetPendingApprovalCount() (int, error) {
 	var count int

@@ -390,7 +390,7 @@ See **Kubernetes workspace (NF-02)** above for navigation and secure onboarding.
 | Catalog | `/k8s` | Connected clusters overview. |
 | Onboard | `/k8s/onboard`, `/k8s/onboard/new` | Per-cloud secure connect (EKS IAM, AKS/GKE workload identity, secret ref, encrypted secrets). HTTPS endpoints only. `POST /api/devops/k8s-connections/test` before save. |
 | Cluster / workloads / pods / logs / services / ingress / secrets / configmaps / storage / events / certificates | `/k8s/...` | Live reads from the cluster via the stored connection. Terminal and log stream are attach endpoints. |
-| Workload actions | cluster pages | Restart / scale via `POST /api/devops/k8s-workload-actions`. |
+| Workload actions | cluster pages | Shows the `kubectl` commands to restart, scale or resume. OpsTrellis reads clusters and does not change them. |
 
 **Server config:** [CONFIGURATION.md](./CONFIGURATION.md#kubernetes-cluster-connections-devops) · **Failures:** [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#kubernetes-connection-test-fails-devops)
 

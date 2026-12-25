@@ -37,8 +37,8 @@ Group and project levels are saved by an admin at `GET/PUT /api/admin/teams/:id/
 | GET | `/api/devops/k8s-clusters` and the other Kubernetes reads | Read on that project. A list with no project returns only readable projects. |
 | POST | `/api/devops/k8s-connections` | Write on that project. |
 | POST | `/api/devops/k8s-connections/test` | Write on that project. |
-| POST | `/api/devops/k8s-workload-actions` | Write on that project. Env freeze → **409**. |
-| POST/GET | `/api/devops/k8s-terminal-launch`, `k8s-terminal-session`, `k8s-terminal-attach`, `k8s-terminal-command` | Write on that project. |
+| POST | `/api/devops/k8s-workload-actions` | Write on that project. Env freeze → **409**. Sends nothing: it answers with the `kubectl` command. |
+| POST/GET | `/api/devops/k8s-terminal-launch`, `k8s-terminal-session`, `k8s-terminal-attach`, `k8s-terminal-command` | Always **501**: there is no terminal. |
 
 ## Connectivity investigator (CLOUD-NET-01)
 

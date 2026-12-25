@@ -243,8 +243,8 @@ func workspaceNeedsYou(portal, projectID, environment string, viewerID int, rest
 	if DB == nil {
 		return []workspaceQueueItem{}, nil
 	}
-	var people, incidents, handovers, changes, risky, freezes []workspaceQueueItem
-	var approvalsErr, incidentsErr, changesErr error
+	var people, incidents, handovers, changes, risky, freezes, removals []workspaceQueueItem
+	var approvalsErr, incidentsErr, changesErr, removalsErr error
 	runParallel(3,
 		func() {
 			if portal == "user" {
@@ -254,6 +254,7 @@ func workspaceNeedsYou(portal, projectID, environment string, viewerID int, rest
 			people, approvalsErr = workspaceApprovalQueue(portal, projectID, restrict)
 		},
 		func() { incidents, incidentsErr = workspaceIncidentQueue(portal, projectID, viewerID) },
+		func() { removals, removalsErr = workspaceAccessRemovalQueue(portal, viewerID) },
 		func() { changes, changesErr = workspaceChangeQueue(portal, projectID, viewerID, false) },
 		func() {
 			if portal != "user" {
@@ -286,11 +287,11 @@ func workspaceNeedsYou(portal, projectID, environment string, viewerID int, rest
 			}
 		},
 	)
-	items := slices.Concat(freezes, people, incidents, handovers, changes, risky)
+	items := slices.Concat(freezes, removals, people, incidents, handovers, changes, risky)
 	items = filterWorkspaceQueueByEnvironment(items, environment)
 	sortWorkspaceQueue(items)
 	return capWorkspaceQueue(items, 12), unavailableWorkspaceSources(map[string]error{
-		"approvals": approvalsErr, "incidents": incidentsErr, "changes": changesErr,
+		"approvals": approvalsErr, "incidents": incidentsErr, "changes": changesErr, "access removals": removalsErr,
 	})
 }
 

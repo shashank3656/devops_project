@@ -1,7 +1,8 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
-import { FilterBar, options } from '@infragate/ui';
+import { FilterBar, options, useConfirm } from '@infragate/ui';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import IamFrame from '../../components/IamFrame';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -29,6 +30,13 @@ type AccessGrant = {
 };
 
 type GrantView = 'active' | 'expiring' | 'expired' | 'review';
+
+const REMOVAL_WORDS: Record<string, string> = { confirmed: 'Removed', failed: 'Removal failed', requested: 'Removal not confirmed', pending: 'Removal not confirmed' };
+
+function removalText(item: AccessGrant): string {
+  if (item.scheduledStatus !== 'expired') return 'Not due';
+  return REMOVAL_WORDS[item.providerRevocation || ''] || 'Removal not confirmed';
+}
 
 const STATUS_OPTIONS = ['New', 'In progress', 'Provisioning', 'Provision failed', 'Active', 'Rejected', 'Cancelled'];
 
@@ -63,6 +71,13 @@ export default function IamHomePage() {
   const [grantView, setGrantView] = useState<GrantView | ''>('');
   const [grants, setGrants] = useState<AccessGrant[] | null>(null);
   const [grantError, setGrantError] = useState('');
+  const [confirming, setConfirming] = useState('');
+  const confirm = useConfirm();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (router.isReady && router.query.grants === 'expired') setGrantView('expired');
+  }, [router.isReady, router.query.grants]);
 
   useEffect(() => {
     let cancel = false;
@@ -132,6 +147,27 @@ export default function IamHomePage() {
     });
   }, [requests, query, status, environment, person]);
 
+  async function confirmRemoved(item: AccessGrant) {
+    const sure = await confirm({
+      title: 'Confirm that this access is gone?',
+      message: 'Check the cloud account first. After this, OpsTrellis stops trying to remove the access.',
+      confirmLabel: 'It is removed',
+    });
+    if (!sure) return;
+    setConfirming(item.id);
+    setGrantError('');
+    try {
+      const res = await fetch(`${apiUrl}/api/devops/iam/access-grants/${encodeURIComponent(item.id)}/confirm-removed`, { method: 'POST', headers: sessionAuthHeaders() });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || 'The removal could not be saved. Try again.');
+      setGrants((current) => (current || []).map((grant) => (grant.id === item.id ? { ...grant, providerRevocation: 'confirmed' } : grant)));
+    } catch (err) {
+      setGrantError(err instanceof Error ? err.message : 'The removal could not be saved. Try again.');
+    } finally {
+      setConfirming('');
+    }
+  }
+
   function clearFilters() {
     setQuery('');
     setStatus('');
@@ -154,14 +190,14 @@ export default function IamHomePage() {
         </div>
         {grantView ? (
           <div className="portal-surface table-wrap">
-            <p className="access-hint">Scheduled expiry is the time on the grant. Provider revocation stays Unknown until the provider reports it.</p>
+            <p className="access-hint">Access ends at the scheduled time. It counts as removed only when the removal workflow reports back, or someone checks the cloud account.</p>
             <table className="table">
               <thead>
                 <tr>
                   <th>Grant</th>
                   <th>Scope</th>
                   <th>Scheduled expiry</th>
-                  <th>Provider revocation</th>
+                  <th>Removal</th>
                 </tr>
               </thead>
               <tbody>
@@ -172,7 +208,14 @@ export default function IamHomePage() {
                     <td>{item.accessNumber || item.roleName || 'Grant'}</td>
                     <td>{item.scope || 'Unknown'}</td>
                     <td>{item.scheduledStatus === 'review' ? 'No expiry recorded' : item.expiresAt ? new Date(item.expiresAt).toLocaleString() : 'Unknown'} · {item.scheduledStatus || 'Unknown'}</td>
-                    <td>{item.providerRevocation || 'Unknown'}</td>
+                    <td>
+                      {removalText(item)}
+                      {item.status === 'expired' && item.providerRevocation !== 'confirmed' ? (
+                        <button type="button" className="btn btn-secondary btn-sm" disabled={confirming === item.id} onClick={() => void confirmRemoved(item)}>
+                          {confirming === item.id ? 'Saving…' : 'Confirm removed'}
+                        </button>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>
