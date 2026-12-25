@@ -1,6 +1,6 @@
 # Trying the new look with five people
 
-Five people do the same four tasks in today's look and in the new look. Write down the time and the mistakes. The owner then decides whether the new look becomes the default. (Linear: SHA-97)
+Five people do the same four tasks in the old look and in the new look. Write down the time and the mistakes. The owner made the new look the default on 25 December 2026, before the try-out. The results now decide what to fix, and when to remove the old look. (Linear: SHA-97)
 
 ## Who
 
@@ -9,8 +9,8 @@ Five people who use the portal at work: at least one who approves requests, one 
 ## Before each session
 
 - Use an environment with test records. Prepare one open incident, one pending approval and one service with an SLO for each person, twice, so both looks start the same.
-- Switch the look at **Profile > New look**.
-- People 1, 3 and 5 start with today's look. People 2 and 4 start with the new look. This way, learning the tasks does not favour one look.
+- Switch the look at **Settings > Use the new look**.
+- People 1, 3 and 5 start with the old look. People 2 and 4 start with the new look. This way, learning the tasks does not favour one look.
 - Say: "I am testing the portal, not you. Please say what you are looking for." Do not help for the first two minutes.
 
 ## The four tasks
@@ -30,31 +30,26 @@ A mistake is a wrong page opened, a wrong button pressed, or help asked for.
 
 | Person | Look used first | Look | Task 1 (time / mistakes) | Task 2 | Task 3 | Task 4 | What they said |
 |---|---|---|---|---|---|---|---|
-| 1 | Today | Today | | | | | |
-| 1 | Today | New | | | | | |
-| 2 | New | Today | | | | | |
+| 1 | Old | Old | | | | | |
+| 1 | Old | New | | | | | |
+| 2 | New | Old | | | | | |
 | 2 | New | New | | | | | |
-| 3 | Today | Today | | | | | |
-| 3 | Today | New | | | | | |
-| 4 | New | Today | | | | | |
+| 3 | Old | Old | | | | | |
+| 3 | Old | New | | | | | |
+| 4 | New | Old | | | | | |
 | 4 | New | New | | | | | |
-| 5 | Today | Today | | | | | |
-| 5 | Today | New | | | | | |
+| 5 | Old | Old | | | | | |
+| 5 | Old | New | | | | | |
 
 ## Deciding
 
-The new look is ready to be the default when:
+The old look can be removed when:
 
-- everybody finishes the four tasks in it
-- it has no more mistakes in total than today's look
-- the middle time of each task is not longer than in today's look
+- everybody finishes the four tasks in the new look
+- it has no more mistakes in total than the old look
+- the middle time of each task is not longer than in the old look
 - nothing that stopped a person is still open
 
 Five people show clear problems. They do not prove a small difference in time.
 
-## Making it the default
-
-1. The owner approves it.
-2. Change `DEFAULT_LOOK` in `devops-frontend/lib/lookChoice.ts` and the same word in `devops-frontend/public/theme-boot.js`. A test checks that they match.
-3. A person who already chose a look keeps it. Today's look stays on the Profile page for one release.
-4. After that release, remove today's look and the switch.
+The old look stays under **Settings**, **Use the new look**, for one release. After that, remove it and the switch.

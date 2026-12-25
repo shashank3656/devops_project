@@ -356,7 +356,8 @@ export async function startPortal() {
   };
 }
 
-export async function openPortal(browser, { theme = 'light', menu = '', look = '', signedIn = true, width = 1440, height = 1000 } = {}) {
+/** `look: ''` opens the page as somebody who never chose a look. */
+export async function openPortal(browser, { theme = 'light', menu = '', look = 'today', signedIn = true, width = 1440, height = 1000 } = {}) {
   const state = { incident: sampleIncident(), decided: [], alerts: true, turnedDown: null, notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(

@@ -12,7 +12,7 @@ import axe from 'axe-core';
 import { openPortal, startPortal, SITE } from './portal-browser.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), '../pages');
-const LOOK = process.env.LOOK === 'today' ? '' : 'new';
+const LOOK = process.env.LOOK === 'today' ? 'today' : 'new';
 const [part, parts] = (process.env.PART || '1/1').split('/').map(Number);
 const SAMPLES = { '/changes/[id]': '/changes/7', '/on-call/handovers/[id]': '/on-call/handovers/5', '/knowledge/[id]': '/knowledge/3', '/incidents/[id]': '/incidents/4' };
 const SIGNED_OUT = ['/login', '/forgot-password', '/reset-password', '/verify-required'];

@@ -6,7 +6,7 @@ function subscribe(changed: () => void) {
   return () => watcher.disconnect();
 }
 
-/** True while the page shows the new look. The first render on the server says false. */
+/** True while the page shows the new look. The server draws the look people get by default (lib/lookChoice.ts). */
 export function useNewLook(): boolean {
-  return useSyncExternalStore(subscribe, () => document.documentElement.dataset.look === 'new', () => false);
+  return useSyncExternalStore(subscribe, () => document.documentElement.dataset.look === 'new', () => true);
 }

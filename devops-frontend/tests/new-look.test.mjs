@@ -41,6 +41,8 @@ test('the page start and the switch agree on the look people get first', () => {
   const [, chosen] = read('lib/lookChoice.ts').match(/DEFAULT_LOOK: LookChoice = '(\w+)'/);
   const [, boot] = read('public/theme-boot.js').match(/getItem\('opstrellis-look'\) \|\| '(\w+)'/);
   assert.equal(boot, chosen);
+  const [, server] = read('../shared-ui/useNewLook.ts').match(/=== 'new', \(\) => (\w+)\)/);
+  assert.equal(server === 'true' ? 'new' : 'today', chosen);
 });
 
 test('fonts come from our own files', () => {

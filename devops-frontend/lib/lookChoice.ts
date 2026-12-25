@@ -2,8 +2,8 @@ import { savedChoice } from './savedChoice';
 
 export type LookChoice = 'today' | 'new';
 
-/** The look people get before they choose one. It changes to 'new' after the try-out (SHA-97), together with public/theme-boot.js. */
-export const DEFAULT_LOOK: LookChoice = 'today';
+/** The look people get before they choose one. It must match public/theme-boot.js and the server's answer in shared-ui/useNewLook.ts (SHA-97). */
+export const DEFAULT_LOOK: LookChoice = 'new';
 
 const look = savedChoice<LookChoice>('opstrellis-look', ['today', 'new'], DEFAULT_LOOK);
 

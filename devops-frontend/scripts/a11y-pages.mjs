@@ -77,19 +77,21 @@ const PAGES = [
   { name: 'new-look-incident', path: '/incidents/4', ready: 'What is suspected', look: 'new' },
   {
     name: 'new-look-settings',
+    look: '',
     path: '/profile',
     ready: 'Use the new look',
     then: async (page) => {
       const look = () => page.evaluate(() => document.documentElement.dataset.look || 'today');
-      if ((await look()) !== 'today') throw new Error('The new look is on before anyone chose it.');
-      await page.getByRole('checkbox', { name: 'Use the new look' }).check();
-      if ((await look()) !== 'new') throw new Error('The switch did not turn the new look on.');
-      // The first thing painted after a reload must already have the new look.
+      if ((await look()) !== 'new') throw new Error('Somebody who chose nothing does not get the new look.');
+      await page.getByRole('checkbox', { name: 'Use the new look' }).uncheck();
+      if ((await look()) !== 'today') throw new Error('The switch did not bring the old look back.');
+      // The first thing painted after a reload must already have the chosen look.
       await page.addInitScript(() => new PerformanceObserver(() => { window.firstLook ??= document.documentElement.dataset.look || 'today'; }).observe({ type: 'paint', buffered: true }));
       await page.reload();
       await page.getByText('Use the new look').waitFor();
       await page.waitForFunction(() => window.firstLook);
-      if ((await page.evaluate(() => window.firstLook)) !== 'new') throw new Error('The old look showed first after a reload.');
+      if ((await page.evaluate(() => window.firstLook)) !== 'today') throw new Error('The new look showed first after a reload, although the old one was chosen.');
+      await page.getByRole('checkbox', { name: 'Use the new look' }).check();
       await page.evaluate(() => document.fonts.ready);
       if (!(await page.evaluate(() => [...document.fonts].some((font) => font.family.includes('Geist') && font.status === 'loaded')))) throw new Error('The Geist font did not load.');
     },
