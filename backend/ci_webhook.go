@@ -11,6 +11,9 @@ import (
 	"strings"
 )
 
+// ciWebhookMaxBytes leaves room for a long plan and its cost report.
+const ciWebhookMaxBytes = 16 << 20
+
 func encodeCIWebhookJSON(w http.ResponseWriter, payload interface{}) {
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		log.Printf("ci webhook response encode failed: %v", err)
@@ -30,14 +33,13 @@ func ciWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r)
 		return
 	}
-	if CIWebhookSecret != "" {
-		secret := r.Header.Get("X-CI-Secret")
-		if secret != CIWebhookSecret {
-			log.Printf("[CI Webhook] invalid or missing secret")
-			writeAPIError(w, r, http.StatusUnauthorized, "invalid secret", nil)
-			return
-		}
+	// Without a secret on our side nobody can prove they are the pipeline, so everything is refused.
+	if CIWebhookSecret == "" || !secretEqual(strings.TrimSpace(r.Header.Get("X-CI-Secret")), CIWebhookSecret) {
+		log.Printf("[CI Webhook] invalid or missing secret")
+		writeAPIError(w, r, http.StatusUnauthorized, "invalid secret", nil)
+		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, ciWebhookMaxBytes)
 	var payload struct {
 		RequestID     int    `json:"request_id"`
 		ApplicationID string `json:"application_id"`

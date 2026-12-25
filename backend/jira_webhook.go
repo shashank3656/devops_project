@@ -3,7 +3,7 @@ package main
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -89,22 +89,47 @@ func jiraWebhookIsStale(eventUnixMilli int64, remoteUpdated time.Time) bool {
 	return time.UnixMilli(eventUnixMilli).Before(remoteUpdated)
 }
 
+// jiraWebhookSignatureOK accepts the two ways Jira signs an event: a bearer token made with
+// our OAuth client secret, or an HMAC made with a secret saved for the connection.
 func jiraWebhookSignatureOK(r *http.Request, body []byte, connectionID int) bool {
+	if jiraWebhookTokenOK(jiraOAuthClientSecret(), r.Header.Get("Authorization"), time.Now()) {
+		return true
+	}
 	secretEnc := ""
 	_ = DB.QueryRow(`SELECT webhook_secret_enc FROM jira_connection_secrets WHERE connection_id = $1`, connectionID).Scan(&secretEnc)
 	secret, err := decryptJiraSecret(secretEnc)
-	if err != nil || strings.TrimSpace(secret) == "" {
-		return true
+	if err != nil {
+		return false
 	}
-	sig := strings.TrimSpace(r.Header.Get("X-Hub-Signature"))
-	if sig == "" {
-		sig = strings.TrimSpace(r.Header.Get("X-Hub-Signature-256"))
+	return verifyInboundHMAC(secret, body, strings.ToLower(firstNonEmptyHeader(r.Header, "X-Hub-Signature", "X-Hub-Signature-256")))
+}
+
+// jiraWebhookTokenOK checks an HS256 token and its end time.
+func jiraWebhookTokenOK(secret, header string, now time.Time) bool {
+	token, found := strings.CutPrefix(strings.TrimSpace(header), "Bearer ")
+	parts := strings.Split(strings.TrimSpace(token), ".")
+	if strings.TrimSpace(secret) == "" || !found || len(parts) != 3 {
+		return false
 	}
-	sig = strings.TrimPrefix(sig, "sha256=")
+	var head struct {
+		Alg string `json:"alg"`
+	}
+	var claims struct {
+		Exp int64 `json:"exp"`
+	}
+	for i, target := range []any{&head, &claims} {
+		raw, err := base64.RawURLEncoding.DecodeString(parts[i])
+		if err != nil || json.Unmarshal(raw, target) != nil {
+			return false
+		}
+	}
+	if head.Alg != "HS256" || claims.Exp <= 0 || now.After(time.Unix(claims.Exp, 0).Add(time.Minute)) {
+		return false
+	}
+	got, err := base64.RawURLEncoding.DecodeString(parts[2])
 	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = mac.Write(body)
-	expected := hex.EncodeToString(mac.Sum(nil))
-	return hmac.Equal([]byte(strings.ToLower(sig)), []byte(strings.ToLower(expected)))
+	_, _ = mac.Write([]byte(parts[0] + "." + parts[1]))
+	return err == nil && hmac.Equal(mac.Sum(nil), got)
 }
 
 func jiraEventAlreadyProcessed(eventID string) bool {

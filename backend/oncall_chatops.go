@@ -3,9 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +107,7 @@ func devopsFreezesHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var body struct {
+			ID          int    `json:"id"`
 			ProjectID   *int   `json:"project_id"`
 			Environment string `json:"environment"`
 			Reason      string `json:"reason"`
@@ -121,7 +120,15 @@ func devopsFreezesHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if strings.EqualFold(strings.TrimSpace(body.Action), "clear") {
-			clearActiveFreezes()
+			if body.ID <= 0 {
+				writeAPIError(w, r, http.StatusBadRequest, "id of the freeze to end is required", nil)
+				return
+			}
+			if !endFreezeByID(body.ID) {
+				writeAPIError(w, r, http.StatusNotFound, "that freeze is not active", nil)
+				return
+			}
+			AppendAuditLog(&userID, "deployment_freeze_end", "deployment_freeze", strconv.Itoa(body.ID), "")
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok"})
 			return
@@ -155,24 +162,11 @@ func slackCommandsHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r, http.MethodPost)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid form", err)
+	text, caller, ok := readChatOpsCommand(w, r, "slack")
+	if !ok {
 		return
 	}
-	if !chatOpsAuthorized(r) {
-		writeAPIError(w, r, http.StatusUnauthorized, "unauthorized", nil)
-		return
-	}
-	text := strings.TrimSpace(r.FormValue("text"))
-	if text == "" {
-		raw, _ := io.ReadAll(r.Body)
-		var body struct {
-			Text string `json:"text"`
-		}
-		_ = json.Unmarshal(raw, &body)
-		text = strings.TrimSpace(body.Text)
-	}
-	reply := runChatOpsCommand(text)
+	reply := runChatOpsCommand(text, caller)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"response_type": "ephemeral",
@@ -190,54 +184,69 @@ func teamsCommandsHandler(w http.ResponseWriter, r *http.Request) {
 		writeMethodNotAllowed(w, r, http.MethodPost)
 		return
 	}
-	if !chatOpsAuthorized(r) {
-		writeAPIError(w, r, http.StatusUnauthorized, "unauthorized", nil)
+	text, caller, ok := readChatOpsCommand(w, r, "teams")
+	if !ok {
 		return
 	}
-	var body struct {
-		Text    string `json:"text"`
-		Message string `json:"message"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
-		return
-	}
-	text := strings.TrimSpace(body.Text)
-	if text == "" {
-		text = strings.TrimSpace(body.Message)
-	}
-	reply := runChatOpsCommand(text)
+	reply := runChatOpsCommand(text, caller)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "text": reply})
 }
 
-func runChatOpsCommand(text string) string {
+const chatOpsHelp = "Commands: ack INC0000001, freeze prod <reason>, unfreeze <number>, approve <request-id> <note>, oncall, impact <request-id>, rollback <request-id>"
+
+// chatOpsRefusal says why a command that changes something is not allowed, or "" when it is.
+func chatOpsRefusal(command string, caller chatOpsCaller, managerOnly bool) string {
+	if caller.UserID <= 0 {
+		return "Your chat account is not linked to a portal account, so " + command + " is not available. Ask an administrator to link it."
+	}
+	if err := mcpActorCanWrite(caller.UserID, managerOnly); err != nil {
+		return err.Error() + "."
+	}
+	return ""
+}
+
+func runChatOpsCommand(text string, caller chatOpsCaller) string {
 	fields := strings.Fields(strings.ToLower(strings.TrimSpace(text)))
 	if len(fields) == 0 {
-		return "Commands: ack INC0000001, freeze prod <reason>, unfreeze, approve <request-id> <note>, oncall, impact <request-id>, rollback <request-id>"
+		return chatOpsHelp
 	}
 	switch fields[0] {
 	case "ack", "acknowledge":
+		if refusal := chatOpsRefusal("ack", caller, false); refusal != "" {
+			return refusal
+		}
 		if len(fields) < 2 {
 			return "Usage: ack INC0000001"
 		}
-		return acknowledgeIncidentByRef(fields[1])
+		return acknowledgeIncidentByRef(fields[1], caller)
 	case "freeze":
+		if refusal := chatOpsRefusal("freeze", caller, true); refusal != "" {
+			return refusal
+		}
 		reason := "ChatOps freeze"
 		if len(fields) > 2 {
 			reason = strings.Join(fields[2:], " ")
 		}
-		_ = insertDeploymentFreeze(nil, "prod", reason, time.Now(), time.Now().Add(24*time.Hour), 0)
+		if err := insertDeploymentFreeze(nil, "prod", reason, time.Now(), time.Now().Add(24*time.Hour), caller.UserID); err != nil {
+			return "The freeze was not saved. Try again."
+		}
+		AppendAuditLog(&caller.UserID, "deployment_freeze_start", "deployment_freeze", "prod", reason)
 		SendSlackNotification("🧊 Production freeze started: "+reason, nil)
 		return "Production freeze started: " + reason
 	case "unfreeze":
-		clearActiveFreezes()
-		return "Production freeze cleared."
+		if refusal := chatOpsRefusal("unfreeze", caller, true); refusal != "" {
+			return refusal
+		}
+		return chatOpsUnfreeze(fields, caller)
 	case "approve":
+		if refusal := chatOpsRefusal("approve", caller, true); refusal != "" {
+			return refusal
+		}
 		if len(fields) < 2 {
 			return "Usage: approve <request-id> <note>"
 		}
-		return chatOpsApproveGate(fields)
+		return chatOpsApproveGate(fields, caller)
 	case "oncall":
 		return currentOncallSummary()
 	case "impact":
@@ -257,11 +266,11 @@ func runChatOpsCommand(text string) string {
 		}
 		return "Rollback requested for request #" + fields[1] + ". Open the DevOps rollback console to choose a revision. ChatOps will not apply rollback automatically."
 	default:
-		return "Commands: ack INC0000001, freeze prod <reason>, unfreeze, approve <request-id> <note>, oncall, impact <request-id>, rollback <request-id>"
+		return chatOpsHelp
 	}
 }
 
-func chatOpsApproveGate(fields []string) string {
+func chatOpsApproveGate(fields []string, caller chatOpsCaller) string {
 	id := atoiDefault(fields[1], 0)
 	if id <= 0 {
 		return "Usage: approve <request-id> <note>"
@@ -270,11 +279,11 @@ func chatOpsApproveGate(fields []string) string {
 	if len(fields) > 2 {
 		note = strings.Join(fields[2:], " ")
 	}
-	userID := currentOncallUserID()
-	if userID == 0 {
-		return "No active on-call user to record this approval. Set an on-call rotation first."
+	req, lookupErr := GetPRRequestByID(id)
+	if lookupErr != nil || !callerCanReadRequest(caller.UserID, req) {
+		return "Request not found."
 	}
-	_, gate, err := approvePromotionGateAsDevops(id, userID, note, 24)
+	_, gate, err := approvePromotionGateAsDevops(id, caller.UserID, note, 24)
 	if err != nil {
 		return err.Error()
 	}
@@ -284,55 +293,74 @@ func chatOpsApproveGate(fields []string) string {
 	return fmt.Sprintf("Gate approved for request #%d.", id)
 }
 
-func chatOpsAuthorized(r *http.Request) bool {
-	secret := strings.TrimSpace(os.Getenv("CHATOPS_SECRET"))
-	if secret == "" {
-		secret = strings.TrimSpace(os.Getenv("CI_WEBHOOK_SECRET"))
+// endFreezeByID ends one freeze. It reports false when that freeze is not running or planned.
+func endFreezeByID(id int) bool {
+	if DB == nil || id <= 0 {
+		return false
 	}
-	if secret == "" {
-		return true
+	result, err := execContext(`UPDATE deployment_freezes SET ends_at = NOW(), starts_at = LEAST(starts_at, NOW()) WHERE id = $1 AND ends_at > NOW()`, id)
+	if err != nil {
+		return false
 	}
-	got := strings.TrimSpace(r.Header.Get("X-ChatOps-Secret"))
-	if got == "" {
-		got = strings.TrimSpace(r.FormValue("token"))
-	}
-	return got == secret
+	n, err := result.RowsAffected()
+	return err == nil && n > 0
 }
 
-func currentOncallUserID() int {
-	for _, rotation := range listOncallRotations() {
-		if rotation.Active {
-			return rotation.UserID
+func chatOpsUnfreeze(fields []string, caller chatOpsCaller) string {
+	id := 0
+	if len(fields) > 1 {
+		id = atoiDefault(strings.TrimPrefix(fields[1], "#"), 0)
+	}
+	if id <= 0 {
+		lines := []string{}
+		for _, freeze := range listDeploymentFreezes() {
+			if freeze.Active {
+				lines = append(lines, fmt.Sprintf("%d: %s, %s, %s", freeze.ID, freeze.Environment, firstNonEmpty(freeze.ProjectName, "all projects"), freeze.Reason))
+			}
 		}
+		if len(lines) == 0 {
+			return "No freeze is active."
+		}
+		return "Usage: unfreeze <number>. Active freezes:\n" + strings.Join(lines, "\n")
 	}
-	return 0
+	if !endFreezeByID(id) {
+		return "That freeze is not active."
+	}
+	AppendAuditLog(&caller.UserID, "deployment_freeze_end", "deployment_freeze", strconv.Itoa(id), "ended from chat")
+	return fmt.Sprintf("Freeze %d ended.", id)
 }
 
-func clearActiveFreezes() {
-	if DB == nil {
-		return
-	}
-	_, _ = DB.Exec(`UPDATE deployment_freezes SET ends_at = NOW() WHERE ends_at > NOW()`)
-}
-
-func acknowledgeIncidentByRef(ref string) string {
+// acknowledgeIncidentByRef follows the same rules as the Acknowledge button.
+func acknowledgeIncidentByRef(ref string, caller chatOpsCaller) string {
 	if DB == nil {
 		return "Database unavailable."
 	}
 	ref = strings.ToUpper(strings.TrimSpace(ref))
-	res, err := DB.Exec(`
+	var id int
+	if err := queryRowContext(`SELECT id FROM request_incidents WHERE UPPER(COALESCE(incident_number, '')) = $1 OR CAST(id AS TEXT) = $1 ORDER BY id LIMIT 1`, ref).Scan(&id); err != nil {
+		return "Incident not found."
+	}
+	item, err := getRequestIncidentByID(id)
+	subject := authzSubjectForUser(caller.UserID)
+	if err != nil || item == nil || !incidentInScope(subject, *item, authzRead) {
+		return "Incident not found."
+	}
+	if !incidentInScope(subject, *item, authzWrite) {
+		return "You cannot change incidents in this project."
+	}
+	result, err := execContext(`
 		UPDATE request_incidents
-		SET status = 'acknowledged', updated_at = CURRENT_TIMESTAMP
-		WHERE UPPER(COALESCE(incident_number, '')) = $1
-		   OR CAST(id AS TEXT) = $2
-	`, ref, strings.TrimPrefix(strings.ToLower(ref), "inc"))
+		SET status = 'acknowledged', owner_user_id = COALESCE(owner_user_id, $2), updated_at = CURRENT_TIMESTAMP
+		WHERE id = $1 AND status NOT IN ('resolved', 'closed', 'cancelled')
+	`, id, caller.UserID)
 	if err != nil {
 		return "Could not acknowledge that incident."
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return "Incident not found."
+	if n, _ := result.RowsAffected(); n == 0 {
+		return "That incident is already finished."
 	}
+	applyIncidentSLATransition(id, "acknowledged")
+	AppendAuditLog(&caller.UserID, "request_incident_acknowledge", "request_incident", strconv.Itoa(id), "acknowledged from chat")
 	return "Incident " + ref + " acknowledged."
 }
 

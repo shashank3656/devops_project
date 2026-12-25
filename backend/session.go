@@ -171,6 +171,17 @@ func sessionSigningKey() ([]byte, error) {
 	return []byte(devSessionSecretFallback), nil
 }
 
+// missingWebhookSecrets names the settings a webhook needs before it accepts anything.
+func missingWebhookSecrets() []string {
+	missing := []string{}
+	for _, name := range []string{"GITHUB_WEBHOOK_SECRET", "CI_WEBHOOK_SECRET", "SLACK_SIGNING_SECRET", "TEAMS_OUTGOING_SECRET"} {
+		if strings.TrimSpace(os.Getenv(name)) == "" {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
 func validateRuntimeSecrets() error {
 	if !isProductionRuntime() {
 		return nil

@@ -61,10 +61,7 @@ var openAddresses = map[string]string{
 	"POST /api/webhooks/inbox/1":                "needs the connection's signature",
 	"POST /api/webhooks/monitoring-samples":     "needs a signature once the source is known",
 
-	"POST /api/webhooks/slack": "open without a secret until SHA-100",
-	"POST /api/webhooks/teams": "open without a secret until SHA-100",
-	"POST /api/webhooks/ci":    "open without a secret until SHA-101",
-	"POST /api/webhooks/jira":  "open without a secret until SHA-101",
+	"POST /api/webhooks/jira": "needs Jira's signature once the site is known",
 }
 
 // Addresses that tell a stranger "not found" in place of "sign in". Each one checks the caller first.
@@ -86,9 +83,13 @@ var sampleAddresses = map[string]string{
 }
 
 func TestEveryAddressAsksWhoIsCalling(t *testing.T) {
-	t.Setenv("CI_WEBHOOK_SECRET", "")
 	t.Setenv("CHATOPS_SECRET", "")
 	t.Setenv("GITHUB_WEBHOOK_SECRET", "")
+	t.Setenv("SLACK_SIGNING_SECRET", "")
+	t.Setenv("TEAMS_OUTGOING_SECRET", "")
+	secretBefore := CIWebhookSecret
+	CIWebhookSecret = ""
+	defer func() { CIWebhookSecret = secretBefore }()
 	source, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatal(err)
@@ -187,5 +188,24 @@ func TestHistoryShowsOnlyWhatThePersonMaySee(t *testing.T) {
 		if ok != c.ok || id != c.wantID || !slices.Equal(in, c.wantIn) {
 			t.Errorf("%s: got %d %v %v", c.name, id, in, ok)
 		}
+	}
+}
+
+func TestAnUnrelatedPersonCannotOpenARequest(t *testing.T) {
+	before := DB
+	DB = sql.OpenDB(emptyConnector{})
+	defer func() { DB = before }()
+	owner, project := 7, 3
+	for _, req := range []*PRRequest{nil, {ID: 1, CreatedBy: &owner}, {ID: 1, CreatedBy: &owner, ProjectID: &project}} {
+		if callerCanOpenRequest(9, req) || callerCanOpenRequest(0, req) || canAcknowledgePRImpact(9, req) {
+			t.Errorf("an unrelated person can open %+v", req)
+		}
+	}
+	mine := &PRRequest{ID: 1, CreatedBy: &owner, ProjectID: &project}
+	if !callerCanOpenRequest(owner, mine) {
+		t.Error("the person who made the request cannot open it")
+	}
+	if canAcknowledgePRImpact(owner, mine) {
+		t.Error("the requester can acknowledge their own risk")
 	}
 }

@@ -56,8 +56,8 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/auth/oidc/start` | none | `?portal=` | Redirects to the IdP. |
 | GET | `/api/auth/oidc/callback` | none | `code`, `state` | Exchanges the code and redirects to the portal `/login?sso_token=`. |
 | POST | `/api/auth/sso/login` | `X-SSO-Auth-Secret` if set | directory user JSON | Existing JIT/SSO session mint (IdP adapters). |
-| POST | `/api/auth/workload/github` | GitHub OIDC JWT | Bearer token or `{ token }` | Verifies Actions OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Then assumes `AWS_WORKLOAD_ROLE_ARN` with `repo:` subject. Response `exchange` may include short-lived creds; they are not persisted. |
-| POST | `/api/auth/workload/gitlab` | GitLab OIDC JWT | Bearer token or `{ token }` | Verifies GitLab CI OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Same cloud-role exchange using `project:` subject. |
+| POST | `/api/auth/workload/github` | GitHub OIDC JWT | Bearer token or `{ token }` | Verifies Actions OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Then assumes `AWS_WORKLOAD_ROLE_ARN` with `repo:` subject. Response `exchange` may include short-lived creds; they are not persisted. The repository must be in `WORKLOAD_ALLOWED_REPOSITORIES` (403 otherwise). |
+| POST | `/api/auth/workload/gitlab` | GitLab OIDC JWT | Bearer token or `{ token }` | Verifies GitLab CI OIDC (`aud` default `opstrellis`; `setuops` is still accepted). Same cloud-role exchange using `project:` subject. The repository must be in `WORKLOAD_ALLOWED_REPOSITORIES` (403 otherwise). |
 | POST | `/api/auth/forgot-password` | none | `{ email }` (email or username) | Sends a reset link valid for one hour. Always answers 200 with the same message, whether or not the account exists. |
 | POST | `/api/auth/reset-password` | none | `{ token, password }` | Sets a new password. |
 | POST | `/api/auth/verify-2fa` | pending | `{ code }` or `{ token, code }` | Completes 2FA login. |
@@ -597,7 +597,7 @@ Pushes `{ service, environment, latency_ms, error_rate, … }` samples into `cha
 
 ### `POST /api/webhooks/ci`
 
-Secret: `CI_WEBHOOK_SECRET`.
+Secret: `CI_WEBHOOK_SECRET` in `X-CI-Secret`. Refused with **401** when it is not set on the API.
 
 Infra pipeline events: Terraform plan, Infracost, apply success/fail. Attached to an infra **request**, not a CHG.
 
@@ -611,7 +611,9 @@ PR opened/synced/closed → Deploy intel change brief + `OpsTrellis/deploy-intel
 
 ### `POST /api/webhooks/slack` / `POST /api/webhooks/teams`
 
-ChatOps slash commands (on-call, status). Signed with the Slack/Teams app secret.
+ChatOps commands. Slack messages are checked with `SLACK_SIGNING_SECRET`, Teams outgoing webhooks with `TEAMS_OUTGOING_SECRET`. A relay may send `CHATOPS_SECRET` in `X-ChatOps-Secret`. Anything else is **401**, also when no secret is set.
+
+`oncall` and `impact` work for everyone in the chat. `ack`, `freeze`, `unfreeze <number>` and `approve` need a signed message from a person listed in `CHATOPS_USERS` (`U012ABCDEF=portal-username,…`), follow that person's portal role and projects, and are recorded under their name. A relay cannot use them.
 
 ---
 

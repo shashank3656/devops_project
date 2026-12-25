@@ -457,6 +457,35 @@ func githubOIDCAudience() string {
 	return workloadOIDCAudienceDefault
 }
 
+// workloadRepositoryAllowed reads a list such as "github:acme/infra@main, gitlab:acme/app".
+// A branch after @ limits the entry to that branch. An empty list allows nobody.
+func workloadRepositoryAllowed(list, provider string, claims map[string]any) bool {
+	repository, ref := stringFromAny(claims["repository"]), stringFromAny(claims["ref"])
+	if provider == "gitlab" {
+		repository = stringFromAny(claims["project_path"])
+		if stringFromAny(claims["ref_type"]) == "branch" {
+			ref = "refs/heads/" + ref
+		}
+	}
+	if repository == "" {
+		return false
+	}
+	for _, entry := range strings.Split(list, ",") {
+		entryProvider, rest, found := strings.Cut(strings.TrimSpace(entry), ":")
+		if !found {
+			entryProvider, rest = "github", entryProvider
+		}
+		name, branch, limited := strings.Cut(rest, "@")
+		if entryProvider != provider || !strings.EqualFold(name, repository) {
+			continue
+		}
+		if !limited || (branch != "" && ref == "refs/heads/"+branch) {
+			return true
+		}
+	}
+	return false
+}
+
 func readWorkloadOIDCToken(r *http.Request) string {
 	token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer"))
 	if token != "" {
@@ -500,6 +529,10 @@ func workloadGitHubHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusUnauthorized, err.Error(), err)
 		return
 	}
+	if !workloadRepositoryAllowed(os.Getenv("WORKLOAD_ALLOWED_REPOSITORIES"), "github", claims) {
+		writeAPIError(w, r, http.StatusForbidden, "this repository is not on the allowed list", nil)
+		return
+	}
 	recordIdentityFinding("oidc_ok", firstNonEmpty(stringFromAny(claims["repository"]), stringFromAny(claims["sub"])), "github_actions", claims)
 	writeWorkloadOIDCResult(w, claims, exchangeWorkloadCloudRole("github", token, claims))
 }
@@ -522,6 +555,10 @@ func workloadGitLabHandler(w http.ResponseWriter, r *http.Request) {
 	claims, err := verifyGitLabOIDC(token)
 	if err != nil {
 		writeAPIError(w, r, http.StatusUnauthorized, err.Error(), err)
+		return
+	}
+	if !workloadRepositoryAllowed(os.Getenv("WORKLOAD_ALLOWED_REPOSITORIES"), "gitlab", claims) {
+		writeAPIError(w, r, http.StatusForbidden, "this repository is not on the allowed list", nil)
 		return
 	}
 	recordIdentityFinding("oidc_ok", firstNonEmpty(stringFromAny(claims["project_path"]), stringFromAny(claims["sub"])), "gitlab_ci", claims)

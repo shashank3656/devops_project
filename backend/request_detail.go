@@ -27,6 +27,19 @@ func callerCanReadRequest(userID int, req *PRRequest) bool {
 	return err == nil && visible
 }
 
+// callerCanOpenRequest is asked once before any page of a request. A request with no project
+// is in the DevOps queue, so the DevOps team can open it.
+func callerCanOpenRequest(userID int, req *PRRequest) bool {
+	if callerCanReadRequest(userID, req) {
+		return true
+	}
+	if req == nil || userID <= 0 || (req.ProjectID != nil && *req.ProjectID > 0) {
+		return false
+	}
+	user, err := GetUserByID(userID)
+	return err == nil && user != nil && user.UserType == "devops_user"
+}
+
 // requestDetailHandler handles /api/request/<id>, /api/request/<id>/submit, /api/request/<id>/comments
 func requestDetailHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
@@ -69,6 +82,11 @@ func requestDetailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if portalOK && !callerCanOpenRequest(userID, req) {
+		writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
+		return
+	}
+
 	// Sub-path: submit, resubmit, approve-by-manager, comments
 	if len(parts) >= 2 {
 		switch parts[1] {
@@ -85,7 +103,7 @@ func requestDetailHandler(w http.ResponseWriter, r *http.Request) {
 			handleRequestComments(w, r, id, req, userID)
 			return
 		case "diff":
-			requestDiffHandler(w, r, id, userID)
+			requestDiffHandler(w, r, id, userID, !portalOK)
 			return
 		case "tags":
 			handleRequestTags(w, r, id, req, userID)
@@ -106,13 +124,9 @@ func requestDetailHandler(w http.ResponseWriter, r *http.Request) {
 			handleRequestPromote(w, r, id, req, userID)
 			return
 		case "pr-impact":
-			requestPRImpactHandler(w, r, id, userID)
+			requestPRImpactHandler(w, r, req, userID, !portalOK)
 			return
 		case "timeline":
-			if !callerCanReadRequest(userID, req) {
-				writeAPIError(w, r, http.StatusNotFound, "request not found", nil)
-				return
-			}
 			handleRequestTimeline(w, r, id, userID)
 			return
 		case "dependencies":

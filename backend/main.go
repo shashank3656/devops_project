@@ -1202,8 +1202,8 @@ func main() {
 	} else {
 		log.Println("Slack notifications: disabled (set SLACK_WEBHOOK_URL to enable)")
 	}
-	if githubWebhookSecret() == "" {
-		log.Println("GitHub webhook: every event is refused until GITHUB_WEBHOOK_SECRET is set")
+	for _, name := range missingWebhookSecrets() {
+		log.Printf("%s is not set, so messages that need it are refused", name)
 	}
 	log.Println("Endpoints:")
 	log.Println("  POST /create-pr      - Create infrastructure PR directly (verified contributor/admin only)")

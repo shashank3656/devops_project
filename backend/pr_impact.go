@@ -67,21 +67,23 @@ type prImpactBrief struct {
 
 var prURLPattern = regexp.MustCompile(`github\.com/([^/]+)/([^/]+)/pull/(\d+)`)
 
-func requestPRImpactHandler(w http.ResponseWriter, r *http.Request, requestID, userID int) {
+func requestPRImpactHandler(w http.ResponseWriter, r *http.Request, req *PRRequest, userID int, breakGlass bool) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r, http.MethodGet, http.MethodPost)
 		return
 	}
-	req, err := GetPRRequestByID(requestID)
-	if err != nil || req == nil {
-		writeAPIError(w, r, http.StatusNotFound, "request not found", err)
-		return
-	}
 	if r.Method == http.MethodPost {
+		acknowledge := r.URL.Query().Get("acknowledge") == "1"
+		if acknowledge && !breakGlass && !canAcknowledgePRImpact(userID, req) {
+			writeAPIError(w, r, http.StatusForbidden, "only an approver can acknowledge this", nil)
+			return
+		}
 		brief := refreshPRImpactForRequest(req, "")
-		if r.URL.Query().Get("acknowledge") == "1" {
-			brief.Acknowledged = true
-			_ = savePRImpactBrief(brief)
+		if acknowledge {
+			if err := acknowledgePRImpact(&brief, req, userID); err != nil {
+				writeAPIError(w, r, http.StatusInternalServerError, "the acknowledgement was not saved", err)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "impact": brief})
@@ -92,13 +94,33 @@ func requestPRImpactHandler(w http.ResponseWriter, r *http.Request, requestID, u
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "impact": brief})
 }
 
+// canAcknowledgePRImpact allows the people who may approve the request. An acknowledgement
+// lets a high-risk change move to production.
+func canAcknowledgePRImpact(userID int, req *PRRequest) bool {
+	return req != nil && (devopsUserIsManager(userID) || CanApproveByManager(req, userID))
+}
+
+func acknowledgePRImpact(brief *prImpactBrief, req *PRRequest, userID int) error {
+	brief.Acknowledged = true
+	if err := savePRImpactBrief(*brief); err != nil {
+		return err
+	}
+	var actor *int
+	if userID > 0 {
+		actor = &userID
+	}
+	AppendAuditLog(actor, "pr_impact_acknowledge", "pr_request", strconv.Itoa(req.ID), "risk="+brief.RiskLevel)
+	return nil
+}
+
 func devopsPRImpactHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
 	if r.Method == http.MethodOptions {
 		handleOptions(w, r)
 		return
 	}
-	if _, ok := requireDevopsUser(w, r); !ok {
+	userID, ok := requireDevopsUser(w, r)
+	if !ok {
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -113,14 +135,20 @@ func devopsPRImpactHandler(w http.ResponseWriter, r *http.Request) {
 	} else if number > 0 {
 		req = findRequestByPRNumber(number)
 	}
-	if req == nil {
+	if req == nil || !callerCanOpenRequest(userID, req) {
 		writeAPIError(w, r, http.StatusNotFound, "PR impact not found", nil)
 		return
 	}
 	brief := loadOrBuildPRImpact(req)
 	if r.Method == http.MethodPost && r.URL.Query().Get("acknowledge") == "1" {
-		brief.Acknowledged = true
-		_ = savePRImpactBrief(brief)
+		if !canAcknowledgePRImpact(userID, req) {
+			writeAPIError(w, r, http.StatusForbidden, "only an approver can acknowledge this", nil)
+			return
+		}
+		if err := acknowledgePRImpact(&brief, req, userID); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "the acknowledgement was not saved", err)
+			return
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "impact": brief})
