@@ -23,7 +23,7 @@ Every page was opened in the new look, dark, 1440 px wide, with sample records, 
 | 6 | One main button per page | See the note below | Done |
 | 7 | Shorter forms: rare fields under "More details", less help text, name and purpose first | `/changes/new`, `/incidents/new`, `/requests/new`, `/services/new`, `/cloud-accounts/new`, `/k8s/onboard/new` | Done |
 | 8 | Long multi-step forms use the same step bar and footer | `/projects/new`, `/connectivity/new`, `/k8s-failures/connect`, `/cleanup/runs/new` | Done |
-| 9 | Record pages: fewer boxes, facts in one block | `/changes/[id]`, `/my-work`, `/pipelines`, `/reports-automation` | To do |
+| 9 | Record pages: fewer boxes, facts in one block | `/changes/[id]`, `/my-work`, `/pipelines`, `/reports-automation` | Done |
 
 ### How the main button is chosen (step 6)
 
@@ -45,6 +45,13 @@ Every page was opened in the new look, dark, 1440 px wide, with sample records, 
 - The footer has Back on the left, then "Step 2 of 4" and the buttons, the main one last. There is no Back on the first step, or after something was saved.
 - A finished step in the bar can be opened again. Nothing entered is lost.
 - Continue is never greyed out for a missing answer: pressing it says what is missing.
+
+### Record pages (step 9)
+
+- Facts are one block of names and values, not a box each. A list inside a card has lines, not boxes.
+- A state, a count or a button is shown once. The next action is in the page header, the others under "Other actions".
+- What the record is comes first, then what blocks it, then what was done.
+- Something the person cannot change is a sentence, not a greyed field.
 
 ## Check after each step
 

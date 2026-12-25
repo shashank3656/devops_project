@@ -102,7 +102,7 @@ function ReleaseEvidencePanel({
           <strong>Release evidence snapshot</strong>
           <span className="delivery-status delivery-status--unknown">Not captured</span>
         </div>
-        <p className="release-readiness__note">A snapshot is saved when this change is approved. Live readiness above is not a stored decision record.</p>
+        <p className="release-readiness__note">A snapshot is saved when this change is approved. Live readiness is not a stored decision record.</p>
       </section>
     );
   }
@@ -456,16 +456,8 @@ export default function ChangeDetailPage() {
     if (item.rollout_stage) {
       entries.push({ id: 'rollout', title: `Rollout ${item.rollout_stage}${item.rollout_halted ? ' (halted)' : ''}`, detail: item.rollout_note || undefined });
     }
-    incidents.forEach((incident) => {
-      entries.push({
-        id: `incident-${incident.id}`,
-        kind: 'incident',
-        title: `Linked incident ${incident.incident_number || `INC${incident.id}`}`,
-        detail: `${incident.summary} · ${incident.severity} · ${incident.status}`,
-      });
-    });
     return entries;
-  }, [item, incidents]);
+  }, [item]);
 
   return (
     <DevOpsLayout>
@@ -534,6 +526,7 @@ export default function ChangeDetailPage() {
               <StatusStepper steps={CHANGE_LIFECYCLE_STEPS} current={changeLifecycleStep(item)} label="Change lifecycle" />
             ) : null}
             <ExecutionStage
+              brief={status !== 'failed' && status !== 'cancelled'}
               status={item.status}
               recovery={
                 isManager && item.previous_sha ? (
@@ -552,30 +545,6 @@ export default function ChangeDetailPage() {
         {loading ? <p className="work-empty">Loading change…</p> : null}
         {item ? (
           <>
-            <ReleaseReadinessCard readiness={readiness} />
-            <ReleaseEvidencePanel evidence={item.release_evidence} currentSHA={item.sha} />
-            <DeploymentVerificationCard verification={verification} />
-            {isManager && !finished ? (
-              <section className="work-board" id="window" aria-label="Deployment window">
-                <h2 className="chg-detail__section-title">Deployment window</h2>
-                <p className="chg-detail__hint">Release readiness stays unevaluated until a planned window is recorded. Saving a window does not deploy.</p>
-                <form className="svc-filters" onSubmit={saveWindow}>
-                  <label>
-                    Planned start
-                    <input className="input" type="datetime-local" value={plannedStart} onChange={(event) => setPlannedStart(event.target.value)} required />
-                  </label>
-                  <label>
-                    Planned end
-                    <input className="input" type="datetime-local" value={plannedEnd} onChange={(event) => setPlannedEnd(event.target.value)} />
-                  </label>
-                  <div className="svc-filters__actions">
-                    <button type="submit" className="btn btn-secondary" disabled={!!acting || !plannedStart}>
-                      {acting === 'window' ? 'Saving…' : 'Save window'}
-                    </button>
-                  </div>
-                </form>
-              </section>
-            ) : null}
             {isManager && changeScopeIncomplete(item) ? (
               <section className="work-board" aria-label="Correct change scope">
                 <h2 className="chg-detail__section-title">Record project and environment</h2>
@@ -610,19 +579,34 @@ export default function ChangeDetailPage() {
                 ) : null}
               </section>
             ) : null}
-            <ChangeDetailPanel item={item} actions={detailActions} />
-            {resourceId ? <RecordDocuments apiUrl={apiUrl} kind="changes" recordId={resourceId} /> : null}
-            {resourceId ? (
-              <LinkedJiraWork
-                apiUrl={apiUrl}
-                source={{
-                  sourceType: 'change',
-                  sourceId: Number(resourceId),
-                  defaultSummary: item.title || item.change_number,
-                  defaultDescription: item.title,
-                }}
-              />
-            ) : null}
+            <ChangeDetailPanel item={item} actions={detailActions}>
+              <div className="work-board chg-checks">
+                <ReleaseReadinessCard readiness={readiness} />
+                <ReleaseEvidencePanel evidence={item.release_evidence} currentSHA={item.sha} />
+                <DeploymentVerificationCard verification={verification} />
+              </div>
+              {isManager && !finished ? (
+                <section className="work-board" id="window" aria-label="Deployment window">
+                  <h2 className="chg-detail__section-title">Deployment window</h2>
+                  <p className="chg-detail__hint">Release readiness stays unevaluated until a planned window is recorded. Saving a window does not deploy.</p>
+                  <form className="svc-filters" onSubmit={saveWindow}>
+                    <label>
+                      Planned start
+                      <input className="input" type="datetime-local" value={plannedStart} onChange={(event) => setPlannedStart(event.target.value)} required />
+                    </label>
+                    <label>
+                      Planned end
+                      <input className="input" type="datetime-local" value={plannedEnd} onChange={(event) => setPlannedEnd(event.target.value)} />
+                    </label>
+                    <div className="svc-filters__actions">
+                      <button type="submit" className="btn btn-secondary" disabled={!!acting || !plannedStart}>
+                        {acting === 'window' ? 'Saving…' : 'Save window'}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+              ) : null}
+            </ChangeDetailPanel>
             <ResourceContextPanel
               apiUrl={apiUrl}
               token={token}
@@ -686,6 +670,18 @@ export default function ChangeDetailPage() {
                 </div>
               ) : null}
             </aside>
+            ) : null}
+            {resourceId ? <RecordDocuments apiUrl={apiUrl} kind="changes" recordId={resourceId} /> : null}
+            {resourceId ? (
+              <LinkedJiraWork
+                apiUrl={apiUrl}
+                source={{
+                  sourceType: 'change',
+                  sourceId: Number(resourceId),
+                  defaultSummary: item.title || item.change_number,
+                  defaultDescription: item.title,
+                }}
+              />
             ) : null}
           </>
         ) : null}

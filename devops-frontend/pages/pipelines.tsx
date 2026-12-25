@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
-import { NothingFound, FilterBar, DeploymentVerificationCard, InspectorDrawer, useShownScope, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, DeploymentVerificationCard, InspectorDrawer, useShownScope, useWorkspaceScope, type DeploymentVerification } from '@infragate/ui';
 import CollectionStatus, { collectionStateFromSync } from '../components/CollectionStatus';
 import DeliveryHubNav from '../components/DeliveryHubNav';
 import DevOpsLayout from '../components/DevOpsLayout';
@@ -85,6 +85,7 @@ export default function PipelinesPage() {
     if (pr) params.set('pr', pr);
     const suffix = params.toString() ? `?${params.toString()}` : '';
     setLoading(true);
+    setError('');
     fetch(`${apiUrl}/api/devops/pipelines${suffix}`, { headers: { Authorization: `Bearer ${token}` } })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
@@ -159,7 +160,7 @@ export default function PipelinesPage() {
             <p className="delivery-kicker">Delivery</p>
             <h1 className="delivery-title">Pipelines</h1>
             <p className="delivery-lede">CI runs posted onto a change. Environment comes from the recorded change, not the run title.</p>
-            {!loading ? (
+            {!loading && (items.length || error) ? (
               <CollectionStatus
                 source="Change webhook"
                 lastSuccess={items.map((item) => item.last_checked || item.updated_at || '').filter(Boolean).sort().at(-1)}
@@ -170,13 +171,14 @@ export default function PipelinesPage() {
                   empty: items.length === 0,
                   staleHours: items.some((item) => item.stale) ? 0 : 24,
                 })}
-                detail="Environment comes from the recorded change, not the run title. Missing runs stay Unknown."
               />
             ) : null}
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConnecting((value) => !value)}>
-            {connecting ? 'Hide connect steps' : 'Connect pipeline'}
-          </button>
+          {items.length ? (
+            <button type="button" className="btn btn-secondary btn-sm" aria-expanded={connecting} onClick={() => setConnecting((value) => !value)}>
+              {connecting ? 'Hide connect steps' : 'Connect pipeline'}
+            </button>
+          ) : null}
         </header>
         <DeliveryHubNav active="pipelines" />
         {error ? <div className="alert alert-error">{error}</div> : null}
@@ -190,66 +192,65 @@ export default function PipelinesPage() {
         ) : null}
         {shownScope.environment ? (
           <p className="delivery-scope">
-            Showing runs recorded for <strong>{shownScope.environment}</strong>. Titles such as “in dev” are not used for this filter.
+            Showing runs recorded for <strong>{shownScope.environment}</strong>.
           </p>
-        ) : (
-          <p className="delivery-scope">Workspace environment is All. Each run shows its recorded environment.</p>
-        )}
+        ) : null}
 
-        <FilterBar
-          noun="run"
-          count={loading ? null : visible.length}
-          total={items.length}
-          search={{ value: query, onChange: setQuery, placeholder: 'Find run' }}
-          fields={[
-            { key: 'state', label: 'State', value: stateFilter, none: 'all', options: filters.map((filter) => ({ value: filter.id, label: filter.label, count: loading ? undefined : filter.count })), onChange: (value) => setStateFilter(value as typeof stateFilter) },
-          ]}
-          old={
-            <div className="delivery-toolbar delivery-toolbar--pipe">
-              <label className="delivery-search">
-                <input
-                  className="delivery-search__input"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Find run"
-                  aria-label="Find run"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Pipeline state">
-                {filters.map((filter) => (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    className={`delivery-filter delivery-filter--${filter.id}${stateFilter === filter.id ? ' is-active' : ''}`}
-                    onClick={() => setStateFilter(filter.id)}
-                  >
-                    {filter.label}
-                    <strong>{loading ? '—' : filter.count}</strong>
-                  </button>
-                ))}
+        {loading || items.length ? (
+          <FilterBar
+            noun="run"
+            count={loading ? null : visible.length}
+            total={items.length}
+            search={{ value: query, onChange: setQuery, placeholder: 'Find run' }}
+            fields={[
+              { key: 'state', label: 'State', value: stateFilter, none: 'all', options: filters.map((filter) => ({ value: filter.id, label: filter.label, count: loading ? undefined : filter.count })), onChange: (value) => setStateFilter(value as typeof stateFilter) },
+            ]}
+            old={
+              <div className="delivery-toolbar delivery-toolbar--pipe">
+                <label className="delivery-search">
+                  <input
+                    className="delivery-search__input"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Find run"
+                    aria-label="Find run"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Pipeline state">
+                  {filters.map((filter) => (
+                    <button
+                      key={filter.id}
+                      type="button"
+                      className={`delivery-filter delivery-filter--${filter.id}${stateFilter === filter.id ? ' is-active' : ''}`}
+                      onClick={() => setStateFilter(filter.id)}
+                    >
+                      {filter.label}
+                      <strong>{loading ? '—' : filter.count}</strong>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          }
-        />
+            }
+          />
+        ) : null}
 
-        {connecting || (!loading && !items.length) ? (
-          <section className="delivery-empty-panel">
-            <h2>Connect pipeline</h2>
-            <p>Record CI runs onto a change. A GitHub repository onboard is not required here. Missing runs stay Unknown.</p>
-            <ol className="delivery-steps">
-              <li>Copy the change webhook URL for this workspace.</li>
-              <li>Point your CI at that URL from the integration documentation.</li>
-              <li>New runs appear here with the environment recorded on the change, not the job title.</li>
-            </ol>
-            <div className="portal-page__actions">
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => void copyWebhook()}>
-                {copied ? 'Webhook copied' : 'Copy webhook URL'}
-              </button>
-              <Link href="/operations/webhooks" className="btn btn-secondary btn-sm">Open webhook settings</Link>
-            </div>
-          </section>
+        {connecting || (!loading && !error && !items.length) ? (
+          <EmptyState
+            icon="▣"
+            title={items.length ? 'Connect another pipeline' : 'No pipeline runs yet'}
+            body="Your CI posts each run to a webhook. The run is then recorded on its change."
+            steps={['Copy the webhook URL below.', 'Add it to your CI.', 'New runs appear here with the environment recorded on the change.']}
+            action={(
+              <>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => void copyWebhook()}>
+                  {copied ? 'Webhook copied' : 'Copy webhook URL'}
+                </button>
+                <Link href="/operations/webhooks" className="btn btn-secondary btn-sm">Open webhook settings</Link>
+              </>
+            )}
+          />
         ) : null}
         {loading ? <p className="delivery-empty">Loading pipelines…</p> : null}
         {!loading && items.length > 0 && visible.length === 0 ? (
@@ -300,7 +301,6 @@ export default function PipelinesPage() {
                         <td>{formatWhen(item.last_checked || item.updated_at)}</td>
                         <td>
                           <div className="delivery-row-actions">
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelected(item)}>Details</button>
                             {item.pipeline_url ? (
                               <a className="btn btn-secondary btn-sm" href={item.pipeline_url} target="_blank" rel="noreferrer">View run</a>
                             ) : (

@@ -241,6 +241,29 @@ try {
     await page.getByText('Enter a project name and key.').waitFor();
     await at(page, 'Team', 'Step 1 of 6');
   });
+
+  await step('a change shows each action once and sends the one that is pressed', async (page) => {
+    const sent = await answer(page, { post: '/api/devops/changes/7/close' });
+    await page.goto(`${SITE}/changes/7`);
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    await close.waitFor({ timeout: 20000 });
+    for (const name of ['Resolve', 'Close', 'Cancel', 'Mark failed']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1, `${name} is not shown once`);
+    assert.equal(await page.getByRole('list', { name: 'Change lifecycle' }).count(), 1, 'the stages are not shown once');
+    await close.click();
+    await waitSent(page, sent);
+  });
+
+  // With a project chosen this page keeps rewriting its address, so sending is not checked here.
+  await step('the report and automation forms open and ask for a project first', async (page) => {
+    await page.goto(`${SITE}/reports-automation`);
+    await page.getByRole('button', { name: 'Save rule' }).click({ timeout: 20000 });
+    await page.locator('.alert-error, [role="alert"]').filter({ hasText: /project/i }).first().waitFor();
+    assert.equal(await page.getByLabel('Source id').isVisible(), false);
+    await page.getByText('Record a notification').click();
+    await page.getByLabel('Source id').fill('12');
+    await page.getByText('Draft and publish').click();
+    await page.getByLabel('Reviewer').fill('5');
+  });
 } finally {
   await stop();
 }

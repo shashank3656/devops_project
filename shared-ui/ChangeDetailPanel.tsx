@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatOperationalTime } from './time';
 
 export type ReleaseEvidenceSnapshot = {
@@ -67,16 +68,6 @@ export interface ChangeDetailModel {
   release_evidence?: ReleaseEvidenceSnapshot | null;
 }
 
-const LIFECYCLE_STEPS = [
-  { key: 'new', label: 'New' },
-  { key: 'authorized', label: 'Approved' },
-  { key: 'scheduled', label: 'Scheduled' },
-  { key: 'implementing', label: 'Implement' },
-  { key: 'monitoring', label: 'Monitor' },
-  { key: 'resolved', label: 'Review' },
-  { key: 'closed', label: 'Closed' },
-] as const;
-
 function normalizeStatus(raw: string): string {
   const s = (raw || '').toLowerCase().replace(/\s+/g, '_');
   if (s === 'authorized' || s === 'approved') return 'scheduled';
@@ -84,26 +75,11 @@ function normalizeStatus(raw: string): string {
   return s;
 }
 
-function lifecycleIndex(item: ChangeDetailModel): number {
-  const status = normalizeStatus(item.status);
-  const cab = (item.cab_status || '').toLowerCase();
-  if (status === 'failed' || status === 'cancelled') return -1;
-  if (status === 'closed') return 6;
-  if (status === 'resolved') return 5;
-  if (status === 'monitoring' || status === 'implemented') return 4;
-  if (status === 'implementing') return 3;
-  if (status === 'scheduled') return 2;
-  if (cab === 'approved') return 2;
-  if (cab === 'pending') return 1;
-  if (status === 'new') return 0;
-  return 0;
-}
-
 function formatWhen(value?: string): string {
   return formatOperationalTime(value);
 }
 
-function DetailField({ label, value }: { label: string; value: string }) {
+function DetailField({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div>
       <span>{label}</span>
@@ -144,26 +120,18 @@ export function changeScopeIncomplete(item: ChangeDetailModel): boolean {
 export default function ChangeDetailPanel({
   item,
   actions,
+  children,
 }: {
   item: ChangeDetailModel;
+  /** The next step is a button in the page header. These are the others. */
   actions?: ChangeDetailActions;
+  /** Shown between the facts and the other actions. */
+  children?: ReactNode;
 }) {
   const status = (item.status || '').toLowerCase();
   const finished = status === 'resolved' || status === 'closed' || status === 'failed' || status === 'cancelled';
-  const stepIdx = lifecycleIndex(item);
   const acting = actions?.acting || '';
-  const hasManualActions = Boolean(
-    actions &&
-      (actions.canApprove ||
-        actions.canSchedule ||
-        actions.canImplement ||
-        actions.canResolve ||
-        actions.canClose ||
-        actions.canFail ||
-        actions.canCancel ||
-        actions.canReopen ||
-        actions.canRollout),
-  );
+  const hasOtherActions = Boolean(actions && !finished && (actions.canClose || actions.canFail || actions.canCancel || actions.canRollout));
 
   const scopeIncomplete = changeScopeIncomplete(item);
 
@@ -184,16 +152,16 @@ export default function ChangeDetailPanel({
           <DetailField label="Risk" value={item.risk_level || 'medium'} />
           <DetailField label="Assigned to" value={item.assignee_username || '—'} />
           <DetailField label="Author" value={item.author || '—'} />
-          <DetailField label="CAB" value={item.cab_status || 'not required'} />
+          <DetailField label="Approval" value={item.cab_status === 'approved' && item.cab_approved_by_username ? `approved by ${item.cab_approved_by_username}` : item.cab_status || 'not required'} />
           <DetailField
             label="Project"
             value={item.project_name ? `${item.project_name}${item.project_code ? ` (${item.project_code})` : ''}` : scopeIncomplete ? 'Scope incomplete' : '—'}
           />
-          <DetailField label="Planned start" value={formatWhen(item.cab_window_start)} />
-          <DetailField label="Planned end" value={formatWhen(item.cab_window_end)} />
-          <DetailField label="Repo" value={item.repo || '—'} />
-          <DetailField label="SHA" value={item.sha ? item.sha.slice(0, 12) : '—'} />
-          <DetailField label="Pull request" value={item.pr_number ? `#${item.pr_number}` : 'None'} />
+          <DetailField label="Planned window" value={item.cab_window_end ? `${formatWhen(item.cab_window_start)} to ${formatWhen(item.cab_window_end)}` : formatWhen(item.cab_window_start)} />
+          <DetailField label="Repository" value={item.repo || '—'} />
+          <DetailField label="Commit" value={item.sha ? item.sha.slice(0, 12) : '—'} />
+          <DetailField label="Pull request" value={item.pr_url ? <a href={item.pr_url} target="_blank" rel="noreferrer">{item.pr_number ? `#${item.pr_number}` : 'Open'}</a> : item.pr_number ? `#${item.pr_number}` : 'None'} />
+          {item.pipeline_url ? <DetailField label="Pipeline" value={<a href={item.pipeline_url} target="_blank" rel="noreferrer">Open</a>} /> : null}
           <DetailField
             label="Watch window"
             value={`${item.watch_minutes} min${item.watch_until ? ` · until ${formatWhen(item.watch_until)}` : ''}`}
@@ -203,78 +171,15 @@ export default function ChangeDetailPanel({
         </div>
         {item.impact ? <p className="chg-detail__prose"><strong>Impact. </strong>{item.impact}</p> : null}
         {item.backout_plan ? <p className="chg-detail__prose"><strong>Backout. </strong>{item.backout_plan}</p> : null}
-        {(item.pr_url || item.pipeline_url) ? (
-          <p className="chg-detail__links">
-            {item.pr_url ? (
-              <a href={item.pr_url} target="_blank" rel="noreferrer">Pull request</a>
-            ) : null}
-            {item.pr_url && item.pipeline_url ? ' · ' : null}
-            {item.pipeline_url ? (
-              <a href={item.pipeline_url} target="_blank" rel="noreferrer">Pipeline</a>
-            ) : null}
-          </p>
-        ) : null}
       </section>
 
-      <section className="work-board chg-detail__lifecycle">
-        <div className="chg-detail__lifecycle-head">
-          <div>
-            <h2 className="chg-detail__section-title">Lifecycle</h2>
-            <p className="chg-detail__hint">Manual path: Approve → Schedule → Implement → Close. CI can also advance status after deploy.</p>
-          </div>
-        </div>
-        <ol className="chg-lifecycle" aria-label="Change lifecycle">
-          {LIFECYCLE_STEPS.map((step, index) => {
-            const done = stepIdx >= 0 && index < stepIdx;
-            const current = stepIdx === index;
-            const authorizedDone = step.key === 'authorized' && (item.cab_status === 'approved' || stepIdx > 1);
-            const isDone = step.key === 'authorized' ? authorizedDone : done;
-            const isCurrent =
-              step.key === 'authorized'
-                ? item.cab_status === 'pending' ||
-                  ((item.cab_status || '') !== 'approved' && normalizeStatus(item.status) === 'new')
-                : current;
-            return (
-              <li
-                key={step.key}
-                className={`chg-lifecycle__step${isDone ? ' is-done' : ''}${isCurrent ? ' is-current' : ''}`}
-              >
-                <span className="chg-lifecycle__dot" aria-hidden />
-                <span className="chg-lifecycle__label">{step.label}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {item.cab_status === 'approved' && item.cab_approved_by_username ? (
-          <p className="chg-detail__hint">Approved by {item.cab_approved_by_username}</p>
-        ) : null}
-      </section>
+      {children}
 
-      {hasManualActions ? (
+      {hasOtherActions ? (
         <section className="work-board chg-detail__actions">
-          <h2 className="chg-detail__section-title">Manual actions</h2>
-          <p className="chg-detail__hint">Approval records the decision. It does not deploy or execute the change. A material edit after approval invalidates that approval.</p>
+          <h2 className="chg-detail__section-title">Other actions</h2>
+          <p className="chg-detail__hint">These record the result. They do not deploy anything.</p>
           <div className="chg-detail__action-row">
-            {actions?.canApprove ? (
-              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onApprove}>
-                {acting === 'approve' ? 'Approving…' : 'Approve request'}
-              </button>
-            ) : null}
-            {actions?.canSchedule ? (
-              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onSchedule}>
-                {acting === 'schedule' ? 'Scheduling…' : 'Schedule'}
-              </button>
-            ) : null}
-            {actions?.canImplement ? (
-              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onImplement}>
-                {acting === 'implement' ? 'Starting…' : 'Implement'}
-              </button>
-            ) : null}
-            {actions?.canResolve && !finished ? (
-              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onResolve}>
-                {acting === 'resolve' ? 'Resolving…' : 'Resolve'}
-              </button>
-            ) : null}
             {actions?.canClose && !finished ? (
               <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onClose}>
                 {acting === 'close' ? 'Closing…' : 'Close'}
@@ -290,14 +195,10 @@ export default function ChangeDetailPanel({
                 {acting === 'fail' ? 'Updating…' : 'Mark failed'}
               </button>
             ) : null}
-            {actions?.canReopen && finished ? (
-              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onReopen}>
-                {acting === 'reopen' ? 'Reopening…' : 'Reopen'}
-              </button>
-            ) : null}
           </div>
           {actions?.canRollout && !finished ? (
-            <div className="chg-detail__action-row">
+            <div className="chg-detail__action-row" role="group" aria-label="Rollout stage">
+              <span className="chg-detail__hint">Rollout stage</span>
               {['canary', '10', '50', '100'].map((stage) => (
                 <button
                   key={stage}

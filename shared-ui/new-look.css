@@ -522,8 +522,6 @@ html[data-look='new'][data-theme] .devops-layout :is(.ops-mini, .ops-score) stro
 html[data-look='new'][data-theme] .devops-layout .ops-caught { padding: 18px 20px; border: 1px solid var(--ig-border); border-radius: 12px; background: var(--ig-surface); }
 html[data-look='new'][data-theme] .devops-layout .ops-home__head { padding: 0; border-radius: 0; background: transparent; }
 html[data-look='new'][data-theme] .devops-layout :is(.gitops-builder-section, .portal-code-block) { background: var(--ig-bg-subtle); }
-html[data-look='new'][data-theme] .devops-layout .request-facts > div,
-html[data-look='new'][data-theme] .devops-layout .request-timeline > li { border: 1px solid var(--ig-border); border-radius: 8px; background: var(--ig-surface); }
 
 /* Counts in a row, and small labels: sentence case. */
 html[data-look='new'][data-theme] .devops-layout .k8s-summary-strip { gap: 4px 20px; }
@@ -692,3 +690,22 @@ html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary::be
 html[data-look='new'][data-theme] .devops-layout .onboard-advanced[open] > summary::before { transform: rotate(45deg); }
 html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary .onboard-optional { overflow: hidden; text-overflow: ellipsis; }
 html[data-look='new'][data-theme] .devops-layout .portal-surface.onboard-wizard fieldset.onboard-step:first-of-type { padding-top: 0; border-top: 0; }
+/* Record pages: facts in one block, lists with lines instead of boxes. */
+html[data-look='new'][data-theme] .devops-layout .request-facts { gap: 14px 24px; }
+html[data-look='new'][data-theme] .devops-layout .chg-detail__prose + .request-facts { margin-top: 16px; }
+html[data-look='new'][data-theme] .devops-layout .request-facts > div { padding: 0; border: 0; border-radius: 0; background: transparent; }
+html[data-look='new'][data-theme] .devops-layout .request-facts :is(strong, dd) { margin: 2px 0 0; font-size: var(--ig-text-md); font-weight: 500; }
+html[data-look='new'][data-theme] .devops-layout .request-timeline { gap: 0; }
+html[data-look='new'][data-theme] .devops-layout .request-timeline > li { padding: 10px 0; border: 0; border-radius: 0; background: transparent; }
+html[data-look='new'][data-theme] .devops-layout .request-timeline > li + li { border-top: 1px solid var(--ig-border); }
+html[data-look='new'][data-theme] .devops-layout .chg-checks > .release-readiness + .release-readiness { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ig-border); }
+html[data-look='new'][data-theme] .devops-layout :is(.work-page, .work-more) > :is(.record-docs, .jira-panel) { padding: 18px 20px; border: 1px solid var(--ig-border); border-radius: 12px; background: var(--ig-surface); }
+html[data-look='new'][data-theme] .devops-layout aside.work-board > * + * { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ig-border); }
+html[data-look='new'][data-theme] .devops-layout .chg-detail__action-row { align-items: center; }
+html[data-look='new'][data-theme] .devops-layout .alert-hint + .alert-channels, html[data-look='new'][data-theme] .devops-layout .alert-channels + .onboard-advanced { margin-top: 16px; }
+@media (max-width: 900px) {
+  html[data-look='new'][data-theme] .devops-layout .request-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-look='new'][data-theme] .devops-layout .ig-status-stepper__list { flex-flow: row wrap; }
+}
+html[data-look='new'][data-theme] .devops-layout .work-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; }
+html[data-look='new'][data-theme] .devops-layout .release-readiness__list .delivery-status { justify-self: start; }

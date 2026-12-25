@@ -5414,18 +5414,6 @@ html[data-theme='dark'] .sd-badge--prio-low { background: rgba(255,255,255,.08);
   line-height: 1.45;
 }
 
-.chg-detail__lifecycle {
-  padding: var(--ig-space-4) var(--ig-space-5);
-}
-
-.chg-detail__lifecycle-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ig-space-3);
-  margin-bottom: var(--ig-space-4);
-}
-
 .chg-lifecycle {
   display: flex;
   flex-wrap: wrap;
@@ -5501,11 +5489,6 @@ html[data-theme='dark'] .sd-badge--prio-low { background: rgba(255,255,255,.08);
   line-height: 1.55;
 }
 
-.chg-detail__links {
-  margin: var(--ig-space-3) 0 0;
-  font-size: var(--ig-text-sm);
-}
-
 html[data-theme] .portal-page.desk-landing {
   display: flex;
   flex-direction: column;
@@ -5563,13 +5546,6 @@ html[data-theme] .portal-page.desk-landing {
 .service-inventory__status {
   margin: 0 0 4px;
   font-weight: 600;
-}
-
-.work-waiting-on-you__tiles {
-  margin: 0;
-  max-width: 520px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  display: grid;
 }
 
 /* Services use normal block flow so flex/grid order cannot move the summary below the table.
@@ -6578,19 +6554,6 @@ html[data-theme] .devops-layout .work-board {
   padding: 16px;
   border-radius: 16px;
   background: #f4f2fb;
-}
-
-.work-guide h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.work-guide p {
-  margin: 8px 0 0;
-}
-
-.work-guide .work-kinds {
-  margin-top: 12px;
 }
 
 html[data-theme='dark'] .devops-layout .ops-caught {

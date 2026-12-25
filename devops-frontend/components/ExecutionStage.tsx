@@ -31,7 +31,7 @@ export function executionPhase(status?: string): ExecutionPhase {
 }
 
 const COPY: Record<ExecutionPhase, string> = {
-  approval: 'Waiting for approval. Approval does not run this work.',
+  approval: 'Waiting for approval. Approval does not run this work. A material edit after approval cancels that approval.',
   approved: 'Approved. It is not running until it is queued.',
   queued: 'Queued. Execution has not started.',
   running: 'Running. Approval is already finished.',
@@ -42,8 +42,11 @@ const COPY: Record<ExecutionPhase, string> = {
 export default function ExecutionStage({
   status,
   recovery,
+  brief = false,
 }: {
   status?: string;
+  /** Only the sentence, where the page already shows the steps. */
+  brief?: boolean;
   recovery?: ReactNode;
 }) {
   const phase = executionPhase(status);
@@ -52,7 +55,7 @@ export default function ExecutionStage({
   return (
     <section className="execution-stage" aria-label="Approval and execution">
       <p className="execution-stage__copy">{COPY[phase]}</p>
-      <ol className="execution-stage__steps">
+      {brief ? null : <ol className="execution-stage__steps">
         {STEPS.map((step) => {
           const reached = current !== '' && STEPS.indexOf(step) <= STEPS.indexOf(current as (typeof STEPS)[number]);
           const failedHere = phase === 'failed' && step === 'Succeeded';
@@ -72,7 +75,7 @@ export default function ExecutionStage({
             </li>
           );
         })}
-      </ol>
+      </ol>}
       {phase === 'failed' && recovery ? <div className="execution-stage__recovery">{recovery}</div> : null}
     </section>
   );
