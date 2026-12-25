@@ -487,3 +487,19 @@ func TestOneWorkerGetsAJobAgainstPostgres(t *testing.T) {
 		t.Fatalf("%d workers got the job", won.Load())
 	}
 }
+
+func TestOutsideStatusNeedsOnlyItsSecret(t *testing.T) {
+	useFakeDB(t)
+	t.Setenv("EXTERNAL_STATUS_INGRESS_SECRET", "status-secret")
+	for _, path := range []string{"aws-health", "azure-service-health"} {
+		for secret, want := range map[string]int{"": 401, "wrong-secret": 401, "status-secret": 400} { // 400: no provider was named
+			req := httptest.NewRequest(http.MethodPost, "/api/devops/external-status/ingress/"+path, strings.NewReader("{}"))
+			req.Header.Set("X-CI-Secret", secret)
+			rec := httptest.NewRecorder()
+			externalStatusHandler(rec, req)
+			if rec.Code != want || (want == 400 && !strings.Contains(rec.Body.String(), "provider_id")) {
+				t.Errorf("%s with %q: %d %s", path, secret, rec.Code, rec.Body)
+			}
+		}
+	}
+}
