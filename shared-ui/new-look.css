@@ -691,3 +691,4 @@ html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary { l
 html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 6px 0 2px; border-right: 1.5px solid var(--ig-muted); border-bottom: 1.5px solid var(--ig-muted); transform: rotate(-45deg); }
 html[data-look='new'][data-theme] .devops-layout .onboard-advanced[open] > summary::before { transform: rotate(45deg); }
 html[data-look='new'][data-theme] .devops-layout .onboard-advanced > summary .onboard-optional { overflow: hidden; text-overflow: ellipsis; }
+html[data-look='new'][data-theme] .devops-layout .portal-surface.onboard-wizard fieldset.onboard-step:first-of-type { padding-top: 0; border-top: 0; }

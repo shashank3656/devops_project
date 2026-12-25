@@ -13,6 +13,7 @@ New and rebuilt pages use the parts in `shared-ui/parts.tsx`. Import them from `
 | `PageHead` | The title, one line of help and the main actions | |
 | `Field` | A label with its control | `required`, `hint`, `error`, `look="check"` |
 | `MoreDetails` | Fields few people need, closed at first. A field the form cannot be sent without stays outside | `note` says what is inside, `filled` opens it |
+| `Stepper`, `StepFooter` | The step bar and the end of every step in a form with several steps, inside one `portal-surface onboard-wizard` card | `onSelect`, `finished`, `onBack` |
 | `Tabs`, `TabLinks` | Tabs inside a page, or to other pages | Arrow keys, Home and End; `disabled` |
 | `Dialog` | A question over the page | `busy`, `error`; focus stays inside and Escape closes it |
 | `EmptyState` | A list with nothing in it: what will be here, and what to do first | `steps`, `blockedHint` |

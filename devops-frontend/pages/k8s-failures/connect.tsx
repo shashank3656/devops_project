@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
-import { useWorkspaceScope } from '@infragate/ui';
+import { StepFooter, Stepper, useWorkspaceScope } from '@infragate/ui';
 import {
   canManageK8sFailures,
   clusterUidFromConnection,
@@ -48,6 +48,12 @@ type SavedCollector = {
 function RequiredMark() {
   return <span className="kfr-req" aria-hidden>*</span>;
 }
+
+const STEPS = [
+  { id: 'scope', label: 'Cluster and scope' },
+  { id: 'install', label: 'Install the collector' },
+  { id: 'verify', label: 'Check it is connected' },
+];
 
 export default function ConnectK8sFailureCollectorPage() {
   const apiUrl = useApiUrl();
@@ -444,6 +450,8 @@ export default function ConnectK8sFailureCollectorPage() {
     && (savedCollector.lifecycle_status === 'connected' || savedCollector.coverage_state === 'current'),
   );
 
+  const step = verified ? 'verify' : savedCollector ? 'install' : 'scope';
+
   return (
     <DevOpsLayout>
       <Head>
@@ -456,14 +464,11 @@ export default function ConnectK8sFailureCollectorPage() {
             <h1>Connect cluster</h1>
             <p>Register collection policy, install the outbound collector, then verify a heartbeat. Do not paste kubeconfig here.</p>
           </div>
-          <Link className="btn btn-secondary" href="/k8s-failures">Cancel</Link>
+          <Link className="btn btn-secondary" href="/k8s-failures">{savedCollector ? 'Close' : 'Cancel'}</Link>
         </header>
 
-        <ol className="kfr-setup-steps" aria-label="Setup sequence">
-          <li className={!savedCollector ? 'is-active' : 'is-done'}><span>1</span> Choose cluster and scope</li>
-          <li className={savedCollector && !verified ? 'is-active' : verified ? 'is-done' : ''}><span>2</span> Install the collector</li>
-          <li className={verified ? 'is-done' : ''}><span>3</span> Verify collection</li>
-        </ol>
+        <section className="portal-surface onboard-wizard">
+        <Stepper steps={STEPS} current={step} finished={verified} />
 
         {error ? <div className="kfr-banner kfr-banner--critical" role="alert">{error}</div> : null}
         {fieldErrors.length ? (
@@ -475,7 +480,7 @@ export default function ConnectK8sFailureCollectorPage() {
         {testResult ? <div className="kfr-banner kfr-banner--info" role="status">{testResult}</div> : null}
 
         {savedCollector ? (
-          <section className={`kfr-panel ${verified ? 'kfr-panel--ok' : 'kfr-panel--pending'}`} aria-label="Installation and verification">
+          <section className="kfr-panel" aria-label="Installation and verification">
             <div className="kfr-panel__head">
               <h2>Installation and verification</h2>
               <span className={`kfr-badge kfr-badge--${verified ? 'ok' : coverageTone(savedCollector.coverage_state)}`}>
@@ -496,15 +501,18 @@ export default function ConnectK8sFailureCollectorPage() {
               <li>Apply with <code>kubectl apply -f opstrellis-kfr-collector-{savedCollector.id}.yaml</code>.</li>
               <li>Confirm outbound TLS to the OpsTrellis API, then check connection status.</li>
             </ol>
-            <div className="kfr-form__actions">
-              <button type="button" className="btn btn-primary" onClick={() => void downloadInstall()} disabled={busy === 'install'}>
-                {busy === 'install' ? 'Preparing…' : 'Download install YAML'}
-              </button>
+            <StepFooter steps={STEPS} current={step}>
               <button type="button" className="btn btn-secondary" onClick={() => void checkConnectionStatus()} disabled={busy === 'verify'}>
                 {busy === 'verify' ? 'Checking…' : 'Check connection status'}
               </button>
-              <Link className="btn btn-secondary" href="/k8s-failures">Back to failures</Link>
-            </div>
+              {verified ? (
+                <Link className="btn btn-primary" href="/k8s-failures">Open Kubernetes failures</Link>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={() => void downloadInstall()} disabled={busy === 'install'}>
+                  {busy === 'install' ? 'Preparing…' : 'Download install YAML'}
+                </button>
+              )}
+            </StepFooter>
           </section>
         ) : null}
 
@@ -780,16 +788,17 @@ export default function ConnectK8sFailureCollectorPage() {
               </div>
             </section>
 
-            <div className="kfr-form__actions">
+            <StepFooter steps={STEPS} current={step}>
               <button type="button" className="btn btn-secondary" onClick={() => void validatePolicy()} disabled={busy === 'test'}>
                 {busy === 'test' ? 'Validating…' : 'Validate policy'}
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy === 'save'}>
                 {busy === 'save' ? 'Saving…' : 'Save policy and continue to install'}
               </button>
-            </div>
+            </StepFooter>
           </form>
         ) : null}
+        </section>
       </div>
     </DevOpsLayout>
   );

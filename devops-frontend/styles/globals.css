@@ -2837,14 +2837,6 @@ html[data-theme='dark'] .cloud-service-picker__selected button {
   overflow-x: auto;
 }
 
-.catalog-editor__footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 20px;
-}
-
 .project-edit {
   display: grid;
   gap: 16px;
@@ -6053,9 +6045,6 @@ html[data-theme='dark'] .sec-vuln-filters__chip.is-on {
   .sec-vuln-filters__fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-@media (max-width: 640px) {
 }
 .cost-tree {
   display: grid;
@@ -9835,44 +9824,6 @@ html.dark {
 .kfr-start-steps strong { color: var(--kfr-text); }
 .kfr-start-steps span { color: var(--kfr-muted); font-size: 14px; line-height: 20px; }
 
-.kfr-setup-steps {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0 0 20px;
-  padding: 0;
-}
-.kfr-setup-steps li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--kfr-muted);
-  font-size: 13px;
-  line-height: 18px;
-}
-.kfr-setup-steps li span {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--kfr-border);
-  font-size: 12px;
-}
-.kfr-setup-steps li.is-active { color: var(--kfr-text); font-weight: 600; }
-.kfr-setup-steps li.is-active span {
-  background: #7C3AED;
-  border-color: #7C3AED;
-  color: #fff;
-}
-.kfr-setup-steps li.is-done { color: var(--kfr-ok-fg); }
-.kfr-setup-steps li.is-done span {
-  background: var(--kfr-ok-bg);
-  border-color: var(--kfr-ok-fg);
-  color: var(--kfr-ok-fg);
-}
-
 .kfr-panel__head {
   display: flex;
   align-items: center;
@@ -9881,8 +9832,6 @@ html.dark {
   margin-bottom: 12px;
 }
 .kfr-panel__head h2 { margin: 0; }
-.kfr-panel--pending { border-color: var(--kfr-warn-fg); }
-.kfr-panel--ok { border-color: var(--kfr-ok-fg); }
 .kfr-panel--nested {
   margin: 0;
   padding: 16px;
@@ -11313,37 +11262,6 @@ html.dark {
 .crcl-trend-stack > .is-detected { background: #1D4ED8; }
 .crcl-trend-stack > .is-kept { background: #64748B; }
 .crcl-trend-stack > .is-proposed { background: #6D28D9; }
-.crcl-wizard-steps {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0;
-  margin: 0 0 20px;
-}
-.crcl-wizard-steps li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--crcl-secondary);
-  font-size: 14px;
-}
-.crcl-wizard-steps li span {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--crcl-raised);
-}
-.crcl-wizard-steps li.is-active,
-.crcl-wizard-steps li.is-done { color: var(--crcl-selected-text); font-weight: 600; }
-.crcl-wizard-steps li.is-active span,
-.crcl-wizard-steps li.is-done span {
-  background: var(--crcl-selected);
-  color: var(--crcl-selected-text);
-}
 .crcl-check-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

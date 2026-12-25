@@ -190,7 +190,7 @@ export {
   type AutomationRuleView,
   type ReportViewModel,
 } from './reportDesk';
-export { default as Stepper, type StepperStep } from './Stepper';
+export { default as Stepper, StepFooter, type StepperStep } from './Stepper';
 export { default as WorkQueue, sortQueueByUrgency } from './WorkQueue';
 export { canActFromQueue, queueActionLabel } from './queueActions';
 export { default as WorkspaceHome } from './WorkspaceHome';

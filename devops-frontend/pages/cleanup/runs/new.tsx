@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import { useApiUrl } from '../../../context/ApiUrlContext';
-import { useWorkspaceScope } from '@infragate/ui';
+import { StepFooter, Stepper, useWorkspaceScope } from '@infragate/ui';
 import {
   CleanupAccountOption,
   canManageCleanup,
@@ -19,6 +19,13 @@ const RULES = [
   { id: 'unassociated_static_address', label: 'Unassociated static addresses' },
 ];
 
+const STEPS = [
+  { id: 'accounts', label: 'Cloud accounts' },
+  { id: 'regions', label: 'Regions' },
+  { id: 'rules', label: 'Rules' },
+  { id: 'review', label: 'Review' },
+];
+
 export default function CleanupNewRunPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
@@ -30,6 +37,7 @@ export default function CleanupNewRunPage() {
   const [windowDays, setWindowDays] = useState('14');
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
+  const [stepError, setStepError] = useState('');
   const [busy, setBusy] = useState(false);
   const [canManage, setCanManage] = useState(false);
 
@@ -82,6 +90,20 @@ export default function CleanupNewRunPage() {
     setSelectedRules((prev) => (prev.includes(rule) ? prev.filter((x) => x !== rule) : [...prev, rule]));
   };
 
+  const goTo = (next: number) => {
+    setStepError('');
+    setStep(next);
+  };
+  const goNext = () => {
+    const missing = [
+      selectedAccounts.length ? '' : 'Choose at least one cloud account.',
+      selectedRegions.length ? '' : 'Choose at least one region.',
+      selectedRules.length ? '' : 'Choose at least one rule.',
+    ][step];
+    if (missing) setStepError(missing);
+    else goTo(step + 1);
+  };
+
   const startRun = async () => {
     if (!apiUrl || !projectId || !canManage) return;
     setBusy(true);
@@ -130,6 +152,7 @@ export default function CleanupNewRunPage() {
               Select onboarded cloud accounts, regions, and rules. This is a manual discovery run — it suggests candidates and does not delete resources.
             </p>
           </div>
+          <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Cancel</Link>
         </header>
 
         {error && <div className="crcl-notice crcl-notice--critical" role="alert">{error}</div>}
@@ -153,14 +176,9 @@ export default function CleanupNewRunPage() {
         )}
 
         {accounts.length > 0 && (
-          <section className="crcl-form crcl-form--wide">
-            <ol className="crcl-wizard-steps">
-              {['Cloud accounts', 'Regions', 'Rules', 'Review'].map((label, index) => (
-                <li key={label} className={index === step ? 'is-active' : index < step ? 'is-done' : ''}>
-                  <span>{index + 1}</span> {label}
-                </li>
-              ))}
-            </ol>
+          <section className="portal-surface onboard-wizard">
+            <Stepper steps={STEPS} current={STEPS[step].id} onSelect={busy ? undefined : (id) => goTo(STEPS.findIndex((item) => item.id === id))} />
+            <div className="crcl-form">
 
             {step === 0 && (
               <>
@@ -256,22 +274,11 @@ export default function CleanupNewRunPage() {
               </>
             )}
 
-            <div className="crcl-header-actions">
-              <Link className="btn btn-secondary crcl-btn-secondary" href={scopeHref('/cleanup', projectId, environment)}>Cancel</Link>
-              {step > 0 && (
-                <button type="button" className="btn btn-secondary crcl-btn-secondary" onClick={() => setStep((s) => s - 1)}>Back</button>
-              )}
+            </div>
+            {stepError ? <div className="alert alert-error onboard-step-error" role="alert">{stepError}</div> : null}
+            <StepFooter steps={STEPS} current={STEPS[step].id} onBack={() => goTo(step - 1)} busy={busy}>
               {step < 3 ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={
-                    (step === 0 && selectedAccounts.length === 0)
-                    || (step === 1 && selectedRegions.length === 0)
-                    || (step === 2 && selectedRules.length === 0)
-                  }
-                  onClick={() => setStep((s) => s + 1)}
-                >
+                <button type="button" className="btn btn-primary" onClick={goNext}>
                   Continue
                 </button>
               ) : (
@@ -284,7 +291,7 @@ export default function CleanupNewRunPage() {
                   {busy ? 'Starting…' : 'Start scan'}
                 </button>
               )}
-            </div>
+            </StepFooter>
           </section>
         )}
       </div>

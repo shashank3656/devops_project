@@ -1851,6 +1851,8 @@ html[data-theme] .ig-home-queue__action { color: var(--ig-accent-on); }
   border-radius: var(--ig-radius-sm);
 }
 
+ol.ig-stepper:focus { outline: none; }
+
 button.ig-stepper__button { cursor: pointer; }
 button.ig-stepper__button:hover { color: var(--ig-text); }
 button.ig-stepper__button:focus-visible { outline: none; box-shadow: var(--ig-focus-ring); }
@@ -8876,6 +8878,7 @@ html[data-theme] .devops-layout #main-content {
 /* Onboarding wizard and grouped forms */
 html[data-theme] .devops-layout .onboard-wizard {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 
@@ -9077,6 +9080,39 @@ html[data-theme] .devops-layout .onboard-footer {
   background: var(--ig-bg);
 }
 
+/* One card holds the step bar, the step and the footer. */
+html[data-theme] .devops-layout .onboard-wizard > .ig-stepper {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  margin-bottom: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ig-border);
+}
+
+html[data-theme] .devops-layout .onboard-wizard :is(.cnet-form, .crcl-form, .kfr-form, .kfr-form-section, .kfr-panel:not(.kfr-panel--nested)) {
+  max-width: none;
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-theme] .devops-layout .onboard-wizard .kfr-form-section + .kfr-form-section {
+  padding-top: 20px;
+  border-top: 1px solid var(--ig-border);
+}
+
+html[data-theme] .devops-layout .onboard-wizard .onboard-footer {
+  margin-top: 16px;
+  background: var(--ig-surface);
+}
+
+html[data-theme] .devops-layout .onboard-wizard p.crcl-helper {
+  margin-bottom: 14px;
+}
+
 html[data-theme] .devops-layout .onboard-progress {
   margin-left: auto;
   color: var(--ig-muted);
@@ -9090,6 +9126,18 @@ html[data-theme] .devops-layout .onboard-progress {
 
   html[data-theme] .devops-layout .onboard-review dt {
     border-bottom: 0;
+  }
+
+  html[data-theme] .devops-layout .onboard-footer {
+    position: static;
+  }
+
+  html[data-theme] .devops-layout .onboard-wizard > .ig-stepper {
+    column-gap: 14px;
+  }
+
+  html[data-theme] .devops-layout .onboard-wizard .ig-stepper__step::before {
+    display: none;
   }
 
   html[data-theme] .devops-layout .onboard-progress {
