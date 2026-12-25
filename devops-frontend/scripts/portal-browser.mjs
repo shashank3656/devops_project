@@ -221,6 +221,7 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
       { ...move, request_id: 40, service: 'orders-queue', environment: 'uat', next_environment: 'prod', gate: { ...gate, status: 'attention', summary: 'A recent merge needs a second look.', can_promote: false, requires_acknowledgement: true, comment_required: true, checks: [passed, risky] } },
       { ...move, request_id: 39, service: 'invoices-db', environment: 'uat', next_environment: 'prod', cloud: 'aws', latest_promoted_id: 44, latest_promoted_env: 'prod', latest_promoted_status: 'in_progress', gate: { ...gate, approved: true, approval, approval_history: [approval], summary: 'Approval recorded by sample.person.' } },
       { ...move, request_id: 38, service: 'search', gate: { ...gate, status: 'blocked', can_promote: false, summary: 'One critical incident is still open.', checks: [{ ...passed, status: 'blocked', detail: 'INC0000004 is open.' }] } },
+      ...[30, 29, 28].map((request_id) => ({ ...move, request_id, service: 'cloud-storage', gate: { ...gate, checks: [], summary: 'No gate is set.' } })),
     ] });
   }
   if (path === '/api/devops/deploy-intelligence') {

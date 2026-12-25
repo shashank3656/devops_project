@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mergedPullRequests, promotionOrder, promotionStep, releasedChanges, repositoriesWithMerges } from '../lib/releases.ts';
 
-const gate = (more) => ({ request_id: 1, next_environment: 'prod', gate: { status: 'ready', can_promote: true, requires_acknowledgement: false, ...more } });
+const gate = (more) => ({ request_id: 1, next_environment: 'prod', gate: { status: 'ready', can_promote: true, requires_acknowledgement: false, checks: [{ key: 'incidents' }], ...more } });
 
 test('only changes that started to go out are releases, newest first', () => {
   const list = releasedChanges([
@@ -15,6 +15,7 @@ test('a promotion says what it needs, and checks that were not read are Unknown'
   assert.equal(promotionStep(gate()).kind, 'ready');
   assert.equal(promotionStep(gate({ requires_acknowledgement: true })).kind, 'approval');
   assert.equal(promotionStep(gate({ status: 'blocked', can_promote: false })).kind, 'blocked');
+  assert.equal(promotionStep(gate({ checks: [] })).label, 'No checks set');
   assert.equal(promotionStep({ ...gate(), gate: null }).label, 'Checks Unknown');
   assert.equal(promotionStep({ ...gate(), next_environment: '' }).kind, 'last');
 });

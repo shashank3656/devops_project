@@ -13,6 +13,7 @@ import { expireSession } from '../lib/sessionExpiry';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
 const RECENT = 8;
+const SHOWN = 5;
 
 function clearSessionAndRedirect() {
   expireSession();
@@ -85,6 +86,7 @@ export default function DevOpsPromotionsPage() {
   const [hours, setHours] = useState('24');
   const [riskSeen, setRiskSeen] = useState(false);
   const [riskReasons, setRiskReasons] = useState('');
+  const [all, setAll] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [changes, setChanges] = useState<ReleaseChange[] | null>(null);
   const [changesFailed, setChangesFailed] = useState(false);
@@ -438,7 +440,7 @@ export default function DevOpsPromotionsPage() {
         <Counts
           label="Releases now"
           items={[
-            { label: 'Ready to promote', value: total(steps.filter((kind) => kind === 'ready').length) },
+            { label: 'Can be promoted', value: total(steps.filter((kind) => kind === 'ready' || kind === 'unchecked').length) },
             { label: 'Need approval', value: total(steps.filter((kind) => kind === 'approval').length), act: true },
             { label: 'Blocked', value: total(steps.filter((kind) => kind === 'blocked').length), act: true },
             { label: 'Going out', value: inChanges('Going out') },
@@ -476,7 +478,7 @@ export default function DevOpsPromotionsPage() {
             )
           ) : (
             <ul className="ship-list">
-              {filteredItems.map((item, index) => {
+              {(all ? filteredItems : filteredItems.slice(0, SHOWN)).map((item, index) => {
                 const step = promotionStep(item);
                 const busyHere = [approvingId, promotingId, revokingId].includes(item.request_id);
                 const checks = item.gate?.checks || [];
@@ -484,7 +486,7 @@ export default function DevOpsPromotionsPage() {
                   <li key={item.request_id}>
                     <div className="ship-list__what">
                       <Link href={`/requests/${item.request_id}`}>{item.service || `Request ${item.request_id}`}</Link>
-                      <small>Request #{item.request_id}{item.client_name ? ` · ${item.client_name}` : ''}{item.project_name ? ` · ${item.project_name}` : ''}{item.cloud ? ` · ${item.cloud.toUpperCase()}` : ''}</small>
+                      <small>Request #{item.request_id}{item.client_name && item.client_name !== item.project_name ? ` · ${item.client_name}` : ''}{item.project_name ? ` · ${item.project_name}` : ''}{item.cloud ? ` · ${item.cloud.toUpperCase()}` : ''}</small>
                     </div>
                     <p className="ship-list__route">
                       <span>{item.environment.toUpperCase() || 'Unknown'}</span>
@@ -494,7 +496,7 @@ export default function DevOpsPromotionsPage() {
                     </p>
                     <div className="ship-list__state">
                       <span className={`ig-chip ig-chip--${step.tone}`}>{step.label}</span>
-                      <small>{item.gate?.summary || (item.gate ? '' : 'The checks for this move could not be read.')}</small>
+                      <small>{step.kind === 'unchecked' ? 'Nothing is checked before this move.' : item.gate?.summary || (item.gate ? '' : 'The checks for this move could not be read.')}</small>
                     </div>
                     <div className="ship-list__act">
                       {item.gate?.requires_acknowledgement ? (
@@ -512,7 +514,7 @@ export default function DevOpsPromotionsPage() {
                       )}
                       {item.gate?.approved ? <Button small look="ghost" disabled={busyHere} aria-label={`Withdraw approval of request ${item.request_id}`} onClick={() => ask(item, 'revoke')}>Withdraw approval</Button> : null}
                     </div>
-                    <div className="ship-list__more">
+                    {checks.length || item.gate?.approval_history.length || item.latest_promoted_id ? <div className="ship-list__more">
                       <MoreDetails title="Checks and approvals" note={checks.length ? `${checks.filter((check) => check.status.toLowerCase() === 'ready').length} of ${checks.length} checks passed` : 'No checks set'}>
                         <ul className="ship-checks">
                           {checks.map((check) => (
@@ -532,12 +534,13 @@ export default function DevOpsPromotionsPage() {
                           ? `Last promoted as request #${item.latest_promoted_id} in ${item.latest_promoted_env || 'Unknown'} (${(item.latest_promoted_status || 'Unknown').replace(/_/g, ' ')}).`
                           : 'No earlier promotion is recorded.'}</p>
                       </MoreDetails>
-                    </div>
+                    </div> : null}
                   </li>
                 );
               })}
             </ul>
           )}
+          {filteredItems.length > SHOWN ? <Button look="ghost" small onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${filteredItems.length}`}</Button> : null}
         </section>
 
         <div className="ship-past">

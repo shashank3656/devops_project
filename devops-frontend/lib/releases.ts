@@ -39,19 +39,20 @@ export function releasedChanges<T extends ReleaseChange>(changes: T[]): T[] {
   return changes.filter((change) => releaseState(change.status)).sort((left, right) => (Date.parse(releaseTime(right)) || 0) - (Date.parse(releaseTime(left)) || 0));
 }
 
-/** What a request needs before it can move to its next environment. */
-export function promotionStep(item: PromotionItem): { label: string; tone: string; kind: 'ready' | 'approval' | 'blocked' | 'last' | 'unknown' } {
+/** What a request needs before it can move to its next environment. A move that nothing checked is not called Ready. */
+export function promotionStep(item: PromotionItem): { label: string; tone: string; kind: 'ready' | 'unchecked' | 'approval' | 'blocked' | 'last' | 'unknown' } {
   if (!item.next_environment) return { label: 'Last environment', tone: 'neutral', kind: 'last' };
   if (!item.gate) return { label: 'Checks Unknown', tone: 'neutral', kind: 'unknown' };
   if (item.gate.status === 'blocked') return { label: 'Blocked', tone: 'danger', kind: 'blocked' };
   if (item.gate.requires_acknowledgement) return { label: 'Needs approval', tone: 'medium', kind: 'approval' };
   if (!item.gate.can_promote) return { label: 'Blocked', tone: 'danger', kind: 'blocked' };
+  if (!item.gate.approved && !item.gate.checks.length) return { label: 'No checks set', tone: 'neutral', kind: 'unchecked' };
   return { label: item.gate.approved ? 'Approved' : 'Ready', tone: 'low', kind: 'ready' };
 }
 
 /** What somebody can act on comes first. */
 export function promotionOrder(left: PromotionItem, right: PromotionItem): number {
-  const order = ['ready', 'approval', 'unknown', 'blocked', 'last'];
+  const order = ['ready', 'approval', 'unchecked', 'unknown', 'blocked', 'last'];
   return order.indexOf(promotionStep(left).kind) - order.indexOf(promotionStep(right).kind) || right.request_id - left.request_id;
 }
 

@@ -1000,9 +1000,8 @@ export default function GlobalVulnerabilitiesPage() {
     ) },
     { id: 'mods', header: 'Modules', cell: (item) => `${item.assessed_modules} of ${item.discovered_modules}` },
     { id: 'hits', header: 'Findings', cell: (item) => String(item.finding_count ?? 0) },
-    { id: 'cov', header: 'Coverage', cell: (item) => item.coverage_note || ((item.coverage || []).length ? `${item.coverage?.length} notes` : 'No coverage notes') },
+    { id: 'cov', header: 'Notes', cell: (item) => item.error || item.coverage_note || ((item.coverage || []).length ? `${item.coverage?.length} notes` : 'No coverage notes') },
     { id: 'when', header: 'Queued', cell: (item) => when(item.created_at, 'Unknown') },
-    { id: 'err', header: 'Error', cell: (item) => item.error || 'None recorded' },
     { id: 'cancel', header: '', cell: (item) => (
       item.state === 'queued'
         ? <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void cancelScan(item.id)}>Cancel</button>
@@ -1110,7 +1109,7 @@ export default function GlobalVulnerabilitiesPage() {
   return (
     <DevOpsLayout>
       <Head>
-        <title>Global Vulnerabilities & Patches - OpsTrellis</title>
+        <title>Vulnerabilities - OpsTrellis</title>
       </Head>
       <div className="portal-page">
         <PageHead
