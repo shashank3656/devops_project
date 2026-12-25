@@ -19,6 +19,7 @@ Companion to [RBAC_MATRIX.md](./RBAC_MATRIX.md). Lists high-risk routes and the 
 | GET/PATCH | `/api/devops/notification-settings` | Ops notification routing |
 | GET/PATCH | `/api/devops/assistant` | Assistant off switch, limit, use and ratings |
 | POST | `/api/devops/retry-center/:id` | Retry failed delivery |
+| GET/POST/PATCH/DELETE | `/api/devops/outbound-webhooks`, `/:id`, `/:id/test` | Outgoing webhooks |
 | POST | `/api/devops/expiry-tracker/actions` | Credential expiry actions |
 | POST | `/api/devops/cloud/accounts` | Cloud account onboard (manager **and** member of target devops team) |
 | PATCH | `/api/devops/cloud/accounts/:id` | Disable, metadata, or trust rotation (same team manager) |

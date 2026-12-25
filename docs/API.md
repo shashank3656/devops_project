@@ -28,6 +28,10 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 
 `OPTIONS` is allowed on all routes (CORS).
 
+### Limits
+
+A request body over 1 MB is refused with **413**. Files, scan results and some webhooks may be larger. A body must arrive within 2 minutes.
+
 ### Query filters used in many list routes
 
 `project_id`, `environment`, `status`, `q` (search), `change_type`, `team`, `cloud`.
@@ -192,10 +196,12 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 
 | Method | Path | Auth | Body / query | What it does |
 | --- | --- | --- | --- | --- |
-| GET | `/api/admin/webhooks` | admin | — | Outbound destinations. |
-| POST | `/api/admin/webhooks` | admin | `{ url, events, secret }` | Create outbound webhook. Events include `incident.opened`, `incident.owner_paged`, `watch.failed`, `watch.ended`, `change.updated`. |
-| PATCH | `/api/admin/webhooks/:id` | admin | fields | Update. |
+| GET | `/api/admin/webhooks` | admin | — | Outgoing webhooks (`has_secret`, never the secret) and `events`, the list of events to choose from. |
+| POST | `/api/admin/webhooks` | admin | `{ url, events, secret }` | Add one. `events` is a comma-separated list; an unknown event or an address inside the network is refused with **400**. |
+| PATCH | `/api/admin/webhooks/:id` | admin | `{ url, events, secret, enabled }` | Update. An empty secret keeps the saved one. |
 | DELETE | `/api/admin/webhooks/:id` | admin | — | Delete. |
+| POST | `/api/admin/webhooks/:id/test` | admin | — | Send a test event now. Answers `{ delivered, message }`. |
+| all | `/api/devops/outbound-webhooks`, `/:id`, `/:id/test` | manager | as above | The same calls for DevOps managers. Used by **Webhooks, Outgoing webhooks**. |
 | GET/PUT | `/api/admin/sso/settings` | admin | provider, portal modes, JIT, claim flags | Enable OIDC / directory SSO. |
 | POST | `/api/admin/sso/sync` | admin | — | Run directory sync now. |
 | GET | `/api/admin/sso/audit` | admin | — | SSO audit entries. |
@@ -206,7 +212,7 @@ JSON: `{ "error": "<message>", "status": "error" }`. Common codes: `400` bad inp
 | GET | `/api/admin/changes/:id` | admin | — | One CHG (read). Includes cost delta, policy status, `blast_radius`, and live-vs-CHG `drift`. |
 | GET | `/api/admin/scorecards` | admin | `project_id`, `environment` | Read-only service scorecards, including live-vs-CHG drift. |
 | GET | `/api/admin/evidence` | admin | `project_id`, `from`, `to`, `format=md` | 30-day evidence pack (JSON or Markdown). |
-| GET | `/api/admin/incidents` | admin | `status` | Full INC catalog (read). |
+| GET | `/api/admin/incidents` | admin | `status`, `closed` | Full INC catalog (read). `closed=N` returns every open incident, the newest N closed ones and `closed_total`. |
 | GET | `/api/admin/incidents/:id` | admin | — | One INC (read). Includes generated `review` and saved `postmortem`. |
 | GET | `/api/admin/deploy-intelligence/feed` | admin | — | Read-only intel stream. |
 
@@ -331,7 +337,7 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 
 | Method | Path | Auth | Body / query | What it does |
 | --- | --- | --- | --- | --- |
-| GET | `/api/devops/incidents` | manager | `project_id`, `environment`, `status`, `source`, `q` | List + `teams` + `team_members_by_team` + `callers` + `categories` + SLA. |
+| GET | `/api/devops/incidents` | manager | `project_id`, `environment`, `status`, `source`, `q`, `closed` | List + `teams` + `team_members_by_team` + `callers` + `categories` + SLA. `closed=N` returns every open incident, the newest N closed ones and `closed_total`. |
 | GET | `/api/devops/incidents?mode=preview` | manager | — | Next `incident_number`. |
 | POST | `/api/devops/incidents` | manager | `{ title, severity, source, request_id, caller_user_id, category, subcategory, parent_incident_id, … }` | Manual INC. `request_id` optional. Sets P1–P4 SLA clocks. |
 | GET | `/api/devops/incidents/:id` | manager | — | Incident plus `rollback`, `review`, `postmortem`, `journal`, children, SLA, and `can_update` for the caller. |
@@ -473,7 +479,7 @@ Check run name stays `OpsTrellis/deploy-intel`.
 
 ## DevOps — Kubernetes
 
-Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scale, resume, terminal) require **Write** on that project. Access is the lower of the group level and the project link in Portal Access, then the higher result across the person’s groups. An admin can read and write every project. A DevOps manager flag does not grant Write. `GET /api/devops/k8s-clusters` with no project returns only projects the caller can read.
+Reads require Kubernetes **Read** on the project. Writes (onboard, and the restart, scale and resume commands) require **Write** on that project. Access is the lower of the group level and the project link in Portal Access, then the higher result across the person’s groups. An admin can read and write every project. A DevOps manager flag does not grant Write. `GET /api/devops/k8s-clusters` with no project returns only projects the caller can read.
 
 | Method | Path | What it does |
 | --- | --- | --- |
@@ -488,7 +494,7 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, restart, scal
 | GET | `/api/devops/k8s-pods` | Pods. |
 | GET | `/api/devops/k8s-pod-detail` | One pod. |
 | GET | `/api/devops/k8s-activity` | Recent cluster activity. |
-| GET | `/api/devops/k8s-pod-exec-profile` | Exec policy for terminal. |
+| GET | `/api/devops/k8s-pod-exec-profile` | Exec policy for a pod. |
 | GET | `/api/devops/k8s-logs` | Log query. |
 | GET | `/api/devops/k8s-log-stream` | Stream. |
 | GET | `/api/devops/k8s-log-attach` | Attach to a stream. |
@@ -573,6 +579,12 @@ See the **Manual / webhook body** above. Extra fields CI usually sends: `files[]
 Secret: `ALERT_WEBHOOK_SECRET` (plus `CI_WEBHOOK_SECRET` and inbound sources of kind `alert` / `grafana` / `alertmanager` / `generic_log`).
 
 Accepts Grafana, Alertmanager, or a generic `{ fingerprint, severity, title, message, service, environment, status, labels }` body. Firing with the same fingerprint updates the same INC. Resolving marks it resolved. If a CHG for that service is still in its watch window, `suspected_change_id` is set. Labels `pagerduty_incident` / `grafana_alert_uid` / `opsgenie_alert` / `zenduty_incident` attach the IRM id.
+
+One call can carry many alerts, and each has its own entry in `results`. **500** means at least one could not be saved, so the sender should try again; saved ones only update the same incident. **207** means some were refused, **403** all of them.
+
+### `POST /api/devops/external-status/ingress/aws-health` and `…/azure-service-health`
+
+Secret: `X-CI-Secret` with the value of a webhook that has the **Outside status** use, or `EXTERNAL_STATUS_INGRESS_SECRET`. Other webhook secrets are refused. Add `?provider_id=` with the number of the provider in Outside status.
 
 ### `POST /api/webhooks/irm` and `/api/webhooks/irm/:provider`
 
@@ -761,4 +773,4 @@ See [CICD.md](./CICD.md) for the full **single POST** and **two-phase** (`implem
 
 ## Route count (registered in `main.go`)
 
-About **196** `http.HandleFunc` paths. Sub-routes (`/approve`, `/close`, `/cab-approve`, `/members`, …) are extra methods on those prefixes and are listed in the tables above.
+About **381** `HandleFunc` paths. Sub-routes (`/approve`, `/close`, `/cab-approve`, `/members`, …) are extra methods on those prefixes and are listed in the tables above.

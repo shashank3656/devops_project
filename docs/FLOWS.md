@@ -265,9 +265,9 @@ A person on one project gets the **lower** of the group level and that project l
 | --- | --- |
 | None | That project’s clusters stay off the list. The project link itself stays, so on-call and other uses of the link are unchanged. |
 | Read | Cluster list, workloads, pods, restart counts, logs, and error or warning filters. |
-| Write | Read, plus restart, scale, resume, terminal, and cluster onboard. A deployment freeze still blocks a write with **409**. |
+| Write | Read, plus the `kubectl` commands for restart, scale and resume, and cluster onboard. A deployment freeze still answers **409**. OpsTrellis does not send these commands to the cluster and has no terminal. |
 
-A group that has never been given a level defaults to **Read** when it is a DevOps group and **None** when it is a portal group. A project link that has never been given a level defaults to **Read**. Write has to be chosen at both levels before a restart is allowed. Until that is saved, restart, scale, terminal, and onboard are refused.
+A group that has never been given a level defaults to **Read** when it is a DevOps group and **None** when it is a portal group. A project link that has never been given a level defaults to **Read**. Write has to be chosen at both levels before a restart command is shown. Until that is saved, restart, scale, and onboard are refused.
 
 The Kubernetes page checkbox under Sections still has to be on. This control does not replace it.
 
@@ -279,11 +279,15 @@ Adding a project from this control also creates the group’s project link. Choo
 
 **Settings and access → Webhooks** (`/operations/webhooks`) is the inbound source list.
 
-Filters: search, use (change, alert, grafana, alertmanager, generic log, Zenduty), project (including any project), and status Ready or Off. Clear resets them.
+Filters: search, use (change, alert, grafana, alertmanager, generic log, Zenduty, outside status), project (including any project), and status Ready or Off. Clear resets them.
 
 Each row has **Sample**. It opens one example: the URL, copy URL, copy sample, and the JSON body. The change sample and the incident sample are different. The secret is not in the sample and is not on the page. The header name `X-CI-Secret` is shown so the caller knows which header to set.
 
 **New** (`/operations/webhooks/new`) adds a source. Generate an X-CI-Secret, copy it, then send that value in the `X-CI-Secret` header. The value is shown for five minutes on that page only. Later GET lists return `has_secret` and never the secret.
+
+**Outgoing webhooks** (`/operations/webhooks/outgoing`) lists the tools OpsTrellis calls. Tick the events, save an optional secret, and use **Send a test**. A message that fails is tried three times, after 1 and 5 minutes, and then waits under Retries. Messages survive a restart; after a hard stop one may arrive twice. Addresses inside the network are refused unless they are in `WEBHOOK_ALLOWED_INTERNAL_HOSTS`.
+
+All saved webhook secrets are encrypted.
 
 Inbound calls that still create records:
 

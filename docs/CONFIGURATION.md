@@ -47,7 +47,7 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `ADMIN_SECRET` | Admin API secret. Break-glass only when `ADMIN_BREAKGLASS_USER_ID` is also set |
 | `ADMIN_BREAKGLASS_USER_ID` | User id recorded for `X-Admin-Secret` break-glass calls. Required; secret-only calls as user 0 are rejected |
 | `APP_ENV` | Runtime tier (`local`, `production` / `prod`, …). **Railway production must set `APP_ENV=production`.** The production image defaults to `production` and does not bake `config/.env`. Startup refuses managed/prod database hosts (Supabase, Railway, RDS, …) when `APP_ENV` is not production, and refuses `RAILWAY_ENVIRONMENT=production` with a non-prod `APP_ENV`. Exceptional break-glass: `ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true`. |
-| `SESSION_SECRET` or `JWT_SECRET` | HMAC key for signed session tokens. Required when `APP_ENV=production` |
+| `SESSION_SECRET` or `JWT_SECRET` | HMAC key for signed session tokens. Also encrypts saved webhook, Jira and cluster secrets, so **changing it means entering those again**. Required when `APP_ENV=production` |
 | `API_KEY_HASH_SECRET` | API key hash pepper. Required when `APP_ENV=production` |
 | `ALLOW_TEST_OTP` | Dev/CI only. If `true` outside production, API may include `otp_for_testing` when SMTP is down. **Leave unset/false for customer deployments** — portals never display test OTPs. |
 | `SMTP_*` | Required for login 2FA and password reset. Without `SMTP_HOST`, enabling 2FA blocks login with a clear error. Maintenance, on-call cover, major-incident, and IAM grant messages are still saved in the app when SMTP is empty; they are emailed only when `SMTP_HOST` is set. See [FLOWS.md](./FLOWS.md#who-is-told). |
@@ -57,6 +57,16 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `IAM_ACCESS_CALLBACK_SECRET` | Shared secret for `POST /api/webhooks/iam-access` (also as GitHub Actions secret `OPSTRELLIS_IAM_CALLBACK_SECRET`). |
 | `DEFAULT_ADMIN_USERNAME`, `DEFAULT_ADMIN_PASSWORD`, `DEFAULT_ADMIN_EMAIL` | Initial admin bootstrap |
 | `SLACK_WEBHOOK_URL`, `TEAMS_WEBHOOK_URL`, `OPS_NOTIFICATION_WEBHOOK_URL` | Optional notification targets |
+| `GITHUB_WEBHOOK_SECRET` | Checks GitHub events. Not set: every event is refused. |
+| `CI_WEBHOOK_SECRET` | Checks pipeline calls to `POST /api/webhooks/ci`. Not set: refused. |
+| `SLACK_SIGNING_SECRET`, `TEAMS_OUTGOING_SECRET`, `CHATOPS_SECRET` | Check chat commands from Slack, Teams or a relay. Not set: refused. |
+| `CHATOPS_USERS` | Links chat people to portal people for commands that change something, for example `U012ABCDEF=alice`. |
+| `WORKLOAD_ALLOWED_REPOSITORIES` | Repositories that may sign in from a pipeline, for example `github:acme/infra@main`. Not set: refused. |
+| `EXTERNAL_STATUS_INGRESS_SECRET` | Optional. Lets AWS and Azure health events in without a webhook of the **Outside status** use. |
+| `WEBHOOK_ALLOWED_INTERNAL_HOSTS` | Optional, comma-separated. Hosts inside your network that outgoing webhooks may call. All other internal addresses are refused. |
+| `SSO_AUTH_SHARED_SECRET` | Needed only for `POST /api/auth/sso/login`. Not set: refused. |
+| `OIDC_EMAIL_TRUSTED` | Optional. `true` lets company sign-in join an account when the provider does not say that the email is confirmed. Use it only with a provider you control. |
+| `TRUSTED_PROXY` | Optional. See the note in `config/.env.example`. |
 | `SMTP_*` | Email delivery settings |
 | `OTEL_*` | OpenTelemetry tracing and metrics |
 | `AWS_WORKLOAD_ROLE_ARN` | Optional IAM role assumed after GitHub/GitLab OIDC verify (repo as subject) |
@@ -64,6 +74,10 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `COPILOT_API_KEY`, `OPENAI_API_KEY` | Optional model key for the assistant, including the Cost analysis assistant. |
 | `RECORD_DOCS_S3_BUCKET` | S3 bucket for incident, change, and problem files. Postgres stores metadata only. Upload fails if unset. |
 | `RECORD_DOCS_S3_PREFIX` | Optional key prefix. Default `Incidents`. |
+
+### How long data is kept
+
+Notices, GitHub logs, handled GitHub and Jira events, and finished outgoing messages are deleted after 90 days. The audit log is kept.
 
 ### Cost analysis assistant
 

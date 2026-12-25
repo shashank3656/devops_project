@@ -130,7 +130,7 @@ Requesters, operators, managers, and admins share this shell. Grants hide the se
 | Operator audit (NF-04) | `/activity` — `GET /api/devops/operator-activity`; ticket/cloud detail embed recent events. |
 | Deploy intel | Onboard repo → open PRs + change brief + `OpsTrellis/deploy-intel` check. |
 | GitOps control | Which repo/path gets `request.json`. |
-| Kubernetes workspace (NF-02) | Cluster catalog → scoped workspace (overview + resource tabs); logs/terminal/rollout as drill-down. **Secure connect:** AWS/Azure/GCP IAM or workload identity, server `secret_ref`, encrypted kubeconfig/token — see [CONFIGURATION.md](./docs/CONFIGURATION.md#kubernetes-cluster-connections-devops). |
+| Kubernetes workspace (NF-02) | Cluster catalog → scoped workspace (overview + resource tabs); logs/rollout as drill-down. **Secure connect:** AWS/Azure/GCP IAM or workload identity, server `secret_ref`, encrypted kubeconfig/token — see [CONFIGURATION.md](./docs/CONFIGURATION.md#kubernetes-cluster-connections-devops). |
 | **Cloud workspace** (NF-01 + BRD-07) | **Accounts:** managers onboard AWS/Azure/GCP (trust on API host). **Inventory:** read-only resources by team/account/env/region; account landing + resource detail. Operators read; User/Admin do not browse inventory. See [FEATURES.md](./docs/FEATURES.md). |
 | On-call | Calendar, onboard project, day click shows team and users, cover request emails both people. |
 | IAM access | `AR-…` request. DevOps approves. Grant and email wait for `POST /api/webhooks/iam-access`. |
