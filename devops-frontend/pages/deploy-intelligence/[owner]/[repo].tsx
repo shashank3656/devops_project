@@ -779,7 +779,7 @@ export default function DeployIntelligenceRepoPage() {
                   <input className="input" value={draftBase} onChange={(event) => setDraftBase(event.target.value.replace(/\s+/g, ''))} autoComplete="off" />
                 </label>
                 <div className="portal-page__actions">
-                  <button type="submit" className="btn btn-primary" disabled={saving || !draftOwner.trim() || !draftName.trim()}>
+                  <button type="submit" className={repoMeta?.merge_tracking !== 'configured' ? 'btn btn-secondary' : 'btn btn-primary'} disabled={saving || !draftOwner.trim() || !draftName.trim()}>
                     {saving ? 'Saving…' : 'Save catalog'}
                   </button>
                 </div>
@@ -877,7 +877,7 @@ export default function DeployIntelligenceRepoPage() {
                             >
                               Pipelines
                             </Link>
-                            <button type="button" className="btn btn-primary btn-sm" onClick={() => reviewEvent(item)}>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => reviewEvent(item)}>
                               Review
                             </button>
                           </div>

@@ -234,7 +234,7 @@ export default function OnCallTeamUsersPage() {
                 <>
                   <Link
                     href={onCallRotationHref(projectId, teamId, { scheduleId: schedule.id, date: focusDate, timezone: focusTimezone || schedule.timezone, intent: 'assign' })}
-                    className="btn btn-primary"
+                    className={people.length ? 'btn btn-primary' : 'btn btn-secondary'}
                   >
                     Assign this shift
                   </Link>
@@ -243,7 +243,7 @@ export default function OnCallTeamUsersPage() {
               ) : null}
               <Link
                 href={onCallRotationHref(projectId, teamId, { scheduleId: schedule.id, date: focusDate, timezone: focusTimezone || schedule.timezone, intent: 'recurring' })}
-                className={focusDate ? 'btn btn-secondary' : 'btn btn-primary'}
+                className={focusDate || !people.length ? 'btn btn-secondary' : 'btn btn-primary'}
               >
                 {focusDate ? 'Edit recurring rotation' : 'Create recurring rotation'}
               </Link>
@@ -253,7 +253,7 @@ export default function OnCallTeamUsersPage() {
               <p className="access-hint">{focusDate ? `Create a schedule before assigning coverage for ${formatLongDay(focusDate)}. Saving the weekly rotation is what covers that date.` : 'No weekly schedule yet. A recurring rotation is required before a selected date can stay covered.'}</p>
               <Link
                 href={onCallRotationHref(projectId, teamId, { date: focusDate, timezone: focusTimezone, intent: 'recurring' })}
-                className="btn btn-primary"
+                className={people.length ? 'btn btn-primary' : 'btn btn-secondary'}
               >
                 Create recurring rotation
               </Link>
@@ -319,7 +319,7 @@ export default function OnCallTeamUsersPage() {
                 if (personFilter === 'unselected' && selected.includes(person.userId)) return false;
                 return !needle || person.name.toLowerCase().includes(needle);
               }) ? <p className="portal-surface__subtitle">No people match this filter.</p> : null}
-              <button type="submit" className="btn btn-primary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving...' : 'Save people'}</button>
+              <button type="submit" className="btn btn-secondary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving...' : 'Save people'}</button>
             </form>
           ) : null}
         </section>

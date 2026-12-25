@@ -246,7 +246,7 @@ export default function DevOpsTeamPage() {
                           Cancel
                         </button>
                       ) : (
-                        <button type="button" className="btn btn-primary" onClick={() => setAddingTeamId(team.id)}>
+                        <button type="button" className="btn btn-secondary" onClick={() => setAddingTeamId(team.id)}>
                           Add member
                         </button>
                       )}

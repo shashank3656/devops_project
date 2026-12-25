@@ -20,14 +20,17 @@ Every page was opened in the new look, dark, 1440 px wide, with sample records, 
 | 3 | Shared form styles: stars, sections, text boxes, tick boxes, button row | All forms | Done |
 | 4 | Shared empty message style, title size, spacing, cost page colours | All pages | Done |
 | 5 | Turn the plain empty messages into `EmptyState` with a first action | The pages that still use `empty-state`, `portal-empty` or `work-empty` | Done |
-| 6 | One main button per page | See the list below | To do |
+| 6 | One main button per page | See the note below | Done |
 | 7 | Shorter forms: rare fields under "More details", less help text, name and purpose first | `/changes/new`, `/incidents/new`, `/requests/new`, `/services/new`, `/cloud-accounts/new`, `/k8s/onboard/new` | To do |
 | 8 | Long multi-step forms use the same step bar and footer | `/projects/new`, `/connectivity/new`, `/k8s-failures/connect`, `/cleanup/runs/new` | To do |
 | 9 | Record pages: fewer boxes, facts in one block | `/changes/[id]`, `/my-work`, `/pipelines`, `/reports-automation` | To do |
 
-### Pages with more than one main button (step 6)
+### How the main button is chosen (step 6)
 
-`/certificates`, `/changes/[id]`, `/cost/budgets`, `/deploy-intelligence`, `/incidents/[id]`, `/k8s-failures/connect`, `/maintenance`, `/on-call`, `/on-call/handovers/[id]`, `/on-call/project/[id]/team/[teamId]`, `/operations/webhooks`, `/problems`, `/reports-automation`, `/runbooks`. `/ui-parts` shows several on purpose.
+- It is the one thing most people open the page to do. Other forms, buttons in every row and links to other tabs are plain buttons.
+- A tab or a switch that is on is shaded, not violet.
+- A dialog, a side panel and the bar for selected rows may have one of their own.
+- `npm run check:pages` reports a page that shows more than one. `/ui-parts` shows several on purpose.
 
 ## Check after each step
 

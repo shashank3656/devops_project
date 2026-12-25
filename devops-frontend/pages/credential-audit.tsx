@@ -518,7 +518,7 @@ export default function CredentialAuditPage() {
                                   </button>
                                 ) : null}
                                 {item.workflow_state !== 'rotated' ? (
-                                  <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'rotated')}>
+                                  <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'rotated')}>
                                     {saving ? 'Saving...' : 'Mark rotated'}
                                   </button>
                                 ) : null}

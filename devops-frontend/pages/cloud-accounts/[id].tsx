@@ -468,7 +468,7 @@ export default function CloudAccountDetailPage() {
                     </label>
                   )}
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <button type="submit" className="btn btn-primary" disabled={!!acting || item.status === 'disabled'}>
+                    <button type="submit" className="btn btn-secondary" disabled={!!acting || item.status === 'disabled'}>
                       {acting === 'trust' ? 'Saving…' : 'Save trust & re-test'}
                     </button>
                   </div>

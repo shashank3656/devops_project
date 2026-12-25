@@ -277,7 +277,7 @@ export default function CertificateAssetDetailPage() {
             </div>
             <div className="portal-tabs" role="group" aria-label="What to show">
               {['overview', 'evidence', 'renewal', 'history'].map((key) => (
-                <button key={key} type="button" aria-pressed={tab === key} className={`btn btn-sm ${tab === key ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab(key)}>{key[0].toUpperCase() + key.slice(1)}</button>
+                <button key={key} type="button" aria-pressed={tab === key} className="btn btn-sm btn-secondary" onClick={() => setTab(key)}>{key[0].toUpperCase() + key.slice(1)}</button>
               ))}
             </div>
             {tab === 'overview' ? (
@@ -391,7 +391,7 @@ export default function CertificateAssetDetailPage() {
                     {!teamsLoading && !teams.length ? <p className="access-hint">No teams were returned for this workspace.</p> : null}
                     {teamId && !membersLoading && !members.length ? <p className="access-hint">This team has no members.</p> : null}
                     <div className="portal-form-actions">
-                      <button type="submit" className="btn btn-primary" disabled={saving}>Save owner</button>
+                      <button type="submit" className="btn btn-secondary" disabled={saving}>Save owner</button>
                     </div>
                   </form>
                 </section>

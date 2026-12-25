@@ -672,7 +672,7 @@ export default function SreServiceWorkspace({
 
   const score = (monitor?: Monitor) => monitor?.latest?.measurement;
   const primaryAction = tab === 'overview'
-    ? <button type="button" className="btn btn-primary" onClick={() => setTab('observability')}>Open observability</button>
+    ? <button type="button" className="btn btn-secondary" onClick={() => setTab('observability')}>Open observability</button>
     : tab === 'observability'
       ? (
         <div className="portal-page__actions">
@@ -684,7 +684,7 @@ export default function SreServiceWorkspace({
         ? (
           <div className="portal-page__actions">
             <button type="button" className="btn btn-secondary" onClick={() => setTab('observability')}>Open observability</button>
-            {isManager ? <button type="button" className="btn btn-primary" onClick={() => setTab('configuration')}>Open configuration</button> : null}
+            {isManager ? <button type="button" className="btn btn-secondary" onClick={() => setTab('configuration')}>Open configuration</button> : null}
           </div>
         )
         : null;
@@ -983,7 +983,7 @@ export default function SreServiceWorkspace({
                 <h2 className="portal-surface__title">Monitors and queries</h2>
                 <p className="portal-surface__subtitle">Credentials stay on the server. A dashboard URL is evidence, not an executable query.</p>
               </div>
-              {isManager && !formOpen ? <button type="button" className="btn btn-primary" onClick={startAddMonitor}>Add monitor</button> : null}
+              {isManager && !formOpen ? <button type="button" className={connectorOpen ? 'btn btn-secondary' : 'btn btn-primary'} onClick={startAddMonitor}>Add monitor</button> : null}
             </div>
             {monitors.length ? (
               <ul className="sre-monitor-list">
@@ -1105,7 +1105,7 @@ export default function SreServiceWorkspace({
                 <h2 className="portal-surface__title">Connectors</h2>
                 <p className="portal-surface__subtitle">Secret values stay in environment variables. This form only stores the variable name.</p>
               </div>
-              {isManager && !connectorOpen ? <button type="button" className="btn btn-primary" onClick={startAddConnector}>Add connector</button> : null}
+              {isManager && !connectorOpen ? <button type="button" className="btn btn-secondary" onClick={startAddConnector}>Add connector</button> : null}
             </div>
             {connectors.length ? connectors.map((item) => (
               <div key={item.id} className="sre-connector">
@@ -1161,7 +1161,7 @@ export default function SreServiceWorkspace({
                   <p className="form-section__copy">Private samples are HMAC-signed pushes from workers/. Use GRAFANA_TOKEN for Grafana, SPLUNK_TOKEN for Splunk, and PRIVATE_SAMPLE_SECRET for the OpsTrellis push. They are not a public scrape.</p>
                 ) : null}
                 <div className="portal-form-actions">
-                  <button type="submit" className="btn btn-primary">Save connector</button>
+                  <button type="submit" className={formOpen ? 'btn btn-secondary' : 'btn btn-primary'}>Save connector</button>
                   <button type="button" className="btn btn-secondary" onClick={() => { setConnectorOpen(false); setConnectorForm(EMPTY_CONNECTOR_FORM); setEditingConnectorId(0); }}>Cancel</button>
                 </div>
               </form>

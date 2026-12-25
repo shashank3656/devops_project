@@ -103,7 +103,7 @@ export default function ServiceActivityTimeline({
               <button
                 key={item.id || 'all'}
                 type="button"
-                className={`btn btn-sm ${kind === item.id ? 'btn-primary' : 'btn-secondary'}`}
+                className="btn btn-sm btn-secondary"
                 aria-pressed={kind === item.id}
                 onClick={() => setKind(item.id)}
               >

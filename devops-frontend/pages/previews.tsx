@@ -184,7 +184,7 @@ export default function PreviewsCatalogPage() {
                     <td>{cleanup}</td>
                     <td>
                       {item.url ? (
-                        <a className="btn btn-primary btn-sm" href={item.url} target="_blank" rel="noreferrer">View preview</a>
+                        <a className="btn btn-secondary btn-sm" href={item.url} target="_blank" rel="noreferrer">View preview</a>
                       ) : item.change_id ? (
                         <Link href={`/changes/${item.change_id}`} className="btn btn-secondary btn-sm">View change</Link>
                       ) : '—'}

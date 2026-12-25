@@ -604,7 +604,7 @@ export default function ChangesCatalogPage() {
                   <option key={environment} value={environment}>{environment}</option>
                 ))}
               </select>
-              <button type="button" className={`btn btn-sm ${awaiting ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={awaiting} onClick={() => setAwaiting((value) => !value)} title="New, scheduled, implementing, or monitoring">Awaiting action</button>
+              <button type="button" className="btn btn-sm btn-secondary" aria-pressed={awaiting} onClick={() => setAwaiting((value) => !value)} title="New, scheduled, implementing, or monitoring">Awaiting action</button>
             </div>
           </div>
           <PageFilters chips={filterChips} onRemoveChip={removeChip} onClear={hasFilters ? clearChangeFilters : undefined} />

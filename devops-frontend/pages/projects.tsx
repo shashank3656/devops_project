@@ -738,7 +738,7 @@ export default function DevOpsProjectsPage() {
                 {exporting ? 'Exporting...' : 'Export CSV'}
               </button>
             </BlockedAction>
-            {loading || error || loadFailure || projects.length ? <button type="button" className="btn btn-primary" onClick={() => void router.push('/projects/new')}>
+            {loading || error || loadFailure || projects.length ? <button type="button" className={activePanel ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => void router.push('/projects/new')}>
               Onboard project
             </button> : null}
             <button

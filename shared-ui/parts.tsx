@@ -127,7 +127,7 @@ export function Tabs<T extends string>({ items, current, onSelect, label, classN
       }}
     >
       {items.map((item) => (
-        <Button key={item.id} role="tab" data-tab={item.id} small look={current === item.id ? 'primary' : 'secondary'} aria-selected={current === item.id} tabIndex={current === item.id ? 0 : -1} disabled={item.disabled} onClick={() => onSelect(item.id)}>
+        <Button key={item.id} role="tab" data-tab={item.id} small aria-selected={current === item.id} tabIndex={current === item.id ? 0 : -1} disabled={item.disabled} onClick={() => onSelect(item.id)}>
           {item.label}
         </Button>
       ))}

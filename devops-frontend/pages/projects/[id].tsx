@@ -1125,7 +1125,7 @@ export default function DevOpsProjectDetailPage() {
                     <span className="credential-audit-label">Default temp env TTL (days, 0=off)</span>
                     <input className="input" type="number" min={0} max={90} value={defaultTtlDays} onChange={(e) => setDefaultTtlDays(e.target.value)} />
                   </label>
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={settingsSaving}>
+                  <button type="submit" className="btn btn-secondary btn-sm" disabled={settingsSaving}>
                     {settingsSaving ? 'Saving…' : 'Save settings'}
                   </button>
                 </form>
@@ -1238,7 +1238,7 @@ export default function DevOpsProjectDetailPage() {
                     <span className="credential-audit-label">Weight</span>
                     <input className="input" type="number" min={1} max={30} value={riskWeight} onChange={(e) => setRiskWeight(e.target.value)} />
                   </label>
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={riskSaving || !riskGlob.trim()}>
+                  <button type="submit" className="btn btn-secondary btn-sm" disabled={riskSaving || !riskGlob.trim()}>
                     {riskSaving ? 'Saving…' : 'Add path'}
                   </button>
                 </form>
@@ -1289,7 +1289,7 @@ export default function DevOpsProjectDetailPage() {
                     <button
                       key={action.action}
                       type="button"
-                      className={action.action === 'archive' ? 'btn btn-secondary' : 'btn btn-primary'}
+                      className={action === (project.lifecycle_actions || []).find((one) => one.enabled && one.action !== 'archive') ? 'btn btn-primary' : 'btn btn-secondary'}
                       disabled={!action.enabled || lifecycleAction === action.action}
                       onClick={() => void handleLifecycleAction(action)}
                     >

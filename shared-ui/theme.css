@@ -8490,6 +8490,12 @@ html[data-theme='dark'] .devops-layout .btn-secondary {
   border-color: transparent;
 }
 
+html[data-theme] .devops-layout .btn-secondary:is([aria-pressed='true'], [aria-selected='true'], .is-on) {
+  border-color: var(--ig-accent);
+  background: var(--ig-accent-soft);
+  color: var(--ig-text);
+}
+
 html[data-theme='dark'] .devops-layout .ops-ready .ops-ready__action {
   background: transparent;
   color: #b9a7ff;

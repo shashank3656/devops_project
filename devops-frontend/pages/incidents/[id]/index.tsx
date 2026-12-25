@@ -167,6 +167,7 @@ export default function IncidentPage() {
   const moreRef = useRef<HTMLDetailsElement>(null);
   const latest = useRef(0);
   const placed = useRef(0);
+  const [goTo, setGoTo] = useState('');
   const openId = useRef(incidentId);
   openId.current = incidentId;
 
@@ -257,6 +258,7 @@ export default function IncidentPage() {
     setReviewOpen(false);
     setSuggestion({ turn: 0, text: '' });
     placed.current = 0;
+    setGoTo('');
     void load(false);
     void loadAround();
     return () => {
@@ -280,11 +282,7 @@ export default function IncidentPage() {
       const section = window.location.hash.slice(1);
       if (!['details', 'timeline', 'review', 'recent-changes'].includes(section)) return;
       if (section === 'review') setReviewOpen(true);
-      window.requestAnimationFrame(() => {
-        const target = document.getElementById(section);
-        target?.scrollIntoView();
-        target?.focus({ preventScroll: true });
-      });
+      setGoTo(section);
     };
     if (placed.current !== itemId) {
       placed.current = itemId;
@@ -298,6 +296,15 @@ export default function IncidentPage() {
       router.events.off('hashChangeComplete', go);
     };
   }, [itemId, router.events]);
+
+  // The review loads separately, so the jump waits until its section is on the page.
+  useEffect(() => {
+    const target = goTo ? document.getElementById(goTo) : null;
+    if (!target) return;
+    target.scrollIntoView();
+    target.focus({ preventScroll: true });
+    setGoTo('');
+  }, [goTo, around, itemId]);
 
   useEffect(() => {
     if (finishing) noteRef.current?.focus();

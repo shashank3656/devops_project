@@ -774,7 +774,7 @@ export default function DevOpsK8sPodTerminalPage() {
                   {detail?.k8s_access === 'write' ? (
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className={canSendCommand ? 'btn btn-secondary' : 'btn btn-primary'}
                     onClick={handleLaunch}
                     disabled={launching || !reason.trim() || !detail}
                   >
@@ -872,7 +872,7 @@ export default function DevOpsK8sPodTerminalPage() {
                       />
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className={canSendCommand ? 'btn btn-primary' : 'btn btn-secondary'}
                         onClick={handleSendCommand}
                         disabled={!canSendCommand}
                       >

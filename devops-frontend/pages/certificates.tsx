@@ -240,11 +240,11 @@ export default function CertificatesPage() {
           </div>
         </section>
         <div className="portal-tabs" role="group" aria-label="What to show">
-          <button type="button" aria-pressed={tab === 'certificate'} className={`btn btn-sm ${tab === 'certificate' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('certificate')}>Certificates</button>
-          <button type="button" aria-pressed={tab === 'domain'} className={`btn btn-sm ${tab === 'domain' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('domain')}>Domains</button>
-          <button type="button" aria-pressed={tab === 'renewal'} className={`btn btn-sm ${tab === 'renewal' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('renewal')}>Renewal queue</button>
-          <button type="button" aria-pressed={tab === 'history'} className={`btn btn-sm ${tab === 'history' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('history')}>Check history</button>
-          <button type="button" aria-pressed={tab === 'collectors'} className={`btn btn-sm ${tab === 'collectors' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('collectors')}>Private collectors</button>
+          <button type="button" aria-pressed={tab === 'certificate'} className="btn btn-sm btn-secondary" onClick={() => setTab('certificate')}>Certificates</button>
+          <button type="button" aria-pressed={tab === 'domain'} className="btn btn-sm btn-secondary" onClick={() => setTab('domain')}>Domains</button>
+          <button type="button" aria-pressed={tab === 'renewal'} className="btn btn-sm btn-secondary" onClick={() => setTab('renewal')}>Renewal queue</button>
+          <button type="button" aria-pressed={tab === 'history'} className="btn btn-sm btn-secondary" onClick={() => setTab('history')}>Check history</button>
+          <button type="button" aria-pressed={tab === 'collectors'} className="btn btn-sm btn-secondary" onClick={() => setTab('collectors')}>Private collectors</button>
         </div>
         <section className="portal-surface portal-surface--table">
           {tab === 'history' ? (
@@ -284,7 +284,7 @@ export default function CertificatesPage() {
               <label className="label">Collector name
                 <input className="input" value={collectorName} onChange={(event) => setCollectorName(event.target.value)} placeholder="payments-private-collector" />
               </label>
-              <button type="button" className="btn btn-primary" disabled={savingCollector || !collectorName.trim()} onClick={() => void createCollector()}>
+              <button type="button" className="btn btn-secondary" disabled={savingCollector || !collectorName.trim()} onClick={() => void createCollector()}>
                 {savingCollector ? 'Creating…' : 'Create private collector'}
               </button>
               <p className="access-hint">The collector posts TLS observations from inside the network. Hosted checks never reach private ranges. Private keys are not accepted. POST /api/expiry/collector/observations with the bearer token.</p>

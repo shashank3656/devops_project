@@ -272,7 +272,7 @@ export default function IntegrationHealthPage() {
                   state={family.state}
                 />
               </div>
-              {familyAction ? <Link className="btn btn-primary" href={familyAction.href}>{familyAction.label}</Link> : null}
+              {familyAction ? <Link className="btn btn-secondary" href={familyAction.href}>{familyAction.label}</Link> : null}
             </div>
             {family.detail ? <p className="access-hint">{family.detail}</p> : null}
             {family.failed_jobs ? <p className="access-hint">{family.failed_jobs} failed job{family.failed_jobs === 1 ? '' : 's'}.</p> : null}

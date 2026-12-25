@@ -80,7 +80,7 @@ export default function CostBudgetsPage() {
       <div className="portal-page cost-analysis">
         <div className="cost-shell__head">
           <h1 className="portal-page__title">Budgets & alerts</h1>
-          {tab === 'budgets' ? (
+          {tab === 'budgets' && (loading || (data?.budgets || []).length) ? (
             <div className="portal-page__actions">
               {canOperate ? (
                 <Link href={createHref} className="btn btn-primary btn-sm">Create budget</Link>

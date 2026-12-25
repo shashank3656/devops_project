@@ -465,7 +465,7 @@ export default function CostConfigurationPage() {
               <label className="label">CUR 2.0 JSON
                 <textarea className="input" rows={14} value={importJSON} onChange={(event) => setImportJSON(event.target.value)} />
               </label>
-              <button type="button" className="btn btn-primary" disabled={!importConnection || !!acting || data?.can_operate === false} onClick={() => void importCUR()}>
+              <button type="button" className={awsEligible.length ? 'btn btn-secondary' : 'btn btn-primary'} disabled={!importConnection || !!acting || data?.can_operate === false} onClick={() => void importCUR()}>
                 {acting === 'import' ? 'Importing…' : 'Import CUR export'}
               </button>
             </>
@@ -525,7 +525,7 @@ export default function CostConfigurationPage() {
               placeholder="Search services you can see"
             />
           </div>
-          <button type="button" className="btn btn-primary" disabled={!matchValue || !!acting || data?.can_operate === false} onClick={() => void addRule()}>
+          <button type="button" className="btn btn-secondary" disabled={!matchValue || !!acting || data?.can_operate === false} onClick={() => void addRule()}>
             {acting === 'rule' ? 'Saving…' : 'Save rule'}
           </button>
           {(data?.rules || []).length ? (

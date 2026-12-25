@@ -339,12 +339,12 @@ export default function CleanupLandingPage() {
                     Propose retirement
                   </Link>
                 )}
-                <Link className="btn btn-primary" href={scopeHref('/cleanup/runs/new', projectId, environment)}>
+                <Link className={runs.length || loading ? 'btn btn-primary' : 'btn btn-secondary'} href={scopeHref('/cleanup/runs/new', projectId, environment)}>
                   {hasScans ? 'Run cleanup scan' : 'Run first scan'}
                 </Link>
               </>
             )}
-            {canManage && noAccounts && (
+            {canManage && noAccounts && !projectId && (
               <Link className="btn btn-primary" href="/cloud-accounts">
                 Connect cloud account
               </Link>
@@ -395,7 +395,7 @@ export default function CleanupLandingPage() {
                 <div className="crcl-header-actions" style={{ marginTop: 12 }}>
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn btn-secondary"
                     disabled={decommissionBusy || !projectId || !environment}
                     onClick={() => void submitDecommission()}
                   >

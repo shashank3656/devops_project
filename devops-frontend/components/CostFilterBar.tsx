@@ -359,7 +359,7 @@ export default function CostFilterBar({
             ) : null}
             <div className="cost-toolbar__actions">
               {options || explorer ? (
-                <button type="button" className={`btn btn-sm ${secondaryOn ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setDrawerOpen(true)}>
+                <button type="button" className={`btn btn-sm btn-secondary${secondaryOn ? ' is-on' : ''}`} onClick={() => setDrawerOpen(true)}>
                   More filters
                 </button>
               ) : null}

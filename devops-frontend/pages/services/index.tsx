@@ -502,7 +502,7 @@ export default function ServiceInventoryPage() {
               {`Registered services ${statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })} · Needs setup ${statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })} · Open findings ${statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}`}
             </p>
           </div>
-          <ScopedLink href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</ScopedLink>
+          {loading || loadFailure || filtering || rows.length ? <ScopedLink href={projectFilter ? `/services/new?project_id=${projectFilter}` : '/services/new'} className="btn btn-primary">Add service</ScopedLink> : null}
         </div>
         <section className="ops-minis service-inventory__summary" aria-label={`Service inventory summary: Registered services ${statTileValue(loading, scopedServices.length, { error: loadFailure ? 'failed' : error })}, Needs setup ${statTileValue(loading, incompleteCount, { error: loadFailure ? 'failed' : error })}, Open findings ${statTileValue(loading, openFindings, { error: loadFailure ? 'failed' : error })}`} aria-busy={loading}>
           <article className="ops-mini ops-mini--mint">

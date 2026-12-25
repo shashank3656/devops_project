@@ -245,7 +245,7 @@ export default function IncidentReview({
             </Field>
           ))}
           <div className="incident-field__actions">
-            <Button type="submit" look="primary" disabled={Boolean(busy) || !dirty}>
+            <Button type="submit" disabled={Boolean(busy) || !dirty}>
               {busy === 'save' ? 'Saving…' : 'Save review'}
             </Button>
             <Button disabled={Boolean(busy) || dirty} title={dirty ? 'Save your changes first.' : undefined} onClick={() => void generate()}>

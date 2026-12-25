@@ -86,7 +86,7 @@ export default function IncidentTimeline({
                 <option value="comment">Customer comment</option>
               </select>
             </Field>
-            <Button type="submit" look="primary" disabled={saving || !body.trim()}>
+            <Button type="submit" disabled={saving || !body.trim()}>
               {saving ? 'Posting…' : 'Post note'}
             </Button>
           </div>

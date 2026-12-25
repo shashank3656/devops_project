@@ -196,7 +196,7 @@ export default function ReportDesk() {
             </label>
             <div className="portal-page__actions" style={{ alignSelf: 'end' }}>
               <button type="submit" className="btn btn-secondary" disabled={!canWrite}>{canWrite ? 'Save draft' : 'Read only'}</button>
-              <button type="button" className="btn btn-primary" disabled={!canWrite} onClick={() => onPublish()}>{canWrite ? 'Publish' : 'Read only'}</button>
+              <button type="button" className="btn btn-secondary" disabled={!canWrite} onClick={() => onPublish()}>{canWrite ? 'Publish' : 'Read only'}</button>
             </div>
           </form>
           {view ? (
@@ -217,7 +217,7 @@ export default function ReportDesk() {
               </select>
             </label>
             <label className="label">Action<input className="input" value={AUTOMATION_ACTION} readOnly /></label>
-            <button type="submit" className="btn btn-primary" disabled={!canWrite}>{canWrite ? 'Save rule' : 'Read only'}</button>
+            <button type="submit" className="btn btn-secondary" disabled={!canWrite}>{canWrite ? 'Save rule' : 'Read only'}</button>
           </form>
           <form className="alert-channels alert-channels--stack" onSubmit={onRun}>
             <label className="label">Source
@@ -232,7 +232,7 @@ export default function ReportDesk() {
               </select>
             </label>
             <label className="label">Depth<input className="input" value={depth} onChange={(event) => setDepth(event.target.value)} /></label>
-            <button type="submit" className="btn btn-primary" disabled={!canWrite}>{canWrite ? 'Record notification' : 'Read only'}</button>
+            <button type="submit" className="btn btn-secondary" disabled={!canWrite}>{canWrite ? 'Record notification' : 'Read only'}</button>
           </form>
           {rule ? <p className="alert-hint">{rule.trigger}, version {rule.version}. Notify only.</p> : null}
           {runId ? <p className="alert-hint">Notification {runId} recorded. Nothing was executed.</p> : null}

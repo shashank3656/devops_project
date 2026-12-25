@@ -401,9 +401,9 @@ export default function DevOpsRunbooksPage() {
             </p>
           </div>
           <div className="portal-page__actions">
-            <button type="button" className="btn btn-primary" onClick={() => void router.push('/runbooks/new')}>
+            {loading || hasLibraryFilters || selectedProjectRunbooks.length ? <button type="button" className="btn btn-primary" onClick={() => void router.push('/runbooks/new')}>
               Create runbook
-            </button>
+            </button> : null}
           </div>
         </div>
 
@@ -427,7 +427,7 @@ export default function DevOpsRunbooksPage() {
               </select>
             </label>
           </div>
-          <button type="button" className="btn btn-primary" disabled={diagnosticRunning || !diagnosticRunbookID} onClick={() => void runDiagnostic()}>
+          <button type="button" className="btn btn-secondary" disabled={diagnosticRunning || !diagnosticRunbookID} onClick={() => void runDiagnostic()}>
             {diagnosticRunning ? 'Checking…' : 'Run read-only diagnostic'}
           </button>
           {diagnosticLog.length > 0 ? (

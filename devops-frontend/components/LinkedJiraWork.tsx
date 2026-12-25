@@ -557,7 +557,7 @@ export default function LinkedJiraWork({
         </div>
         {allowActions && source ? (
           <div className="request-actions" style={{ marginTop: 0 }}>
-            <button type="button" className="btn btn-primary btn-sm" disabled={loading || !canLink} onClick={() => { setMode('link'); setHits([]); }}>Link existing</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={loading || !canLink} onClick={() => { setMode('link'); setHits([]); }}>Link existing</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={loading || !canCreate} onClick={() => { setMode('create'); const first = spaces.find((s) => s.can_create); if (first) { setSpaceId(first.id); void loadTypes(first.id); } }}>Create issue</button>
             {links.some((link) => link.issue.stale) ? (
               <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void refreshIssues(links.filter((link) => link.issue.stale))}>Refresh stale</button>
@@ -586,7 +586,7 @@ export default function LinkedJiraWork({
                   <p className="form-section__copy">{item.validated ? `Matched in ${item.reason}. ${item.issue.site_name} / ${item.issue.space_key}` : item.note}</p>
                 </div>
                 <div className="request-actions" style={{ marginTop: 0 }}>
-                  <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void confirmSuggestion(item)}>{item.validated ? 'Confirm link' : 'Search to confirm'}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void confirmSuggestion(item)}>{item.validated ? 'Confirm link' : 'Search to confirm'}</button>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void dismissSuggestion(item)}>Dismiss</button>
                 </div>
               </li>
@@ -602,7 +602,7 @@ export default function LinkedJiraWork({
             {rules.map((rule) => (
               <li key={rule.id} className="jira-link-card">
                 <span>{rule.site_name} / {rule.space_key} · {rule.issue_type_name || rule.issue_type_id}{rule.auto_create ? ' · auto for approved records' : ''}</span>
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void applyRule(rule)}>Create from rule</button>
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void applyRule(rule)}>Create from rule</button>
               </li>
             ))}
           </ul>

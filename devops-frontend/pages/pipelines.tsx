@@ -302,7 +302,7 @@ export default function PipelinesPage() {
                           <div className="delivery-row-actions">
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelected(item)}>Details</button>
                             {item.pipeline_url ? (
-                              <a className="btn btn-primary btn-sm" href={item.pipeline_url} target="_blank" rel="noreferrer">View run</a>
+                              <a className="btn btn-secondary btn-sm" href={item.pipeline_url} target="_blank" rel="noreferrer">View run</a>
                             ) : (
                               <Link href={`/changes/${item.id}`} className="btn btn-secondary btn-sm">View change</Link>
                             )}

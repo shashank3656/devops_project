@@ -500,12 +500,12 @@ export default function ChangeDetailPage() {
                 </button>
               ) : null}
               {item && detailActions?.canSchedule ? (
-                <button type="button" className="btn btn-primary" disabled={!!acting} onClick={detailActions.onSchedule}>
+                <button type="button" className={detailActions.canApprove ? 'btn btn-secondary' : 'btn btn-primary'} disabled={!!acting} onClick={detailActions.onSchedule}>
                   {acting === 'schedule' ? 'Scheduling…' : 'Schedule'}
                 </button>
               ) : null}
               {item && detailActions?.canImplement ? (
-                <button type="button" className="btn btn-primary" disabled={!!acting} onClick={detailActions.onImplement}>
+                <button type="button" className={detailActions.canApprove || detailActions.canSchedule ? 'btn btn-secondary' : 'btn btn-primary'} disabled={!!acting} onClick={detailActions.onImplement}>
                   {acting === 'implement' ? 'Starting…' : 'Implement'}
                 </button>
               ) : null}
@@ -569,7 +569,7 @@ export default function ChangeDetailPage() {
                     <input className="input" type="datetime-local" value={plannedEnd} onChange={(event) => setPlannedEnd(event.target.value)} />
                   </label>
                   <div className="svc-filters__actions">
-                    <button type="submit" className="btn btn-primary" disabled={!!acting || !plannedStart}>
+                    <button type="submit" className="btn btn-secondary" disabled={!!acting || !plannedStart}>
                       {acting === 'window' ? 'Saving…' : 'Save window'}
                     </button>
                   </div>
@@ -600,7 +600,7 @@ export default function ChangeDetailPage() {
                     </select>
                   </label>
                   <div className="svc-filters__actions">
-                    <button type="submit" className="btn btn-primary" disabled={!!acting || !scopeProjectId || !scopeEnvironment}>
+                    <button type="submit" className="btn btn-secondary" disabled={!!acting || !scopeProjectId || !scopeEnvironment}>
                       {acting === 'scope' ? 'Saving…' : 'Save scope'}
                     </button>
                   </div>

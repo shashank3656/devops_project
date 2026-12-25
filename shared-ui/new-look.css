@@ -77,7 +77,7 @@ html[data-look='new'][data-theme] .devops-layout :is(.section-tabs, .ig-k8s-tabs
 html[data-look='new'][data-theme] .devops-layout :is(.section-tabs, .ig-k8s-tabs) a:hover,
 html[data-look='new'][data-theme] .devops-layout .portal-tabs .btn.btn-sm:hover:not(:disabled) { background: transparent; color: var(--ig-text); }
 html[data-look='new'][data-theme] .devops-layout :is(.section-tabs, .ig-k8s-tabs) a.is-active,
-html[data-look='new'][data-theme] .devops-layout .portal-tabs .btn.btn-sm[aria-selected='true'] { background: transparent; color: var(--ig-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ig-accent); }
+html[data-look='new'][data-theme] .devops-layout .portal-tabs .btn.btn-sm:is([aria-selected='true'], [aria-pressed='true']) { background: transparent; color: var(--ig-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ig-accent); }
 html[data-look='new'][data-theme] .devops-layout :is(.section-tabs, .ig-k8s-tabs, .portal-tabs) :is(a, button):focus-visible { border-radius: 4px; outline: 2px solid var(--ig-accent); outline-offset: 2px; }
 
 /* ── Status: a shape and a word, never colour alone ────────────────────── */
@@ -682,3 +682,6 @@ html[data-look='new'][data-theme] .devops-layout .k8s-data-table :is(th, td) { p
 html[data-look='new'][data-theme] .devops-layout .k8s-data-table th { white-space: nowrap; }
 html[data-look='new'][data-theme] .devops-layout .k8s-data-table .k8s-link-cell { min-height: 0; padding: 0; }
 html[data-look='new'][data-theme] .devops-layout p:has(+ .ops-minis, + .work-page__stats) { margin-bottom: 12px; }
+
+/* A switch that is on is shaded. Violet is only for the one main button of a page. */
+html[data-look='new'][data-theme] .devops-layout .btn.btn-secondary:is([aria-pressed='true'], .is-on):not(.portal-tabs *, .ext-status *) { border-color: var(--ig-accent); background: var(--ig-accent-soft); color: var(--ig-text); font-weight: 600; }

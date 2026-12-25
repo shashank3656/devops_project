@@ -515,14 +515,16 @@ export default function ConnectK8sFailureCollectorPage() {
               <div className="kfr-mode-toggle" role="group" aria-label="Cluster source">
                 <button
                   type="button"
-                  className={`btn btn-sm ${clusterMode === 'existing' ? 'btn-primary' : 'btn-secondary'}`}
+                  className="btn btn-sm btn-secondary"
+                  aria-pressed={clusterMode === 'existing'}
                   onClick={() => setClusterMode('existing')}
                 >
                   Existing connection
                 </button>
                 <button
                   type="button"
-                  className={`btn btn-sm ${clusterMode === 'manual' ? 'btn-primary' : 'btn-secondary'}`}
+                  className="btn btn-sm btn-secondary"
+                  aria-pressed={clusterMode === 'manual'}
                   onClick={() => {
                     setClusterMode('manual');
                     setSelectedConnectionId('');
@@ -550,7 +552,7 @@ export default function ConnectK8sFailureCollectorPage() {
                         <Link className="btn btn-secondary" href="/k8s/onboard">
                           Open Kubernetes onboard
                         </Link>
-                        <button type="button" className="btn btn-primary" onClick={() => setClusterMode('manual')}>
+                        <button type="button" className="btn btn-secondary" onClick={() => setClusterMode('manual')}>
                           Use manual registration
                         </button>
                       </div>

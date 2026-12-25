@@ -176,7 +176,7 @@ export default function NewWebhookPage() {
             <p className="portal-surface__subtitle">X-CI-Secret</p>
             <code className="webhook-secret-reveal__value">{secret}</code>
             <div className="webhook-secret-reveal__actions">
-              <button type="button" className="btn btn-primary" onClick={() => void copySecret()}>
+              <button type="button" className={saved && !copied ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => void copySecret()}>
                 {copied ? 'Copied' : 'Copy secret'}
               </button>
               <span className="webhook-secret-reveal__timer">Visible for {formatRemain(remainMs)}</span>
@@ -189,7 +189,7 @@ export default function NewWebhookPage() {
         ) : null}
         {saved ? (
           <div style={{ marginTop: 16 }}>
-            <Link href="/operations/webhooks" className="btn btn-primary">Back to webhooks</Link>
+            <Link href="/operations/webhooks" className={showingSecret && !copied ? 'btn btn-secondary' : 'btn btn-primary'}>Back to webhooks</Link>
           </div>
         ) : (
           <form className="portal-surface portal-form-grid" onSubmit={(event) => void createSecret(event)}>

@@ -631,7 +631,7 @@ export default function DevOpsWorkload() {
                         <td className="devops-ticket-updated">{formatOperationalTime(request.updated_at)}</td>
                         <td>
                           <div className="portal-page__actions">
-                            <button type="button" className="btn btn-primary btn-sm" disabled={actioningId === request.id} onClick={() => handleApprove(request.id)}>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={actioningId === request.id} onClick={() => handleApprove(request.id)}>
                               {actioningId === request.id ? 'Working...' : 'Approve'}
                             </button>
                             <button type="button" className="btn btn-secondary btn-sm" disabled={actioningId === request.id} onClick={() => handleReject(request.id)}>

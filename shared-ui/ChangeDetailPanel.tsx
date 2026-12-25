@@ -256,17 +256,17 @@ export default function ChangeDetailPanel({
           <p className="chg-detail__hint">Approval records the decision. It does not deploy or execute the change. A material edit after approval invalidates that approval.</p>
           <div className="chg-detail__action-row">
             {actions?.canApprove ? (
-              <button type="button" className="btn btn-primary" disabled={!!acting} onClick={actions.onApprove}>
+              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onApprove}>
                 {acting === 'approve' ? 'Approving…' : 'Approve request'}
               </button>
             ) : null}
             {actions?.canSchedule ? (
-              <button type="button" className="btn btn-primary" disabled={!!acting} onClick={actions.onSchedule}>
+              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onSchedule}>
                 {acting === 'schedule' ? 'Scheduling…' : 'Schedule'}
               </button>
             ) : null}
             {actions?.canImplement ? (
-              <button type="button" className="btn btn-primary" disabled={!!acting} onClick={actions.onImplement}>
+              <button type="button" className="btn btn-secondary" disabled={!!acting} onClick={actions.onImplement}>
                 {acting === 'implement' ? 'Starting…' : 'Implement'}
               </button>
             ) : null}

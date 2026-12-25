@@ -181,9 +181,9 @@ export default function DeployIntelligenceIndexPage() {
               />
             ) : null}
           </div>
-          <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">
+          {loading || error || repos.length ? <ScopedLink href="/deploy-intelligence/onboard" className="btn btn-primary">
             Connect repository
-          </ScopedLink>
+          </ScopedLink> : null}
         </header>
         <DeliveryHubNav active="repos" />
 

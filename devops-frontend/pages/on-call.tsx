@@ -706,7 +706,7 @@ export default function OnCallPage() {
                   </select>
                 </label>
                 <p className="access-hint">Acceptance overlays this interval only. The published weekly rotation stays as it is.</p>
-                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Sending...' : 'Send override'}</button>
+                <button type="submit" className="btn btn-secondary" disabled={saving}>{saving ? 'Sending...' : 'Send override'}</button>
               </>
             ) : <p>Add another person on this team before a temporary override can be requested.</p>}
           </form>
@@ -755,7 +755,7 @@ export default function OnCallPage() {
       <div className="oncall-toolbar__view" role="group" aria-label="Schedule period">
                   <button
                     type="button"
-                    className={`btn btn-sm ${calendarView === 'week' ? 'btn-primary' : 'btn-secondary'}`}
+                    className="btn btn-sm btn-secondary"
                     aria-label="Week"
                     aria-pressed={calendarView === 'week'}
                     onClick={() => setCalendarView('week')}
@@ -764,7 +764,7 @@ export default function OnCallPage() {
                   </button>
                   <button
                     type="button"
-                    className={`btn btn-sm ${calendarView === 'month' ? 'btn-primary' : 'btn-secondary'}`}
+                    className="btn btn-sm btn-secondary"
                     aria-label="Month"
                     aria-pressed={calendarView === 'month'}
                     onClick={() => {
@@ -937,7 +937,7 @@ export default function OnCallPage() {
                   </span>
                   {me > 0 && me === row.shift.cover_user_id ? (
                     <span>
-                      <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void decide(row.shift.request_id || 0, 'approve')}>Approve</button>
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => void decide(row.shift.request_id || 0, 'approve')}>Approve</button>
                       <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: 8 }} disabled={saving} onClick={() => void decide(row.shift.request_id || 0, 'decline')}>Decline</button>
                     </span>
                   ) : <span>Waiting for {known(row.shift.cover_name)}</span>}
@@ -979,7 +979,7 @@ export default function OnCallPage() {
                   {noMatchingTeams ? (
                     <div className="portal-form-actions">
                       <button type="button" className="btn btn-secondary" onClick={resetFilters}>Clear filters</button>
-                      <button type="button" className="btn btn-primary" onClick={chooseTeam}>Choose team</button>
+                      <button type="button" className="btn btn-secondary" onClick={chooseTeam}>Choose team</button>
                     </div>
                   ) : null}
                 </div>
@@ -1010,7 +1010,7 @@ export default function OnCallPage() {
                   <p>No teams match these filters—coverage not evaluated</p>
                   <div className="portal-form-actions">
                     <button type="button" className="btn btn-secondary" onClick={resetFilters}>Clear filters</button>
-                    <button type="button" className="btn btn-primary" onClick={chooseTeam}>Choose team</button>
+                    <button type="button" className="btn btn-secondary" onClick={chooseTeam}>Choose team</button>
                   </div>
                 </div>
               ) : null}
@@ -1070,7 +1070,7 @@ export default function OnCallPage() {
                 <button
                   key={days}
                   type="button"
-                  className={`btn btn-sm ${forecastDays === days ? 'btn-primary' : 'btn-secondary'}`}
+                  className="btn btn-sm btn-secondary"
                   aria-pressed={forecastDays === days}
                   onClick={() => setForecastDays(days)}
                 >

@@ -328,7 +328,7 @@ export default function RequestDetailPage() {
                     <label className="label" htmlFor="request-note">Add a note
                       <input id="request-note" className="input" value={note} onChange={(event) => setNote(event.target.value)} />
                     </label>
-                    <button type="submit" className="btn btn-primary" disabled={working || !note.trim()}>Add note</button>
+                    <button type="submit" className="btn btn-secondary" disabled={working || !note.trim()}>Add note</button>
                   </form>
                 </section>
                 <section className="portal-surface request-panel">

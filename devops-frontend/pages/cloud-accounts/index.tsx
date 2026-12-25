@@ -163,7 +163,7 @@ export default function CloudAccountsPage() {
           eyebrow="Cloud workspace"
           title="Cloud accounts"
           subtitle="Connect AWS, Azure or GCP. Resources appear under Inventory once connected."
-          actions={
+          actions={showEmptyCatalog ? undefined :
             <ScopedLink href="/cloud-accounts/new" className="btn btn-primary">
               Onboard account
             </ScopedLink>

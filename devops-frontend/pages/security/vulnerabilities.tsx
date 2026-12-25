@@ -1489,7 +1489,7 @@ export default function GlobalVulnerabilitiesPage() {
                   </div>
                   <div className="runbooks__action-row">
                     <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !(campaignDetail.occurrences || []).length} onClick={() => exportCampaignCSV(campaignDetail)}>Export CSV</button>
-                    {isManager ? <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void openCampaignPRs(campaignDetail.canonical_id)}>Open draft PRs</button> : null}
+                    {isManager ? <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void openCampaignPRs(campaignDetail.canonical_id)}>Open draft PRs</button> : null}
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCampaignDetail(null)}>Close</button>
                   </div>
                 </div>
@@ -1826,7 +1826,7 @@ export default function GlobalVulnerabilitiesPage() {
                     <label className="label">Agent name<input className="input" value={agentName} onChange={(event) => setAgentName(event.target.value)} placeholder="build-runner-1" /></label>
                     {!projectId ? <p className="form-section__copy">Select a workspace project so this agent can claim that project’s jobs.</p> : null}
                     <div className="portal-form-actions">
-                      <button type="submit" className="btn btn-primary" disabled={busy}>Create bootstrap token</button>
+                      <button type="submit" className="btn btn-secondary" disabled={busy}>Create bootstrap token</button>
                     </div>
                   </form>
                 ) : <p className="form-section__copy">Enrolling an agent needs a manager role.</p>}
