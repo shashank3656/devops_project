@@ -12040,6 +12040,7 @@ html[data-theme] .alert-switch input.assistant-settings__limit {
 
 /* Vulnerabilities */
 .devops-layout .vuln-tabs:nth-child(n) { margin-bottom: 0; }
+html[data-theme] .ig-table .vuln-note { display: block; max-width: 340px; white-space: normal; overflow-wrap: anywhere; }
 .vuln-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .vuln-notes { display: grid; gap: 6px; margin: 16px 0 0; padding-left: 18px; color: var(--ig-muted); font-size: var(--ig-text-md); }
 

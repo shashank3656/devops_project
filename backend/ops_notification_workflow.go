@@ -304,6 +304,10 @@ func notifyPromotionCenterWatchers(items []promotionCenterItem) error {
 		if item.RequestID <= 0 || item.Gate == nil {
 			continue
 		}
+		// Only a blocked move or an approval about to end tells anybody, so other requests are not loaded.
+		if item.Gate.Status != "blocked" && (item.Gate.Approval == nil || item.Gate.Approval.ExpiresAt == nil) {
+			continue
+		}
 		req, ok := requestCache[item.RequestID]
 		if !ok {
 			loaded, err := GetPRRequestByID(item.RequestID)

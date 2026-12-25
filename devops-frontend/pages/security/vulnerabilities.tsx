@@ -1000,7 +1000,7 @@ export default function GlobalVulnerabilitiesPage() {
     ) },
     { id: 'mods', header: 'Modules', cell: (item) => `${item.assessed_modules} of ${item.discovered_modules}` },
     { id: 'hits', header: 'Findings', cell: (item) => String(item.finding_count ?? 0) },
-    { id: 'cov', header: 'Notes', cell: (item) => item.error || item.coverage_note || ((item.coverage || []).length ? `${item.coverage?.length} notes` : 'No coverage notes') },
+    { id: 'cov', header: 'Notes', cell: (item) => <span className="vuln-note">{item.error || item.coverage_note || ((item.coverage || []).length ? `${item.coverage?.length} notes` : 'None')}</span> },
     { id: 'when', header: 'Queued', cell: (item) => when(item.created_at, 'Unknown') },
     { id: 'cancel', header: '', cell: (item) => (
       item.state === 'queued'

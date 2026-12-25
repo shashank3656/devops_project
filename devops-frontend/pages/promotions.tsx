@@ -39,7 +39,7 @@ function highRiskCheck(item: PromotionItem): PromotionGateCheck | undefined {
 
 function gateChip(status?: string): string {
   const value = (status || '').toLowerCase();
-  return `ig-chip ig-chip--${value === 'blocked' ? 'danger' : value === 'attention' ? 'medium' : value === 'ready' ? 'low' : 'neutral'}`;
+  return `ig-chip ig-chip--${value === 'blocked' ? 'danger' : value === 'attention' ? 'medium' : value === 'ready' || value === 'ok' ? 'low' : 'neutral'}`;
 }
 
 function ApprovalFacts({ approval }: { approval: PromotionGateApproval }) {
@@ -515,7 +515,7 @@ export default function DevOpsPromotionsPage() {
                       {item.gate?.approved ? <Button small look="ghost" disabled={busyHere} aria-label={`Withdraw approval of request ${item.request_id}`} onClick={() => ask(item, 'revoke')}>Withdraw approval</Button> : null}
                     </div>
                     {checks.length || item.gate?.approval_history.length || item.latest_promoted_id ? <div className="ship-list__more">
-                      <MoreDetails title="Checks and approvals" note={checks.length ? `${checks.filter((check) => check.status.toLowerCase() === 'ready').length} of ${checks.length} checks passed` : 'No checks set'}>
+                      <MoreDetails title="Checks and approvals" note={checks.length ? `${checks.filter((check) => ['ready', 'ok'].includes(check.status.toLowerCase())).length} of ${checks.length} checks passed` : 'No checks set'}>
                         <ul className="ship-checks">
                           {checks.map((check) => (
                             <li key={check.key}>

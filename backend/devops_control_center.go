@@ -1276,9 +1276,17 @@ func revokeProjectAccessOverride(id int, revokedBy *int) error {
 func listPromotionCenterItems() ([]promotionCenterItem, error) {
 	rows, cancel, err := queryRowsWithTimeout(`
 		SELECT r.id, r.project_id, COALESCE(p.name,''), COALESCE(p.code,''), COALESCE(r.team,''), COALESCE(r.env,''), COALESCE(r.cloud,''),
-		       COALESCE(r.service,''), COALESCE(r.status,''), COALESCE(r.client_name,''), r.updated_at
+		       COALESCE(r.service,''), COALESCE(r.status,''), COALESCE(r.client_name,''), r.updated_at,
+		       moved.id, COALESCE(moved.env,''), COALESCE(moved.status,'')
 		FROM pr_requests r
 		LEFT JOIN projects p ON p.id = r.project_id
+		LEFT JOIN LATERAL (
+			SELECT n.id, n.env, n.status
+			FROM pr_requests n
+			WHERE n.linked_request_id = r.id
+			ORDER BY n.created_at DESC
+			LIMIT 1
+		) moved ON TRUE
 		WHERE COALESCE(r.status,'') IN ('completed', 'in_progress')
 		  AND LOWER(COALESCE(r.env,'')) NOT IN ('prod', 'production')
 		ORDER BY r.updated_at DESC
@@ -1292,8 +1300,9 @@ func listPromotionCenterItems() ([]promotionCenterItem, error) {
 	out := []promotionCenterItem{}
 	for rows.Next() {
 		var item promotionCenterItem
-		var projectID sql.NullInt64
-		if err := rows.Scan(&item.RequestID, &projectID, &item.ProjectName, &item.ProjectCode, &item.Team, &item.Environment, &item.Cloud, &item.Service, &item.Status, &item.ClientName, &item.UpdatedAt); err != nil {
+		var projectID, promotedID sql.NullInt64
+		if err := rows.Scan(&item.RequestID, &projectID, &item.ProjectName, &item.ProjectCode, &item.Team, &item.Environment, &item.Cloud, &item.Service, &item.Status, &item.ClientName, &item.UpdatedAt,
+			&promotedID, &item.LatestPromotedEnv, &item.LatestPromotedStatus); err != nil {
 			return nil, err
 		}
 		if projectID.Valid {
@@ -1301,15 +1310,7 @@ func listPromotionCenterItems() ([]promotionCenterItem, error) {
 			item.ProjectID = &value
 		}
 		item.NextEnvironment = nextEnv(item.Environment)
-		var promotedID sql.NullInt64
-		err := queryRowContext(`
-			SELECT id, COALESCE(env,''), COALESCE(status,'')
-			FROM pr_requests
-			WHERE linked_request_id = $1
-			ORDER BY created_at DESC
-			LIMIT 1
-		`, item.RequestID).Scan(&promotedID, &item.LatestPromotedEnv, &item.LatestPromotedStatus)
-		if err == nil && promotedID.Valid {
+		if promotedID.Valid {
 			value := int(promotedID.Int64)
 			item.LatestPromotedID = &value
 		}
