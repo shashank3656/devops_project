@@ -209,6 +209,47 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
     const checks = [['owner', 'Owner', 'pass'], ['slo', 'SLO', 'unknown'], ['incidents', 'Open incidents', 'pass'], ['runbook', 'Runbook', 'fail'], ['change', 'Last change', 'unknown']].map(([key, label, state]) => ({ key, label, state, passed: state === 'pass' }));
     return ok({ scorecards: [{ service_id: 3, service: 'checkout', team: 'Payments', score: 67, score_state: 'known', open_incidents: 0, checks, dora: [{ key: 'deploy_frequency', label: 'Deploy frequency', value: 0, unit: '', band: 'none' }] }], items: [] });
   }
+  if (path === '/api/devops/promotions') {
+    const move = { request_id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', environment: 'dev', next_environment: 'uat', cloud: 'gcp', service: 'checkout', status: 'completed', client_name: 'checkout-api' };
+    const check = (key, label, status, detail) => ({ key, label, status, detail });
+    const passed = check('incidents', 'Open incidents', 'ready', 'No open incident for this service.');
+    const gate = { target_environment: 'uat', status: 'ready', summary: 'All checks passed.', can_promote: true, checks: [passed], approval_history: [] };
+    const approval = { id: 3, approved_by: 1, approved_by_username: 'sample.person', approved_at: ago(60), expires_at: ago(-1380), note: 'Tested on Monday', state: 'active' };
+    const risky = { ...check('recent_high_risk_merge', 'Recent high-risk merge', 'attention', 'A high-risk merge went in 2 days ago.'), change_brief: { headline: 'Changes the payment retry rules', changing: [], risk_because: ['It touches a payment path'] } };
+    return ok({ promotions: [
+      { ...move, gate },
+      { ...move, request_id: 40, service: 'orders-queue', environment: 'uat', next_environment: 'prod', gate: { ...gate, status: 'attention', summary: 'A recent merge needs a second look.', can_promote: false, requires_acknowledgement: true, comment_required: true, checks: [passed, risky] } },
+      { ...move, request_id: 39, service: 'invoices-db', environment: 'uat', next_environment: 'prod', cloud: 'aws', latest_promoted_id: 44, latest_promoted_env: 'prod', latest_promoted_status: 'in_progress', gate: { ...gate, approved: true, approval, approval_history: [approval], summary: 'Approval recorded by sample.person.' } },
+      { ...move, request_id: 38, service: 'search', gate: { ...gate, status: 'blocked', can_promote: false, summary: 'One critical incident is still open.', checks: [{ ...passed, status: 'blocked', detail: 'INC0000004 is open.' }] } },
+    ] });
+  }
+  if (path === '/api/devops/deploy-intelligence') {
+    if (!query.get('owner')) return ok({ repos: [{ id: 1, owner: 'sample', name: 'checkout', merge_count: 2, last_merged_at: ago(400) }, { id: 2, owner: 'sample', name: 'docs', merge_count: 0 }], projects: [] });
+    const merge = (pr_number, title, risk_level, minutes) => ({ id: pr_number, repo_owner: 'sample', repo_name: 'checkout', pr_number, title, author: 'dev.one', merged_at: ago(minutes), risk_level, score: 40, commit_count: 3, pr_url: `https://github.com/sample/checkout/pull/${pr_number}` });
+    return ok({ events: [merge(61, 'Change payment retry rules', 'high', 400), merge(60, 'Show the order number on the receipt', 'low', 3000)] });
+  }
+  if (path === '/api/devops/security/overview') {
+    return ok({ critical_findings: 2, high_findings: 5, affected_services: 2, registered_services: 24, scanned_repositories: 6, unscanned_repositories: 3, kev_matches: 1, overdue: 1, intelligence_synced_at: ago(90), intel_new_matches: 1, intel_repos_assessed: 6, intel_open_matches: 4, github_token_configured: true });
+  }
+  if (path === '/api/devops/security/findings') {
+    const finding = (id, package_name, severity, more = {}) => ({ id, repository: 'sample/checkout', service: 'checkout', canonical_id: `CVE-2026-10${id}`, title: `Sample issue in ${package_name}`, severity, priority: 'review', lifecycle: 'open', patch_state: 'fix_available', package_name, installed_version: '4.17.20', first_fixed_version: '4.17.21', kev: false, direct: true, match_source: 'scan', last_seen_at: ago(200), ...more });
+    return ok({ findings: [
+      finding(11, 'express', 'critical', { priority: 'urgent', due_at: ago(-8000), owner: 'Payments' }),
+      finding(12, 'left-over-parser', 'medium', { patch_state: 'no_known_fix', first_fixed_version: '', service: '' }),
+      finding(13, 'lodash', 'high', { kev: true, overdue: true, priority: 'emergency', due_at: ago(3000), owner: 'Payments' }),
+      finding(14, 'jsonwebtoken', 'high', { priority: 'high', direct: false, parent_package: 'auth-kit', lifecycle: 'in_remediation' }),
+    ] });
+  }
+  if (path === '/api/devops/security/services') {
+    const row = { service_id: 3, service: 'checkout', repository: 'sample/checkout', team: 'Payments', technologies: ['Node.js'], critical_findings: 2, high_findings: 3, patch_readiness: 'Upgrade candidate', coverage: 'Scanned', last_scan_at: ago(200) };
+    return ok({ services: [row, { ...row, service_id: 4, service: 'search', repository: '', critical_findings: 0, high_findings: 0, technologies: [], patch_readiness: 'Unknown', coverage: 'Not scanned', last_scan_at: '' }] });
+  }
+  if (path === '/api/devops/security/scans') {
+    const scan = { id: 9, state: 'succeeded', stage: 'done', repository: 'sample/checkout', repo_id: 1, commit_sha: 'abcdef1234567', discovered_modules: 3, assessed_modules: 3, finding_count: 4, created_at: ago(205), finished_at: ago(200) };
+    return ok({ scans: [scan, { ...scan, id: 8, state: 'failed', stage: 'clone', repository: 'sample/docs', error: 'The repository could not be read.', finding_count: 0, assessed_modules: 0 }] });
+  }
+  if (path === '/api/devops/security/plans') return ok({ plans: [{ id: 5, repository: 'sample/checkout', package_name: 'lodash', current_version: '4.17.20', target_version: '4.17.21', action: 'upgrade_package', status: 'fix_available', label: 'Upgrade lodash', estimated: true }] });
+  if (path === '/api/devops/security/repositories') return ok({ repositories: [{ id: 1, repository: 'sample/checkout', collection_mode: 'hosted', schedule_minutes: 1440, alert_min_severity: 'high', branch: 'main', access_state: 'reachable', last_inventory_at: ago(200), enabled: true }] });
   if (path === '/api/devops/workspace/day') return ok(sampleDay());
   if (path === '/api/devops/services') {
     return ok({ services: [], total: 24, folders: [], gaps: [{ key: 'owner', count: 3, detail: 'Of 24 services' }, { key: 'slo', count: 9, detail: 'Of 24 services' }, { key: 'certificates', count: 1, detail: 'Of 12 certificates' }, { key: 'cost', count: null, detail: 'Billing data could not be checked' }] });

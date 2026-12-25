@@ -6349,16 +6349,6 @@ html[data-theme] .devops-layout .work-board {
   gap: 12px;
 }
 
-.ops-minis--four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 980px) {
-  .ops-minis--four {
-    grid-template-columns: 1fr;
-  }
-}
-
 .ops-mini {
   border-radius: 16px;
   color: inherit;
@@ -6382,7 +6372,6 @@ html[data-theme] .devops-layout .work-board {
 .ops-mini--mint { background: #e7f6ee; }
 .ops-mini--lilac { background: #eee8fb; }
 .ops-mini--blue { background: #e7f0fb; }
-.ops-mini--peach { background: #fbeee4; }
 
 .ops-service {
   display: flex;
@@ -7318,7 +7307,6 @@ html[data-theme='dark'] .devops-layout .ops-score--blue,
 html[data-theme='dark'] .devops-layout .ops-mini--blue,
 html[data-theme='dark'] .devops-layout .ops-jump--blue { background: #1a2740; color: #e7f0fb; }
 html[data-theme='dark'] .devops-layout .ops-score--peach,
-html[data-theme='dark'] .devops-layout .ops-mini--peach,
 html[data-theme='dark'] .devops-layout .ops-jump--peach { background: #3a2a20; color: #fbeee4; }
 
 html[data-theme='dark'] .devops-layout .ops-score small,
@@ -8154,12 +8142,6 @@ html[data-theme='dark'] .devops-layout .sec-vuln-status {
 
 html[data-theme='dark'] .devops-layout .sec-vuln-status dd {
   color: #f5f7fc;
-}
-
-html[data-theme='dark'] .devops-layout .sec-vuln-intel {
-  border-color: rgba(196, 181, 253, 0.28);
-  background: rgba(109, 74, 255, 0.16);
-  color: var(--ot-cool-white, #F5F7FC);
 }
 
 html[data-theme='dark'] .devops-layout .sec-vuln-check {
@@ -10647,33 +10629,6 @@ html[data-theme='dark'] .sre-cards--watch .sre-card.is-selected {
   outline-color: var(--ot-lavender);
 }
 
-html[data-theme] .devops-layout .portal-page .ops-minis--four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 980px) {
-  html[data-theme] .devops-layout .portal-page .ops-minis--four {
-    grid-template-columns: 1fr;
-  }
-}
-
-.sec-vuln-tabs {
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 18px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-}
-
-.sec-vuln-tabs a {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  padding: 6px 10px;
-  font-size: 12.5px;
-}
-
 .sec-vuln-status {
   display: flex;
   flex-wrap: nowrap;
@@ -10832,24 +10787,6 @@ html[data-theme] .devops-layout .portal-page .ops-minis--four {
 .sec-vuln-filters__options .btn {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.sec-vuln-intel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  margin: 0 0 16px;
-  padding: 12px 16px;
-  border: 1px solid rgba(109, 74, 255, 0.18);
-  border-radius: 12px;
-  background: rgba(196, 181, 253, 0.16);
-  color: var(--ot-ink);
-}
-
-.sec-vuln-intel span {
-  flex: 1 1 240px;
 }
 
 .sec-vuln-workspace,
@@ -12100,3 +12037,40 @@ html[data-theme] .alert-switch input.assistant-settings__limit {
 .score-checks .is-pass b { color: var(--ig-success); }
 
 .ig-cell-stack > .ig-cell-link { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* Vulnerabilities */
+.devops-layout .vuln-tabs:nth-child(n) { margin-bottom: 0; }
+.vuln-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vuln-notes { display: grid; gap: 6px; margin: 16px 0 0; padding-left: 18px; color: var(--ig-muted); font-size: var(--ig-text-md); }
+
+/* Releases: what can move, and what went out */
+.ship-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ship-list, .ship-log, .ship-checks { display: grid; margin: 0; padding: 0; list-style: none; }
+.ship-list > li { display: grid; grid-template-columns: minmax(180px, 1.3fr) 150px minmax(180px, 1.4fr) 290px; align-items: center; gap: 6px 24px; padding: 16px 0 8px; }
+.ship-list > li + li, .ship-log > li + li, .ship-checks > li + li { border-top: 1px solid var(--ig-border); }
+.ship-list__what, .ship-list__state, .ship-log > li > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.ship-list__what > a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ig-text); font-size: var(--ig-text-lg); font-weight: 600; overflow-wrap: anywhere; }
+.ship-list small, .ship-log small { color: var(--ig-muted); font-size: var(--ig-text-sm); overflow-wrap: anywhere; }
+.ship-list__route { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ig-muted); font-size: var(--ig-text-md); }
+.ship-list__route > span { padding: 4px 10px; border: 1px solid var(--ig-border); border-radius: 8px; }
+.ship-list__route > span:last-child { border-color: var(--ig-accent-border); color: var(--ig-text); font-weight: 600; }
+.ship-list__route > i { font-style: normal; }
+.ship-list__act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ship-list__more { grid-column: 1 / -1; }
+.devops-layout .ship-list__more > .onboard-advanced:nth-child(n) { padding: 0; border: 0; background: transparent; }
+.devops-layout .ship-list__more > .onboard-advanced > summary:nth-child(n) { padding: 6px 0; border: 0; background: transparent; }
+.ship-list__more p { margin: 8px 0 0; color: var(--ig-muted); font-size: var(--ig-text-sm); }
+.ship-checks > li { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: start; gap: 12px; padding: 10px 0; }
+.ship-checks .ig-chip { justify-self: start; text-transform: capitalize; }
+.ship-checks strong { color: var(--ig-text); font-size: var(--ig-text-md); font-weight: 600; }
+.ship-checks p { margin: 2px 0 0; }
+.ship-past { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 16px; }
+.ship-log > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0; }
+.ship-log > li > div > :first-child { display: inline-flex; align-items: center; min-height: 24px; color: var(--ig-text); font-size: var(--ig-text-md); font-weight: 600; overflow-wrap: anywhere; }
+.ship-log__state { display: grid; flex: none; justify-items: end; gap: 4px; text-align: right; }
+.ship-ask { display: grid; gap: 14px; margin: 14px 0; }
+@media (max-width: 1100px) {
+  .ship-list > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ship-list__state, .ship-list__act { grid-column: 1 / -1; }
+  .ship-list__act { justify-content: flex-start; }
+}

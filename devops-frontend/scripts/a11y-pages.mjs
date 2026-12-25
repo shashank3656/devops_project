@@ -74,6 +74,17 @@ const PAGES = [
       await page.getByRole('dialog').waitFor();
     },
   },
+  { name: 'new-look-vulnerabilities', path: '/security/vulnerabilities', ready: 'left-over-parser', look: 'new' },
+  {
+    name: 'new-look-releases',
+    path: '/promotions',
+    ready: 'Change payment retry rules',
+    look: 'new',
+    then: async (page) => {
+      await page.getByText('Checks and approvals').nth(2).click();
+      await page.getByText('Recent high-risk merge').waitFor();
+    },
+  },
   { name: 'new-look-nothing-found', path: '/incidents?status=on_hold', ready: 'No incidents', look: 'new' },
   { name: 'new-look-incident', path: '/incidents/4', ready: 'What is suspected', look: 'new' },
   {

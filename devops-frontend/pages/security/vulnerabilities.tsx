@@ -1,13 +1,13 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type FilterField, FilterBar, options, BulkBar, CopyButton, DataTable, EmptyState, formatOperationalTime, type DataTableColumn, type RowKey } from '@infragate/ui';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { type FilterField, FilterBar, options, BulkBar, Button, ButtonLink, CopyButton, Counts, DataTable, EmptyState, exactTimeTitle, formatCalendarDate, formatShortTime, MoreDetails, NothingFound, PageHead, TabLinks, type DataTableColumn, type RowKey } from '@infragate/ui';
 import CollectionStatus, { collectionStateFromSync } from '../../components/CollectionStatus';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { downloadCSV } from '../../lib/csv';
-import { accessLabel, asRows, canManageVulnWorkspace, collectionModeLabel, downloadJSONFile, epssLabel, findingIsClosed, isInternetAdvisoryMatch, lifecycleLabel, matchSourceLabel, patchLabel, queryText, reachabilityLabel, scanJobIds, sessionCanManageVulnWorkspace, severityBadge, severityLabel, usageLabel, vulnRequest, vulnTab, VULN_TABS, type VulnTab } from '../../lib/securityVuln';
+import { accessLabel, asRows, canManageVulnWorkspace, collectionModeLabel, downloadJSONFile, epssLabel, findingIsClosed, isInternetAdvisoryMatch, lifecycleLabel, matchSourceLabel, patchFirst, patchLabel, queryText, reachabilityLabel, scanJobIds, sessionCanManageVulnWorkspace, severityBadge, severityLabel, usageLabel, vulnRequest, vulnTab, VULN_GROUPS, type VulnTab } from '../../lib/securityVuln';
 import { useWorkspaceScope } from '../../shared-ui/useWorkspaceScope';
 
 type Overview = {
@@ -168,6 +168,11 @@ type RepoConfig = {
   enabled?: boolean;
 };
 
+/** A short date, with the exact time and zone on hover. */
+function when(value: string | undefined, empty: string): ReactNode {
+  return value ? <span title={exactTimeTitle(value)}>{formatShortTime(value)}</span> : empty;
+}
+
 function known(value?: string): string {
   const text = (value || '').trim();
   return text || 'Unknown';
@@ -177,7 +182,7 @@ export default function GlobalVulnerabilitiesPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
   const { scope } = useWorkspaceScope();
-  const tab = router.isReady ? vulnTab(router.query.tab) : 'services';
+  const tab = router.isReady ? vulnTab(router.query.tab) : 'findings';
   const projectId = router.isReady ? queryText(router.query.project_id) || scope.projectId : '';
   const serviceId = router.isReady ? queryText(router.query.service_id) : '';
   const [overview, setOverview] = useState<Overview>({});
@@ -198,6 +203,8 @@ export default function GlobalVulnerabilitiesPage() {
   const [severity, setSeverity] = useState('');
   const [selected, setSelected] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Lists that did not load. Their pages say Unknown, never empty. */
+  const [missed, setMissed] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [isManager, setIsManager] = useState(false);
@@ -252,9 +259,11 @@ export default function GlobalVulnerabilitiesPage() {
 
   const setTab = (next: VulnTab) => {
     const { tab: _tab, ...rest } = router.query;
-    const query = next === 'services' ? rest : { ...rest, tab: next };
+    const query = next === 'findings' ? rest : { ...rest, tab: next };
     void router.replace({ pathname: '/security/vulnerabilities', query }, undefined, { shallow: true });
   };
+
+  const probing = tab === 'configuration' || tab === 'sources';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -267,7 +276,7 @@ export default function GlobalVulnerabilitiesPage() {
     if (lifecycleFilter) findingParams.set('lifecycle', lifecycleFilter);
     if (overdueOnly) findingParams.set('overdue', '1');
     const findingQuery = findingParams.toString() ? `?${findingParams.toString()}` : '';
-    const probe = tab === 'configuration' || tab === 'sources' ? '?probe=1' : '';
+    const probe = probing ? '?probe=1' : '';
     const [overviewRes, serviceRes, advisoryRes, findingRes, scanRes, planRes, sourceRes, campaignRes, compareRes, depRes, repoRes, meRes] = await Promise.all([
       vulnRequest(apiUrl, '/api/devops/security/overview'),
       vulnRequest(apiUrl, `/api/devops/security/services${projectQuery}`),
@@ -282,29 +291,28 @@ export default function GlobalVulnerabilitiesPage() {
       vulnRequest(apiUrl, `/api/devops/security/repositories${probe}`),
       vulnRequest(apiUrl, '/api/devops/me'),
     ]);
-    if (overviewRes.status !== 200) {
-      setError(typeof overviewRes.body.error === 'string' ? overviewRes.body.error : 'This workspace could not be loaded.');
-      setLoading(false);
-      return;
+    const answers = { overview: overviewRes, services: serviceRes, advisories: advisoryRes, findings: findingRes, scans: scanRes, plans: planRes, sources: sourceRes, campaigns: campaignRes, comparisons: compareRes, newDeps: depRes, repos: repoRes };
+    setMissed(Object.entries(answers).filter(([, answer]) => answer.status !== 200).map(([name]) => name));
+    if (overviewRes.status === 200) setOverview(overviewRes.body as Overview);
+    if (serviceRes.status === 200) setServices(asRows<ServiceRow>(serviceRes.body.services));
+    if (advisoryRes.status === 200) setAdvisories(asRows<AdvisoryRow>(advisoryRes.body.advisories));
+    if (findingRes.status === 200) setFindings(asRows<FindingRow>(findingRes.body.findings));
+    if (scanRes.status === 200) setScans(asRows<ScanRow>(scanRes.body.scans));
+    if (planRes.status === 200) setPlans(asRows<PlanRow>(planRes.body.plans));
+    if (campaignRes.status === 200) setCampaigns(asRows<CampaignRow>(campaignRes.body.campaigns));
+    if (compareRes.status === 200) setComparisons(asRows<ComparisonRow>(compareRes.body.comparisons));
+    if (depRes.status === 200) setNewDeps(asRows<NewDepRow>(depRes.body.dependencies));
+    if (repoRes.status === 200) setRepos(asRows<RepoConfig>(repoRes.body.repositories));
+    if (sourceRes.status === 200) {
+      setSources(asRows<SourceRow>(sourceRes.body.sources));
+      setAgents(asRows<AgentRow>(sourceRes.body.private_agents));
+      setHosted(Boolean(sourceRes.body.hosted_collector));
+      setHostedNote(typeof sourceRes.body.hosted_collector_note === 'string' ? sourceRes.body.hosted_collector_note : '');
+      setRepoAccess(asRows<RepoAccess>(sourceRes.body.repository_access));
     }
-    setOverview(overviewRes.body as Overview);
-    setServices(asRows<ServiceRow>(serviceRes.body.services));
-    setAdvisories(asRows<AdvisoryRow>(advisoryRes.body.advisories));
-    setFindings(asRows<FindingRow>(findingRes.body.findings));
-    setScans(asRows<ScanRow>(scanRes.body.scans));
-    setPlans(asRows<PlanRow>(planRes.body.plans));
-    setSources(asRows<SourceRow>(sourceRes.body.sources));
-    setAgents(asRows<AgentRow>(sourceRes.body.private_agents));
-    setCampaigns(asRows<CampaignRow>(campaignRes.body.campaigns));
-    setComparisons(asRows<ComparisonRow>(compareRes.body.comparisons));
-    setNewDeps(asRows<NewDepRow>(depRes.body.dependencies));
-    setRepos(asRows<RepoConfig>(repoRes.body.repositories));
-    setHosted(Boolean(sourceRes.body.hosted_collector));
-    setHostedNote(typeof sourceRes.body.hosted_collector_note === 'string' ? sourceRes.body.hosted_collector_note : '');
-    setRepoAccess(asRows<RepoAccess>(sourceRes.body.repository_access));
     setIsManager(canManageVulnWorkspace(meRes.body) || sessionCanManageVulnWorkspace());
     setLoading(false);
-  }, [apiUrl, lifecycleFilter, overdueOnly, projectId, serviceId, tab]);
+  }, [apiUrl, lifecycleFilter, overdueOnly, probing, projectId, serviceId]);
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -400,7 +408,7 @@ export default function GlobalVulnerabilitiesPage() {
         setNotice(`Scan #${cancelled[0].id} cancelled. History and open findings were kept. This is not Fixed.`);
         return;
       }
-      setNotice(failed[0] ? `Scan #${failed[0].id} failed${failed[0].error ? `: ${failed[0].error}` : ''}. Stay on History for the log.` : 'Queued scans finished without stored findings.');
+      setNotice(failed[0] ? `Scan #${failed[0].id} failed${failed[0].error ? `: ${failed[0].error}` : ''}. Open Scans for the log.` : 'Queued scans finished without stored findings.');
       return;
     }
     if (repos.length === 1) setRepoFilter(repos[0]);
@@ -424,7 +432,18 @@ export default function GlobalVulnerabilitiesPage() {
     if (ciRepo) setSbomRepo(String(ciRepo.id));
   }, [repos, sbomRepo]);
 
-  const showScorecards = tab === 'services' || tab === 'advisories' || tab === 'findings' || tab === 'remediation' || tab === 'campaigns';
+  const group = VULN_GROUPS.find((item) => item.views.some((view) => view.id === tab)) || VULN_GROUPS[0];
+  const viewHref = (view: VulnTab) => {
+    const params = new URLSearchParams();
+    if (projectId) params.set('project_id', projectId);
+    if (view !== 'findings') params.set('tab', view);
+    return `/security/vulnerabilities${params.size ? `?${params}` : ''}`;
+  };
+  /** A number nobody could read is Unknown, not zero. */
+  const count = (value?: number) => (loading && value === undefined ? '…' : missed.includes('overview') ? 'Unknown' : value ?? 'Unknown');
+  const unread = (list: string, shown: ReactNode) => (missed.includes(list)
+    ? <EmptyState title="This list did not load" body="Nothing here is confirmed, so treat it as Unknown." action={<Button onClick={() => void load()}>Try again</Button>} />
+    : shown);
   const teams = useMemo(() => Array.from(new Set(services.map((item) => item.team).filter((item): item is string => Boolean(item)))), [services]);
   const technologies = useMemo(() => Array.from(new Set(services.flatMap((item) => item.technologies || []))), [services]);
 
@@ -470,7 +489,7 @@ export default function GlobalVulnerabilitiesPage() {
       if (teamFilter && !`${item.service || ''} ${item.repository}`.toLowerCase().includes(teamFilter.toLowerCase())) return false;
       if (!q) return true;
       return `${item.canonical_id} ${item.package_name} ${item.repository} ${item.service || ''} ${item.owner || ''}`.toLowerCase().includes(q);
-    });
+    }).sort(patchFirst);
   }, [findings, hideDevDeps, intelOnly, latestScanOnly, lifecycleFilter, overdueOnly, patchFilter, reachFilter, repoFilter, scans, search, selectedScanId, severity, teamFilter, unassignedOnly]);
 
   const findingRepos = useMemo(
@@ -481,12 +500,12 @@ export default function GlobalVulnerabilitiesPage() {
   function findingsEmptyBody() {
     const latest = scans[0];
     if (latest && latest.state === 'failed') {
-      return `Latest scan #${latest.id} for ${latest.repository} failed${latest.error ? `: ${latest.error}` : ''}. Internet advisory matches need a stored lockfile. Open History and read that job’s Scan log.`;
+      return `Latest scan #${latest.id} for ${latest.repository} failed${latest.error ? `: ${latest.error}` : ''}. Internet advisory matches need a stored lockfile. Open Scans and read that job’s log.`;
     }
     if (intelOnly) {
       return 'A public advisory becomes a finding only after it matches a stored lockfile for a registered repository. Scan-origin package matches are included here.';
     }
-    return 'Open findings stay listed until they are closed. A finished scan is not a clean bill of health. Open History for that job’s results and log.';
+    return 'Open findings stay listed until they are closed. A finished scan is not a clean bill of health. Open Scans for that job’s results and log.';
   }
 
   async function scanSelected() {
@@ -656,7 +675,7 @@ export default function GlobalVulnerabilitiesPage() {
     if (ids.length) {
       setSelectedScanId(ids[0]);
       setWatchScanIds(ids);
-      setNotice('Repository registered and a hosted scan was queued. History stays on this job until it finishes.');
+      setNotice('Repository registered and a hosted scan was queued. Scan history stays on this job until it finishes.');
       setTab('history');
     } else {
       setNotice('Repository registered. Inventory arrives from a private agent or CI upload.');
@@ -881,12 +900,12 @@ export default function GlobalVulnerabilitiesPage() {
     {
       id: 'service',
       header: 'Service',
-      cell: (item) => <Link className="ig-cell-title" href={`/security/vulnerabilities/services/${item.service_id}`}>{item.service || 'Unknown'}</Link>,
-    },
-    {
-      id: 'repo',
-      header: 'Repository',
-      cell: (item) => known(item.repository),
+      cell: (item) => (
+        <div className="ig-cell-stack">
+          <Link className="ig-cell-link ig-cell-title" href={`/security/vulnerabilities/services/${item.service_id}`}>{item.service || 'Unknown'}</Link>
+          <span className="ig-cell-meta">{item.repository || 'No repository'}</span>
+        </div>
+      ),
     },
     {
       id: 'tech',
@@ -915,12 +934,7 @@ export default function GlobalVulnerabilitiesPage() {
     {
       id: 'scan',
       header: 'Last scan',
-      cell: (item) => (item.last_scan_at ? formatOperationalTime(item.last_scan_at) : 'No successful scan'),
-    },
-    {
-      id: 'open',
-      header: '',
-      cell: (item) => <Link href={`/security/vulnerabilities/services/${item.service_id}`}>Open</Link>,
+      cell: (item) => (item.last_scan_at ? <span title={exactTimeTitle(item.last_scan_at)}>{formatShortTime(item.last_scan_at)}</span> : 'Never'),
     },
   ], [selected]);
 
@@ -936,23 +950,37 @@ export default function GlobalVulnerabilitiesPage() {
   ], []);
 
   const findingColumns: DataTableColumn<FindingRow>[] = useMemo(() => [
-    { id: 'adv', header: 'Advisory', cell: (item) => <Link href={`/security/vulnerabilities/findings/${item.id}`}>{item.canonical_id}</Link> },
-    { id: 'pkg', header: 'Package', cell: (item) => `${item.package_name}@${item.installed_version || 'unresolved'}` },
-    { id: 'usage', header: 'Usage', cell: (item) => usageLabel(item) },
-    { id: 'repo', header: 'Repository', cell: (item) => known(item.repository) },
-    { id: 'sev', header: 'Severity', cell: (item) => <span className={severityBadge(item.severity)}>{severityLabel(item.severity)}</span> },
-    { id: 'priority', header: 'Priority', cell: (item) => item.priority || 'review' },
-    { id: 'fix', header: 'Fix', cell: (item) => item.patch_state === 'fix_available' ? <span className="sec-sev sec-sev--high">Fix available{item.first_fixed_version ? ` · ${item.first_fixed_version}` : ''}</span> : (item.first_fixed_version || patchLabel(item.patch_state)) },
-    { id: 'reach', header: 'Reachability', cell: (item) => reachabilityLabel(item.reachability) },
-    { id: 'origin', header: 'Origin', cell: (item) => matchSourceLabel(item.match_source) },
-    { id: 'epss', header: 'EPSS', cell: (item) => epssLabel(item.epss, item.epss_percentile) },
-    { id: 'owner', header: 'Owner', cell: (item) => known(item.owner) },
-    { id: 'due', header: 'Due', cell: (item) => (
-      item.due_at
-        ? <span>{item.overdue ? <span className="sec-sev sec-sev--critical">Overdue</span> : null}{item.overdue ? ' ' : ''}{formatOperationalTime(item.due_at)}</span>
-        : 'None'
+    { id: 'pkg', header: 'Package', className: 'ig-col-title', cell: (item) => (
+      <div className="ig-cell-stack">
+        <Link className="ig-cell-link ig-cell-title" href={`/security/vulnerabilities/findings/${item.id}`}>{item.package_name || 'Unknown package'}</Link>
+        <span className="ig-cell-meta">{item.canonical_id} · {usageLabel(item)}</span>
+      </div>
     ) },
-    { id: 'seen', header: 'Last scan', cell: (item) => (item.last_seen_at ? formatOperationalTime(item.last_seen_at) : 'Unknown') },
+    { id: 'fix', header: 'Upgrade', cell: (item) => (
+      <div className="ig-cell-stack">
+        <span>{item.first_fixed_version ? `${item.installed_version || 'Unknown'} → ${item.first_fixed_version}` : item.installed_version || 'Unknown'}</span>
+        <span className="ig-cell-meta">{item.first_fixed_version && item.patch_state === 'no_known_fix' ? 'Fix available' : patchLabel(item.patch_state)}</span>
+      </div>
+    ) },
+    { id: 'sev', header: 'Severity', cell: (item) => (
+      <span className="vuln-chips">
+        <span className={severityBadge(item.severity)}>{severityLabel(item.severity)}</span>
+        {item.kev ? <span className="ig-chip ig-chip--danger">Used in attacks</span> : null}
+      </span>
+    ) },
+    { id: 'repo', header: 'Where', cell: (item) => (
+      <div className="ig-cell-stack">
+        <span>{item.service || 'No service linked'}</span>
+        <span className="ig-cell-meta">{known(item.repository)}</span>
+      </div>
+    ) },
+    { id: 'owner', header: 'Owner', cell: (item) => ((item.owner || '').includes('@') ? 'Assigned' : item.owner?.trim() || 'Nobody') },
+    { id: 'due', header: 'Due', cell: (item) => (item.due_at ? (
+      <span className="vuln-chips" title={exactTimeTitle(item.due_at)}>
+        {formatCalendarDate(item.due_at)}
+        {item.overdue ? <span className="ig-chip ig-chip--danger">Overdue</span> : null}
+      </span>
+    ) : 'No date') },
     { id: 'state', header: 'State', cell: (item) => lifecycleLabel(item.lifecycle) },
   ], []);
 
@@ -960,7 +988,7 @@ export default function GlobalVulnerabilitiesPage() {
     { id: 'id', header: 'Job', cell: (item) => (
       <button type="button" className={item.id === selectedScanId ? 'btn btn-secondary btn-sm is-current' : 'btn btn-secondary btn-sm'} onClick={() => setSelectedScanId(item.id)}>#{item.id}</button>
     ) },
-    { id: 'repo', header: 'Repository', cell: (item) => known(item.repository) },
+    { id: 'repo', header: 'Repository', cell: (item) => <div className="ig-cell-stack"><span>{known(item.repository)}</span><span className="ig-cell-meta">{item.commit_sha ? item.commit_sha.slice(0, 12) : 'Commit Unknown'} · {collectionModeLabel(item.collection_mode)}</span></div> },
     { id: 'state', header: 'State', cell: (item) => (
       item.stage === 'awaiting_upload'
         ? 'queued · upload fallback'
@@ -968,14 +996,12 @@ export default function GlobalVulnerabilitiesPage() {
           ? 'queued · waiting for agent'
           : item.state === 'queued'
             ? 'queued · collecting automatically'
-            : `${item.state} · ${item.stage}`
+            : <span className={`ig-chip ig-chip--${{ succeeded: 'low', failed: 'danger', partial: 'medium', running: 'info' }[item.state] || 'neutral'}`} title={item.stage}>{item.state ? `${item.state[0].toUpperCase()}${item.state.slice(1)}` : 'Unknown'}</span>
     ) },
-    { id: 'collector', header: 'Collector', cell: (item) => collectionModeLabel(item.collection_mode) },
-    { id: 'mods', header: 'Modules', cell: (item) => `${item.assessed_modules} assessed / ${item.discovered_modules} discovered` },
+    { id: 'mods', header: 'Modules', cell: (item) => `${item.assessed_modules} of ${item.discovered_modules}` },
     { id: 'hits', header: 'Findings', cell: (item) => String(item.finding_count ?? 0) },
     { id: 'cov', header: 'Coverage', cell: (item) => item.coverage_note || ((item.coverage || []).length ? `${item.coverage?.length} notes` : 'No coverage notes') },
-    { id: 'commit', header: 'Commit', cell: (item) => item.commit_sha ? item.commit_sha.slice(0, 12) : 'Unknown' },
-    { id: 'when', header: 'Queued', cell: (item) => (item.created_at ? formatOperationalTime(item.created_at) : 'Unknown') },
+    { id: 'when', header: 'Queued', cell: (item) => when(item.created_at, 'Unknown') },
     { id: 'err', header: 'Error', cell: (item) => item.error || 'None recorded' },
     { id: 'cancel', header: '', cell: (item) => (
       item.state === 'queued'
@@ -1035,23 +1061,25 @@ export default function GlobalVulnerabilitiesPage() {
   }
 
   const repoColumns: DataTableColumn<RepoConfig>[] = useMemo(() => [
-    { id: 'repo', header: 'Repository', cell: (item) => known(item.repository) },
-    { id: 'provider', header: 'Provider', cell: (item) => item.provider || 'github' },
-    { id: 'mode', header: 'Collection', cell: (item) => collectionModeLabel(item.collection_mode) },
-    { id: 'access', header: 'Token', cell: (item) => <span title={item.access_detail || ''}>{accessLabel(item.access_state)}</span> },
-    { id: 'branch', header: 'Branch', cell: (item) => item.branch || 'main' },
-    { id: 'team', header: 'Owner', cell: (item) => known(item.owner_team) },
-    { id: 'status', header: 'Schedule', cell: (item) => (item.enabled === false ? 'Paused' : (item.last_scheduled_at ? formatOperationalTime(item.last_scheduled_at) : (item.schedule_minutes >= 15 ? `Every ${item.schedule_minutes}m` : 'Off'))) },
-    { id: 'fresh', header: 'Inventory', cell: (item) => (
-      <span title={item.stale_reason || ''}>{item.stale ? 'Stale · Unknown' : (item.last_inventory_at ? `Fresh · ${item.inventory_age_days ?? 0}d` : 'Unknown')}</span>
+    { id: 'repo', header: 'Repository', cell: (item) => (
+      <div className="ig-cell-stack">
+        <span>{known(item.repository)}</span>
+        <span className="ig-cell-meta">{item.branch || 'main'} · {collectionModeLabel(item.collection_mode)}{item.provider && item.provider !== 'github' ? ` · ${item.provider}` : ''}</span>
+      </div>
     ) },
-    { id: 'gate', header: 'PR gate', cell: (item) => (item.enforce_pr_gate ? 'Enforced' : 'Informational') },
+    { id: 'access', header: 'Token', cell: (item) => <span title={item.access_detail || ''}>{accessLabel(item.access_state)}</span> },
+    { id: 'team', header: 'Owner', cell: (item) => known(item.owner_team) },
+    { id: 'status', header: 'Schedule', cell: (item) => (item.enabled === false ? 'Paused' : (item.last_scheduled_at ? when(item.last_scheduled_at, '') : (item.schedule_minutes >= 15 ? item.schedule_minutes % 1440 === 0 ? (item.schedule_minutes === 1440 ? 'Every day' : `Every ${item.schedule_minutes / 1440} days`) : item.schedule_minutes % 60 === 0 ? `Every ${item.schedule_minutes / 60} hours` : `Every ${item.schedule_minutes} minutes` : 'Off'))) },
+    { id: 'fresh', header: 'Inventory', cell: (item) => (
+      <span title={item.stale_reason || ''}>{item.stale ? 'Out of date' : (item.last_inventory_at ? item.inventory_age_days ? `${item.inventory_age_days} day${item.inventory_age_days === 1 ? '' : 's'} old` : 'Under a day old' : 'Unknown')}</span>
+    ) },
+    { id: 'gate', header: 'PR gate', cell: (item) => (item.enforce_pr_gate ? 'Blocks a merge' : 'Advice only') },
     { id: 'edit', header: '', cell: (item) => (
       <span className="sec-vuln-row-actions">
         <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void scanRepositories([item.id])}>Scan now</button>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void downloadRepoInventory(item.id, item.repository)}>Download inventory</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void downloadRepoInventory(item.id, item.repository)}>Download</button>
         <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !isManager} onClick={() => void toggleRepoEnabled(item.id, item.enabled === false)}>{item.enabled === false ? 'Enable' : 'Pause'}</button>
-        <Link className="btn btn-secondary btn-sm" href={`/security/vulnerabilities/policy/${item.id}`}>Edit policy</Link>
+        <Link className="btn btn-secondary btn-sm" href={`/security/vulnerabilities/policy/${item.id}`}>Policy</Link>
       </span>
     ) },
   ], [apiUrl, busy, isManager, projectId]);
@@ -1059,7 +1087,7 @@ export default function GlobalVulnerabilitiesPage() {
   const sourceColumns: DataTableColumn<SourceRow>[] = useMemo(() => [
     { id: 'provider', header: 'Provider', cell: (item) => item.provider },
     { id: 'status', header: 'Status', cell: (item) => (item.enabled ? item.status : 'Paused') },
-    { id: 'ok', header: 'Last success', cell: (item) => (item.last_success_at ? formatOperationalTime(item.last_success_at) : 'Unknown') },
+    { id: 'ok', header: 'Last success', cell: (item) => when(item.last_success_at, 'Unknown') },
     { id: 'err', header: 'Error', cell: (item) => item.last_error || 'None recorded' },
   ], []);
 
@@ -1067,7 +1095,7 @@ export default function GlobalVulnerabilitiesPage() {
     { id: 'name', header: 'Name', cell: (item) => item.name },
     { id: 'status', header: 'Status', cell: (item) => item.status },
     { id: 'ver', header: 'Version', cell: (item) => item.version || 'Unknown' },
-    { id: 'hb', header: 'Last heartbeat', cell: (item) => (item.last_heartbeat_at ? formatOperationalTime(item.last_heartbeat_at) : 'Unknown') },
+    { id: 'hb', header: 'Last heartbeat', cell: (item) => when(item.last_heartbeat_at, 'Unknown') },
   ], []);
 
   const planColumns: DataTableColumn<PlanRow>[] = useMemo(() => [
@@ -1085,103 +1113,61 @@ export default function GlobalVulnerabilitiesPage() {
         <title>Global Vulnerabilities & Patches - OpsTrellis</title>
       </Head>
       <div className="portal-page">
-        <div className="portal-page__header">
-          <div>
-            <span className="portal-page__eyebrow">Security</span>
-            <h1 className="portal-page__title">Global Vulnerabilities & Patches</h1>
-            <p className="portal-page__subtitle">
-              {tab === 'configuration'
-                ? 'Register a repository, then set collection and alert policy. Tokens stay on the API.'
-                : tab === 'sources'
-                  ? 'Feeds, private agents, and CI inventory. A feed is not repository coverage.'
-                  : 'See which services need action and which patches are available. A public advisory is not proof of repository exposure.'}
-            </p>
-            {!loading ? (
-              <CollectionStatus
-                source="Advisory feeds · Repository scan"
-                lastSuccess={overview.intelligence_synced_at}
-                state={collectionStateFromSync({
-                  connected: Boolean(overview.github_token_configured || overview.scanned_repositories || hosted),
-                  failed: Boolean(error),
-                  lastSuccess: overview.intelligence_synced_at,
-                  empty: !(overview.critical_findings || overview.high_findings || overview.affected_services),
-                })}
-                detail="A public advisory is not proof of repository exposure. Empty coverage stays Unknown, never Secure."
-              />
-            ) : null}
-          </div>
-          <div className="runbooks__action-row">
-            {isManager && (showScorecards || tab === 'sources') ? <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void refreshIntelligence()}>Refresh intelligence</button> : null}
-            {showScorecards ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void scanSelected()}>{busy ? 'Working…' : 'Scan selected services'}</button> : null}
-          </div>
-        </div>
+        <PageHead
+          eyebrow="Security"
+          title="Vulnerabilities"
+          subtitle={{
+            'To patch': 'What to patch, most urgent first: used in attacks, overdue, then severity.',
+            Services: 'Which services are affected, and which were never scanned.',
+            Fixes: 'Upgrades that close open findings. OpsTrellis opens draft pull requests and never merges them.',
+            Scans: 'What each scan read and what it found.',
+            Advisories: 'Public advisories. One of these affects you only when it is also listed under To patch.',
+            Setup: 'Which repositories are scanned, and where advisories come from.',
+          }[group.label]}
+          actions={(
+            <>
+              {isManager && (tab === 'findings' || tab === 'advisories' || tab === 'sources') ? <Button disabled={busy} onClick={() => void refreshIntelligence()}>Check for new advisories</Button> : null}
+              {tab === 'findings' ? <ButtonLink look="primary" href={viewHref('history')}>Scan a repository</ButtonLink> : null}
+              {tab === 'services' ? <Button look="primary" disabled={busy || !selected.length} onClick={() => void scanSelected()}>{busy ? 'Working…' : 'Scan selected services'}</Button> : null}
+            </>
+          )}
+        />
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
+        {!error && missed.includes('overview') ? <div className="alert alert-error" role="alert">The totals could not be loaded, so they are shown as Unknown.</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
-        {showScorecards ? (
-        <p className="ops-scores__meta">
-          <span>Last intelligence sync · {overview.intelligence_synced_at ? formatOperationalTime(overview.intelligence_synced_at) : 'Unknown'} · KEV matches {loading ? '…' : overview.kev_matches ?? 0} · Overdue {loading ? '…' : overview.overdue ?? 0}</span>
-          <span>Hosted collector · {hosted ? 'Configured' : 'Offline'}</span>
-        </p>
+        <TabLinks
+          className="vuln-tabs"
+          label="Vulnerability views"
+          current={viewHref(group.views[0].id)}
+          items={VULN_GROUPS.map((item) => ({ href: viewHref(item.views[0].id), label: item.label }))}
+        />
+        {group.views.length > 1 ? (
+          <div className="work-kinds" role="group" aria-label={group.label}>
+            {group.views.map((view) => (
+              <button key={view.id} type="button" className={tab === view.id ? 'is-selected' : undefined} aria-pressed={tab === view.id} onClick={() => setTab(view.id)}>{view.label}</button>
+            ))}
+          </div>
         ) : null}
-        {showScorecards ? (
-        <section className="ops-minis ops-minis--four" aria-label="Vulnerability scorecards">
-          <article className="ops-mini ops-mini--peach">
-            <span>Critical findings</span>
-            <strong>{loading ? '…' : overview.critical_findings ?? 'Unknown'}</strong>
-            <small>Confirmed repository occurrences</small>
-          </article>
-          <article className="ops-mini ops-mini--peach">
-            <span>High findings</span>
-            <strong>{loading ? '…' : overview.high_findings ?? 'Unknown'}</strong>
-            <small>Confirmed repository occurrences</small>
-          </article>
-          <article className="ops-mini ops-mini--blue">
-            <span>Affected services</span>
-            <strong>{loading ? '…' : `${overview.affected_services ?? 0} of ${overview.registered_services ?? 0}`}</strong>
-            <small>Registered in this scope</small>
-          </article>
-          <article className="ops-mini ops-mini--lilac">
-            <span>Coverage</span>
-            <strong>{loading ? '…' : `${overview.scanned_repositories ?? 0} scanned`}</strong>
-            <small>Repositories with a stored inventory</small>
-          </article>
-        </section>
+        {tab === 'findings' ? (
+          <>
+            <Counts
+              label="Open findings in every project you can see"
+              items={[
+                { label: 'Used in attacks', value: count(overview.kev_matches), act: true },
+                { label: 'Overdue', value: count(overview.overdue), act: true },
+                { label: 'Critical', value: count(overview.critical_findings), act: true },
+                { label: 'High', value: count(overview.high_findings) },
+                { label: `Services affected${overview.registered_services ? ` (of ${overview.registered_services})` : ''}`, value: count(overview.affected_services) },
+                { label: 'Repositories never scanned', value: count(overview.unscanned_repositories), act: true },
+              ]}
+            />
+            {projectId ? <p className="form-section__copy">These totals cover every project you can see. The list below is for the chosen project.</p> : null}
+          </>
         ) : null}
-        {showScorecards ? <p className="form-section__copy">{overview.count_note || 'Scorecards count confirmed matches, not global advisory volume.'}</p> : null}
-        {showScorecards ? (
-          <p className="ops-scores__meta sec-vuln-intel">
-            <span>
-              Internet advisories · Last sync {overview.intelligence_synced_at ? formatOperationalTime(overview.intelligence_synced_at) : 'Unknown'}
-              {' '}· {loading ? '…' : overview.intel_repos_assessed ?? 0} stored inventories re-checked
-              {' '}· {loading ? '…' : overview.intel_new_matches ?? 0} new matches this sync
-              {' '}· {loading ? '…' : overview.intel_open_matches ?? 0} open internet matches
-            </span>
-            <span>
-              {(overview.unscanned_repositories ?? 0) > 0
-                ? `${overview.unscanned_repositories} registered repos have no inventory, so new CVEs cannot be checked there.`
-                : 'Repos with a stored lockfile are checked when public advisories refresh.'}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                setIntelOnly(true);
-                void router.replace({ pathname: '/security/vulnerabilities', query: { ...router.query, tab: 'findings' } }, undefined, { shallow: true });
-              }}
-            >
-              Show internet matches
-            </button>
-          </p>
-        ) : null}
-        <nav className="ops-tabs sec-vuln-tabs" aria-label="Vulnerability workspace">
-          {VULN_TABS.map((item) => (
-            <Link key={item.id} href={{ pathname: '/security/vulnerabilities', query: { ...(projectId ? { project_id: projectId } : {}), ...(item.id === 'services' ? {} : { tab: item.id }) } }} className={tab === item.id ? 'is-current' : undefined}>{item.label}</Link>
-          ))}
-        </nav>
         {tab === 'findings' ? (
           <FilterBar
             noun="finding"
-            count={loading ? null : visibleFindings.length}
+            count={loading || missed.includes('findings') ? null : visibleFindings.length}
             search={{ value: search, onChange: setSearch, placeholder: 'Service, repository, package, or advisory' }}
             fields={[
               { key: 'severity', label: 'Severity', value: severity, options: [{ value: 'critical', label: 'Critical' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }], onChange: setSeverity },
@@ -1283,8 +1269,9 @@ export default function GlobalVulnerabilitiesPage() {
         ) : null}
         {tab === 'services' || tab === 'advisories' ? (
           <FilterBar
-            noun="result"
-            count={loading ? null : tab === 'services' ? visibleServices.length : visibleAdvisories.length}
+            noun={tab === 'services' ? 'service' : 'advisory'}
+            nouns={tab === 'services' ? 'services' : 'advisories'}
+            count={loading || missed.includes(tab) ? null : tab === 'services' ? visibleServices.length : visibleAdvisories.length}
             search={{ value: search, onChange: setSearch, placeholder: 'Service, repository, package, or advisory' }}
             fields={[
               { key: 'severity', label: 'Severity', value: severity, options: [{ value: 'critical', label: 'Critical' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }], onChange: setSeverity },
@@ -1349,30 +1336,26 @@ export default function GlobalVulnerabilitiesPage() {
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Services</h2>
-                  <p className="portal-surface__subtitle">Empty coverage is not a clean bill of health. “No matches in scanned scope” only covers assessed modules.</p>
+                  <p className="portal-surface__subtitle">{selected.length ? `${selected.length} selected. A repository they share is scanned once.` : 'Tick a service to scan it. “Not scanned” means Unknown, not safe.'}</p>
                 </div>
               </div>
-              {selected.length ? <p className="form-section__copy">{selected.length} services selected. Shared repositories are scanned once.</p> : null}
               <DataTable
                 label="Registered services"
                 columns={serviceColumns}
                 rows={visibleServices}
                 rowKey={(item) => String(item.service_id)}
-                empty={(
+                loading={loading && !services.length}
+                empty={unread('services', services.length ? <NothingFound nouns="services" onClear={clearVulnFilters} /> : (
                   <EmptyState
-                    title={loading ? 'Loading services' : 'No registered services in this scope'}
-                    body="Connect a repository on the service record, then scan. This page does not invent coverage."
+                    title="No services here yet"
+                    body="Connect a repository on a service, then scan it."
+                    action={<ButtonLink href="/services">Open services</ButtonLink>}
                   />
-                )}
+                ))}
               />
             </section>
-            <section className="portal-surface">
-              <div className="portal-surface__header">
-                <div>
-                  <h2 className="portal-surface__title">Runtime digest</h2>
-                  <p className="portal-surface__subtitle">Record an observed image digest and an optional SBOM. Images are not pulled. A digest without an SBOM cannot prove production is patched.</p>
-                </div>
-              </div>
+            <MoreDetails title="Record a running image" note="Optional">
+              <p className="portal-surface__subtitle">Save the digest of an image you saw running, with its SBOM if you have one. Images are not pulled. A digest without an SBOM cannot show that production is patched.</p>
               <form className="sec-vuln-inline sec-vuln-inline--digest" onSubmit={(event) => { event.preventDefault(); void bindDeployment(); }}>
                 <label className="label">Service
                   <select className="input" value={deployService} onChange={(event) => setDeployService(event.target.value)}>
@@ -1388,7 +1371,7 @@ export default function GlobalVulnerabilitiesPage() {
                   <button type="submit" className="btn btn-secondary" disabled={busy}>Record digest</button>
                 </div>
               </form>
-            </section>
+            </MoreDetails>
           </div>
         ) : null}
 
@@ -1396,8 +1379,8 @@ export default function GlobalVulnerabilitiesPage() {
           <section className="portal-surface">
             <div className="portal-surface__header">
               <div>
-                <h2 className="portal-surface__title">Global advisories</h2>
-                <p className="portal-surface__subtitle">Public intelligence. A Critical advisory here is not organization exposure unless a repository finding exists.</p>
+                <h2 className="portal-surface__title">Public advisories</h2>
+                <p className="portal-surface__subtitle">Everything the feeds published, whether or not you use the package.</p>
               </div>
             </div>
             <DataTable
@@ -1405,7 +1388,7 @@ export default function GlobalVulnerabilitiesPage() {
               columns={advisoryColumns}
               rows={visibleAdvisories}
               rowKey={(item) => String(item.id)}
-              empty={<EmptyState title={loading ? 'Loading advisories' : 'No saved advisories'} body="Use Refresh intelligence. The browser never contacts vulnerability feeds." />}
+              empty={unread('advisories', <EmptyState title={loading ? 'Loading advisories' : 'No saved advisories'} body="Use Check for new advisories. The browser never contacts vulnerability feeds." />)}
             />
           </section>
         ) : null}
@@ -1414,24 +1397,18 @@ export default function GlobalVulnerabilitiesPage() {
           <section className="portal-surface">
             <div className="portal-surface__header">
               <div>
-                <h2 className="portal-surface__title">Repository findings</h2>
-                <p className="portal-surface__subtitle">Confirmed and potential dependency matches stay here until a finding is closed. Overdue does not auto-close. A second scan of the same repository adds newly identified packages instead of duplicating existing rows. Production exposure stays Unknown until a deployment mapping exists.</p>
+                <h2 className="portal-surface__title">Patch these first</h2>
+                <p className="portal-surface__subtitle">
+                  {scans[0]
+                    ? scans[0].state === 'failed'
+                      ? <>The last scan of {scans[0].repository} failed, so newer packages there are Unknown. <Link href={viewHref('history')}>See the scan log</Link></>
+                      : scans[0].state === 'queued' || scans[0].state === 'running'
+                        ? <>A scan of {scans[0].repository} is running.</>
+                        : <>Last scan: {scans[0].repository}, {formatShortTime(scans[0].finished_at || scans[0].created_at, 'date Unknown')}.{scans[0].coverage_note ? ` ${scans[0].coverage_note}` : ''}</>
+                    : loading ? 'Loading…' : missed.includes('scans') ? 'The last scan is Unknown.' : 'No scan has finished yet. Register a repository in Setup, then scan it.'}
+                </p>
               </div>
             </div>
-            {scans[0] ? (
-              <p className="form-section__copy">
-                Latest scan #{scans[0].id} for {scans[0].repository} is {scans[0].state}
-                {scans[0].state === 'failed'
-                  ? `${scans[0].error ? ` (${scans[0].error})` : ''}. Clone must succeed before internet advisories can match this repo.`
-                  : (scans[0].finding_count ?? 0) > 0
-                    ? ` and created ${scans[0].finding_count} package findings.`
-                    : '. It created no package findings. Open History and read that job’s Scan log — a failed clone, missing lockfile, or OSV miss all look empty here.'}
-                {scans[0].coverage_note ? ` Coverage: ${scans[0].coverage_note}.` : ''}
-                {' '}Unknown reachability means source files were not sampled for import evidence; that is not a not-affected claim.
-              </p>
-            ) : (
-              <p className="form-section__copy">No scan has finished yet. Register a repository on Config or use Scan latest commit on History.</p>
-            )}
             <div className="sec-vuln-bulk">
               <BulkBar count={findingSelected.size} noun="finding" onClear={() => setFindingSelected(new Set())}>
                 <label className="label">Owner<input className="input" value={assignOwner} onChange={(event) => setAssignOwner(event.target.value)} placeholder="Team or owner" /></label>
@@ -1453,17 +1430,45 @@ export default function GlobalVulnerabilitiesPage() {
               selectable
               selectedKeys={findingSelected}
               onSelectionChange={setFindingSelected}
-              empty={<EmptyState title={loading ? 'Loading findings' : intelOnly ? 'No internet advisory matches' : 'No package findings in this scope'} body={findingsEmptyBody()} />}
+              loading={loading && !findings.length}
+              empty={unread('findings', <EmptyState title={intelOnly ? 'No internet advisory matches' : 'No package findings in this scope'} body={findingsEmptyBody()} />)}
             />
           </section>
+        ) : null}
+
+        {tab === 'findings' ? (
+          <MoreDetails title="Where these findings come from">
+            <CollectionStatus
+              source="Advisory feeds · Repository scan"
+              lastSuccess={overview.intelligence_synced_at}
+              state={collectionStateFromSync({
+                connected: Boolean(overview.github_token_configured || overview.scanned_repositories || hosted),
+                failed: missed.includes('overview'),
+                lastSuccess: overview.intelligence_synced_at,
+                empty: !(overview.critical_findings || overview.high_findings || overview.affected_services),
+              })}
+            />
+            <dl className="sec-vuln-status">
+              <div><dt>Advisories last checked</dt><dd title={exactTimeTitle(overview.intelligence_synced_at)}>{formatShortTime(overview.intelligence_synced_at, 'Unknown')}</dd></div>
+              <div><dt>New matches in that check</dt><dd>{count(overview.intel_new_matches)}</dd></div>
+              <div><dt>Repositories with a stored inventory</dt><dd>{count(overview.scanned_repositories)}</dd></div>
+              <div><dt>Hosted collector</dt><dd>{missed.includes('sources') ? 'Unknown' : loading ? '…' : hosted ? 'Configured' : 'Offline'}</dd></div>
+            </dl>
+            <ul className="vuln-notes">
+              <li>A finding is a package in one of your repositories that a public advisory names. It is not proof that production is exposed.</li>
+              <li>Totals count confirmed matches. The list also has possible matches that still need a check.</li>
+              <li>A finding stays open until somebody closes it. Being overdue does not close it, and neither does a clean scan.</li>
+              <li>A repository that was never scanned is Unknown, not safe.</li>
+            </ul>
+          </MoreDetails>
         ) : null}
 
         {tab === 'campaigns' ? (
           <section className="portal-surface">
             <div className="portal-surface__header">
               <div>
-                <h2 className="portal-surface__title">Campaigns</h2>
-                <p className="portal-surface__subtitle">Open findings grouped by canonical advisory, including internet advisories matched to stored lockfiles. Export CSV of one advisory for a change request. Closed findings leave this list. Emails are not included. This is not Fixed.</p>
+                <h2 className="portal-surface__title">By advisory</h2>
+                <p className="portal-surface__subtitle">One row for each advisory with open findings. Open a row to export it, or to raise draft pull requests.</p>
               </div>
             </div>
             <DataTable
@@ -1478,7 +1483,7 @@ export default function GlobalVulnerabilitiesPage() {
               rows={campaigns}
               rowKey={(item) => item.canonical_id}
               onRowOpen={(item) => setCampaignDetail(item)}
-              empty={<EmptyState title={loading ? 'Loading campaigns' : 'No open advisory campaigns'} body="Campaigns appear after confirmed repository findings exist." />}
+              empty={unread('campaigns', <EmptyState title={loading ? 'Loading campaigns' : 'No open advisory campaigns'} body="Campaigns appear after confirmed repository findings exist." />)}
             />
             {campaignDetail ? (
               <div className="portal-surface" style={{ marginTop: 16 }}>
@@ -1500,7 +1505,7 @@ export default function GlobalVulnerabilitiesPage() {
                     { id: 'repo', header: 'Repository', cell: (item: CampaignOccurrence) => known(item.repository) },
                     { id: 'pkg', header: 'Package', cell: (item: CampaignOccurrence) => `${item.package_name}@${item.installed_version || 'unresolved'}` },
                     { id: 'owner', header: 'Owner', cell: (item: CampaignOccurrence) => known((item.owner || '').includes('@') ? '' : item.owner) },
-                    { id: 'due', header: 'Due', cell: (item: CampaignOccurrence) => (item.due_at ? formatOperationalTime(item.due_at) : 'Unknown') },
+                    { id: 'due', header: 'Due', cell: (item: CampaignOccurrence) => when(item.due_at, 'Unknown') },
                     { id: 'usage', header: 'Usage', cell: (item: CampaignOccurrence) => usageLabel(item) },
                     { id: 'plan', header: 'Plan', cell: (item: CampaignOccurrence) => (item.plan_id ? `Plan ${item.plan_id}` : 'No plan yet') },
                   ]}
@@ -1518,8 +1523,8 @@ export default function GlobalVulnerabilitiesPage() {
           <section className="portal-surface">
             <div className="portal-surface__header">
               <div>
-                <h2 className="portal-surface__title">Patch plans</h2>
-                <p className="portal-surface__subtitle">Grouped candidate upgrades. Counts stay estimated until each occurrence is verified. There is no Apply patch action.</p>
+                <h2 className="portal-surface__title">Upgrade plans</h2>
+                <p className="portal-surface__subtitle">Upgrades that would close open findings. Each one is an estimate until a new scan confirms it.</p>
               </div>
             </div>
             <DataTable
@@ -1527,7 +1532,7 @@ export default function GlobalVulnerabilitiesPage() {
               columns={planColumns}
               rows={plans}
               rowKey={(item) => String(item.id)}
-              empty={<EmptyState title={loading ? 'Loading plans' : 'No patch plans'} body="Plans appear after a confirmed match has a source-supported fix version." />}
+              empty={unread('plans', <EmptyState title={loading ? 'Loading plans' : 'No patch plans'} body="Plans appear after a confirmed match has a source-supported fix version." />)}
             />
           </section>
         ) : null}
@@ -1538,7 +1543,7 @@ export default function GlobalVulnerabilitiesPage() {
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Scan history</h2>
-                  <p className="portal-surface__subtitle">Partial and failed scans keep the last successful inventory. They cannot close unscanned modules. Agent and CI Scan now collect lockfiles and SBOMs automatically. Queued scans can be cancelled; running scans keep going.</p>
+                  <p className="portal-surface__subtitle">Pick a job to see its results and log. A partial or failed scan keeps the last good inventory and closes nothing.</p>
                 </div>
                 {scans.some((item) => item.state === 'queued') ? (
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void cancelQueuedScans()}>Cancel queued</button>
@@ -1560,7 +1565,7 @@ export default function GlobalVulnerabilitiesPage() {
                 columns={scanColumns}
                 rows={scans}
                 rowKey={(item) => String(item.id)}
-                empty={<EmptyState title={loading ? 'Loading history' : 'No scans yet'} body="Register a repository on Config, or scan a registered repository here." />}
+                empty={unread('scans', <EmptyState title={loading ? 'Loading history' : 'No scans yet'} body="Register a repository in Setup, or scan a registered repository here." />)}
               />
             </section>
             {scanDetail ? (
@@ -1581,18 +1586,18 @@ export default function GlobalVulnerabilitiesPage() {
                     <div><dt>Commit</dt><dd>{scanDetail.commit_sha ? scanDetail.commit_sha.slice(0, 12) : 'Unknown'}</dd></div>
                     <div><dt>Modules</dt><dd>{scanDetail.assessed_modules} assessed / {scanDetail.discovered_modules} discovered</dd></div>
                     <div><dt>Findings</dt><dd>{scanDetail.finding_count ?? scanFindings.length}</dd></div>
-                    <div><dt>Finished</dt><dd>{scanDetail.finished_at ? formatOperationalTime(scanDetail.finished_at) : 'In progress'}</dd></div>
+                    <div><dt>Finished</dt><dd>{when(scanDetail.finished_at, 'In progress')}</dd></div>
                   </dl>
                   {scanDetail.error ? <p className="form-section__copy">{scanDetail.error}</p> : null}
                   {scanDetail.coverage_note ? <p className="form-section__copy">Coverage: {scanDetail.coverage_note}</p> : null}
                   {scanDetail.state === 'cancelled' ? (
                     <p className="form-section__copy">This job was cancelled before the collector started. History and open findings were kept. This is not Fixed.</p>
                   ) : scanDetail.stage === 'awaiting_upload' ? (
-                    <p className="form-section__copy">Automatic collection could not read the repository. Upload a lockfile or SBOM on Sources, or Scan now again after access is fixed.</p>
+                    <p className="form-section__copy">Automatic collection could not read the repository. Upload a lockfile or SBOM in Setup, or Scan now again after access is fixed.</p>
                   ) : scanDetail.stage === 'awaiting_agent' ? (
-                    <p className="form-section__copy">Automatic collection could not read the repository. Start a private agent or upload a lockfile on Sources.</p>
+                    <p className="form-section__copy">Automatic collection could not read the repository. Start a private agent or upload a lockfile in Setup.</p>
                   ) : scanDetail.state !== 'queued' && scanDetail.state !== 'running' && (scanDetail.finding_count ?? scanFindings.length) === 0 ? (
-                    <p className="form-section__copy">This job did not create package findings. The Scan log records whether lockfiles were found and whether OSV answered. An empty Findings tab is not proof the collector skipped the repo.</p>
+                    <p className="form-section__copy">This job did not create package findings. The Scan log records whether lockfiles were found and whether OSV answered. An empty To patch list is not proof the collector skipped the repo.</p>
                   ) : null}
                   <h3 className="portal-surface__title">Coverage notes</h3>
                   {(scanDetail.coverage || []).length ? (
@@ -1617,7 +1622,7 @@ export default function GlobalVulnerabilitiesPage() {
                     empty={<EmptyState title={scanDetail.state === 'queued' || scanDetail.state === 'running' ? 'Scan in progress' : (scanDetail.state === 'cancelled' ? 'Scan cancelled' : 'No matches from this scan')} body="This is not a secure label. Unscanned modules stay Unknown." />}
                   />
                   <div className="sec-vuln-diff">
-                    <h3 className="portal-surface__title">Scan-to-scan diff</h3>
+                    <h3 className="portal-surface__title">Changes since the last scan</h3>
                     <p className="form-section__copy">{scanDiff?.note || 'Gone since the previous scan is not Fixed. Close only after a verify scan or an explicit disposition.'}{scanDiff?.previous_id ? ` Compared with job #${scanDiff.previous_id}.` : ' No previous succeeded scan to compare.'}</p>
                     <DataTable
                       label="Scan-to-scan diff"
@@ -1651,7 +1656,7 @@ export default function GlobalVulnerabilitiesPage() {
                         <li key={`${item.created_at}-${index}`}>
                           <strong>{item.stage || 'log'}</strong>
                           <span>{item.detail}</span>
-                          <small>{item.created_at ? formatOperationalTime(item.created_at) : ''}</small>
+                          <small>{when(item.created_at, '')}</small>
                         </li>
                       ))}
                     </ol>
@@ -1668,8 +1673,8 @@ export default function GlobalVulnerabilitiesPage() {
           <section className="portal-surface">
             <div className="portal-surface__header">
               <div>
-                <h2 className="portal-surface__title">PR comparisons</h2>
-                <p className="portal-surface__subtitle">Opened and updated pull requests store the same comparison as this form. Informational unless repository policy enforces the gate. OpsTrellis does not merge.</p>
+                <h2 className="portal-surface__title">Pull request checks</h2>
+                <p className="portal-surface__subtitle">What a pull request adds or removes. It stops a merge only when the repository policy says so.</p>
               </div>
             </div>
             <form className="portal-form-grid" onSubmit={(event) => { event.preventDefault(); void comparePr(); }}>
@@ -1696,7 +1701,7 @@ export default function GlobalVulnerabilitiesPage() {
               ]}
               rows={comparisons}
               rowKey={(item) => String(item.id)}
-              empty={<EmptyState title={loading ? 'Loading comparisons' : 'No PR comparisons'} body="Removed in a PR does not close default-branch findings." />}
+              empty={unread('comparisons', <EmptyState title={loading ? 'Loading comparisons' : 'No pull request checked yet'} body="Removed in a PR does not close default-branch findings." />)}
             />
             {compareDetail ? (
               <div className="portal-surface" style={{ marginTop: 16 }}>
@@ -1741,7 +1746,7 @@ export default function GlobalVulnerabilitiesPage() {
               ]}
               rows={newDeps}
               rowKey={(item) => `${item.repository}|${item.ecosystem}|${item.package_name}|${item.version}`}
-              empty={<EmptyState title={loading ? 'Loading' : 'No newly introduced packages'} body="A second successful inventory is required before a diff exists." />}
+              empty={unread('newDeps', <EmptyState title={loading ? 'Loading' : 'No newly introduced packages'} body="A second successful inventory is required before a diff exists." />)}
             />
           </section>
         ) : null}
@@ -1759,7 +1764,7 @@ export default function GlobalVulnerabilitiesPage() {
               </div>
               <div>
                 <dt>Last intelligence sync</dt>
-                <dd>{overview.intelligence_synced_at ? formatOperationalTime(overview.intelligence_synced_at) : 'Unknown'}</dd>
+                <dd>{when(overview.intelligence_synced_at, 'Unknown')}</dd>
               </div>
               <div>
                 <dt>Inventories re-checked</dt>
@@ -1788,7 +1793,7 @@ export default function GlobalVulnerabilitiesPage() {
                 ]}
                 rows={repoAccess.length ? repoAccess : repos.map((item) => ({ repository: item.repository, access_state: item.access_state, access_detail: item.access_detail, collection_mode: item.collection_mode }))}
                 rowKey={(item) => item.repository}
-                empty={<EmptyState title={loading ? 'Checking access' : 'No registered repositories'} body="Register a repository on Config, then return here. Tokens stay on the API." />}
+                empty={unread('sources', <EmptyState title={loading ? 'Checking access' : 'No registered repositories'} body="Register a repository in Setup, then return here. Tokens stay on the API." />)}
               />
             </section>
             <div className="sec-vuln-split">
@@ -1804,14 +1809,14 @@ export default function GlobalVulnerabilitiesPage() {
                   columns={sourceColumns}
                   rows={sources}
                   rowKey={(item) => item.provider}
-                  empty={<EmptyState title={loading ? 'Loading feeds' : 'No intelligence sources'} body="Refresh intelligence after the API worker can reach the allowlisted feeds." />}
+                  empty={unread('sources', <EmptyState title={loading ? 'Loading feeds' : 'No intelligence sources'} body="Check for new advisories after the API worker can reach the allowlisted feeds." />)}
                 />
               </section>
               <section className="portal-surface">
                 <div className="portal-surface__header">
                   <div>
                     <h2 className="portal-surface__title">Private agents</h2>
-                    <p className="portal-surface__subtitle">Scan now collects lockfiles and SBOMs automatically when the API can read the repository. Run the worker only for private checkouts the API cannot reach.</p>
+                    <p className="portal-surface__subtitle">Only for private repositories that OpsTrellis cannot read itself.</p>
                   </div>
                 </div>
                 <DataTable
@@ -1819,7 +1824,7 @@ export default function GlobalVulnerabilitiesPage() {
                   columns={agentColumns}
                   rows={agents}
                   rowKey={(item) => String(item.id)}
-                  empty={<EmptyState title={loading ? 'Loading agents' : 'None enrolled'} body="Optional. Scan now already collects lockfiles automatically. Enroll an agent only when the API cannot read the repository." />}
+                  empty={unread('sources', <EmptyState title={loading ? 'Loading agents' : 'None enrolled'} body="Optional. Scan now already collects lockfiles automatically. Enroll an agent only when the API cannot read the repository." />)}
                 />
                 {isManager ? (
                   <form className="sec-vuln-inline" onSubmit={(event) => { event.preventDefault(); void enrollAgent(); }}>
@@ -1848,7 +1853,7 @@ python3 workers/vuln_agent.py`}</pre>
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Optional inventory upload</h2>
-                  <p className="portal-surface__subtitle">Scan now already picks lockfiles and SBOMs from the registered branch. Use this only for a pipeline SBOM, or if automatic collection could not read the repository. Images are not pulled.</p>
+                  <p className="portal-surface__subtitle">For an SBOM from your pipeline, or a repository that OpsTrellis cannot read. Images are not pulled.</p>
                 </div>
               </div>
               <form className="sec-vuln-inline sec-vuln-inline--ci" onSubmit={(event) => { event.preventDefault(); void uploadSbom(); }}>
@@ -1892,7 +1897,7 @@ python3 workers/vuln_agent.py`}</pre>
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Repositories</h2>
-                  <p className="portal-surface__subtitle">GitHub, GitLab, and Bitbucket URLs are accepted. Hosted tokens stay on the API. Record a runtime image digest on Services; images are not pulled.</p>
+                  <p className="portal-surface__subtitle">GitHub, GitLab and Bitbucket addresses work. Tokens stay on the server.</p>
                 </div>
                 <Link className="btn btn-secondary" href="/security/vulnerabilities/policy">Repository policy</Link>
               </div>
@@ -1910,17 +1915,17 @@ python3 workers/vuln_agent.py`}</pre>
                 columns={repoColumns}
                 rows={repos}
                 rowKey={(item) => String(item.id)}
-                empty={<EmptyState title={loading ? 'Loading repositories' : 'No repositories registered'} body="Register owner/name or a GitHub, GitLab, or Bitbucket URL, then open Repository policy. Pause stops scheduled scans and webhooks; Scan now still runs and history stays." />}
+                empty={unread('repos', <EmptyState title={loading ? 'Loading repositories' : 'No repositories registered'} body="Register owner/name or a GitHub, GitLab, or Bitbucket URL, then open Repository policy. Pause stops scheduled scans and webhooks; Scan now still runs and history stays." />)}
               />
             </section>
             <section className="portal-surface">
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Weekly open-risk digest</h2>
-                  <p className="portal-surface__subtitle">Owner teams receive confirmed Critical and High matches when a digest has not been sent in six days. Public advisories are not organization exposure. Empty coverage stays Unknown. Findings are not auto-closed.</p>
+                  <p className="portal-surface__subtitle">Each owner team gets its confirmed Critical and High findings about once a week.</p>
                 </div>
               </div>
-              <p className="form-section__copy">Set owner team on repository policy so the digest can route. Stale inventory stays Unknown until a stored snapshot exists.</p>
+              <p className="form-section__copy">Set an owner team in the repository policy, or nobody receives it.</p>
             </section>
           </div>
         ) : null}

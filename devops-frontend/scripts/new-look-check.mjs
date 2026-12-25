@@ -176,6 +176,40 @@ const steps = [
     await page.getByRole('heading', { level: 2, name: /On call today/ }).waitFor();
     await page.getByText(/Gaps in the next/).waitFor();
   }],
+
+  ['Vulnerabilities opens on what to patch, and a list that did not load is Unknown', LAPTOP, async (page) => {
+    await page.goto(`${SITE}/security/vulnerabilities`);
+    await rows(page).first().waitFor();
+    assert.deepEqual((await rows(page).locator('.ig-cell-title').allTextContents()), ['lodash', 'express', 'jsonwebtoken', 'left-over-parser'], 'used in attacks first, then urgent');
+    await page.goto(`${SITE}/security/vulnerabilities?tab=campaigns`);
+    await page.getByRole('button', { name: 'By advisory', pressed: true }).waitFor();
+    await page.route(/\/api\/devops\/security\/(findings|overview)$/, (route) => route.fulfill({ status: 500, json: { error: 'internal' } }));
+    await page.goto(`${SITE}/security/vulnerabilities`);
+    await page.getByText('This list did not load').waitFor();
+    assert.equal(await page.locator('.ig-counts').getByText('Unknown').count(), 6, 'no total may read as zero');
+  }],
+
+  ['Releases sends one approval with its reasons, and never promotes by itself', LAPTOP, async (page) => {
+    const sent = [];
+    await page.route(/\/promotions\/\d+\//, (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent.push([new URL(route.request().url()).pathname, route.request().postDataJSON()]);
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { status: 'ok', gate: { status: 'ready', can_promote: true, approved: true, summary: 'Approved', checks: [], approval_history: [] } } });
+    });
+    await page.goto(`${SITE}/promotions`);
+    await page.getByRole('link', { name: 'Change payment retry rules' }).waitFor();
+    await page.getByRole('button', { name: 'Approve request 40' }).click();
+    const box = page.getByRole('dialog');
+    const approve = box.getByRole('button', { name: 'Approve' });
+    assert.equal(await approve.isDisabled(), true, 'the risk and the reason come first');
+    await box.getByRole('checkbox').check();
+    await box.getByLabel('Why this can go ahead').fill('Tested twice');
+    assert.equal(await approve.isDisabled(), true, 'production needs a reason');
+    await box.getByLabel('Reason', { exact: false }).last().fill('Needed today');
+    await approve.click();
+    await page.getByText('Request #40 is approved.').waitFor();
+    assert.deepEqual(sent, [['/api/devops/promotions/40/approve-gate', { note: 'Needed today', expires_in_hours: 24, ack_reasons: ['Tested twice'] }]]);
+  }],
 ];
 
 try {

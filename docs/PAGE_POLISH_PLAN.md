@@ -61,6 +61,14 @@ Every page was opened in the new look, dark, 1440 px wide, with sample records, 
 - A chip such as Stale is not shown on finished work.
 - Links to related pages are links under the header, not a row of buttons.
 
+### Vulnerabilities and Releases (step 11)
+
+- A page about work opens on the work, sorted by what to do first. Vulnerabilities opens on what to patch: used in attacks, overdue, urgent, severe. The sort is `patchFirst` in `lib/securityVuln.ts`.
+- Ten tabs became six. Views about one job share a tab, and every old address still opens its view.
+- Releases shows what can move, what went out and what merged. No cards that only explain a stage.
+- An approval is asked for in one `Dialog` with its reasons, not in browser prompts.
+- A list that did not load says so and offers Try again. Its totals are Unknown, never zero.
+
 ## Check after each step
 
 `npm run test:unit`, `npm run check:pages`, and pictures in light, dark and phone width.
