@@ -666,16 +666,26 @@ export default function NewChangeRequestPage() {
                   </label>
                 </div>
                 <dl className="ops-service">
-                  <dt>Project team</dt>
-                  <dd>{projectTeam}</dd>
-                  <dt>Service owner team</dt>
-                  <dd>{serviceOwnerTeam}</dd>
-                  <dt>Assigned person</dt>
-                  <dd>{assignedPerson}</dd>
-                  <dt>Cloud</dt>
-                  <dd>{selectedProject?.cloud || 'Unknown'}</dd>
-                  <dt>Environment</dt>
-                  <dd>{environment || 'Unknown until an environment is selected'}</dd>
+                  <div>
+                    <dt>Project team</dt>
+                    <dd>{projectTeam}</dd>
+                  </div>
+                  <div>
+                    <dt>Service owner team</dt>
+                    <dd>{serviceOwnerTeam}</dd>
+                  </div>
+                  <div>
+                    <dt>Assigned person</dt>
+                    <dd>{assignedPerson}</dd>
+                  </div>
+                  <div>
+                    <dt>Cloud</dt>
+                    <dd>{selectedProject?.cloud || 'Unknown'}</dd>
+                  </div>
+                  <div>
+                    <dt>Environment</dt>
+                    <dd>{environment || 'Unknown until an environment is selected'}</dd>
+                  </div>
                 </dl>
               </fieldset>
               <fieldset className="form-section">

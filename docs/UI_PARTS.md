@@ -14,6 +14,7 @@ New and rebuilt pages use the parts in `shared-ui/parts.tsx`. Import them from `
 | `Field` | A label with its control | `required`, `hint`, `error`, `look="check"` |
 | `Tabs`, `TabLinks` | Tabs inside a page, or to other pages | Arrow keys, Home and End; `disabled` |
 | `Dialog` | A question over the page | `busy`, `error`; focus stays inside and Escape closes it |
+| `EmptyState` | A list with nothing in it: what will be here, and what to do first | `steps`, `blockedHint` |
 | `EvidenceCard` | One kind of evidence with its state | `loading`, `error` |
 
 `DataTable`, `StatusBadge`, `RecordActionHeader` and `LoadState` are used as before.

@@ -233,15 +233,6 @@ export default function NewServiceMapPage() {
         <section className="portal-surface">
           <form onSubmit={(event) => void submit(event)} onChange={() => setDirty(true)}>
             <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
-            <ol className="ops-ready__steps form-section__copy">
-              <li>Service name</li>
-              <li>Project</li>
-              <li>Environment</li>
-              <li>Owner / team</li>
-              <li>Repository</li>
-              <li>Monitoring</li>
-              <li>On-call, after save</li>
-            </ol>
             <fieldset className="form-section">
               <legend className="form-section__title">Required identity</legend>
               <p className="form-section__copy">An active service needs a project. Inventory monitors production. Assign the owner team and repository here, then finish monitoring on this form.</p>

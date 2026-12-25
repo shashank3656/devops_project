@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
 import { FilterBar, options, EmptyState, useWorkspaceScope } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
+import { IconK8s } from '../components/Icons';
 import K8sWorkspaceShell from '../components/K8sWorkspaceShell';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
@@ -135,6 +136,10 @@ export default function DevOpsK8sClustersPage() {
     });
   }, [cloud, clusterCatalog, environment, projectId, search]);
 
+  // Before the first cluster, zeros and filters have nothing to say. The server applies the top bar's
+  // project and environment, so an empty answer only means "none yet" when neither is set.
+  const noClusters = !loading && !error && !projectId && !environment && clusterCatalog.length === 0;
+
   const summary = useMemo(
     () => ({
       clusters: visibleClusters.length,
@@ -161,7 +166,7 @@ export default function DevOpsK8sClustersPage() {
               <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
                 {loading ? 'Refreshing…' : 'Refresh'}
               </button>
-              {catalog?.k8s_access === 'write' ? (
+              {catalog?.k8s_access === 'write' && !noClusters ? (
                 <Link href={buildK8sHref('/k8s/onboard/new', { project_id: projectId, environment })} className="btn btn-primary">
                   Onboard cluster
                 </Link>
@@ -170,6 +175,8 @@ export default function DevOpsK8sClustersPage() {
           }
         >
           <section className="portal-surface">
+            {noClusters ? null : (
+              <>
             <div className="portal-surface__header">
               <div>
                 <span className="portal-surface__eyebrow">Cluster inventory</span>
@@ -284,6 +291,8 @@ export default function DevOpsK8sClustersPage() {
                 </div>
               }
             />
+              </>
+            )}
 
             {error ? (
               <div className="portal-table-state portal-table-state--error">
@@ -302,15 +311,16 @@ export default function DevOpsK8sClustersPage() {
               </div>
             ) : visibleClusters.length === 0 ? (
               <EmptyState
-                icon="⋯"
-                title={clusterCatalog.length === 0 ? 'No K8s clusters yet' : 'No K8s clusters match the current filters'}
-                body={clusterCatalog.length === 0
-                  ? 'Connect a cloud account, then onboard a cluster.'
+                icon={<IconK8s />}
+                steps={noClusters ? ['Connect a cloud account', 'Onboard a cluster', 'See its workloads, pods and logs here'] : undefined}
+                title={noClusters ? 'Connect your first cluster' : 'No K8s clusters match the current filters'}
+                body={noClusters
+                  ? 'Clusters you onboard show their health and workloads here.'
                   : 'Clear the current filters or onboard a new cluster to start building this workspace.'}
                 blockedHint={catalog && catalog.k8s_access !== 'write' ? 'Your role can view clusters but cannot onboard one. Ask a K8s operator.' : undefined}
                 action={
                   <>
-                    {clusterCatalog.length === 0 ? (
+                    {noClusters ? (
                       <Link href="/cloud-accounts" className="btn btn-secondary">Connect cloud</Link>
                     ) : (
                       <button
