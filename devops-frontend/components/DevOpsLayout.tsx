@@ -847,6 +847,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     },
     { href: '/services', label: 'Service inventory', Icon: IconProjects },
     { href: '/slos', label: 'SLOs', Icon: IconFileText },
+    { href: '/alert-suggestions', label: 'Alert suggestions', Icon: IconBell },
   ];
   const operationsNavItems: NavItem[] = isManager
     ? [
@@ -1782,6 +1783,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { id: 'integration-health', label: 'Integration health', href: '/integrations', hint: 'Connector health and recovery' },
           { id: 'services', label: 'Service inventory', href: '/services', hint: 'Production services, observability, and findings' },
           { id: 'slos', label: 'SLOs', href: '/slos', hint: 'Error and latency budgets' },
+          { id: 'alert-suggestions', label: 'Alert suggestions', href: '/alert-suggestions', hint: 'Quieter alert rules, with the evidence' },
           { id: 'add-service', label: 'Add service', href: '/services/new', hint: 'Register a service' },
           { id: 'operator-activity', label: 'Operator activity', href: '/activity', hint: 'Recent operator actions' },
           { id: 'incidents', label: 'Incidents', href: '/incidents', hint: 'Open incidents' },

@@ -27,7 +27,7 @@ export default function RecordBrief({
   live = true,
   questionFirst = false,
 }: {
-  kind: 'incident' | 'request' | 'review' | 'handover';
+  kind: 'incident' | 'request' | 'review' | 'handover' | 'alert';
   id: number;
   title: string;
   /** Any text that is different once the record has changed. */

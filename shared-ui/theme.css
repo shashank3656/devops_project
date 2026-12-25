@@ -14374,6 +14374,73 @@ html[data-theme] .alert-switch input.assistant-settings__limit {
   margin-top: 0;
 }
 
+.alert-suggestion {
+  margin-bottom: 16px;
+}
+
+.alert-suggestion__said:empty {
+  display: none;
+}
+
+.alert-suggestion__what,
+.alert-suggestion__facts dt {
+  margin: 0 0 4px;
+  color: var(--ig-muted);
+}
+
+.alert-suggestion__what a,
+.alert-suggestion td a {
+  text-decoration: underline;
+}
+
+.alert-suggestion__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px 20px;
+  margin: 16px 0;
+}
+
+.alert-suggestion__facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.alert-suggestion__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.alert-suggestion .record-brief {
+  margin: 16px 0;
+  box-shadow: none;
+}
+
+.alert-suggestion__table {
+  overflow-x: auto;
+}
+
+.alert-suggestion__rejected {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alert-suggestion__rejected li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.alert-suggestion__rejected p {
+  margin: 4px 0 0;
+  color: var(--ig-muted);
+}
+
 .knowledge-editor {
   display: grid;
   gap: 14px;

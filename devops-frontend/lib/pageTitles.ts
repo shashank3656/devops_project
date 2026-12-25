@@ -93,6 +93,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/previews': 'Preview environments',
   '/scorecards': 'Scorecards',
   '/slos': 'SLOs',
+  '/alert-suggestions': 'Alert suggestions',
   '/evidence': 'Evidence',
   '/services': 'Service inventory',
   '/services/new': 'Add service',

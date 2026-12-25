@@ -1586,6 +1586,7 @@ func MigrateDatabase() error {
 	migrateIAMSchema()
 	migrateServiceGovernanceSchema()
 	migrateIncidentTimelineSchema()
+	migrateAlertSuggestions()
 	migrateSimilarIncidentSchema()
 	migrateAssistantSchema()
 	migrateIncidentRuledOutSchema()

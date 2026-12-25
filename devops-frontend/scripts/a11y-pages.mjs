@@ -45,6 +45,14 @@ const PAGES = [
     },
   },
   { name: 'incident-list', path: '/incidents', ready: 'Checkout is slow' },
+  {
+    name: 'alert-suggestions',
+    path: '/alert-suggestions?alert=40',
+    ready: 'Would still fire',
+    then: async (page) => {
+      await page.getByText('Put together from the records').waitFor();
+    },
+  },
   { name: 'incident-new', path: '/incidents/new', ready: 'Affected scope' },
   { name: 'work-menu', path: '/changes', ready: 'Change calendar', menu: 'work' },
   { name: 'work-menu-settings', path: '/assistant-settings', ready: 'Alert analytics', menu: 'work' },
@@ -53,6 +61,7 @@ const PAGES = [
   { name: 'new-look-approvals', path: '/approval-center?id=41', ready: 'Worth asking', look: 'new' },
   { name: 'new-look-incidents', path: '/incidents', ready: 'Checkout is slow', look: 'new' },
   { name: 'new-look-requests', path: '/tickets', ready: 'sample-queue', look: 'new' },
+  { name: 'new-look-alerts', path: '/alert-suggestions?alert=40', ready: 'Would still fire', look: 'new' },
   { name: 'new-look-changes', path: '/changes', ready: 'Raise checkout pool size', look: 'new' },
   {
     name: 'new-look-filter',

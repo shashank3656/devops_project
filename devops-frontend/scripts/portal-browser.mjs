@@ -111,6 +111,10 @@ function briefReply(state, { record, version }) {
     };
   }
   const draft = { answer_id: 902, notice: 'Put together from the records by fixed rules, without AI.', updated_at: ago(0), version: `${record.kind} 1`, plan_hash: '', record: cite.incident };
+  if (record.kind === 'alert') {
+    const home = { kind: 'alert', id: 40, number: 'Alert history', title: 'High latency on checkout', href: '/alert-suggestions?alert=40' };
+    return { ...draft, record: home, sections: [{ key: 'why', title: 'The change', statements: [said('High latency on checkout fired 6 times in 11 days. 5 recovered with nobody acting.', home)] }] };
+  }
   if (record.kind === 'review') {
     return {
       ...draft,
@@ -197,6 +201,21 @@ function answer(state, method, path, body) {
         { week: '2026-12-21', feature: 'cost', questions: 2, written: 0, people: 1, useful: 0, not_right: 0, average_ms: 0 },
       ],
     });
+  }
+  if (path === '/api/devops/alert-suggestions') {
+    if (method === 'POST') {
+      if (!state.alerts) return { status: 404, value: { error: 'This suggestion is no longer offered.' } };
+      state.turnedDown = body.reject ? { reason: body.reason, by: 'sample.person', at: ago(0) } : null;
+      return ok({});
+    }
+    const past = (days, minutes, outcome = 'alone', more = {}) => ({ started_at: ago(days * 1440), minutes, outcome, quiet: minutes !== null && minutes < 5, ...more });
+    const item = {
+      id: 40, title: 'High latency on checkout', service: 'checkout', service_id: 1, environment: 'prod', change: 'wait', wait_minutes: 5, fired: 6, days: 11, recovered_alone: 5, incidents: 1, acted: 1, unknown: 1, quieted: 4, missed: 0, can_decide: !state.readOnly,
+      text: 'Make this alert wait 5 more minutes before it fires. 4 of the last 6 alerts would not have fired, and no alert that somebody acted on would have been missed. A real problem would be reported 5 minutes later.',
+      past: [past(1, null), past(3, 45, 'acted', { incident_id: 4, incident_number: 'INC0000004' }), past(5, 2), past(7, 4), past(9, 3), past(11, 0)],
+      ...(state.turnedDown ? { rejected: state.turnedDown } : {}),
+    };
+    return ok({ suggestions: state.alerts && !state.turnedDown ? [item] : [], rejected: state.turnedDown ? [item] : [], alerts: state.alerts ? 4 : 0, too_little: state.alerts ? 2 : 0, kept_as_is: state.alerts ? 1 : 0, period_days: 90 });
   }
   if (path === '/api/devops/approval-queue') {
     const waiting = [request, { ...request, id: 42, service: 'mail-queue', risk: { level: 'low', reasons: [], missing: [] }, due_date: null, due_status: '' }].filter((one) => (one.id === 41 || state.twoWaiting) && !state.decided.some((made) => made.id === one.id));
@@ -338,7 +357,7 @@ export async function startPortal() {
 }
 
 export async function openPortal(browser, { theme = 'light', menu = '', look = '', signedIn = true, width = 1440, height = 1000 } = {}) {
-  const state = { incident: sampleIncident(), decided: [], notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
+  const state = { incident: sampleIncident(), decided: [], alerts: true, turnedDown: null, notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
     ({ theme: wanted, menu: chosen, look: chosenLook, person }) => {

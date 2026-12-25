@@ -378,6 +378,7 @@ Omit `environment` so `service_map` can fill service / project / env. If `repo` 
 | --- | --- | --- | --- | --- |
 | GET | `/api/devops/health` | devops | `project_id`, `environment` | Watch window, baseline vs latest, SLO, live-vs-CHG drift, rollback hint, DORA. |
 | GET/POST | `/api/devops/slos` | devops / manager | SLO object | List or create an SLO. |
+| GET/POST | `/api/devops/alert-suggestions` | devops / write on the project | GET: `project_id`, `environment`. POST: `{ id, reject, reason }` | Alert rule changes suggested from the last 90 days, with the evidence. POST turns one down with a reason, or offers it again. It never changes the monitoring tool. |
 
 Watcher samples also arrive on `POST /api/webhooks/watch-metrics` (below). The scheduler runs about every two minutes.
 

@@ -282,6 +282,7 @@ func sectionForPath(path string) string {
 		strings.HasPrefix(path, "/api/devops/dashboard"),
 		strings.HasPrefix(path, "/api/devops/requests"),
 		strings.HasPrefix(path, "/api/devops/slos"),
+		strings.HasPrefix(path, "/api/devops/alert-suggestions"),
 		strings.HasPrefix(path, "/api/devops/workspace"),
 		strings.HasPrefix(path, "/api/changes"):
 		return "daily"

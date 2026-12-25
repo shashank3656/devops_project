@@ -31,7 +31,7 @@ const onScreen = async (page, locator) => {
   return Boolean(box) && box.y >= 0 && box.y + box.height <= height;
 };
 
-const PAGES = [['/dashboard', 'Last 24 hours'], ['/incidents', 'Late emails'], ['/incidents/4', 'Where things stand'], ['/approval-center?id=41', 'Worth asking first'], ['/tickets', 'sample-queue'], ['/changes', 'Raise checkout pool size'], ['/services', 'Service inventory']];
+const PAGES = [['/dashboard', 'Last 24 hours'], ['/incidents', 'Late emails'], ['/incidents/4', 'Where things stand'], ['/approval-center?id=41', 'Worth asking first'], ['/tickets', 'sample-queue'], ['/changes', 'Raise checkout pool size'], ['/services', 'Service inventory'], ['/alert-suggestions?alert=40', 'Would still fire']];
 
 const steps = [
   ...PAGES.map(([path, ready]) => [`${path} fits every width`, LAPTOP, async (page) => {
@@ -143,6 +143,27 @@ const steps = [
     await page.getByRole('heading', { level: 1, name: '1 approval is waiting' }).waitFor();
     assert.deepEqual(state.decided, [{ id: 41, action: 'reject', reason: 'Something still reads it.' }]);
     assert.equal(await page.getByLabel('Reason, needed to reject').inputValue(), '', 'the reason does not move to the next request');
+  }],
+
+  ['an alert change is copied, turned down with a reason and offered again', LAPTOP, async (page, state) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
+    await page.goto(`${SITE}/alert-suggestions`);
+    await page.getByRole('heading', { level: 1, name: '1 alert could be quieter' }).waitFor({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Copy the change' }).click();
+    await page.getByRole('status').filter({ hasText: 'Copied the change' }).waitFor();
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Prometheus: add 5m[^]*Real incidents missed: 0/);
+    await page.getByRole('button', { name: 'Turn down' }).click();
+    const dialog = page.getByRole('dialog');
+    assert.ok(await dialog.getByRole('button', { name: 'Turn down' }).isDisabled(), 'a reason is needed');
+    await dialog.getByLabel('Reason').fill('We need to know at once.');
+    await dialog.getByRole('button', { name: 'Turn down' }).click();
+    await page.getByRole('heading', { name: 'Turned down' }).waitFor();
+    assert.equal(state.turnedDown.reason, 'We need to know at once.');
+    await page.getByRole('button', { name: 'Offer the change for High latency on checkout again' }).click();
+    await page.getByRole('button', { name: 'Copy the change' }).waitFor();
+    state.alerts = false;
+    await page.reload();
+    await page.getByText('No alert reached the portal in the last 90 days.').waitFor();
   }],
 ];
 

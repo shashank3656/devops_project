@@ -932,6 +932,7 @@ export default function SreServiceWorkspace({
                 <div>
                   <h2 className="portal-surface__title">Alert episodes</h2>
                 </div>
+                <Link className="btn btn-secondary btn-sm" href="/alert-suggestions">Suggested alert changes</Link>
               </div>
               <ul className="sre-monitor-list">
                 {episodes.map((episode) => (

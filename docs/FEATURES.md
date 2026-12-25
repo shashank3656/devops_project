@@ -367,6 +367,7 @@ Alert-created incidents skip the form: Grafana POSTs `/api/webhooks/alerts`. Sam
 | --- | --- | --- |
 | Health | `/health` | `GET /api/devops/health?project_id=&environment=`. Watch window, baseline vs latest, SLO burn, rollback hint, DORA. |
 | New SLO | `/health/slo/new` | `POST /api/devops/slos`. Latency/error budget for a service. |
+| Alert suggestions | `/alert-suggestions` | `GET /api/devops/alert-suggestions`. Rules look at each alert that fired at least 5 times over a week in the last 90 days. They suggest waiting 5, 10, 15 or 30 more minutes when that would have kept half of them quiet, or keeping the alert as a notice when nobody ever needed to act. A change that would have hidden an incident that somebody acted on, a major one, or one still open is never offered. A person copies or downloads the change. A turned-down change keeps its reason and is not offered again. |
 | Watcher | background (every ~2 min) | `startChangeWatcherScheduler`. Pulls `/api/webhooks/watch-metrics` samples or stored samples. Spike inside the CHG watch window opens `change_regression`. |
 
 ### Promotions, GitOps, Deploy intel

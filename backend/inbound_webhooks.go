@@ -90,6 +90,7 @@ type parsedAlertEvent struct {
 	DashboardURL     string
 	Status           string
 	StartsAt         time.Time
+	EndsAt           time.Time // when the alert recovered, on a resolved event
 	Labels           map[string]string
 	ExternalProvider string
 	ExternalID       string
@@ -555,6 +556,7 @@ func alertEventFromGrafanaMap(source string, envelope, alert map[string]interfac
 		DashboardURL: dashboard,
 		Status:       strings.ToLower(strings.TrimSpace(status)),
 		StartsAt:     startsAt,
+		EndsAt:       parseFlexibleTime(firstNonEmpty(stringFromAny(alert["endsAt"]), stringFromAny(alert["ends_at"]))),
 		Labels:       labels,
 	}
 	event.ExternalProvider, event.ExternalID = extractAlertExternalRef(labels, envelope)
@@ -581,6 +583,7 @@ func parseGenericAlertMap(raw map[string]interface{}) (parsedAlertEvent, error) 
 		DashboardURL: firstNonEmpty(stringFromAny(raw["dashboard_url"]), stringFromAny(raw["url"])),
 		Status:       firstNonEmpty(stringFromAny(raw["status"]), "firing"),
 		StartsAt:     parseFlexibleTime(stringFromAny(raw["starts_at"])),
+		EndsAt:       parseFlexibleTime(stringFromAny(raw["ends_at"])),
 		Labels:       labels,
 	}
 	event.ExternalProvider, event.ExternalID = extractAlertExternalRef(labels, raw)
