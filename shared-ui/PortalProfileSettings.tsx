@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { API_KEY_CHOICES, apiKeyAccess } from './apiKeyScopes';
+import { API_KEY_CHOICES, apiKeyAccess, type ApiKeyScope } from './apiKeyScopes';
 import { buildPortalApiUrl, portalFetch } from './apiRuntime';
 import EmptyState from './EmptyState';
 import { exactTimeTitle, formatShortTime } from './time';
-import { Button, Field } from './parts';
+import { Button, CheckList } from './parts';
 
 export type PortalProfileAccount = {
   id: number;
@@ -63,7 +63,7 @@ export default function PortalProfileSettings({
   const [apiKeys, setApiKeys] = useState<APIKeyRecord[]>([]);
   const [apiKeysLoading, setApiKeysLoading] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
-  const [newKeyScopes, setNewKeyScopes] = useState<string>(API_KEY_CHOICES[0].value);
+  const [newKeyScopes, setNewKeyScopes] = useState<ApiKeyScope[]>(API_KEY_CHOICES.map((choice) => choice.value));
   const [apiKeysFailed, setApiKeysFailed] = useState(false);
   const [apiKeysTry, setApiKeysTry] = useState(0);
   const [creatingKey, setCreatingKey] = useState(false);
@@ -154,7 +154,7 @@ export default function PortalProfileSettings({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newKeyName.trim(),
-          scopes: newKeyScopes,
+          scopes: newKeyScopes.join(','),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -482,14 +482,10 @@ export default function PortalProfileSettings({
                 placeholder="CI job"
               />
             </div>
-            <Field label="What the key can do" hint={API_KEY_CHOICES.find((choice) => choice.value === newKeyScopes)?.hint}>
-              <select className="input" value={newKeyScopes} onChange={(e) => setNewKeyScopes(e.target.value)}>
-                {API_KEY_CHOICES.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-              </select>
-            </Field>
+            <CheckList label="What the key can do" hint="Tick only what this key needs." choices={API_KEY_CHOICES} value={newKeyScopes} onChange={setNewKeyScopes} />
           </div>
           <div className="portal-form-actions">
-            <button type="submit" className="btn btn-primary" disabled={creatingKey || !newKeyName.trim()}>
+            <button type="submit" className="btn btn-primary" disabled={creatingKey || !newKeyName.trim() || newKeyScopes.length === 0}>
               {creatingKey ? 'Creating...' : 'Create API key'}
             </button>
           </div>

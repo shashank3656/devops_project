@@ -1242,6 +1242,7 @@ func MigrateDatabase() error {
 		)
 	`)
 	_, _ = DB.Exec(`CREATE INDEX IF NOT EXISTS idx_inbound_webhook_sources_kind ON inbound_webhook_sources(kind, enabled)`)
+	_, _ = DB.Exec(`ALTER TABLE inbound_webhook_sources ALTER COLUMN kind TYPE VARCHAR(160)`)
 
 	// Migration 60: post-deploy watcher samples and per-service SLOs
 	_, _ = DB.Exec(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS baseline_json TEXT NOT NULL DEFAULT ''`)

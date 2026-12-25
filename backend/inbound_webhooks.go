@@ -158,7 +158,6 @@ func listEnabledInboundCredentials(kind string) []inboundCredential {
 	if DB == nil {
 		return nil
 	}
-	normalized := normalizeInboundSourceKind(kind)
 	rows, err := DB.Query(`
 		SELECT COALESCE(secret,''), project_id
 		FROM inbound_webhook_sources
@@ -166,11 +165,9 @@ func listEnabledInboundCredentials(kind string) []inboundCredential {
 		  AND COALESCE(secret,'') <> ''
 		  AND (
 		    $1 = ''
-		    OR kind = $1
-		    OR ($1 IN ('alert', 'grafana', 'alertmanager', 'generic_log', 'zenduty', 'pagerduty') AND kind IN ('alert', 'grafana', 'alertmanager', 'generic_log', 'zenduty', 'pagerduty'))
-		    OR ($1 = 'change' AND kind = 'change')
+		    OR string_to_array(kind, ',') && string_to_array($1, ',')
 		  )
-	`, normalized)
+	`, inboundKindsAccepted(kind))
 	if err != nil {
 		return nil
 	}

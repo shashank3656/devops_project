@@ -9,7 +9,8 @@ import {
   webhookOrigin,
   webhookSample,
   webhookUseLabel,
-  webhookUsePath,
+  webhookAddresses,
+  webhookUses,
 } from '../../../lib/inboundWebhooks';
 import { EmptyState, NothingFound, FilterBar, PageHeader } from '@infragate/ui';
 
@@ -163,7 +164,7 @@ export default function WebhooksPage() {
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return sources.filter((source) => {
-      if (useFilter && source.kind !== useFilter) return false;
+      if (useFilter && !webhookUses(source.kind).includes(useFilter)) return false;
       if (projectFilter === 'any' && source.project_id) return false;
       if (projectFilter && projectFilter !== 'any' && String(source.project_id || '') !== projectFilter) return false;
       if (statusFilter === 'ready' && !ready(source)) return false;
@@ -267,7 +268,6 @@ export default function WebhooksPage() {
                     <th>Name</th>
                     <th>Use</th>
                     <th>Address</th>
-                    <th>Header</th>
                     <th>Project</th>
                     <th>Status</th>
                     <th></th>
@@ -278,8 +278,7 @@ export default function WebhooksPage() {
                     <tr key={source.id}>
                       <td>{source.name}</td>
                       <td>{webhookUseLabel(source.kind)}</td>
-                      <td><code style={{ whiteSpace: 'nowrap' }}>{origin}{webhookUsePath(source.kind)}</code></td>
-                      <td><code style={{ whiteSpace: 'nowrap' }}>X-CI-Secret</code></td>
+                      <td>{webhookAddresses(source.kind).map(({ path }) => <div key={path}><code style={{ whiteSpace: 'nowrap' }}>{origin}{path}</code></div>)}</td>
                       <td>{projectName(source.project_id)}</td>
                       <td>{ready(source) ? 'Ready' : 'Off'}</td>
                       <td>
@@ -301,22 +300,22 @@ export default function WebhooksPage() {
           )}
         </section>
 
-        {sample ? (
-          <section className="portal-surface request-panel">
-            <h2 className="portal-surface__title">{sample.name} sample</h2>
+        {sample ? webhookAddresses(sample.kind).map(({ path, use }) => (
+          <section key={path} className="portal-surface request-panel">
+            <h2 className="portal-surface__title">{sample.name} sample: {webhookUseLabel(use)}</h2>
             <p className="portal-surface__subtitle">
-              {sample.kind === 'change'
+              {use === 'change'
                 ? 'POST after a merge. repo and sha are required.'
                 : 'POST when a monitor fires. A title opens the incident. Send status resolved when it clears.'}
             </p>
-            <p className="changes-page__webhook-url"><code>{origin}{webhookUsePath(sample.kind)}</code></p>
+            <p className="changes-page__webhook-url"><code>{origin}{path}</code></p>
             <div className="request-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => void copy('url', `${origin}${webhookUsePath(sample.kind)}`)}>{copied === 'url' ? 'Copied' : 'Copy URL'}</button>
-              <button type="button" className="btn btn-secondary" onClick={() => void copy('body', webhookSample(sample.kind))}>{copied === 'body' ? 'Copied' : 'Copy sample'}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => void copy(`url ${path}`, `${origin}${path}`)}>{copied === `url ${path}` ? 'Copied' : 'Copy URL'}</button>
+              <button type="button" className="btn btn-secondary" onClick={() => void copy(`body ${path}`, webhookSample(use))}>{copied === `body ${path}` ? 'Copied' : 'Copy sample'}</button>
             </div>
-            <pre className="code-block">{webhookSample(sample.kind)}</pre>
+            <pre className="code-block">{webhookSample(use)}</pre>
           </section>
-        ) : null}
+        )) : null}
       </div>
     </DevOpsLayout>
   );

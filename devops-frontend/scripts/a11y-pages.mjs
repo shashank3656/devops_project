@@ -116,12 +116,34 @@ const PAGES = [
     ready: 'Nightly report',
     look: 'new',
     then: async (page) => {
-      await page.getByLabel('What the key can do').selectOption({ label: 'Read request history' });
+      const create = page.getByRole('button', { name: 'Create API key' });
+      await page.getByLabel('Key name').fill('Nightly job');
+      await page.getByRole('checkbox', { name: 'Create requests' }).uncheck();
+      if (await create.isDisabled()) throw new Error('A key with one box ticked could not be created.');
+      await page.getByRole('checkbox', { name: 'Read request history' }).uncheck();
+      await page.getByText('Tick at least one.').waitFor();
+      if (await create.isEnabled()) throw new Error('A key with nothing ticked could be created.');
       await page.getByText('Not recognised: history:raed').waitFor();
       await page.getByRole('button', { name: 'Project: All projects' }).click();
       await page.getByLabel('Find a project').waitFor();
     },
   },
+  {
+    name: 'new-look-create-webhook',
+    path: '/operations/webhooks/new',
+    ready: 'One webhook for each tool is safer',
+    look: 'new',
+    then: async (page) => {
+      await page.getByRole('checkbox', { name: 'Grafana' }).check();
+      const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/devops/inbound-sources'));
+      await page.getByLabel('Name').fill('Checkout deploy');
+      await page.getByRole('button', { name: 'Create webhook' }).click();
+      const { kind } = (await sent).postDataJSON();
+      if (kind !== 'change,grafana') throw new Error(`The webhook was sent with the uses "${kind}".`);
+      await page.getByText('Webhook saved').waitFor();
+    },
+  },
+  { name: 'new-look-webhooks', path: '/operations/webhooks', ready: 'Change request, Grafana', look: 'new', then: async (page) => page.getByRole('button', { name: 'Sample' }).first().click() },
   { name: 'assistant-settings', path: '/assistant-settings', ready: 'Use by week' },
   {
     name: 'assistant-answer',

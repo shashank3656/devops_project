@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,11 +54,37 @@ func normalizeInboundSourceKind(kind string) string {
 	}
 }
 
+const inboundAlertKinds = "alert,grafana,alertmanager,generic_log,zenduty,pagerduty"
+
+// normalizeInboundSourceKinds reads one use or a comma list of uses. One unknown use refuses the whole list.
+func normalizeInboundSourceKinds(kinds string) string {
+	out := []string{}
+	for _, raw := range strings.Split(kinds, ",") {
+		kind := normalizeInboundSourceKind(raw)
+		if kind == "" {
+			return ""
+		}
+		if !slices.Contains(out, kind) {
+			out = append(out, kind)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// inboundKindsAccepted lists the saved uses that may sign a call of this kind. Every alert tool posts to a shared
+// address, so any alert use is accepted there. A change needs the change use.
+func inboundKindsAccepted(kind string) string {
+	kind = normalizeInboundSourceKind(kind)
+	if slices.Contains(strings.Split(inboundAlertKinds, ","), kind) {
+		return inboundAlertKinds
+	}
+	return kind
+}
+
 func listEnabledInboundWebhookSecrets(kind string) []string {
 	if DB == nil {
 		return nil
 	}
-	normalized := normalizeInboundSourceKind(kind)
 	rows, err := DB.Query(`
 		SELECT COALESCE(secret,'')
 		FROM inbound_webhook_sources
@@ -65,11 +92,9 @@ func listEnabledInboundWebhookSecrets(kind string) []string {
 		  AND COALESCE(secret,'') <> ''
 		  AND (
 		    $1 = ''
-		    OR kind = $1
-		    OR ($1 IN ('alert', 'grafana', 'alertmanager', 'generic_log', 'zenduty', 'pagerduty') AND kind IN ('alert', 'grafana', 'alertmanager', 'generic_log', 'zenduty', 'pagerduty'))
-		    OR ($1 = 'change' AND kind = 'change')
+		    OR string_to_array(kind, ',') && string_to_array($1, ',')
 		  )
-	`, normalized)
+	`, inboundKindsAccepted(kind))
 	if err != nil {
 		if strings.Contains(err.Error(), "does not exist") {
 			return nil
@@ -123,7 +148,7 @@ func listInboundWebhookSources() ([]inboundWebhookSource, error) {
 }
 
 func createInboundWebhookSource(kind, name, secret string, projectID *int) (*inboundWebhookSource, error) {
-	kind = normalizeInboundSourceKind(kind)
+	kind = normalizeInboundSourceKinds(kind)
 	name = strings.TrimSpace(name)
 	if kind == "" {
 		return nil, errInboundSource("kind must be change, grafana, alertmanager, generic_log, alert, or zenduty")
@@ -149,7 +174,7 @@ func createInboundWebhookSource(kind, name, secret string, projectID *int) (*inb
 }
 
 func updateInboundWebhookSource(id int, kind, name, secret string, enabled bool, projectID *int) error {
-	kind = normalizeInboundSourceKind(kind)
+	kind = normalizeInboundSourceKinds(kind)
 	name = strings.TrimSpace(name)
 	if kind == "" || name == "" {
 		return errInboundSource("kind and name are required")

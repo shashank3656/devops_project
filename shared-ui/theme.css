@@ -12075,3 +12075,14 @@ html[data-theme] .ig-table .vuln-note { display: block; max-width: 340px; white-
   .ship-list__state, .ship-list__act { grid-column: 1 / -1; }
   .ship-list__act { justify-content: flex-start; }
 }
+
+/* Several answers to one question */
+.ig-checks { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ig-checks > legend { padding: 0; color: var(--ig-text); font-size: var(--ig-text-md); font-weight: 500; }
+.ig-checks__hint { margin: 4px 0 0; color: var(--ig-muted); font-size: var(--ig-text-sm); }
+.ig-checks__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; margin-top: 8px; }
+.ig-checks__item { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--ig-border); border-radius: 10px; cursor: pointer; }
+.ig-checks__item:has(input:checked) { border-color: var(--ig-accent-border); background: var(--ig-accent-soft); }
+.ig-checks__item > span { display: grid; gap: 2px; min-width: 0; }
+.ig-checks__item strong { color: var(--ig-text); font-size: var(--ig-text-md); font-weight: 500; }
+.ig-checks__item small { color: var(--ig-text-2); font-size: var(--ig-text-sm); }

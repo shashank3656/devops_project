@@ -39,3 +39,33 @@ func TestGenerateInboundWebhookSecret(t *testing.T) {
 		t.Fatal("generated secrets were identical")
 	}
 }
+
+func TestInboundSourceKeepsSeveralUses(t *testing.T) {
+	for raw, want := range map[string]string{
+		"change":                  "change",
+		"change, Grafana,grafana": "change,grafana",
+		"change,nonsense":         "",
+		"change,":                 "",
+		"":                        "",
+	} {
+		if got := normalizeInboundSourceKinds(raw); got != want {
+			t.Errorf("uses %q = %q, want %q", raw, got, want)
+		}
+	}
+	every := normalizeInboundSourceKinds("change," + inboundAlertKinds)
+	if every == "" || len(every) > 160 {
+		t.Fatalf("every use together = %q, which must fit the column", every)
+	}
+}
+
+func TestAlertSecretCannotSignAChange(t *testing.T) {
+	if got := inboundKindsAccepted("change"); got != "change" {
+		t.Fatalf("a change accepts %q", got)
+	}
+	if got := inboundKindsAccepted("grafana"); got != inboundAlertKinds || strings.Contains(got, "change") {
+		t.Fatalf("a Grafana alert accepts %q", got)
+	}
+	if got := inboundKindsAccepted("nonsense"); got != "" {
+		t.Fatalf("an unknown kind accepts %q", got)
+	}
+}

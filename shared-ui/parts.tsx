@@ -106,6 +106,41 @@ export function Field({ label, required, hint, error, look = 'stacked', classNam
   );
 }
 
+type CheckListProps<T extends string> = {
+  label: ReactNode;
+  hint?: ReactNode;
+  choices: ReadonlyArray<{ value: T; label: string; hint?: string }>;
+  value: readonly T[];
+  onChange: (value: T[]) => void;
+};
+
+/** Several answers to one question. At least one has to stay ticked, and it says so when none is. */
+export function CheckList<T extends string>({ label, hint, choices, value, onChange }: CheckListProps<T>) {
+  const toggle = (id: T) => onChange(choices.map((choice) => choice.value).filter((item) => (item === id ? !value.includes(id) : value.includes(item))));
+  return (
+    <fieldset className="ig-checks">
+      <legend>{label}</legend>
+      {hint ? <p className="ig-checks__hint">{hint}</p> : null}
+      <div className="ig-checks__list">
+        {choices.map((choice) => (
+          <label key={choice.value} className="ig-checks__item">
+            <input type="checkbox" checked={value.includes(choice.value)} onChange={() => toggle(choice.value)} />
+            <span>
+              <strong>{choice.label}</strong>
+              {choice.hint ? <small>{choice.hint}</small> : null}
+            </span>
+          </label>
+        ))}
+      </div>
+      {value.length === 0 ? (
+        <p className="incident-field__error" role="alert">
+          Tick at least one.
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
 type MoreDetailsProps = { title?: string; note?: ReactNode; filled?: boolean; children: ReactNode };
 
 /**
