@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
-import { EmptyState, NothingFound, FilterBar, formatOperationalTime } from '@infragate/ui';
+import { EmptyState, NothingFound, FilterBar, exactTimeTitle, formatShortTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { recordReference } from '../lib/recordRef';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -628,7 +628,7 @@ export default function DevOpsWorkload() {
                         <td>
                           <span className={getPriorityClass(request.priority)}>{request.priority}</span>
                         </td>
-                        <td className="devops-ticket-updated">{formatOperationalTime(request.updated_at)}</td>
+                        <td className="devops-ticket-updated" title={exactTimeTitle(request.updated_at)}>{formatShortTime(request.updated_at)}</td>
                         <td>
                           <div className="portal-page__actions">
                             <button type="button" className="btn btn-secondary btn-sm" disabled={actioningId === request.id} onClick={() => handleApprove(request.id)}>
@@ -771,7 +771,7 @@ export default function DevOpsWorkload() {
                             '-'
                           )}
                         </td>
-                        <td className="devops-ticket-updated">{formatOperationalTime(item.request.updated_at)}</td>
+                        <td className="devops-ticket-updated" title={exactTimeTitle(item.request.updated_at)}>{formatShortTime(item.request.updated_at)}</td>
                       </tr>
                     ))}
                   </tbody>

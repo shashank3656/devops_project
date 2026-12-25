@@ -412,7 +412,7 @@ export default function DevOpsTickets() {
       cell: (req) => (
         <div className="ig-cell-stack">
           <span className="ig-cell-meta">{formatDateOnly(req.due_date)}</span>
-          {req.due_status === 'stale' ? <span className="ig-badge ig-badge--medium">Stale</span> : null}
+          {req.due_status === 'stale' && req.status !== 'completed' && req.status !== 'rejected' ? <span className="ig-badge ig-badge--medium">Stale</span> : null}
           {req.pr_url && req.due_status === 'overdue' && req.status !== 'completed' && req.status !== 'rejected' ? (
             <span className="ig-badge ig-badge--medium" title="A merged pull request does not complete this request.">Awaiting verify</span>
           ) : req.due_status === 'overdue' && req.status !== 'completed' && req.status !== 'rejected' ? (

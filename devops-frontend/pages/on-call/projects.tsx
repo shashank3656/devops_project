@@ -2,6 +2,8 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState, NothingFound, FilterBar } from '@infragate/ui';
+import { PersonMark } from '../../components/OnCallNow';
+import { currentMonth, preferredOnCallTimezone } from '../../lib/onCallMonth';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 
@@ -12,6 +14,15 @@ interface ProjectRow {
   name: string;
   code: string;
 }
+
+interface TeamToday {
+  id: number;
+  team: string;
+  personId: number;
+  person: string;
+}
+
+type RosterDay = { today?: boolean; date?: string; teams?: { team_id?: number; team_name?: string; user_id?: number; name?: string }[] };
 
 function known(value: string | undefined): string {
   const text = (value || '').trim();
@@ -24,6 +35,8 @@ export default function OnCallProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  // Today for each project. A project whose roster did not load says Unknown.
+  const [today, setToday] = useState<Record<number, TeamToday[] | null>>({});
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
@@ -46,6 +59,25 @@ export default function OnCallProjectsPage() {
       .finally(() => setLoading(false));
   }, [apiUrl]);
 
+  useEffect(() => {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (!token || !projects.length) return undefined;
+    let live = true;
+    const timezone = preferredOnCallTimezone();
+    projects.forEach((project) => {
+      fetch(`${apiUrl}/api/oncall/days?project_id=${project.id}&month=${currentMonth(timezone)}&timezone=${encodeURIComponent(timezone)}`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(async (res) => {
+          if (!res.ok) throw new Error('not loaded');
+          const body = await res.json() as { days?: RosterDay[] };
+          const day = (body.days || []).find((item) => item.today);
+          return (day?.teams || []).map((item) => ({ id: item.team_id || 0, team: known(item.team_name), personId: item.user_id || 0, person: known(item.name) }));
+        })
+        .catch(() => null)
+        .then((teams) => { if (live) setToday((current) => ({ ...current, [project.id]: teams })); });
+    });
+    return () => { live = false; };
+  }, [apiUrl, projects]);
+
   const needle = query.trim().toLowerCase();
   const visible = projects.filter((project) => !needle || `${project.name} ${project.code}`.toLowerCase().includes(needle));
 
@@ -59,7 +91,7 @@ export default function OnCallProjectsPage() {
           <div>
             <span className="portal-page__eyebrow">On-call</span>
             <h1 className="portal-page__title">Schedules</h1>
-            <p className="portal-page__subtitle">Add or remove the teams on a project, then choose who rotates on each team.</p>
+            <p className="portal-page__subtitle">Add or remove the teams on a project, then choose who rotates on each team. You also see who answers today.</p>
           </div>
           <div className="portal-page__actions">
             {noneYet ? null : <Link href="/on-call/onboard" className="btn btn-primary">Onboard project</Link>}
@@ -96,15 +128,26 @@ export default function OnCallProjectsPage() {
             />
           ) : null}
           {!loading && visible.length ? (
-            <ul className="svc-tree">
-              {visible.map((project) => (
-                <li key={project.id} className="svc-tree__row">
-                  <span className="svc-tree__folder">
-                    <span>{project.code ? `${known(project.name)} (${project.code})` : known(project.name)}</span>
-                  </span>
-                  <Link href={`/on-call/project/${project.id}`} className="btn btn-secondary btn-sm">Teams</Link>
-                </li>
-              ))}
+            <ul className="duty-projects">
+              {visible.map((project) => {
+                const teams = today[project.id];
+                return (
+                  <li key={project.id}>
+                    <Link href={`/on-call/project/${project.id}`}>{project.code ? `${known(project.name)} (${project.code})` : known(project.name)}</Link>
+                    {teams?.length ? (
+                      <ul className="duty-projects__teams" aria-label="On call today">
+                        {teams.map((item) => (
+                          <li key={item.id}>
+                            <PersonMark id={item.personId} name={item.person} small />
+                            <span><strong>{item.team}</strong>{item.personId ? item.person : 'Nobody today'}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <span className="duty-sub">{teams === undefined ? 'Loading today…' : teams === null ? 'Today is Unknown. The roster did not load.' : 'No team is planned for today.'}</span>}
+                    <Link href={`/on-call/project/${project.id}`} className="btn btn-secondary btn-sm" aria-label={`Teams of ${known(project.name)}`}>Teams</Link>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </section>

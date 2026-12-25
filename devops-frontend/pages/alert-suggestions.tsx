@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Card, Dialog, EmptyState, Field, PageHead, Status, buildPortalApiUrl, exactTimeTitle, formatOperationalTime, portalFetch } from '@infragate/ui';
+import { Button, Card, Dialog, EmptyState, Field, PageHead, Status, buildPortalApiUrl, exactTimeTitle, formatOperationalTime, formatShortTime, portalFetch } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import RecordBrief from '../components/RecordBrief';
 import { useApiUrl } from '../context/ApiUrlContext';
@@ -205,7 +205,7 @@ function Suggestion({ item, start, onCopy, onDownload, children }: { item: Alert
                 <tbody>
                   {item.past.map((past, index) => (
                     <tr key={`${past.started_at}-${index}`}>
-                      <td title={exactTimeTitle(past.started_at)}>{formatOperationalTime(past.started_at)}</td>
+                      <td title={exactTimeTitle(past.started_at)}>{formatShortTime(past.started_at)}</td>
                       <td>{lengthWords(past.minutes)}</td>
                       <td>
                         {outcomeWords(past)}

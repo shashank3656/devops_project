@@ -4,7 +4,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import CalendarDateInput from '../components/CalendarDateInput';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
-import { EmptyState, NothingFound, FilterBar, options, formatOperationalTime , useNewLook } from '@infragate/ui';
+import { Counts, EmptyState, NothingFound, FilterBar, options, formatOperationalTime , useNewLook } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -248,20 +248,19 @@ export default function GateApprovalsPage() {
 
           <ApprovalsSectionNav />
 
-          <section className="portal-surface gate-approvals__surface-gap">
-            <div className="gate-approvals__summary-actions">
-              <div className="portal-pill-row">
-                <span className="portal-pill">Approvals {summary.total_count}</span>
-                <span className="portal-pill">Active {summary.active_count}</span>
-                <span className="portal-pill">Expired {summary.expired_count}</span>
-                <span className="portal-pill">Revoked {summary.revoked_count}</span>
-                <span className="portal-pill">Production {summary.production_count}</span>
-              </div>
-              {newLook ? null : <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowFilters((current) => !current)}>
-                {showFilters ? 'Hide filters' : 'Show filters'}
-              </button>}
-            </div>
-          </section>
+          <Counts
+            label="Promotion approval counts"
+            items={[
+              { label: 'Approvals', value: summary.total_count },
+              { label: 'Active', value: summary.active_count },
+              { label: 'Expired', value: summary.expired_count },
+              { label: 'Revoked', value: summary.revoked_count },
+              { label: 'Production', value: summary.production_count },
+            ]}
+          />
+          {newLook ? null : <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowFilters((current) => !current)}>
+            {showFilters ? 'Hide filters' : 'Show filters'}
+          </button>}
 
           {hasActiveFilters && !newLook ? (
             <div className="alert alert-info gate-approvals__scope-alert">

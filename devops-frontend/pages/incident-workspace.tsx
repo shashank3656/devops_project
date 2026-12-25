@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EmptyState, NothingFound, FilterBar, options, StatusBadge, formatOperationalTime } from '@infragate/ui';
+import { Counts, EmptyState, NothingFound, FilterBar, options, StatusBadge, formatOperationalTime } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { incidentAddress } from '../lib/incidentEdit';
@@ -120,12 +120,15 @@ export default function IncidentReviewsPage() {
           </div>
         ) : null}
         {counts ? (
-          <div className="portal-pill-row">
-            <span className="portal-pill">Open incidents {counts.open_incidents}</span>
-            <span className="portal-pill">Critical {counts.critical_incidents}</span>
-            <span className="portal-pill">Reviews to finish {counts.postmortem_drafts}</span>
-            <span className="portal-pill">Reviews completed {counts.completed_postmortems}</span>
-          </div>
+          <Counts
+            label="Incident review counts"
+            items={[
+              { label: 'Open incidents', value: counts.open_incidents, act: true },
+              { label: 'Critical', value: counts.critical_incidents, act: true },
+              { label: 'Reviews to finish', value: counts.postmortem_drafts, act: true },
+              { label: 'Reviews completed', value: counts.completed_postmortems },
+            ]}
+          />
         ) : null}
         <section className="portal-surface incident-section" aria-label="Incidents to review">
           <FilterBar

@@ -16,6 +16,8 @@ New and rebuilt pages use the parts in `shared-ui/parts.tsx`. Import them from `
 | `Stepper`, `StepFooter` | The step bar and the end of every step in a form with several steps, inside one `portal-surface onboard-wizard` card | `onSelect`, `finished`, `onBack` |
 | `Tabs`, `TabLinks` | Tabs inside a page, or to other pages | Arrow keys, Home and End; `disabled` |
 | `Dialog` | A question over the page | `busy`, `error`; focus stays inside and Escape closes it |
+| `Counts` | The few totals a page starts with, in one strip. `act: true` marks the ones that ask for work | `label`, `items` |
+| `RankBars` | How a total is split, one line for each part with a bar | `items`, `empty` |
 | `EmptyState` | A list with nothing in it: what will be here, and what to do first | `steps`, `blockedHint` |
 | `EvidenceCard` | One kind of evidence with its state | `loading`, `error` |
 

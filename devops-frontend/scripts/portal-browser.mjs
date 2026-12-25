@@ -18,7 +18,7 @@ const user = {
   teams: [],
   grants: { requests: true, daily: true, operations: true, cost: true, infrastructure: true, security: true, records: true, portalAccess: true, manager: true },
 };
-const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'] };
+const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'], team_access: [], approval_rules: [], ready_for_requests: true, onboarding_stage: 'ready' };
 const request = {
   id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending_devops_approval',
   priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
@@ -159,7 +159,7 @@ function briefReply(state, { record, version }) {
   };
 }
 
-function answer(state, method, path, body) {
+function answer(state, method, path, body, query = new URLSearchParams()) {
   const incident = state.incident;
   const ok = (value) => ({ status: 200, value: { status: 'ok', ...value } });
   if (path === '/api/devops/me') return ok({ user, devops_profile: { is_manager: true } });
@@ -172,6 +172,42 @@ function answer(state, method, path, body) {
         activity: [{ id: 'a1', summary: 'Change released', detail: 'CHG0000007', href: '/changes/7', tone: 'info', at: ago(90) }],
       },
     });
+  }
+  if (path === '/api/devops/project-analytics') {
+    const row = { id: 1, name: project.name, code: project.code, status: 'active', stage: 'ready', requests: 22, pending: 2, completed: 20, services: 3, teams: 1 };
+    const split = (...parts) => parts.map(([label, count]) => ({ key: label, label, count }));
+    return ok({
+      analytics: {
+        summary: { project_count: 1, ready_count: 1, needs_setup_count: 0, archived_count: 0, total_request_count: 22, pending_request_count: 2, completed_request_count: 20, active_user_count: 3, mapped_team_count: 1 },
+        environment_request_distribution: split(['dev', 19], ['uat', 3]), cloud_request_distribution: split(['gcp', 22]),
+        service_request_distribution: split(['gcp:cloud-storage', 12], ['gcp:storage', 5], ['gcp:gke', 4], ['gcp:cloud-sql', 1]), risk_distribution: split(['high', 1]),
+        lead_time: { average_hours: 233.1, completed_requests: 20 }, top_projects_by_requests: [row], approval_bottlenecks: [row], top_risk_projects: [row],
+      },
+    });
+  }
+  if (path === '/api/devops/approval-sla') {
+    const part = (label, pending) => ({ key: label, label, pending_count: pending, overdue_count: 1, avg_age_hours: 9.4, oldest_age_hours: 26.2 });
+    return ok({
+      sla: {
+        summary: { pending_count: 3, overdue_count: 1, due_soon_count: 1, avg_age_hours: 9.4, oldest_age_hours: 26.2, manager_queue: 1, devops_queue: 2, final_review_queue: 0 },
+        by_project: [part(project.name, 3)], by_environment: [part('prod', 2), part('dev', 1)], by_team: [part('Payments', 3)], by_approver: [],
+        aging_buckets: [['< 4h', 1], ['4h - 12h', 1], ['12h - 24h', 0], ['24h - 72h', 1], ['> 72h', 0]].map(([label, count]) => ({ key: label, label, count })),
+      },
+    });
+  }
+  if (path === '/api/devops/credential-audit') {
+    const item = { item_key: 'a', category: 'credential', source: 'env', resource_name: 'SAMPLE_TOKEN', resource_type: 'Long-lived process secret', days_remaining: 0, status: 'expiring_30d', recommendation: 'Replace with a short-lived identity, then remove it from CI.', workflow_state: 'acknowledged', workflow_note: 'Owner notified', workflow_updated_at: ago(300), workflow_updated_by_username: 'dev.one' };
+    return ok({
+      entries: [],
+      expiry_tracker: {
+        summary: { total_items: 2, actionable_count: 1, acknowledged_count: 1, in_progress_count: 0, rotated_count: 0, credential_items: 1, secret_items: 1, certificate_items: 0, expired_count: 1, expiring_within_30_days: 1, expiring_within_60_days: 1, healthy_count: 0 },
+        items: [item, { ...item, item_key: 'b', resource_name: 'orders-db', resource_type: 'secret', project_name: project.name, project_code: project.code, cloud: 'aws', environment: 'prod', namespace: 'orders', expires_at: ago(3000), status: 'expired', workflow_state: 'open', workflow_note: '', workflow_updated_at: '', workflow_updated_by_username: '' }],
+      },
+    });
+  }
+  if (path === '/api/devops/scorecards') {
+    const checks = [['owner', 'Owner', 'pass'], ['slo', 'SLO', 'unknown'], ['incidents', 'Open incidents', 'pass'], ['runbook', 'Runbook', 'fail'], ['change', 'Last change', 'unknown']].map(([key, label, state]) => ({ key, label, state, passed: state === 'pass' }));
+    return ok({ scorecards: [{ service_id: 3, service: 'checkout', team: 'Payments', score: 67, score_state: 'known', open_incidents: 0, checks, dora: [{ key: 'deploy_frequency', label: 'Deploy frequency', value: 0, unit: '', band: 'none' }] }], items: [] });
   }
   if (path === '/api/devops/workspace/day') return ok(sampleDay());
   if (path === '/api/devops/services') {
@@ -232,7 +268,27 @@ function answer(state, method, path, body) {
     Object.assign(incident, { status: 'acknowledged', owner_user_id: incident.owner_user_id || 1, owner_username: incident.owner_username || 'sample.person' });
     return ok({ incident });
   }
-  if (path === '/api/devops/requests') return ok({ requests: [request], total_count: 1, limit: 25, offset: 0 });
+  if (path === '/api/devops/requests') {
+    const past = [['gke', 'in_progress'], ['cloud-storage', 'completed'], ['a-service-with-a-long-name', 'completed'], ['cloud-sql', 'rejected']].map(([service, status], index) => ({ ...request, id: 30 - index, service, status, env: index ? 'dev' : 'prod', created_by_username: 'a.person.with.a.long.name', updated_at: ago(3000 * (index + 1)) }));
+    return ok({ requests: [request, ...past], total_count: 5, limit: 25, offset: 0 });
+  }
+  if (path === '/api/oncall/days') {
+    const month = query.get('month') || new Date().toISOString().slice(0, 7);
+    const people = [{ user_id: 1, name: 'sample.person' }, { user_id: 2, name: 'dev.one' }, { user_id: 3, name: 'dev.two' }];
+    const now = new Date().toISOString().slice(0, 10);
+    const count = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+    const days = Array.from({ length: count }, (_, index) => {
+      const date = `${month}-${String(index + 1).padStart(2, '0')}`;
+      const turn = Math.floor(Date.parse(date) / 86400000 / 3);
+      const [first, second] = [people[turn % 3], people[(turn + 1) % 3]];
+      return { date, label: date, weekday: '', today: date === now, teams: [
+        { team_id: 1, team_name: 'Payments', ...first, backup_user_id: second.user_id, backup_name: second.name, status: 'scheduled' },
+        { team_id: 2, team_name: 'Search and catalogue', ...(turn % 3 ? second : { user_id: 0, name: '' }), status: 'scheduled' },
+        { team_id: 3, team_name: 'Platform', user_id: 0, name: '', status: 'scheduled' },
+      ] };
+    });
+    return ok({ days, teams: [1, 2, 3].map((team_id) => ({ team_id, roster: people })) });
+  }
   if (path === '/api/devops/requests/41') return ok({ request: { ...request, plan_review: { ...request.plan_review, plan_hash: state.shownPlan || 'plan-1' } } });
   if (path === '/api/devops/requests/41/comments') return ok({ comments: [] });
   if (path === '/api/devops/requests/41/timeline') return ok({ timeline: [{ id: 1, kind: 'audit', action: 'created', details: 'Opened', username: 'dev.one', created_at: ago(3000) }] });
@@ -384,7 +440,7 @@ export async function openPortal(browser, { theme = 'light', menu = '', look = '
     } catch {
       // Not JSON.
     }
-    const result = answer(state, route.request().method(), address.pathname, body);
+    const result = answer(state, route.request().method(), address.pathname, body, address.searchParams);
     return route.fulfill({ status: result.status, headers, json: result.value });
   });
   const page = await context.newPage();

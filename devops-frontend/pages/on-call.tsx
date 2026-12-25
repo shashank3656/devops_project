@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../components/DevOpsLayout';
+import OnCallNow, { PersonMark } from '../components/OnCallNow';
 import ScopedLink from '../components/ScopedLink';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
@@ -20,8 +21,10 @@ import {
   timezoneAbbrev,
   timezoneCompactLabel,
   weekdayShort,
+  weekdayLong,
 } from '../lib/onCallMonth';
-import { FilterBar, options, InspectorDrawer, PageFilters, SavedViews, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
+import { runPlaces, type RunPlace } from '../lib/onCallRuns';
+import { FilterBar, options, InspectorDrawer, PageFilters, SavedViews, useNewLook, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
 import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, type OperationalView } from '../lib/operationalViews';
 
 const TOKEN_KEY = 'devops_token';
@@ -156,6 +159,7 @@ function WarningIcon() {
 export default function OnCallPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
+  const fresh = useNewLook();
   const { scope, updateScope } = useWorkspaceScope();
   const [timezone, setTimezone] = useState(() => preferredOnCallTimezone(TIMEZONES));
   const [periodStart, setPeriodStart] = useState(() => todayKey(preferredOnCallTimezone(TIMEZONES)));
@@ -627,7 +631,7 @@ export default function OnCallPage() {
   const rangeLabel = calendarView === 'month' ? monthTitle(month) : formatDateRange(periodStart, weekEnd);
   const scoreCopy = `${affectedDates.size} dates · ${teamDaysWithoutCoverage} team-days`;
   const zoneLabel = timezoneCompactLabel(timezone);
-  let gapsSummary = 'Coverage gaps';
+  let gapsSummary = fresh ? `Gaps in the next ${forecastDays} days` : 'Coverage gaps';
   if (gapGroups.length) gapsSummary += ` · ${gapGroups.length} team${gapGroups.length === 1 ? '' : 's'}`;
   if (overlapGroups.length) gapsSummary += ` · ${overlapGroups.length} overlapping`;
   if (!gapGroups.length && !overlapGroups.length) gapsSummary += ' · 0 teams';
@@ -730,6 +734,69 @@ export default function OnCallPage() {
     );
   };
 
+  // Today for each team, and the first later day on which somebody else answers.
+  const nowTeams = [...teamsToday.values()].map((row) => {
+    const later = scopedRows
+      .filter((item) => item.project.id === row.project.id && item.shift.team_id === row.shift.team_id && item.day.date > todayDate)
+      .sort((left, right) => left.day.date.localeCompare(right.day.date));
+    const change = later.find((item) => item.shift.user_id !== row.shift.user_id);
+    const last = later[later.length - 1]?.day.date;
+    return {
+      key: rowKey(row),
+      team: known(row.shift.team_name),
+      project: hideProjectFilter ? undefined : known(row.project.name),
+      personId: row.shift.user_id,
+      person: known(row.shift.name),
+      backup: row.shift.backup_user_id ? known(row.shift.backup_name) : '',
+      needsBackup: teamIsCritical(catalogServices, row.project.id, row.shift.team_name),
+      next: change
+        ? `${change.shift.user_id ? known(change.shift.name) : 'Nobody'} from ${formatCompactDay(change.day.date)}`
+        : last ? `${row.shift.user_id ? 'No change' : 'Nobody'} to ${formatCompactDay(last)}` : 'Next shift unknown',
+      assignHref: assignCoverageHref(row.project.id, row.shift.team_id, todayDate, timezone),
+      onOpen: () => setPanel({ date: todayDate, projectId: row.project.id, teamId: row.shift.team_id }),
+    };
+  });
+  const uncoveredNow = nowTeams.filter((item) => item.personId <= 0).length;
+  const statusLine = !nowTeams.length
+    ? 'No team is planned for today.'
+    : uncoveredNow
+      ? `${uncoveredNow} of ${nowTeams.length} ${nowTeams.length === 1 ? 'team' : 'teams'} ${uncoveredNow === 1 ? 'has' : 'have'} nobody on call today.`
+      : `Every team has someone on call today.`;
+  const myNextShift = me > 0
+    ? scopedRows.filter((row) => row.day.date >= todayDate && row.shift.user_id === me).sort((left, right) => left.day.date.localeCompare(right.day.date))[0]
+    : undefined;
+
+  const renderBar = (row: RosterRow | undefined, date: string, place: RunPlace) => {
+    const kind = coverageOf(row?.shift, row ? teamIsCritical(catalogServices, row.project.id, row.shift.team_name) : false);
+    const selected = panel?.date === date && panel.projectId === row?.project.id && panel.teamId === row?.shift.team_id;
+    const person = row?.shift.user_id ? known(row.shift.name) : '';
+    const detail = !row ? '' : !person ? (place.length > 1 ? `${place.length} days` : '1 day')
+      : row.shift.status === 'pending' ? 'Cover asked for'
+        : row.shift.backup_user_id ? `Backup ${known(row.shift.backup_name)}`
+          : kind === 'backup' ? 'No backup' : '';
+    const look = !row ? 'none' : row.shift.user_id > 0 ? String(row.shift.user_id % 4) : 'open';
+    return (
+      <button
+        type="button"
+        className={`duty-day duty-day--${look}${place.starts ? ' is-start' : ''}${place.ends ? ' is-end' : ''}${selected ? ' is-selected' : ''}`}
+        onClick={() => openCell(row, date)}
+        aria-label={`${[person || 'Nobody on call', detail].filter(Boolean).join(' ')}. ${row ? known(row.shift.team_name) : 'Shift'}, ${formatCompactDay(date)}, ${coverageLabel(kind)}. Open to assign coverage.`}
+      >
+        {place.starts && row ? (
+          <span className={`duty-day__text duty-day__text--${place.length}`}>
+            {person ? <PersonMark id={row.shift.user_id} name={person} small /> : <WarningIcon />}
+            <span>
+              <strong>{person || 'Nobody on call'}</strong>{' '}
+              <small>
+                {detail}
+              </small>
+            </span>
+          </span>
+        ) : null}
+      </button>
+    );
+  };
+
   const renderCell = (row: RosterRow | undefined, date: string) => {
     const kind = coverageOf(row?.shift, row ? teamIsCritical(catalogServices, row.project.id, row.shift.team_name) : false);
     const selected = panel?.date === date && panel.projectId === row?.project.id && panel.teamId === row?.shift.team_id;
@@ -796,6 +863,12 @@ export default function OnCallPage() {
           <div>
             <span className="portal-page__eyebrow">Operations</span>
             <h1 className="portal-page__title">On-call</h1>
+            {fresh && !error ? (
+              <p className="portal-page__subtitle">
+                {loading ? 'Loading today’s coverage…' : statusLine}
+                {!loading && myNextShift ? ` Your next shift is ${myNextShift.day.date === todayDate ? 'today' : formatCompactDay(myNextShift.day.date)}, ${known(myNextShift.shift.team_name)}.` : ''}
+              </p>
+            ) : null}
           </div>
           <div className="portal-page__actions">
             <ScopedLink href={manageHref} className="btn btn-primary">Manage schedule</ScopedLink>
@@ -811,8 +884,10 @@ export default function OnCallPage() {
         ) : null}
         {note ? <div className="alert alert-success">{note}</div> : null}
 
-        {/* Summary counts stay above filters (SHA-52). */}
-        <section className="portal-stat-grid portal-stat-grid--three oncall-summary" aria-label="On-call summary">
+        {fresh && !loading && !error ? <OnCallNow teams={nowTeams} day={formatCompactDay(todayDate)} /> : null}
+
+        {/* Summary counts stay above filters (SHA-52). The new look says them in the page head and on the cards. */}
+        {fresh ? null : <section className="portal-stat-grid portal-stat-grid--three oncall-summary" aria-label="On-call summary">
           <button type="button" className="portal-stat-card" onClick={goToday}>
             <span className="portal-stat-card__label">Teams covered</span>
             <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : `${teamsCoveredNow}/${teamsToday.size || 0}`}</span>
@@ -828,7 +903,7 @@ export default function OnCallPage() {
             <span className="portal-stat-card__value">{loading ? '—' : noMatchingTeams ? '—' : affectedDates.size}</span>
             <p className="portal-stat-card__copy">{noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Coverage forecast' : scoreCopy}</p>
           </button>
-        </section>
+        </section>}
 
         <SavedViews<OperationalView>
           storageKey={OPERATIONS_STORAGE_KEY}
@@ -950,11 +1025,11 @@ export default function OnCallPage() {
 
           {!loading && calendarView === 'week' ? (
             <>
-              <div className="oncall-grid" role="group" aria-label={`Weekly schedule ${rangeLabel}`}>
+              <div className={`oncall-grid${fresh ? ' duty-week' : ''}`} role="group" aria-label={`Weekly schedule ${rangeLabel}`}>
                 <div className="oncall-grid__corner" />
                 {weekDates.map((date) => (
                   <div key={date} className={`oncall-grid__head${date === todayDate ? ' is-today' : ''}`}>
-                    <span>{weekdayShort(date)}</span>
+                    <span>{fresh ? weekdayLong(date).slice(0, 3) : weekdayShort(date)}</span>
                     <strong>{Number(date.slice(-2))}</strong>
                     {date === todayDate ? <span className="oncall-today-badge">Today</span> : null}
                   </div>
@@ -964,12 +1039,17 @@ export default function OnCallPage() {
                     <div className="oncall-grid__team">
                       <strong>{known(item.teamName)}</strong>
                       {hideProjectFilter ? null : <span>{known(item.project.name)}</span>}
-                      <span className="oncall-grid__hours-note">24-hour coverage</span>
+                      {fresh ? null : <span className="oncall-grid__hours-note">24-hour coverage</span>}
                     </div>
-                    {weekDates.map((date) => {
-                      const row = weekRows.find((itemRow) => itemRow.project.id === item.project.id && itemRow.shift.team_id === item.teamId && itemRow.day.date === date);
-                      return <div key={`${item.key}-${date}`}>{renderCell(row, date)}</div>;
-                    })}
+                    {(() => {
+                      const days = weekDates.map((date) => weekRows.find((itemRow) => itemRow.project.id === item.project.id && itemRow.shift.team_id === item.teamId && itemRow.day.date === date));
+                      const places = runPlaces(days.map((row) => (row ? `${row.shift.user_id}-${row.shift.backup_user_id || 0}-${row.shift.status === 'pending' ? 'pending' : ''}` : '')));
+                      return weekDates.map((date, index) => (
+                        <div key={`${item.key}-${date}`} className={date === todayDate ? 'is-today' : undefined}>
+                          {fresh ? renderBar(days[index], date, places[index]) : renderCell(days[index], date)}
+                        </div>
+                      ));
+                    })()}
                   </div>
                 ))}
               </div>
@@ -1031,8 +1111,14 @@ export default function OnCallPage() {
                     >
                       <span className="oncall-month-grid__num">{cell.day}</span>
                       {cell.date === todayDate ? <span className="oncall-today-badge">Today</span> : null}
-                      {kind === 'primary' ? <span className="oncall-grid__unassigned"><WarningIcon />Unassigned</span> : null}
-                      {kind === 'backup' ? <span className="oncall-badge oncall-badge--backup">Backup</span> : null}
+                      {fresh && dayRows.length ? (
+                        <span className="duty-month">
+                          {dayRows.filter((row) => row.shift.user_id > 0).slice(0, 3).map((row) => <PersonMark key={rowKey(row)} id={row.shift.user_id} name={known(row.shift.name)} small />)}
+                          {kinds.filter((item) => item === 'primary').length ? <span className="duty-month__open"><WarningIcon />{kinds.filter((item) => item === 'primary').length} open</span> : null}
+                        </span>
+                      ) : null}
+                      {!fresh && kind === 'primary' ? <span className="oncall-grid__unassigned"><WarningIcon />Unassigned</span> : null}
+                      {!fresh && kind === 'backup' ? <span className="oncall-badge oncall-badge--backup">Backup</span> : null}
                     </button>
                   );
                 })}

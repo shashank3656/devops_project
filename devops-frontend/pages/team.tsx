@@ -2,7 +2,7 @@ import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { EmptyState } from '@infragate/ui';
+import { Counts, EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { DEVOPS_SITE_NAME } from '../lib/site';
@@ -186,16 +186,13 @@ export default function DevOpsTeamPage() {
           </div>
         </header>
 
-        <section className="portal-surface" style={{ marginBottom: 24 }}>
-          <div className="portal-pill-row">
-            <span className="portal-pill">Teams {teams.length}</span>
-            <span className="portal-pill">
-              Members {Object.values(membersByTeam).reduce((total, members) => total + members.length, 0)}
-            </span>
-            <span className="portal-pill">Open forms {addingTeamId ? 1 : 0}</span>
-            <span className="portal-pill">{loading ? 'Syncing' : 'Ready'}</span>
-          </div>
-        </section>
+        <Counts
+          label="Team counts"
+          items={[
+            { label: 'Teams', value: loading ? '—' : teams.length },
+            { label: 'Members', value: loading ? '—' : Object.values(membersByTeam).reduce((total, members) => total + members.length, 0) },
+          ]}
+        />
 
         {loading ? (
           <section className="portal-surface">

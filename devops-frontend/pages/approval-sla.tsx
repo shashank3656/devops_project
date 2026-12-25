@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import { useEffect, useState } from 'react';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
+import { Counts, RankBars } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { navigateTo } from '../lib/navigate';
@@ -125,36 +126,36 @@ export default function DevOpsApprovalSLAPage() {
 
         {!loading && !error && sla ? (
           <>
-            <section className="portal-surface approval-sla__surface-gap">
-              <div className="portal-pill-row">
-                <span className="portal-pill">Pending approvals {sla.summary.pending_count}</span>
-                <span className="portal-pill">Overdue {sla.summary.overdue_count}</span>
-                <span className="portal-pill">Average age {sla.summary.avg_age_hours.toFixed(1)}h</span>
-                <span className="portal-pill">Oldest item {sla.summary.oldest_age_hours.toFixed(1)}h</span>
-              </div>
-            </section>
+            <Counts
+              label="Approval timing counts"
+              items={[
+                { label: 'Pending approvals', value: sla.summary.pending_count, act: true },
+                { label: 'Overdue', value: sla.summary.overdue_count, act: true },
+                { label: 'Due soon', value: sla.summary.due_soon_count, act: true },
+                { label: 'Average age', value: `${sla.summary.avg_age_hours.toFixed(1)}h` },
+                { label: 'Oldest item', value: `${sla.summary.oldest_age_hours.toFixed(1)}h` },
+              ]}
+            />
 
-            <section className="portal-surface approval-sla__surface-gap">
-              <div className="portal-surface__header">
-                <div>
-                  <span className="portal-surface__eyebrow">Queue split</span>
-                  <h2 className="portal-surface__title">Approval lanes</h2>
-                </div>
-              </div>
-              <div className="approval-sla__pill-row">
-                <span className="portal-pill">Manager: {sla.summary.manager_queue}</span>
-                <span className="portal-pill">DevOps: {sla.summary.devops_queue}</span>
-                <span className="portal-pill">Final review: {sla.summary.final_review_queue}</span>
-                <span className="portal-pill">Due soon: {sla.summary.due_soon_count}</span>
-              </div>
-              <div className="approval-sla__pill-row approval-sla__pill-row--spaced">
-                {sla.aging_buckets.map((bucket) => (
-                  <span key={bucket.key} className="portal-pill">{bucket.label}: {bucket.count}</span>
-                ))}
-              </div>
-            </section>
+            <div className="portal-grid approval-sla__grid approval-sla__grid--spaced">
+              <section className="portal-surface">
+                <h2 className="portal-surface__title">Who it waits for</h2>
+                <RankBars
+                  empty="Nothing is waiting."
+                  items={[
+                    { key: 'manager', label: 'Manager', count: sla.summary.manager_queue },
+                    { key: 'devops', label: 'DevOps', count: sla.summary.devops_queue },
+                    { key: 'final', label: 'Final review', count: sla.summary.final_review_queue },
+                  ]}
+                />
+              </section>
+              <section className="portal-surface">
+                <h2 className="portal-surface__title">How long it has waited</h2>
+                <RankBars items={sla.aging_buckets} empty="Nothing is waiting." />
+              </section>
+            </div>
 
-            <div className="portal-grid approval-sla__grid">
+            <div className="portal-grid approval-sla__grid approval-sla__grid--spaced">
               <section className="portal-surface">
                 <div className="portal-surface__header">
                   <div>
@@ -162,6 +163,7 @@ export default function DevOpsApprovalSLAPage() {
                     <h2 className="portal-surface__title">Project aging</h2>
                   </div>
                 </div>
+                {sla.by_project.length ? (
                 <div className="approval-sla__table-wrap">
                   <table className="templates-table">
                     <thead>
@@ -186,6 +188,7 @@ export default function DevOpsApprovalSLAPage() {
                     </tbody>
                   </table>
                 </div>
+                ) : <p className="portal-surface__subtitle">Nothing is waiting for approval.</p>}
               </section>
 
               <section className="portal-surface">
@@ -195,6 +198,7 @@ export default function DevOpsApprovalSLAPage() {
                     <h2 className="portal-surface__title">Approval owners</h2>
                   </div>
                 </div>
+                {sla.by_approver.length ? (
                 <div className="approval-sla__table-wrap">
                   <table className="templates-table">
                     <thead>
@@ -217,6 +221,7 @@ export default function DevOpsApprovalSLAPage() {
                     </tbody>
                   </table>
                 </div>
+                ) : <p className="portal-surface__subtitle">{sla.summary.pending_count ? 'No approver is recorded for the waiting requests.' : 'Nothing is waiting for approval.'}</p>}
               </section>
             </div>
 
@@ -228,13 +233,7 @@ export default function DevOpsApprovalSLAPage() {
                     <h2 className="portal-surface__title">Environment pressure</h2>
                   </div>
                 </div>
-                <div className="approval-sla__pill-row">
-                  {sla.by_environment.map((item) => (
-                    <span key={`env-${item.key}`} className="portal-pill">
-                      {item.label}: {item.pending_count} pending
-                    </span>
-                  ))}
-                </div>
+                <RankBars items={sla.by_environment.map((item) => ({ key: item.key, label: item.label, count: item.pending_count, note: 'pending' }))} empty="No environment has an approval waiting." />
               </section>
 
               <section className="portal-surface">
@@ -244,13 +243,7 @@ export default function DevOpsApprovalSLAPage() {
                     <h2 className="portal-surface__title">Team approval load</h2>
                   </div>
                 </div>
-                <div className="approval-sla__pill-row">
-                  {sla.by_team.map((item) => (
-                    <span key={`team-${item.key}`} className="portal-pill">
-                      {item.label}: {item.pending_count} pending
-                    </span>
-                  ))}
-                </div>
+                <RankBars items={sla.by_team.map((item) => ({ key: item.key, label: item.label, count: item.pending_count, note: 'pending' }))} empty="No team has an approval waiting." />
               </section>
             </div>
           </>

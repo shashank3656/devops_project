@@ -5,7 +5,7 @@ import AccessFilters from '../components/AccessFilters';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { sessionAuthHeaders } from '../lib/portalAccess';
-import { EmptyState, NothingFound, CopyButton, formatCalendarDate, formatOperationalTime } from '@infragate/ui';
+import { EmptyState, NothingFound, CopyButton, formatCalendarDate, exactTimeTitle, formatShortTime } from '@infragate/ui';
 import { recordReference } from '../lib/recordRef';
 import { requestPriorityName } from '../lib/requestPriority';
 
@@ -168,7 +168,7 @@ export default function MyRequestsPage() {
                       <td>{requestPriorityName(item.priority)}</td>
                       <td>{formatCalendarDate(item.due_date)}</td>
                       <td>{statusLabel(item.status)}</td>
-                      <td>{formatOperationalTime(item.created_at)}</td>
+                      <td title={exactTimeTitle(item.created_at)}>{formatShortTime(item.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>

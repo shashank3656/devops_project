@@ -1,6 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { sessionAuthHeaders } from '../lib/portalAccess';
@@ -60,9 +61,12 @@ export default function MyProjectsPage() {
           {loading ? <p className="work-empty">Loading projects…</p> : null}
           {error ? <p className="work-empty">{error}</p> : null}
           {!loading && !error && projects.length === 0 ? (
-            <section className="ops-caught">
-              <h2>No projects yet.</h2>
-              <p>When a team is allowed to request against a project, it shows up here.</p>
+            <section className="ops-card">
+              <EmptyState
+                title="No projects yet"
+                body="When one of your teams is allowed to request against a project, it shows up here."
+                action={<Link href="/my-teams" className="btn btn-secondary">See my teams</Link>}
+              />
             </section>
           ) : null}
           {!loading && projects.length > 0 ? (

@@ -87,6 +87,9 @@ export default function SavedViews<T extends object>({
   const all = [...presets.map((view) => ({ ...view, builtIn: true })), ...views.map((view) => ({ ...view, builtIn: false }))];
   const matchesExisting = all.some((view) => sameFilters(view.filters, current));
 
+  // The new look has no "Views" word, so a bar with nothing in it would only be a line.
+  if (newLook && !all.length && !naming && !(canSave && !matchesExisting)) return null;
+
   return (
     <div className="ig-views" role="group" aria-label="Saved views">
       <span className="ig-views__label">Views</span>

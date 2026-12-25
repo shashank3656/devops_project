@@ -128,6 +128,39 @@ export function MoreDetails({ title = 'More details', note, filled = false, chil
   );
 }
 
+export type Count = { label: string; value: ReactNode; /** Coloured when it is above zero: somebody has to act. */ act?: boolean };
+
+/** The few numbers that lead a page, on one line. Not for text, and not more than six. */
+export function Counts({ items, label }: { items: Count[]; label: string }) {
+  return (
+    <dl className="ig-counts" aria-label={label}>
+      {items.map((item) => (
+        <div key={item.label} className={item.act && Number(item.value) > 0 ? 'is-act' : undefined}>
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** How a total is split, longest first: one line for each part with a bar beside its number. */
+export function RankBars({ items, empty }: { items: { key: string; label: string; count: number; note?: string }[]; empty: string }) {
+  if (!items.length) return <p className="portal-surface__subtitle">{empty}</p>;
+  const most = Math.max(1, ...items.map((item) => item.count));
+  return (
+    <ul className="ig-rank">
+      {items.map((item) => (
+        <li key={item.key}>
+          <span>{item.label}</span>
+          <i aria-hidden="true"><b style={{ width: `${(item.count / most) * 100}%` }} /></i>
+          <strong>{item.count}{item.note ? <small> {item.note}</small> : null}</strong>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export type TabItem<T extends string = string> = { id: T; label: ReactNode; disabled?: boolean };
 
 /** Tabs that change part of a page. Arrow keys, Home and End move between them. */

@@ -172,12 +172,16 @@ function buildDevopsColumns(): DataTableColumn<ScorecardRow>[] {
     {
       id: 'checks',
       header: 'Checks',
-      cell: (item) =>
-        (item.checks || []).map((check) => (
-          <div key={check.key}>
-            {checkState(check)} · {check.label}
+      cell: (item) => {
+        const named = (state: 'pass' | 'fail' | 'unknown') => (item.checks || []).filter((check) => checkState(check) === state).map((check) => check.label).join(', ');
+        return (
+          <div className="ig-cell-stack score-checks">
+            {named('fail') ? <span className="is-fail"><b>Fail</b> {named('fail')}</span> : null}
+            {named('pass') ? <span className="is-pass"><b>Pass</b> {named('pass')}</span> : null}
+            {named('unknown') ? <span><b>Unknown</b> {named('unknown')}</span> : null}
           </div>
-        )),
+        );
+      },
     },
     {
       id: 'last_change',

@@ -1,10 +1,11 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { EmptyState } from '@infragate/ui';
+import { Counts, EmptyState } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { downloadCSV } from '../lib/csv';
+import { statTileValue } from '../lib/statDisplay';
 import { formatExpiryOn, publishedDomainExpiry } from '../lib/expiryDisplay';
 
 const TOKEN_KEY = 'devops_token';
@@ -229,16 +230,17 @@ export default function CertificatesPage() {
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRefresh((value) => value + 1)}>Retry</button>
           </div>
         ) : null}
-        <section className="portal-surface">
-          <div className="portal-pill-row">
-            <span className="portal-pill">Expired or invalid {summary.expired_invalid}</span>
-            <span className="portal-pill">Due within policy {summary.due}</span>
-            <span className="portal-pill">Unassigned {summary.unassigned}</span>
-            <span className="portal-pill">Unknown or stale {summary.unknown_stale}</span>
-            <span className="portal-pill">Certificates {summary.certificates}</span>
-            <span className="portal-pill">Domains {summary.domains}</span>
-          </div>
-        </section>
+        <Counts
+          label="Certificate and domain counts"
+          items={[
+            { label: 'Expired or invalid', value: statTileValue(loading, summary.expired_invalid), act: true },
+            { label: 'Due within policy', value: statTileValue(loading, summary.due), act: true },
+            { label: 'Unassigned', value: statTileValue(loading, summary.unassigned) },
+            { label: 'Unknown or stale', value: statTileValue(loading, summary.unknown_stale) },
+            { label: 'Certificates', value: statTileValue(loading, summary.certificates) },
+            { label: 'Domains', value: statTileValue(loading, summary.domains) },
+          ]}
+        />
         <div className="portal-tabs" role="group" aria-label="What to show">
           <button type="button" aria-pressed={tab === 'certificate'} className="btn btn-sm btn-secondary" onClick={() => setTab('certificate')}>Certificates</button>
           <button type="button" aria-pressed={tab === 'domain'} className="btn btn-sm btn-secondary" onClick={() => setTab('domain')}>Domains</button>

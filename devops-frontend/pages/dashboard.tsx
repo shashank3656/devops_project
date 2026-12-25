@@ -474,7 +474,7 @@ export default function DevOpsDashboard() {
             <div className="ops-card ops-card--setup-compact">
               <details aria-label="Platform setup">
                 <summary>
-                  Setup {loading ? '…' : `${platformDone}/${platformSteps.length}`}
+                  Platform setup {loading ? '…' : `· ${platformDone} of ${platformSteps.length} done`}
                 </summary>
                 <ol className="ops-setup">
                   {platformSteps.map((step) => (

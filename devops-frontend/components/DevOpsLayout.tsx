@@ -835,6 +835,10 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  // "/on-call" also starts "/on-call/handovers": only the closest address is the open one.
+  const openChild = (children: NavChild[]) =>
+    children.filter((child) => leafIsActive(child.href)).sort((left, right) => right.href.length - left.href.length)[0]?.href;
+
   const itemIsActive = (item: NavItem) =>
     item.active ?? (Boolean(item.children?.some((child) => leafIsActive(child.href))) || leafIsActive(item.href));
 
@@ -1213,9 +1217,9 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               <Link
                 key={child.href}
                 href={scopedHref(child.href.startsWith('/cost') ? costHref(child.href, router.query) : child.href)}
-                className={`devops-sidebar-new__sublink ${leafIsActive(child.href) ? 'devops-sidebar-new__sublink--active' : ''}`}
+                className={`devops-sidebar-new__sublink ${openChild(children!) === child.href ? 'devops-sidebar-new__sublink--active' : ''}`}
                 onClick={() => setMobileMenuOpen(false)}
-                aria-current={leafIsActive(child.href) ? 'page' : undefined}
+                aria-current={openChild(children!) === child.href ? 'page' : undefined}
               >
                 {child.label}
               </Link>

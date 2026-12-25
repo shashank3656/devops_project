@@ -53,6 +53,14 @@ Every page was opened in the new look, dark, 1440 px wide, with sample records, 
 - What the record is comes first, then what blocks it, then what was done.
 - Something the person cannot change is a sentence, not a greyed field.
 
+### On-call and list pages (step 10)
+
+- On-call answers "who do I call now" first: one card for each team, then the calendar. A shift is one bar, not a box for each day. A day without a person is always shown.
+- Totals use `Counts`, a split uses `RankBars`. Never a row of pills.
+- A date in a list is short. The full date and timezone show on hover.
+- A chip such as Stale is not shown on finished work.
+- Links to related pages are links under the header, not a row of buttons.
+
 ## Check after each step
 
 `npm run test:unit`, `npm run check:pages`, and pictures in light, dark and phone width.

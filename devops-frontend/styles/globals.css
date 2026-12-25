@@ -1485,7 +1485,7 @@ tbody tr td { color: var(--color-text); }
 .ticket-status--success { background: var(--color-success-bg); color: var(--color-success); }
 .ticket-status--danger { background: var(--color-danger-bg); color: var(--color-danger); }
 .ticket-status--warning { background: var(--color-warning-bg); color: var(--color-warning); }
-.ticket-status--info { background: rgba(59, 130, 246, 0.1); color: #2563eb; }
+.ticket-status--info { background: var(--ig-info-soft); color: var(--ig-info); }
 .ticket-status--default { background: var(--color-bg-subtle); color: var(--color-text-muted); }
 .devops-ticket-pr-link { color: var(--color-primary); text-decoration: none; font-weight: 600; font-size: 13px; }
 .devops-ticket-pr-link:hover { text-decoration: underline; }

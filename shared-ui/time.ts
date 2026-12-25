@@ -71,6 +71,22 @@ export function formatOperationalTime(value?: string | null, empty = '—'): str
   return zone ? `${exact} (${zone})` : exact;
 }
 
+/** Date and time for a table cell: 26 Sept 2026, 10:14. Give the cell exactTimeTitle as its title, which names the zone. */
+export function formatShortTime(value?: string | null, empty = '—'): string {
+  const date = parseDisplayDate(value);
+  if (!date) return empty;
+  return date.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+/** A planned window for a table cell. The day is written once when it starts and ends on the same day. */
+export function formatShortWindow(start?: string | null, end?: string | null, empty = '—'): string {
+  const from = parseDisplayDate(start);
+  const to = parseDisplayDate(end);
+  if (!from || !to) return formatShortTime(start || end, empty);
+  const last = from.toDateString() === to.toDateString() ? to.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : formatShortTime(end);
+  return `${formatShortTime(start)} – ${last}`;
+}
+
 /** Exact local date, time, and timezone for a hover title. */
 export function exactTimeTitle(iso?: string): string {
   if (!iso) return '';

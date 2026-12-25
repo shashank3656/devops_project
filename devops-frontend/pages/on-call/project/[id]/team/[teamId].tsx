@@ -223,10 +223,12 @@ export default function OnCallTeamUsersPage() {
           {schedule ? (
             <>
               <p className="access-hint">Timezone: {schedule.timezone}. Handover reminder {schedule.remindMinutes} minutes before shift end, overdue after {schedule.escalateMinutes} minutes. {schedule.reassignIncidents ? 'Acknowledgement reassigns open incidents to the incoming person. Status is not changed to Fixed.' : 'Acknowledgement leaves incident assignment unchanged unless the incoming person opts in on that handover.'}</p>
-              <ul>
+              <ul className="duty-days">
                 {schedule.days.map((day) => (
                   <li key={day.day} className={focusWeekday && day.day.toLowerCase() === focusWeekday ? 'oncall-focus-day' : undefined}>
-                    {dayLabel(day.day)}: {day.user_id ? `Primary ${known(day.name)}` : 'No primary'}{day.backup_user_id ? ` · Backup ${known(day.backup_name)}` : missionCritical ? ' · No backup' : ''}
+                    <span>{dayLabel(day.day)}</span>
+                    <strong>{day.user_id ? known(day.name) : 'No primary'}</strong>
+                    <small>{day.backup_user_id ? `Backup ${known(day.backup_name)}` : missionCritical ? 'No backup' : 'Backup not required'}</small>
                   </li>
                 ))}
               </ul>
