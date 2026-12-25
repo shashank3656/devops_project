@@ -10,7 +10,7 @@ export default function LookChoice() {
       <Field look="check" label="Use the new look">
         <input type="checkbox" checked={choice === 'new'} onChange={(event) => chooseLook(event.target.checked ? 'new' : 'today')} />
       </Field>
-      <p className="access-hint">New colours, fonts and spacing. Some pages still show parts of the old look. Turn this off to go back. This choice applies to this browser.</p>
+      <p className="access-hint">New colours, fonts and spacing. Turn this off to go back. This choice applies to this browser.</p>
     </Card>
   );
 }

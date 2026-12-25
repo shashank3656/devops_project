@@ -490,3 +490,53 @@ html[data-look='new'][data-theme] .devops-layout .ask__buttons { display: flex; 
   html[data-look='new'][data-theme] .devops-layout .ask__buttons { flex-wrap: wrap; }
   html[data-look='new'][data-theme] .devops-layout .ask__buttons > :not(:last-child) { flex: 1 1 40%; }
 }
+
+/* ── Older page parts, drawn like the rest ─────────────────────────────── */
+html[data-look='new'][data-theme] .devops-layout h1:not(.ext-status *, .ig-record-header__title) { font-size: var(--ig-text-3xl); font-weight: 600; letter-spacing: -0.025em; line-height: 1.1; }
+html[data-look='new'][data-theme] .devops-layout :is(.portal-page__title, .work-page__head h1):not(.ext-status *) { margin-bottom: 6px; }
+html[data-look='new'][data-theme] .devops-layout :is(.ig-eyebrow, .delivery-kicker, p.cnet-eyebrow, p.crcl-eyebrow, p.kfr-eyebrow):not(:has(a)) { display: none; }
+html[data-look='new'][data-theme] .devops-layout :is(.cnet-eyebrow, .crcl-eyebrow, .kfr-eyebrow) a { text-transform: none; letter-spacing: 0; }
+
+/* Pages that had their own background, side space and colours. */
+html[data-look='new'][data-theme] .devops-layout :is(.cnet-page, .crcl-page, .kfr-page) { padding: 0; background: transparent; color: var(--ig-text); }
+html[data-look='new'][data-theme] .devops-layout .cnet-page { --cnet-canvas: var(--ig-bg); --cnet-canvas-text: var(--ig-text); --cnet-surface: var(--ig-surface); --cnet-surface-text: var(--ig-text); --cnet-muted: var(--ig-muted); --cnet-divider: var(--ig-border); --cnet-disabled: var(--ig-surface-2); --cnet-disabled-text: var(--ig-muted); --cnet-primary: var(--ig-accent); --cnet-primary-hover: var(--ig-accent-hover); --cnet-primary-text: var(--ig-accent-on); }
+html[data-look='new'][data-theme] .devops-layout .crcl-page { --crcl-canvas: var(--ig-bg); --crcl-canvas-text: var(--ig-text); --crcl-surface: var(--ig-surface); --crcl-surface-text: var(--ig-text); --crcl-muted: var(--ig-muted); --crcl-divider: var(--ig-border); --crcl-disabled: var(--ig-surface-2); --crcl-disabled-text: var(--ig-muted); --crcl-primary: var(--ig-accent); --crcl-primary-hover: var(--ig-accent-hover); --crcl-primary-text: var(--ig-accent-on); }
+html[data-look='new'][data-theme] .devops-layout :is(.cnet-page, .crcl-page, .kfr-page) .btn { min-height: 36px; }
+
+/* Section tabs: a line under the current one. */
+html[data-look='new'][data-theme] .devops-layout :is(.ops-tabs, .iam-tabs, .service-360__tabs) { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 0 4px; padding: 0; border: 0; border-bottom: 1px solid var(--ig-border); border-radius: 0; background: transparent; }
+html[data-look='new'][data-theme] .devops-layout :is(.ops-tabs, .iam-tabs) :is(a, span),
+html[data-look='new'][data-theme] .devops-layout .service-360__tabs button { min-height: 36px; display: inline-flex; align-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--ig-muted); font-size: var(--ig-text-md); font-weight: 500; text-decoration: none; }
+html[data-look='new'][data-theme] .devops-layout :is(.ops-tabs, .iam-tabs) a:hover,
+html[data-look='new'][data-theme] .devops-layout .service-360__tabs button:hover { color: var(--ig-text); }
+html[data-look='new'][data-theme] .devops-layout :is(.ops-tabs, .iam-tabs) .is-current,
+html[data-look='new'][data-theme] .devops-layout .service-360__tabs button.is-selected { background: transparent; color: var(--ig-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ig-accent); }
+html[data-look='new'][data-theme] .devops-layout :is(.ops-tabs, .iam-tabs, .service-360__tabs) :is(a, button):focus-visible { border-radius: 4px; outline: 2px solid var(--ig-accent); outline-offset: 2px; }
+
+/* Number and link cards: a line, no colour. */
+html[data-look='new'][data-theme] .devops-layout :is(.ops-mini, .ops-jump, .ops-score, .ops-service, .work-board, .work-guide, .sd-workspace, .delivery-panel, .delivery-empty-panel, .cost-kpi, .integration-count-tile, .chg-detail__actions, .gitops-builder-section, .portal-code-block, .k8s-operator-card) { border: 1px solid var(--ig-border); border-radius: 12px; background: var(--ig-surface); color: var(--ig-text); box-shadow: none; }
+html[data-look='new'][data-theme] .devops-layout :is(.ops-mini, .ops-jump, .ops-score, .cost-kpi) { padding: 14px 16px; }
+html[data-look='new'][data-theme] .devops-layout .ops-jump > span { color: var(--ig-accent-text); font-weight: 600; }
+html[data-look='new'][data-theme] .devops-layout a:is(.ops-mini, .ops-jump, .k8s-operator-card):hover { border-color: var(--ig-border-strong); background: var(--ig-bg-subtle); }
+html[data-look='new'][data-theme] .devops-layout :is(.ops-mini, .ops-score) strong { font-size: var(--ig-text-2xl); font-weight: 600; letter-spacing: -0.02em; }
+html[data-look='new'][data-theme] .devops-layout .ops-caught { padding: 18px 20px; border: 1px solid var(--ig-border); border-radius: 12px; background: var(--ig-surface); }
+html[data-look='new'][data-theme] .devops-layout .ops-home__head { padding: 0; border-radius: 0; background: transparent; }
+html[data-look='new'][data-theme] .devops-layout :is(.gitops-builder-section, .portal-code-block) { background: var(--ig-bg-subtle); }
+html[data-look='new'][data-theme] .devops-layout .request-facts > div,
+html[data-look='new'][data-theme] .devops-layout .request-timeline > li { border: 1px solid var(--ig-border); border-radius: 8px; background: var(--ig-surface); }
+
+/* Counts in a row, and small labels: sentence case. */
+html[data-look='new'][data-theme] .devops-layout .k8s-summary-strip { gap: 4px 20px; }
+html[data-look='new'][data-theme] .devops-layout .k8s-summary-strip .k8s-summary-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
+html[data-look='new'][data-theme] .devops-layout .k8s-summary-strip .k8s-summary-card .k8s-summary-card__value { color: var(--ig-text); font-size: var(--ig-text-md); }
+html[data-look='new'][data-theme] .devops-layout :is(.k8s-summary-card__label, .k8s-detail-card__label, .k8s-diagnostic-card__label, .k8s-filterbar__label, .k8s-workspace-rail__label, .k8s-workspace-tabs__group-label, .ig-views__label, .ig-plan__action, .devops-approval-workspace__meta-label, .cost-kpi__label, .chg-lifecycle__label, .portal-kv__label, .work-kind, .cloud-hub-nav__pill, .k8s-terminal-targets__chip, .cost-analysis dt, .cost-analysis span, .approval-review summary) { letter-spacing: 0; text-transform: none; }
+html[data-look='new'][data-theme] .devops-layout :is(.k8s-summary-card__label, .k8s-detail-card__label, .k8s-diagnostic-card__label, .k8s-filterbar__label, .k8s-workspace-rail__label, .k8s-workspace-tabs__group-label, .cost-kpi__label, .portal-kv__label, .work-kind) { color: var(--ig-muted); font-size: var(--ig-text-sm); font-weight: 500; }
+
+/* Choices in a row: the same corners as buttons. */
+html[data-look='new'][data-theme] .devops-layout :is(.cloud-hub-nav__pill, .k8s-terminal-targets__chip, .work-kinds button) { border: 1px solid var(--ig-border-strong); border-radius: 8px; background: var(--ig-surface); color: var(--ig-text); }
+html[data-look='new'][data-theme] .devops-layout :is(.cloud-hub-nav__pill.is-active, .k8s-terminal-targets__chip--active, .work-kinds button.is-selected) { border-color: var(--ig-accent); background: var(--ig-accent-soft); color: var(--ig-accent-text); }
+html[data-look='new'][data-theme] .devops-layout dl dt { letter-spacing: 0; text-transform: none; }
+
+@media (max-width: 768px) {
+  html[data-look='new'][data-theme] .devops-layout h1:not(.ext-status *, .ig-record-header__title) { font-size: var(--ig-text-2xl); }
+}
