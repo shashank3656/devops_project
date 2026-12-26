@@ -31,7 +31,7 @@ func TestSlowAndUnreliableBuildsAreFound(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 	s := got["Shaky"]
-	if s.Unreliable != 1 || s.Runs != 3 || s.Failed != 2 || s.Slower || s.WasMinutes != nil || !strings.HasPrefix(s.Signs[0], "1 commit failed") {
+	if s.Unreliable != 1 || s.Runs != 3 || s.Failed != 2 || s.Slower || s.WasMinutes != nil || !strings.HasPrefix(s.Signs[0], "1 commit passed only after another try") {
 		t.Errorf("%+v", s)
 	}
 	if s.LastFailed == nil || *s.LastFailed != 979 {
