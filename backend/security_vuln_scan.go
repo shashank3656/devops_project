@@ -99,7 +99,7 @@ func runVulnScanJob(jobID int) {
 		parsedItems = append(parsedItems, parseVulnArtifact(filePath, content))
 	}
 	merged := mergeParsedInventories(parsedItems)
-	merged.Coverage = append(coverage, merged.Coverage...)
+	merged.Coverage, merged.OwnRead = append(coverage, merged.Coverage...), true
 	if len(lockfiles) == 0 {
 		merged.Coverage = append(merged.Coverage, vulnCoverageGap{Path: "/", Reason: "No supported lockfile or SBOM was found. This is not a clean result."})
 	}

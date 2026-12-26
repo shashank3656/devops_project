@@ -71,6 +71,8 @@ You can leave the page. The check goes on. Press **Stop** at any time, and it st
 4. Set an **Owner** and a date in **Fix before**, or link a change, ticket or Jira.
 5. After the fix, press **Check again**. The problem closes only when the check no longer finds it.
 
+**Package problems** close by themselves when a scan reads the same file and sees that the package was updated or removed. The history of the problem says which version it was and is now. They stay open when the file could not be read in full, or when the public list of weaknesses did not answer.
+
 If you can't fix it now, open **Accept it for now** and give a reason and a date. It comes back after that date.
 
 **What was checked** lists both what was looked at and what was not. An empty result does not prove that the app is safe.

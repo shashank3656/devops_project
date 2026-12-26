@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -613,10 +615,14 @@ func saveInventoryAndCorrelate(jobID, repoID int, commit string, parsed *vulnPar
 		origin = vulnMatchCI
 	}
 	created := upsertVulnMatches(repoID, jobID, commit, matches, assessed, origin, trigger)
+	closed := 0
+	if parsed.OwnRead && osv.Failed == 0 {
+		closed = closeGonePackages(repoID, commit, parsed, matches)
+	}
 	persistPatchPlans(repoID, matches)
 	appendVulnScanLog(jobID, "correlation", fmt.Sprintf(
-		"Package match: %d new findings from %d lockfile packages. Existing open findings were kept. Advisory catalog %d. %s",
-		created, len(parsed.Components), len(catalog), osv.Note,
+		"Package match: %d new findings from %d lockfile packages. %d findings were closed, because the package was updated or removed. Advisory catalog %d. %s",
+		created, len(parsed.Components), closed, len(catalog), osv.Note,
 	))
 	return nil
 }
@@ -744,6 +750,74 @@ func upsertVulnMatches(repoID, jobID int, commit string, matches []vulnMatch, as
 		closeVerifiedFindings(repoID, branch, matches, assessed, commit)
 	}
 	return created
+}
+
+type openPackage struct {
+	ID                                              int
+	Module, Ecosystem, Package, Version, Path, Rule string
+}
+
+// packageGone says why a package problem no longer exists. It returns "" unless the scan read the same file in full
+// and either the package is not in that module any more, or only other versions are, and none of them has the problem.
+func packageGone(p openPackage, parsed *vulnParsedInventory, matches []vulnMatch) string {
+	if p.Path == "" || p.Version == "" || slices.ContainsFunc(parsed.Coverage, func(g vulnCoverageGap) bool { return g.Path == p.Path }) {
+		return ""
+	}
+	same := func(c vulnComponent) bool {
+		return c.ModulePath == p.Module && normalizeEcosystem(c.Ecosystem) == normalizeEcosystem(p.Ecosystem) && normalizePackageName(c.Ecosystem, c.PackageName) == normalizePackageName(p.Ecosystem, p.Package)
+	}
+	if slices.ContainsFunc(matches, func(m vulnMatch) bool { return m.CanonicalID == p.Rule && same(m.Component) }) {
+		return ""
+	}
+	fileRead, versions := false, []string{}
+	for _, c := range parsed.Components {
+		fileRead = fileRead || c.Path == p.Path
+		if !same(c) {
+			continue
+		}
+		if !c.Resolved || c.Version == "" || c.Version == p.Version {
+			return ""
+		}
+		if !slices.Contains(versions, c.Version) {
+			versions = append(versions, c.Version)
+		}
+	}
+	switch {
+	case !fileRead:
+		return ""
+	case len(versions) == 0:
+		return "The package is no longer used"
+	}
+	return "The package was updated from " + p.Version + " to " + strings.Join(versions, ", ")
+}
+
+func closeGonePackages(repoID int, commit string, parsed *vulnParsedInventory, matches []vulnMatch) int {
+	open := []openPackage{}
+	err := eachRow(`SELECT f.id, f.module_path, f.ecosystem, f.package_name, f.installed_version, f.path, f.canonical_id FROM vuln_findings f JOIN vuln_repositories r ON r.id = f.repo_id AND r.branch = f.branch
+		WHERE f.repo_id = $1 AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive') AND NOT EXISTS (SELECT 1 FROM check_finding_details d WHERE d.finding_id = f.id)`, []any{repoID}, func(scan func(...any) error) error {
+		var p openPackage
+		err := scan(&p.ID, &p.Module, &p.Ecosystem, &p.Package, &p.Version, &p.Path, &p.Rule)
+		open = append(open, p)
+		return err
+	})
+	if err != nil {
+		log.Printf("[Packages] the open problems of repository %d could not be read: %v", repoID, err)
+		return 0
+	}
+	closed := 0
+	for _, p := range open {
+		why := packageGone(p, parsed, matches)
+		if why == "" {
+			continue
+		}
+		if _, err := execContext(`UPDATE vuln_findings SET lifecycle = 'fixed', patch_state = 'repository_verified' WHERE id = $1`, p.ID); err != nil {
+			log.Printf("[Packages] problem %d could not be closed: %v", p.ID, err)
+			continue
+		}
+		noteFinding(p.ID, 0, "verified", why+". Closed by the scan of commit "+commit)
+		closed++
+	}
+	return closed
 }
 
 func closeVerifiedFindings(repoID int, branch string, matches []vulnMatch, assessed map[string]bool, commit string) {
