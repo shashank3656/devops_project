@@ -132,9 +132,27 @@ type installationToken struct {
 	until time.Time
 }
 
-// repositoryToken asks for access to one repository. Writing comments is asked for only when it is needed.
-func repositoryToken(ctx context.Context, installation int64, name string, write bool) (string, int, error) {
-	key := fmt.Sprintf("%d/%s/%t", installation, name, write)
+// What a token is for. Each one asks GitHub only for the rights that this needs.
+const (
+	gitHubReadCode     = "code"
+	gitHubReadBuilds   = "builds"
+	gitHubWriteComment = "comment"
+)
+
+func gitHubRightsFor(use string) map[string]string {
+	rights := map[string]string{"contents": "read", "metadata": "read"}
+	switch use {
+	case gitHubReadBuilds:
+		rights["actions"], rights["checks"], rights["pull_requests"] = "read", "read", "read"
+	case gitHubWriteComment:
+		rights["pull_requests"], rights["statuses"] = "write", "write"
+	}
+	return rights
+}
+
+// repositoryToken asks for access to one repository.
+func repositoryToken(ctx context.Context, installation int64, name, use string) (string, int, error) {
+	key := fmt.Sprintf("%d/%s/%s", installation, name, use)
 	installationTokens.Lock()
 	saved, ok := installationTokens.saved[key]
 	installationTokens.Unlock()
@@ -145,14 +163,10 @@ func repositoryToken(ctx context.Context, installation int64, name string, write
 	if err != nil {
 		return "", 0, err
 	}
-	rights := map[string]string{"contents": "read", "metadata": "read"}
-	if write {
-		rights["pull_requests"], rights["statuses"] = "write", "write"
-	}
 	var answer struct {
 		Token string `json:"token"`
 	}
-	status, err := gitHubJSON(ctx, http.MethodPost, fmt.Sprintf("%s/app/installations/%d/access_tokens", gitHubAPIAddress, installation), app, map[string]any{"repositories": []string{name}, "permissions": rights}, &answer)
+	status, err := gitHubJSON(ctx, http.MethodPost, fmt.Sprintf("%s/app/installations/%d/access_tokens", gitHubAPIAddress, installation), app, map[string]any{"repositories": []string{name}, "permissions": gitHubRightsFor(use)}, &answer)
 	if err != nil {
 		return "", status, err
 	}
@@ -190,10 +204,10 @@ var readRepositoryConnection = func(owner, name string) (repositoryConnection, e
 // gitHubClientFor uses the app for a repository that was connected with it. A removed app never falls back to
 // the shared token, because the person took the access away.
 func gitHubClientFor(owner, name string) (*github.Client, error) {
-	return gitHubClientWith(owner, name, false)
+	return gitHubClientWith(owner, name, gitHubReadCode)
 }
 
-func gitHubClientWith(owner, name string, write bool) (*github.Client, error) {
+func gitHubClientWith(owner, name, use string) (*github.Client, error) {
 	connection, err := readRepositoryConnection(owner, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return vulnGitHubClient()
@@ -206,10 +220,13 @@ func gitHubClientWith(owner, name string, write bool) (*github.Client, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	token, status, err := repositoryToken(ctx, connection.Installation, name, write)
+	token, status, err := repositoryToken(ctx, connection.Installation, name, use)
 	if err != nil {
-		if write && status == http.StatusUnprocessableEntity {
+		if status == http.StatusUnprocessableEntity && use == gitHubWriteComment {
 			return nil, errors.New("The GitHub App may not write comments yet. Allow it in the settings of the app on GitHub.")
+		}
+		if status == http.StatusUnprocessableEntity && use == gitHubReadBuilds {
+			return nil, errors.New("The GitHub App may not read builds yet. Allow reading of Actions, Checks and Pull requests in the settings of the app on GitHub.")
 		}
 		state, detail := gitHubAttention, "GitHub did not give access. Open the app on GitHub and check the chosen repositories."
 		if status == http.StatusNotFound || status == http.StatusUnauthorized || status == http.StatusForbidden {

@@ -255,7 +255,7 @@ func addedPackages(repoID, number int, head string) ([]prProblem, error) {
 }
 
 func publishPRCheck(check appCheck, owner, name, head string, added []prProblem, failure error, block bool) error {
-	client, err := gitHubClientWith(owner, name, true)
+	client, err := gitHubClientWith(owner, name, gitHubWriteComment)
 	if err != nil {
 		return err
 	}

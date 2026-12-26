@@ -111,7 +111,7 @@ func TestWorkflowsAgainstPostgres(t *testing.T) {
 	first, second := addPerson(t, "flow.one", "flow-one-pass-1", "devops"), addPerson(t, "flow.two", "flow-two-pass-1", "devops")
 	outsider := addPerson(t, "flow.out", "flow-out-pass-1", "devops")
 	project := readOne[int](t, `INSERT INTO projects (name, code) VALUES ('Flow shop', 'FLOWSHOP') RETURNING id`)
-	team := readOne[int](t, `INSERT INTO teams (name, slug) VALUES ('Flow team', 'flow-team') RETURNING id`)
+	team := readOne[int](t, `INSERT INTO teams (name, slug, team_type) VALUES ('Flow team', 'flow-team', 'devops') RETURNING id`)
 	mustExec(t, `INSERT INTO team_members (team_id, user_id) VALUES ($1,$2), ($1,$3)`, team, first, second)
 	mustExec(t, `INSERT INTO project_team_access (project_id, team_id) VALUES ($1,$2)`, project, team)
 	mustExec(t, `INSERT INTO devops_profiles (user_id, is_manager) VALUES ($1,TRUE), ($2,TRUE), ($3,TRUE) ON CONFLICT (user_id) DO UPDATE SET is_manager = TRUE`, first, second, outsider)

@@ -4,6 +4,7 @@
 
 | Document | What it is |
 | --- | --- |
+| [**How to use it**](./HOW_TO_USE.md) | Step by step: check my app, cut my cloud cost, builds, workflows, service map, team overview, AI settings |
 | [Current flows](./FLOWS.md) | On-call, IAM, change, incident, problem, maintenance, and webhooks, step by step |
 | [All features and how they work](./FEATURES.md) | Every shipped feature, who uses it, and the flow |
 | [Full API reference](./API.md) | Every HTTP route: method, auth, body, what it does |

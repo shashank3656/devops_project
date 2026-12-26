@@ -203,6 +203,19 @@ func TestGitHubAppAccess(t *testing.T) {
 	if len(asked) != 1 || !strings.Contains(asked[0], `"repositories":["shop"]`) || strings.Contains(asked[0], "write") {
 		t.Fatalf("access must be for one repository, to read only, and be asked for once: %v", asked)
 	}
+	if _, err := gitHubClientWith("acme", "shop", gitHubReadBuilds); err != nil {
+		t.Fatal(err)
+	}
+	for _, right := range []string{`"actions":"read"`, `"checks":"read"`, `"pull_requests":"read"`} {
+		if len(asked) != 2 || !strings.Contains(asked[1], right) || strings.Contains(asked[1], "write") {
+			t.Fatalf("builds must ask for %s, and never to write: %v", right, asked)
+		}
+	}
+	forgetInstallationTokens(500)
+	status = http.StatusUnprocessableEntity
+	if _, err := gitHubClientWith("acme", "shop", gitHubReadBuilds); err == nil || !strings.Contains(err.Error(), "may not read builds") {
+		t.Errorf("a missing right must be named: %v", err)
+	}
 	forgetInstallationTokens(500)
 	status = http.StatusNotFound
 	if _, err := gitHubClientFor("acme", "shop"); err == nil {
@@ -220,7 +233,9 @@ func TestAnUnrelatedPersonGetsNoPartOfARequestAgainstPostgres(t *testing.T) {
 	useFullSchema(t, "unrelated_person_test")
 	t.Setenv("SESSION_SECRET", "a-long-enough-secret-for-the-tests")
 	owner, stranger := addPerson(t, "owner", "x", "contributor"), addPerson(t, "stranger", "x", "contributor")
-	id := readOne[int](t, `INSERT INTO pr_requests (team, env, cloud, service, pr_url, branch, file_path, status, config, created_by) VALUES ('t','dev','aws','s3','','','','pending_approval','{}',$1) RETURNING id`, owner)
+	// A request without a project is in the queue of the whole DevOps team, so this one has a project.
+	project := readOne[int](t, `INSERT INTO projects (name, code) VALUES ('Private', 'private') RETURNING id`)
+	id := readOne[int](t, `INSERT INTO pr_requests (team, env, cloud, service, pr_url, branch, file_path, status, config, created_by, project_id) VALUES ('t','dev','aws','s3','','','','pending_approval','{}',$1,$2) RETURNING id`, owner, project)
 	token, err := signSessionToken(stranger)
 	if err != nil {
 		t.Fatal(err)
@@ -288,7 +303,7 @@ func TestCheckMyAppAgainstPostgres(t *testing.T) {
 		t.Error("the same check was started twice")
 	}
 	// Two runs: the first finds two problems, the second finds one.
-	found := []checkFinding{{Part: "web", Rule: "web.a", Title: "A", Severity: "high", State: findingProven, File: "/"}, {Part: "secret", Rule: "secret.b", Title: "B", Severity: "critical", State: findingReview, File: "/app.js", Print: "p"}}
+	found := []checkFinding{{Part: "web", Rule: "web.a", Title: "A", Severity: "critical", State: findingProven, File: "/"}, {Part: "secret", Rule: "secret.b", Title: "B", Severity: "high", State: findingReview, File: "/app.js", Print: "p"}}
 	partial := false
 	before := startCheckWorker
 	defer func() { startCheckWorker = before }()

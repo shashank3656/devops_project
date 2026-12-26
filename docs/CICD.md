@@ -7,6 +7,10 @@ The pipeline is intentionally centralized in two reusable layers:
 - [`.github/workflows/quality-gates-reusable.yaml`](../.github/workflows/quality-gates-reusable.yaml): code-quality and security gates
 - [`.github/workflows/deploy-reusable.yaml`](../.github/workflows/deploy-reusable.yaml): image build, registry publish, Helm deploy, rollback, and notifications
 
+## Database tests before a deploy
+
+The job **Backend tests with a database** in `deploy-reusable.yaml` starts Postgres and runs all backend tests, with every database step on an empty database. The Railway deploy waits for it. A failed test stops the deploy, and the live site stays as it is.
+
 ## Workflow Layout
 
 - [`.github/workflows/quality-gates-reusable.yaml`](../.github/workflows/quality-gates-reusable.yaml): shared quality-gate workflow
@@ -162,7 +166,7 @@ Set these in repository or environment secrets.
 | `DATABASE_URL` | Preferred backend database connection string for Supabase or managed Postgres |
 | `DB_PASSWORD` | Backend database password when using split `DB_*` configuration |
 | `GITHUB_TOKEN` | GitHub integration token used by the backend |
-| `ADMIN_SECRET` | Backend admin secret |
+| `ADMIN_SECRET` | Emergency admin secret. Off in production |
 | `DEFAULT_ADMIN_PASSWORD` | Initial admin password |
 
 ### Optional but recommended

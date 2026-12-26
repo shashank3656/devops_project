@@ -585,6 +585,23 @@ The incident workspace form is no longer a blank second ITSM. `w5_incident_revie
 
 ---
 
+## Check, save and automate
+
+Step-by-step use is in [HOW_TO_USE.md](./HOW_TO_USE.md).
+
+| Feature | What it does | What it does not do |
+| --- | --- | --- |
+| Check my app | Checks a web address, code or an API; ranks problems with proof and a fix; repeats; comments on pull requests | Its own rules find common weaknesses. For deeper checks, add the results of another tool as SARIF |
+| Cut my cloud cost | Reads AWS and the bill, finds savings, proves them on the next bills | Changes nothing. Azure and Google Cloud are not read |
+| Builds | Slow and unreliable GitHub builds, why one failed, the risk of a pull request | Starts no build or release. GitLab is not read |
+| Why did it break? | At most three possible causes with proof on each incident | Does not read logs or traces of other tools |
+| Workflows | Five ready ones, a builder with a test, approval, undo, and runbooks step by step | Runs no commands, and creates no tickets in other tools |
+| Service map | Owner, health, resources, gaps, and resources without a service | Does not compare Terraform with the cloud |
+| Team overview | Next steps and numbers for six roles, and a weekly message to managers | |
+| Activity record | Can only grow. The database refuses changes | |
+
+---
+
 ## Feature → portal visibility
 
 | Feature | User | Admin | DevOps |

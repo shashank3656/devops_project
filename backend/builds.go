@@ -380,7 +380,7 @@ var readBuilds = func(ctx context.Context, owner, name string) ([]buildRun, erro
 	if ok && time.Since(kept.at) < buildsKept {
 		return kept.runs, nil
 	}
-	client, err := gitHubClientFor(owner, name)
+	client, err := gitHubClientWith(owner, name, gitHubReadBuilds)
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +435,7 @@ type failedStep struct {
 }
 
 var readFailedStep = func(ctx context.Context, owner, name string, runID int64) (failedStep, error) {
-	client, err := gitHubClientFor(owner, name)
+	client, err := gitHubClientWith(owner, name, gitHubReadBuilds)
 	if err != nil {
 		return failedStep{}, err
 	}
@@ -482,7 +482,7 @@ var readFailedStep = func(ctx context.Context, owner, name string, runID int64) 
 
 var readReleaseFacts = func(ctx context.Context, owner, name string, number int) (string, releaseFacts, error) {
 	f := releaseFacts{Checks: "unknown"}
-	client, err := gitHubClientFor(owner, name)
+	client, err := gitHubClientWith(owner, name, gitHubReadBuilds)
 	if err != nil {
 		return "", f, err
 	}

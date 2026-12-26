@@ -1,0 +1,283 @@
+# How to use OpsTrellis
+
+This guide shows each new feature step by step. The names in **bold** are the words you see on the screen.
+
+| I want to… | Open | Who can do it |
+| --- | --- | --- |
+| [Find weaknesses in my app](#1-check-my-app) | Security → **Check my app** | Everyone who sees the project |
+| [Pay less for the cloud](#2-cut-my-cloud-cost) | Cost → **Cut my cloud cost** | People with cost access |
+| [Know why a build failed](#3-builds) | Releases → **Builds** | Everyone with releases access |
+| [Know if a release is safe](#3-builds) | Releases → **Builds** | Everyone with releases access |
+| [Find out why something broke](#4-why-did-it-break) | An incident → **Why did it break?** | Everyone who sees the incident |
+| [Do the same good steps each time](#5-workflows) | **Workflows** | Managers set up and approve |
+| [Run a runbook with a team](#6-run-a-runbook-step-by-step) | **Workflows** | Everyone with operations access asks, a manager approves |
+| [See who owns what](#7-service-map) | Services → **Service map** | Everyone who sees the project |
+| [See my numbers for the week](#8-team-overview) | Overview → **Team overview** | Everyone |
+| [Decide what the AI may do](#9-ai-settings) | Settings and access → **Assistant** | Managers |
+| [See what is not connected](#10-connections) | Settings and access → **Integration health** | Managers |
+
+Four rules hold everywhere:
+
+- The AI only advises. A person approves, releases, merges and changes things.
+- What is not known is shown as **Unknown**. It is never shown as zero.
+- You see only the projects that you may see.
+- Every important action is kept in the activity record. That record can only grow.
+
+The older parts of the product (requests, changes, on-call, maintenance, IAM) are in [FLOWS.md](./FLOWS.md) and [FEATURES.md](./FEATURES.md).
+
+## Before you start: set up the server once
+
+The owner of the server does this. The product works without these values, but the parts in the last column stay off. The full list is in [CONFIGURATION.md](./CONFIGURATION.md).
+
+| Setting | What to put in | Without it |
+| --- | --- | --- |
+| `SECRET_MASTER_KEY` | A random text of at least 32 characters, for example from `openssl rand -base64 48`. Keep a copy in a safe place. | Nobody can save a key for API checks |
+| `COPILOT_API_KEY` | The key of your AI model | Fixed rules still answer. There are no AI texts |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | The values of your own GitHub App | Repositories are read with the shared server access, and there are no pull request comments |
+| `NEXT_PUBLIC_API_URL`, `DEVOPS_FRONTEND_URL` | The public addresses of the API and the portal | Jira and links in messages can't bring people back |
+| `SMTP_HOST` and the other `SMTP_` values | Your mail server | Messages stay in the app |
+
+**Make the GitHub App.** On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
+
+1. Set **Setup URL** to `https://<your portal>/security/connect-github`, and turn on the option to ask people for OAuth sign-in during installation.
+2. Set the callback address to the same page.
+3. Give these repository permissions: **Contents** read, **Pull requests** write, **Commit statuses** write, **Actions** read, **Checks** read, **Metadata** read.
+4. Choose the event **Pull request**. Use the webhook address `https://<your API>/api/webhooks/github` and the same secret as `GITHUB_WEBHOOK_SECRET`.
+5. Create a private key and put the values in the server settings.
+
+## 1. Check my app
+
+Checks a web address, a repository or an API for known weaknesses. A first check only reads, and takes about five minutes.
+
+### Start a check
+
+1. Open **Security → Check my app** and press **Start a check**.
+2. Choose what to check:
+   - **Web address** reads up to 50 public pages and their scripts, like a visitor.
+   - **Code** reads one repository: code, saved keys, setup files and packages. Nothing from the repository is run.
+   - **API** compares your API file with what the API really answers. Add the API file first, see below.
+3. Choose the project. Enter the address, or choose the repository.
+4. Tick **I own this or may check it** and press **Start the check**.
+
+You can leave the page. The check goes on. Press **Stop** at any time, and it stops within ten seconds.
+
+### Read the result
+
+1. **Fix these first** shows at most three problems, with the reason for their place.
+2. Open a problem. You see what is wrong, the **Proof**, **What could happen** and **How to fix it**.
+3. Press **Explain with AI** for an easier text and a suggested code change. Test the change before you use it.
+4. Set an **Owner** and a date in **Fix before**, or link a change, ticket or Jira.
+5. After the fix, press **Check again**. The problem closes only when the check no longer finds it.
+
+If you can't fix it now, open **Accept it for now** and give a reason and a date. It comes back after that date.
+
+**What was checked** lists both what was looked at and what was not. An empty result does not prove that the app is safe.
+
+### Repeat it, or share it
+
+- On a finished check, use **Repeat this check** to run it every day, week or month.
+- Press **Download the report** for a file that you can give to a manager, customer or auditor.
+
+### Check each pull request
+
+1. Open **Check my app → Places and settings** and press **Connect GitHub**.
+2. Choose the repositories on GitHub. You come back to OpsTrellis.
+3. For each repository, choose **Do not check**, **Check and comment**, or **Check, comment, and mark serious problems as failed**.
+
+One comment lists only the problems that the pull request adds. More pushes update the same comment.
+
+### Test the running site
+
+Active tests send requests to the site, so they need proof that it is yours.
+
+1. In **Places and settings**, open the site.
+2. Under **Is this site yours?** choose one way: put a file on the site, add a DNS record, or put a file in its repository.
+3. Press **I did this, look now**. The proof lasts 90 days.
+4. Under **Limits**, set the speed, the allowed hours and the paths that must never be called.
+
+For production, press **Ask for approval** and give a reason. Two other managers must approve it, and the approval ends after seven days.
+
+### Check an API
+
+1. Open the site in **Places and settings** and go to **API file**.
+2. Add your OpenAPI 3 or Swagger 2 file as JSON, and enter the **Address of the API**.
+3. To find out if one person can read the data of another, save two test sign-ins under **Saved keys**. Use test accounts only. A saved key is never shown again.
+4. Choose them as **Test sign-in 1** and **Test sign-in 2**, and add a sample record of the first one.
+5. Press **Save the API file**, and start a check of kind **API**.
+
+### Use the results of another tool
+
+Send a SARIF file from Semgrep, Gitleaks, Trivy or a similar tool to `POST /api/devops/security/inventories?repository_id=<number>`. The number of a repository is in the address of its page. The problems join the same list.
+
+## 2. Cut my cloud cost
+
+Reads your AWS account and its bill, finds savings, and proves them on the next bills. OpsTrellis can't change anything in the account. Azure and Google Cloud can't be read yet.
+
+### Connect the account
+
+1. In AWS, make a role that OpsTrellis may use, with only these permissions:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Action": [
+         "ce:GetCostAndUsage",
+         "ec2:Describe*",
+         "cloudwatch:GetMetricStatistics",
+         "cloudwatch:GetMetricData",
+         "rds:DescribeDBInstances",
+         "rds:ListTagsForResource",
+         "elasticloadbalancing:DescribeLoadBalancers",
+         "elasticloadbalancing:DescribeTags"
+       ],
+       "Resource": "*"
+     }]
+   }
+   ```
+
+2. In OpsTrellis, open **Cloud → Cloud accounts** and add the account with this role.
+3. Open **Cost → Cut my cloud cost** and press **Read the bill now**. It takes a few minutes.
+
+AWS asks 0.01 USD for each page of the bill. That is a few cents a day.
+
+### Make a saving
+
+1. Open a saving in the list. You see why it was found, how it was counted, what to do and how to go back.
+2. Press **Ask for approval**. Another person presses **Approve**.
+3. Make the change yourself. The page shows the commands or code. Then press **I made the change**.
+4. OpsTrellis looks at the bill after seven full days. The saving becomes **Proven on the bill** or **Not seen on the bill**.
+
+If something goes wrong, follow **How to go back** and press **I took the change back**. If you don't want a saving, open **We don't want this saving** and say why.
+
+### Ask about the bill
+
+Type a question in **Ask about your bill**, such as "Why did the bill go up this week?" The answer uses only numbers from your bill.
+
+Under **Accounts** you can turn on **Read every day** and **Weekly message to managers**.
+
+## 3. Builds
+
+Reads GitHub Actions. It never starts, merges or releases anything. GitLab can't be read yet.
+
+**See slow and unreliable builds.** Open **Releases → Builds** and choose a **Repository**. **Slow and unreliable builds** compares the usual time now with the time before. A build counts as unreliable when it failed and then passed without a new commit.
+
+**Find out why a build failed.**
+
+1. Under **Failed builds**, press **Why did it fail?**
+2. You see the cause, what to do, and the lines of the log.
+3. For more help, press **Ask the AI for a fix**. A manager must first allow lines of code for builds in the AI settings.
+
+**Check a release.**
+
+1. Under **Is this release safe?** enter the pull request number and press **Check this release**.
+2. You see the risk and each reason: checks, review, size, tests, what it touches, open incidents, and paused releases.
+3. **After the release** says what to watch.
+
+The same pull request always gets the same answer, because fixed rules count the risk.
+
+## 4. Why did it break?
+
+Open an incident. **Why did it break?** shows at most three things that happened shortly before:
+
+- a change to the same service
+- an open incident of a service that this one needs
+- a problem at an outside provider
+- a Kubernetes failure
+- a cloud resource that was removed
+
+Each one has a link to the proof and one check to do. These are possible causes only. To confirm one, use **Recent changes** or the review on the same page. Press **Ask the AI what to check first** for a short text.
+
+For good results, each service needs its owner and **Depends on**. Set them on the page of the service, under **Services → Service inventory**.
+
+## 5. Workflows
+
+A workflow waits for an event and then does a few steps. It asks a person first.
+
+### Turn on a ready one
+
+1. Open **Workflows**, then **Ready workflows**, and press **Use this**. There are five: a release fails, a serious weakness is found, spending jumps, Kubernetes reports a failure, a service level goal is at risk.
+2. Choose the project. You can limit it to one service or environment.
+3. Press **Test on past events**. You see what would have happened. The test does nothing.
+4. Set **How it runs** to **On, ask a person first** and press **Save workflow**.
+
+### Approve a run
+
+1. Managers get a message. Open **Workflows → Waits for a person**.
+2. Look at each step, its risk and its way back.
+3. Press **Approve** or **Refuse**. Nothing runs before that.
+
+The steps run in order and stop at the first one that fails.
+
+| Step | Risk | Way back |
+| --- | --- | --- |
+| Tell the managers | Low | None, the message is sent |
+| Find the runbook | Low | Nothing is changed |
+| Write down the way back | Low | Nothing is changed |
+| Open an incident | Medium | **Take this step back** closes it |
+| Pause releases for 4 hours | High | **Take this step back** ends the pause |
+
+### Let it run alone
+
+A workflow may run alone when all its steps have low risk and people approved 20 clean runs. The page shows how many there are. Then press **Change** and choose **On, run alone**. After one failure it asks again. A changed workflow starts counting from zero.
+
+## 6. Run a runbook step by step
+
+1. Write the runbook in **Knowledge → Runbooks**. Put each step on its own line as `1.`, `2.` or `-`.
+2. Open **Workflows → Run a runbook step by step**, or press **Run a runbook** on an incident.
+3. Choose the runbook and press **Ask for approval**. Another manager approves it.
+4. Do each step, write a short note, and press **This step is done**. If it does not work, press **It did not work, stop here**.
+
+OpsTrellis does not run the commands for you. It keeps who did which step and when.
+
+## 7. Service map
+
+Open **Services → Service map** and choose a service. You see its owner, code, last release, open incidents, open problems, cloud resources, what it needs and what uses it.
+
+**Will it survive a failure?** lists known gaps, such as no owner, no runbook, only one server, or a database without backup.
+
+**Resources without a service** lists cloud resources that nobody claimed. A manager chooses the service and presses **Save**. A `service` tag in AWS does the same by itself.
+
+## 8. Team overview
+
+Open **Overview → Team overview** and choose your role in **Show it for**. **Do this next** has at most three things. The numbers compare this week with the week before.
+
+Every Monday at 07:00 UTC, each manager gets the management numbers as a short message.
+
+## 9. AI settings
+
+Open **Settings and access → Assistant**. Under **Where AI may be used** set for each area:
+
+- **On**: if it is off, the fixed rules still answer
+- **May see lines of code**: off until you turn it on
+- **Uses a month**: when it is used up, the fixed rules answer
+
+Keys and personal data are taken out before anything is sent. The page shows the uses, and the price if the owner set it.
+
+## 10. Connections
+
+Open **Settings and access → Integration health**. **OpsTrellis server** says in plain words which setting is still missing. **Cloud accounts** shows when each account was read.
+
+## A separate test site
+
+Until you have one, every pushed pull request updates your live site. To make a test site:
+
+1. Make a second environment on your host with its own database, Redis, keys and address. This costs money each month.
+2. Set `APP_ENV=test`, `TEST_SITE_PASSWORD` (at least 14 characters) and `ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true` there. The last one allows a hosted database outside production. Never set it on the live site.
+3. Before its first start, run `backend test-site reset` there. It fills the empty database with sample records and the people `test.manager` and `test.engineer`. Run it again at any time to start fresh.
+4. In GitHub, set the variables `RAILWAY_ENVIRONMENT_ID_DEV`, `NEXT_PUBLIC_API_URL_DEV` and `BACKEND_API_URL_DEV` to the test site. Pull requests then update only the test site.
+
+The command refuses every database that it did not fill itself, so it can't empty the live one.
+
+## When something does not work
+
+| You see | Do this |
+| --- | --- |
+| **The server has no master key yet** | The owner sets `SECRET_MASTER_KEY` and starts the server again |
+| **AI is off** or no AI text | Check **Assistant**: is the area on, and are there uses left? Is `COPILOT_API_KEY` set? |
+| **The GitHub App may not read builds yet** | Give the app reading rights for **Actions**, **Checks** and **Pull requests**, then accept them on GitHub |
+| **Not everything could be read** on an account | Open it. It names the missing AWS permission |
+| **Not proven** after the DNS record | Wait some minutes and press **I did this, look now** again |
+| A workflow did not start | Is it on, and do the project, service and environment fit? Use **Test on past events** |
+| **Someone already decided on this run** | Reload the page. A run can be decided only once |
