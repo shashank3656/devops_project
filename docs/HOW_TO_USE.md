@@ -45,6 +45,8 @@ The owner of the server does this. The product works without these values, but t
 4. Choose the event **Pull request**. Use the webhook address `https://<your API>/api/webhooks/github` and the same secret as `GITHUB_WEBHOOK_SECRET`.
 5. Create a private key and put the values in the server settings.
 
+**Give people access.** A person needs two kinds of team, set in the Admin portal: a DevOps team opens the pages, and a portal team with access to the project opens its records. Without the second one, the pages are empty. An administrator sees all projects on the new pages, but only the cloud accounts of their own teams.
+
 ## 1. Check my app
 
 Checks a web address, a repository or an API for known weaknesses. A first check only reads, and takes about five minutes.
@@ -63,7 +65,7 @@ You can leave the page. The check goes on. Press **Stop** at any time, and it st
 
 ### Read the result
 
-1. **Fix these first** shows at most three problems, with the reason for their place.
+1. **Fix these 3 first** shows at most three problems, with the reason for their place.
 2. Open a problem. You see what is wrong, the **Proof**, **What could happen** and **How to fix it**.
 3. Press **Explain with AI** for an easier text and a suggested code change. Test the change before you use it.
 4. Set an **Owner** and a date in **Fix before**, or link a change, ticket or Jira.
@@ -126,11 +128,8 @@ Reads your AWS account and its bill, finds savings, and proves them on the next 
          "ce:GetCostAndUsage",
          "ec2:Describe*",
          "cloudwatch:GetMetricStatistics",
-         "cloudwatch:GetMetricData",
          "rds:DescribeDBInstances",
-         "rds:ListTagsForResource",
-         "elasticloadbalancing:DescribeLoadBalancers",
-         "elasticloadbalancing:DescribeTags"
+         "elasticloadbalancing:DescribeLoadBalancers"
        ],
        "Resource": "*"
      }]

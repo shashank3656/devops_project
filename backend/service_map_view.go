@@ -215,7 +215,7 @@ func serviceMapHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projects := visibleProjectIDsForUser(userID)
+	projects := openProjectIDs(userID)
 	switch r.Method {
 	case http.MethodGet:
 		services, loose, err := loadServiceMap(projects)

@@ -115,8 +115,8 @@ const testSiteRecords = `
 		('test.manager', 'test.manager@example.test', $PASSWORD$, TRUE, 'devops', 'devops_user'), ('test.engineer', 'test.engineer@example.test', $PASSWORD$, TRUE, 'devops', 'devops_user');
 	INSERT INTO devops_profiles (user_id, is_manager) SELECT id, username = 'test.manager' FROM users ON CONFLICT (user_id) DO UPDATE SET is_manager = EXCLUDED.is_manager;
 	INSERT INTO projects (name, code) VALUES ('Practice shop', 'PRACTICE'), ('Private project', 'PRIVATE');
-	INSERT INTO teams (name, slug) VALUES ('Practice team', 'practice-team'), ('Private team', 'private-team');
-	INSERT INTO team_members (team_id, user_id) SELECT t.id, u.id FROM teams t, users u WHERE t.slug = 'practice-team' OR u.username = 'test.manager';
+	INSERT INTO teams (name, slug, team_type) VALUES ('Practice team', 'practice-team', 'portal'), ('Private team', 'private-team', 'portal'), ('Platform team', 'platform-team', 'devops');
+	INSERT INTO team_members (team_id, user_id) SELECT t.id, u.id FROM teams t, users u WHERE t.slug IN ('practice-team', 'platform-team') OR u.username = 'test.manager';
 	INSERT INTO project_team_access (project_id, team_id) SELECT p.id, t.id FROM projects p JOIN teams t ON (p.code, t.slug) IN (('PRACTICE', 'practice-team'), ('PRIVATE', 'private-team'));
 	INSERT INTO service_map (project_id, service, repo, environment, team, depends_on) SELECT id, s.name, 'practice/shop', 'test', s.team, s.needs FROM projects, (VALUES ('shop', 'Practice team', ARRAY['payments']), ('payments', '', ARRAY[]::text[])) s(name, team, needs) WHERE code = 'PRACTICE';
 	INSERT INTO change_requests (change_number, project_id, service, environment, repo, sha, previous_sha, title, status) SELECT 'CHG0000001', id, 'shop', 'test', 'practice/shop', 'bbbbbbb', 'aaaaaaa', 'Show new prices', 'failed' FROM projects WHERE code = 'PRACTICE';

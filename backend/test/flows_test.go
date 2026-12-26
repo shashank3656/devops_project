@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -111,8 +112,10 @@ func TestWorkflowsAgainstPostgres(t *testing.T) {
 	first, second := addPerson(t, "flow.one", "flow-one-pass-1", "devops"), addPerson(t, "flow.two", "flow-two-pass-1", "devops")
 	outsider := addPerson(t, "flow.out", "flow-out-pass-1", "devops")
 	project := readOne[int](t, `INSERT INTO projects (name, code) VALUES ('Flow shop', 'FLOWSHOP') RETURNING id`)
-	team := readOne[int](t, `INSERT INTO teams (name, slug, team_type) VALUES ('Flow team', 'flow-team', 'devops') RETURNING id`)
-	mustExec(t, `INSERT INTO team_members (team_id, user_id) VALUES ($1,$2), ($1,$3)`, team, first, second)
+	// One team opens the DevOps pages, and the other one opens the project.
+	staff := readOne[int](t, `INSERT INTO teams (name, slug, team_type) VALUES ('Flow team', 'flow-team', 'devops') RETURNING id`)
+	team := readOne[int](t, `INSERT INTO teams (name, slug) VALUES ('Flow people', 'flow-people') RETURNING id`)
+	mustExec(t, `INSERT INTO team_members (team_id, user_id) VALUES ($1,$3), ($1,$4), ($2,$3), ($2,$4)`, team, staff, first, second)
 	mustExec(t, `INSERT INTO project_team_access (project_id, team_id) VALUES ($1,$2)`, project, team)
 	mustExec(t, `INSERT INTO devops_profiles (user_id, is_manager) VALUES ($1,TRUE), ($2,TRUE), ($3,TRUE) ON CONFLICT (user_id) DO UPDATE SET is_manager = TRUE`, first, second, outsider)
 	call := func(person int, method, path string, body any) (int, map[string]any) {
@@ -133,6 +136,9 @@ func TestWorkflowsAgainstPostgres(t *testing.T) {
 	alone.ProjectID, alone.Mode = project, flowAuto
 	if status, _ := call(first, http.MethodPost, "", alone); status != http.StatusConflict {
 		t.Errorf("a new workflow may run alone: %d", status)
+	}
+	if boss := addPerson(t, "flow.boss", "flow-boss-pass-1", "admin"); !slices.Contains(openProjectIDs(boss), project) {
+		t.Error("an administrator without a team can't open the workflows")
 	}
 	if status, _ := call(outsider, http.MethodPost, "", alone); status != http.StatusNotFound {
 		t.Errorf("an outsider made a workflow: %d", status)

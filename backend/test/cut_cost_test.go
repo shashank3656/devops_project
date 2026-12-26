@@ -155,8 +155,10 @@ func TestCutMyCloudCostAgainstPostgres(t *testing.T) {
 	first, second := addPerson(t, "cost.one", "cost-one-pass-1", "devops"), addPerson(t, "cost.two", "cost-two-pass-1", "devops")
 	outsider := addPerson(t, "cost.out", "cost-out-pass-1", "devops")
 	project := readOne[int](t, `INSERT INTO projects (name, code) VALUES ('Cost shop', 'COSTSHOP') RETURNING id`)
-	team := readOne[int](t, `INSERT INTO teams (name, slug, team_type) VALUES ('Cost team', 'cost-team', 'devops') RETURNING id`)
-	mustExec(t, `INSERT INTO team_members (team_id, user_id) VALUES ($1,$2), ($1,$3)`, team, first, second)
+	// One team opens the DevOps pages, and the other one opens the project.
+	staff := readOne[int](t, `INSERT INTO teams (name, slug, team_type) VALUES ('Cost team', 'cost-team', 'devops') RETURNING id`)
+	team := readOne[int](t, `INSERT INTO teams (name, slug) VALUES ('Cost people', 'cost-people') RETURNING id`)
+	mustExec(t, `INSERT INTO team_members (team_id, user_id) VALUES ($1,$3), ($1,$4), ($2,$3), ($2,$4)`, team, staff, first, second)
 	mustExec(t, `INSERT INTO project_team_access (project_id, team_id) VALUES ($1,$2)`, project, team)
 	account := readOne[int](t, `INSERT INTO cloud_accounts (provider, account_id, display_name, team_slug, project_id, status) VALUES ('aws', '210987654321', 'Shop', 'cost-team', $1, 'connected') RETURNING id`, project)
 	now := time.Now().UTC()

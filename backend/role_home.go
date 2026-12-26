@@ -64,7 +64,7 @@ func perWeek(table, column, where, projects string) (*int, *int) {
 }
 
 func buildRoleViews(userID int, grants sectionGrants) []roleView {
-	projects := joinNumbers(visibleProjectIDsForUser(userID))
+	projects := joinNumbers(openProjectIDs(userID))
 	releases, releasesBefore := perWeek("change_requests", "updated_at", "status IN ('implemented','resolved','closed','monitoring')", projects)
 	failed, failedBefore := perWeek("change_requests", "updated_at", "status = 'failed'", projects)
 	incidents, incidentsBefore := perWeek("request_incidents", "created_at", "TRUE", projects)

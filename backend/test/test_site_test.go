@@ -41,6 +41,13 @@ func TestTestSiteAgainstPostgres(t *testing.T) {
 	if len(visibleProjectIDsForUser(engineer)) != 1 || len(visibleProjectIDsForUser(manager)) != 2 {
 		t.Error("the engineer must not see the private project")
 	}
+	user, err := GetUserByID(engineer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sectionGrantsForUser(user).opensDevopsAPI() {
+		t.Error("the engineer can't open the portal pages")
+	}
 	if status, body := postJSON(loginHandler, http.MethodPost, "/api/login", "", "192.0.2.44", map[string]string{"username": "test.engineer", "password": "a long enough password"}); status != http.StatusOK {
 		t.Errorf("%d %v", status, body)
 	}

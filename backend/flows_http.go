@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -86,6 +87,29 @@ func listFlowRuns(projects []int, id int) ([]flowRunView, error) {
 	return out, steps.Err()
 }
 
+// openProjectIDs are the projects that a person may open. An administrator may open all, also without a team.
+func openProjectIDs(userID int) []int {
+	if !callerSeesEveryProject(userID) {
+		return visibleProjectIDsForUser(userID)
+	}
+	rows, stop, err := queryRowsWithTimeout(`SELECT id FROM projects WHERE COALESCE(status, 'active') = 'active' ORDER BY id`)
+	if err != nil {
+		log.Printf("the projects could not be read: %v", err)
+		return nil
+	}
+	defer stop()
+	defer func() { _ = rows.Close() }()
+	out := []int{}
+	for rows.Next() {
+		id := 0
+		if err := rows.Scan(&id); err != nil {
+			return nil
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
 // flowsHandler: /api/devops/flows, /test, /runbook, /{id}, /runs/{id}/{step}.
 func flowsHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
@@ -97,7 +121,7 @@ func flowsHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projects := visibleProjectIDsForUser(userID)
+	projects := openProjectIDs(userID)
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/devops/flows"), "/"), "/")
 	if parts[0] == "" && r.Method == http.MethodGet {
 		writeFlows(w, r, userID, projects)
