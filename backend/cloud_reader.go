@@ -633,9 +633,9 @@ func saveCloudFacts(account int, facts cloudFacts, now time.Time) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO cloud_resources (cloud_account_ref, team_slug, cloud, account_id, account_name, environment, region, service_type, resource_id, display_name, status, owner_name, service_name, tags_json, facts_json, seen_at, updated_at)
-			VALUES ($1,$2,'aws',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15)
+			VALUES ($1,$2,'aws',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CURRENT_TIMESTAMP)
 			ON CONFLICT (cloud_account_ref, resource_id) WHERE cloud_account_ref IS NOT NULL DO UPDATE SET environment=$5, service_type=$7, display_name=$9, status=$10,
-				owner_name = CASE WHEN $11 <> '' THEN $11 ELSE cloud_resources.owner_name END, service_name = CASE WHEN cloud_resources.service_confirmed THEN cloud_resources.service_name ELSE $12 END, tags_json=$13, facts_json=$14, seen_at=$15, updated_at=$15, gone_at=NULL`,
+				owner_name = CASE WHEN $11 <> '' THEN $11 ELSE cloud_resources.owner_name END, service_name = CASE WHEN cloud_resources.service_confirmed THEN cloud_resources.service_name ELSE $12 END, tags_json=$13, facts_json=$14, seen_at=$15, updated_at=CURRENT_TIMESTAMP, gone_at=NULL`,
 			account, record.TeamSlug, record.AccountID, record.DisplayName, cutText(environmentOf(r.Tags), 30), r.Region, r.Kind, cutText(r.ID, 250), cutText(firstNonEmpty(r.Name, r.ID), 250), cutText(r.State, 60), cutText(ownerOf(r.Tags), 200), cutText(serviceOf(r.Tags), 200), string(tags), string(details), now); err != nil {
 			return err
 		}
