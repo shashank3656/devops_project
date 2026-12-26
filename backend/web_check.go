@@ -25,7 +25,7 @@ import (
 const (
 	checkRulesVersion = "1.0"
 	webMostPages      = 50
-	webMostScripts    = 40
+	webMostScripts    = 200
 	webLargestBody    = 5 << 20
 	webTimeLimit      = 4*time.Minute + 30*time.Second
 )
@@ -259,6 +259,11 @@ func runWebCheck(ctx context.Context, job checkJob, out *checkOut) error {
 	out.checked(fmt.Sprintf("%d pages were read", pages))
 	if len(seen) > webMostPages {
 		out.missed(fmt.Sprintf("The site links to more than %d pages. The others were not read.", webMostPages))
+	}
+	for _, place := range job.Look {
+		if u, err := first.URL.Parse((&url.URL{Path: place}).String()); err == nil && strings.HasSuffix(place, ".js") {
+			scripts = append([]string{u.String()}, scripts...)
+		}
 	}
 	checkScripts(site, scripts, hints, out)
 	checkHints(site, hints, out)
@@ -516,11 +521,17 @@ func checkScripts(site *siteReader, scripts []string, hints map[string]bool, out
 		read++
 		out.progress(min(92, 76+read/3), "Script "+u.Path)
 		file, err := site.get(address)
+		if err == nil && slices.Contains(site.job.Look, u.Path) && (file.Status == http.StatusNotFound || file.Status == http.StatusGone) {
+			out.read(u.Path) // an older file that was taken off the site
+			continue
+		}
 		if err != nil || file.Status != http.StatusOK {
 			out.missed("Script " + u.Path + " could not be read.")
 			continue
 		}
-		if file.Cut {
+		if !file.Cut {
+			out.read(u.Path)
+		} else {
 			out.skipped("Script " + u.Path + " is very large. Only the first 5 MB were read.")
 		}
 		checkLibraries(address, file.Body, out)

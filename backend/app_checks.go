@@ -291,7 +291,7 @@ func runAppCheck(id int) {
 		endAppCheck(&check, err)
 		return
 	}
-	seen, partial := []int{}, false
+	seen, read, partial, unsaved := []int{}, []string{}, false, false
 	lastSaved := time.Time{}
 	err = startCheckWorker(context.Background(), job, func() bool { return checkStopAsked(id) }, func(line checkLine) {
 		switch line.Type {
@@ -304,10 +304,12 @@ func runAppCheck(id int) {
 		case "finding":
 			if finding, err := saveCheckFinding(check, *line.Finding); err != nil {
 				log.Printf("[Checks] a problem of check %d was not saved: %v", id, err)
-				partial = true
+				unsaved = true
 			} else {
 				seen = append(seen, finding)
 			}
+		case "read":
+			read = append(read, line.Text)
 		case "checked":
 			check.Checked = append(check.Checked, line.Text)
 		case "skipped":
@@ -320,8 +322,11 @@ func runAppCheck(id int) {
 			partial = partial || line.Partial
 		}
 	})
-	if err == nil && !partial {
-		closeGoneFindings(check, seen)
+	if err == nil && !unsaved {
+		if !partial {
+			read = nil
+		}
+		closeGoneFindings(check, seen, partial, read)
 	}
 	if err == nil && check.Kind == "code" {
 		check.Checked = append(check.Checked, "Packages with known weaknesses. This part runs next to the check and can finish later.")
@@ -387,6 +392,16 @@ func prepareCheckJob(check *appCheck) (checkJob, func(), error) {
 	if check.Kind == "api" {
 		if job.API, err = loadAPICheck(target, check.CreatedBy, check.Level != checkRead); err != nil {
 			return job, nothing, err
+		}
+	}
+	if check.Kind == "web" {
+		if err := eachRow(`SELECT DISTINCT d.file FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE f.repo_id = $1 AND d.kind = 'web' AND d.file LIKE '/%.js' AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive') LIMIT 50`, []any{check.RepoID}, func(scan func(...any) error) error {
+			file := ""
+			err := scan(&file)
+			job.Look = append(job.Look, file)
+			return err
+		}); err != nil {
+			return job, nothing, errors.New("The open problems of this site could not be read.")
 		}
 	}
 	return job, nothing, nil
@@ -552,21 +567,22 @@ func noteFinding(id, userID int, kind, detail string) {
 	saveOrLog("The history of a problem", `INSERT INTO vuln_finding_events (finding_id, kind, detail, actor_id) VALUES ($1,$2,$3,$4)`, id, kind, detail, userID)
 }
 
-// closeGoneFindings marks problems as fixed that a complete check of the same kind no longer sees.
-func closeGoneFindings(check appCheck, seen []int) {
-	rows, cancel, err := queryRowsWithTimeout(`SELECT f.id FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE f.repo_id = $1 AND d.kind = $2 AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive')`, check.RepoID, check.Kind)
+// closeGoneFindings marks problems as fixed that a check of the same kind no longer sees. An incomplete check closes
+// only the saved keys and page libraries in files that it read in full, because their rules need nothing but that file.
+func closeGoneFindings(check appCheck, seen []int, partial bool, read []string) {
+	rows, cancel, err := queryRowsWithTimeout(`SELECT f.id, d.file, d.rule LIKE 'secret.%' OR d.rule = 'web.weak-library' FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE f.repo_id = $1 AND d.kind = $2 AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive')`, check.RepoID, check.Kind)
 	if err != nil {
 		log.Printf("[Checks] fixed problems of check %d were not marked: %v", check.ID, err)
 		return
 	}
 	gone := []int{}
 	for rows.Next() {
-		id := 0
-		if err := rows.Scan(&id); err != nil {
+		id, file, ownFile := 0, "", false
+		if err := rows.Scan(&id, &file, &ownFile); err != nil {
 			gone = nil
 			break
 		}
-		if !slices.Contains(seen, id) {
+		if !slices.Contains(seen, id) && (!partial || (ownFile && slices.Contains(read, file))) {
 			gone = append(gone, id)
 		}
 	}

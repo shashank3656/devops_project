@@ -34,6 +34,7 @@ type checkJob struct {
 	Archive string      `json:"archive,omitempty"` // a .tar.gz file for a code check
 	History string      `json:"history,omitempty"` // added lines from earlier commits
 	API     *apiCheck   `json:"api,omitempty"`
+	Look    []string    `json:"look,omitempty"`    // files with an open problem, read again even when no page links to them now
 	Private bool        `json:"private,omitempty"` // tests only: allow a local address
 }
 
@@ -59,7 +60,7 @@ const (
 )
 
 type checkLine struct {
-	Type     string        `json:"type"` // progress, finding, checked, skipped, facts or done
+	Type     string        `json:"type"` // progress, finding, checked, skipped, read, facts or done
 	Text     string        `json:"text,omitempty"`
 	Percent  int           `json:"percent,omitempty"`
 	Finding  *checkFinding `json:"finding,omitempty"`
@@ -89,6 +90,9 @@ func (o *checkOut) progress(percent int, text string) {
 }
 func (o *checkOut) checked(text string) { o.write(checkLine{Type: "checked", Text: text}) }
 func (o *checkOut) skipped(text string) { o.write(checkLine{Type: "skipped", Text: text}) }
+
+// read names a page or file that was read in full, or that is gone. What is not found there any more is fixed.
+func (o *checkOut) read(place string) { o.write(checkLine{Type: "read", Text: place}) }
 
 // missed is for something that should have been read but was not.
 func (o *checkOut) missed(text string) {

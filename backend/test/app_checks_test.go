@@ -304,7 +304,7 @@ func TestCheckMyAppAgainstPostgres(t *testing.T) {
 	}
 	// Two runs: the first finds two problems, the second finds one.
 	found := []checkFinding{{Part: "web", Rule: "web.a", Title: "A", Severity: "critical", State: findingProven, File: "/"}, {Part: "secret", Rule: "secret.b", Title: "B", Severity: "high", State: findingReview, File: "/app.js", Print: "p"}}
-	partial := false
+	partial, read, looked := false, []string{}, []string{}
 	before := startCheckWorker
 	defer func() { startCheckWorker = before }()
 	startCheckWorker = func(_ context.Context, job checkJob, _ func() bool, each func(checkLine)) error {
@@ -314,6 +314,10 @@ func TestCheckMyAppAgainstPostgres(t *testing.T) {
 		for i := range found {
 			each(checkLine{Type: "finding", Finding: &found[i]})
 		}
+		for _, file := range read {
+			each(checkLine{Type: "read", Text: file})
+		}
+		looked = job.Look
 		each(checkLine{Type: "checked", Text: "pages"})
 		each(checkLine{Type: "done", Partial: partial})
 		return nil
@@ -353,6 +357,18 @@ func TestCheckMyAppAgainstPostgres(t *testing.T) {
 	again()
 	if p, err := loadProblem(admin, first); err != nil || p.Status != vulnLifeOpen {
 		t.Errorf("an incomplete check marked a problem as fixed: %+v %v", p, err)
+	}
+	// An incomplete check closes a saved key only when it read that file in full.
+	found, read = nil, []string{"/app.js", "/"}
+	again()
+	if len(looked) != 1 || looked[0] != "/app.js" {
+		t.Errorf("the file with an open problem is not read again: %v", looked)
+	}
+	if n := readOne[int](t, `SELECT COUNT(*) FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE d.rule = 'secret.b' AND f.lifecycle = 'fixed'`); n != 1 {
+		t.Errorf("a key that is gone from a file that was read is still open: %d", n)
+	}
+	if p, err := loadProblem(admin, first); err != nil || p.Status != vulnLifeOpen {
+		t.Errorf("an incomplete check closed a problem of the whole site: %+v %v", p, err)
 	}
 	partial = false
 	again()
