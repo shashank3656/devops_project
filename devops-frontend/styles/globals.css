@@ -11333,12 +11333,20 @@ html[data-theme] :is(.describe-request li, .portal-surface__subtitle) a {
 .app-check__bar { display: block; width: 100%; height: 8px; margin: 16px 0 8px; accent-color: var(--ig-accent); }
 .app-check__code { max-height: 360px; overflow: auto; margin: 8px 0; padding: 12px; border: 1px solid var(--ig-border); border-radius: 8px; background: var(--ig-surface-2); color: var(--ig-text); font-family: var(--ig-mono); font-size: var(--ig-text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-areas { display: grid; margin: 12px 0 0; padding: 0; list-style: none; }
-.ai-areas li { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding: 16px 0; border-top: 1px solid var(--ig-border); }
+.ai-areas > li { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding: 16px 0; border-top: 1px solid var(--ig-border); }
 .ai-areas h3, .ai-areas p { margin: 0 0 4px; }
 .ai-areas__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .ai-areas__form input[type='number'] { width: 120px; }
 .cut-cost__numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px 24px; }
 .cut-cost__numbers dt { color: var(--ig-muted); font-size: var(--ig-text-sm); }
 .cut-cost__numbers dd { margin: 4px 0 0; font-size: var(--ig-text-xl); font-weight: 600; overflow-wrap: anywhere; }
+.platform-list { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.platform-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.platform-causes { display: grid; gap: 16px; margin: 12px 0; padding-left: 20px; }
+.platform-causes p { margin: 0 0 4px; }
+.app-check .btn-link { padding: 0; border: 0; background: none; color: var(--ig-accent-text, var(--ig-accent)); font: inherit; text-align: left; cursor: pointer; }
+.app-check .btn-link:hover { text-decoration: underline; }
+.platform-run .ig-status, .ai-areas .ig-status { margin-right: 8px; }
+.platform-run { flex: 1 1 100%; min-width: 0; }
 .cut-cost__services { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cut-cost__services li { display: flex; justify-content: space-between; gap: 16px; }

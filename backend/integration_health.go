@@ -192,6 +192,12 @@ func collectIntegrationFamilies(userID int, grants sectionGrants, projectID int)
 	if grants.Daily || grants.Operations {
 		out = append(out, integrationObservabilityFamily())
 	}
+	if grants.Cost {
+		out = append(out, cloudReadFamily(userID))
+	}
+	if grants.Manager || grants.PortalAccess {
+		out = append(out, serverConnectionFamily())
+	}
 	for i := range out {
 		out[i] = decorateIntegrationFamily(out[i])
 	}

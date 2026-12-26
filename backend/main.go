@@ -972,6 +972,12 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/devops/previews", devopsPreviewsHandler)
 	mux.HandleFunc("/api/devops/previews/", devopsPreviewsHandler)
 	mux.HandleFunc("/api/devops/pipelines", devopsPipelinesHandler)
+	mux.HandleFunc("/api/devops/builds", buildsHandler)
+	mux.HandleFunc("/api/devops/flows", flowsHandler)
+	mux.HandleFunc("/api/devops/flows/", flowsHandler)
+	mux.HandleFunc("/api/devops/service-map", serviceMapHandler)
+	mux.HandleFunc("/api/devops/role-home", roleHomeHandler)
+	mux.HandleFunc("/api/devops/builds/", buildsHandler)
 	mux.HandleFunc("/api/devops/scorecards", devopsScorecardsHandler)
 	mux.HandleFunc("/api/devops/evidence", devopsEvidenceHandler)
 	mux.HandleFunc("/api/devops/credential-audit", devopsCredentialAuditHandler)
@@ -1001,6 +1007,9 @@ func registerRoutes(mux *http.ServeMux) {
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == checkWorkerArg {
 		os.Exit(checkWorkerMain())
+	}
+	if len(os.Args) >= 2 && os.Args[1] == testSiteArg {
+		os.Exit(testSiteMain(os.Args[2:]))
 	}
 	loadBackendEnvFiles()
 	reloadConfigFromEnv()
@@ -1060,6 +1069,7 @@ func main() {
 		startVulnSecurityWorker()
 		startAppCheckWorker()
 		startCloudReader()
+		startFlows()
 		startOncallHandoverWorker()
 		startExpiryAssetWorker()
 		startExternalStatusWorker()

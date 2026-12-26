@@ -2113,6 +2113,10 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if len(parts) == 2 && parts[1] == "why" {
+		handleIncidentWhy(w, r, managerID, *current)
+		return
+	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "recent-changes") {
 		handleIncidentRecentChanges(w, r, *current)
 		return

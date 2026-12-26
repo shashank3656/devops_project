@@ -113,7 +113,7 @@ func pageForPath(path string) string {
 		return "kubernetes"
 	case strings.HasPrefix(path, "/api/devops/projects"), strings.HasPrefix(path, "/api/devops/project-"):
 		return "projects"
-	case strings.HasPrefix(path, "/api/devops/promotions"), strings.HasPrefix(path, "/api/deployments/"), strings.HasPrefix(path, "/api/devops/pipelines"):
+	case strings.HasPrefix(path, "/api/devops/promotions"), strings.HasPrefix(path, "/api/deployments/"), strings.HasPrefix(path, "/api/devops/pipelines"), strings.HasPrefix(path, "/api/devops/builds"):
 		return "releases"
 	case path == "/api/devops/environment-catalog":
 		return "environments"
@@ -218,8 +218,12 @@ func sectionForPath(path string) string {
 		return "requests"
 	case strings.HasPrefix(path, "/api/me/incidents"), strings.HasPrefix(path, "/api/me/changes"):
 		return "desk-or-requests"
-	case strings.HasPrefix(path, "/api/devops/integrations/health"):
+	case strings.HasPrefix(path, "/api/devops/integrations/health"), strings.HasPrefix(path, "/api/devops/role-home"):
 		return "integrations-health"
+	case strings.HasPrefix(path, "/api/devops/flows"):
+		return "operations"
+	case strings.HasPrefix(path, "/api/devops/service-map"):
+		return "catalog"
 	case strings.HasPrefix(path, "/api/devops/freezes"):
 		// Banner on Overview/Changes needs GET for daily users; create stays manager-gated in the handler.
 		return "sre"
@@ -272,7 +276,7 @@ func sectionForPath(path string) string {
 		return "security"
 	case strings.HasPrefix(path, "/api/sre/"):
 		return "sre"
-	case strings.HasPrefix(path, "/api/devops/pipelines"):
+	case strings.HasPrefix(path, "/api/devops/pipelines"), strings.HasPrefix(path, "/api/devops/builds"):
 		return "records-or-infrastructure"
 	case strings.HasPrefix(path, "/api/devops/previews"),
 		strings.HasPrefix(path, "/api/devops/scorecards"),

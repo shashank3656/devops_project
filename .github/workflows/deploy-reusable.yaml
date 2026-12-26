@@ -421,9 +421,34 @@ jobs:
           webhook-type: incoming-webhook
           payload: ${{ steps.notify-meta.outputs.failure_payload }}
 
+  # New tables reach the live database at start-up, so they are tried on an empty Postgres before any deploy.
+  database-tests:
+    name: Backend tests with a database
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Start a test database
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "CREATE USER ci WITH PASSWORD 'ci'" -c "CREATE DATABASE ci OWNER ci"
+
+      - name: Run the backend tests
+        working-directory: ./backend
+        env:
+          TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/ci?sslmode=disable
+        run: make test
+
   railway-image-updater:
     name: Sync Railway service images
-    needs: build-and-push
+    needs: [build-and-push, database-tests]
     # Feature PR builds must sync Railway too — otherwise prod keeps serving stale images (SHA-34).
     if: |
       needs.build-and-push.result == 'success' &&

@@ -649,6 +649,7 @@ func saveCloudFacts(account int, facts cloudFacts, now time.Time) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	recordSpendingJumps(*record, summarizeBill(facts.Bill, facts.Currency, now))
 	return saveFoundSavings(account, findSavings(facts, now), facts, complete, now)
 }
 

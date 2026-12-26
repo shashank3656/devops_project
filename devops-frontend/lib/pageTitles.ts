@@ -1,6 +1,10 @@
 /** The one name for each page. The menu, search, breadcrumbs, and page header all use it. */
 export const PAGE_TITLES: Record<string, string> = {
   '/dashboard': 'Overview',
+  '/team-overview': 'Team overview',
+  '/service-map': 'Service map',
+  '/builds': 'Builds',
+  '/workflows': 'Workflows',
   '/getting-started': 'Getting started',
   '/my-work': 'My work',
   '/environments': 'Environments',

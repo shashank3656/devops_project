@@ -9,7 +9,7 @@ export const WORK_MENU: MenuGroup[] = [
   {
     title: '',
     entries: [
-      { label: 'Overview', tabs: [tab('/dashboard', 'Overview'), tab('/getting-started', 'Getting started'), tab('/activity', 'Operator activity')] },
+      { label: 'Overview', tabs: [tab('/dashboard', 'Overview'), tab('/team-overview', 'Team overview'), tab('/getting-started', 'Getting started'), tab('/activity', 'Operator activity')] },
       { label: 'My work', tabs: [tab('/my-work', 'My work')] },
     ],
   },
@@ -38,11 +38,12 @@ export const WORK_MENU: MenuGroup[] = [
       {
         label: 'Services',
         tabs: [
-          tab('/services', 'Service inventory'), tab('/slos', 'SLOs'), tab('/alert-suggestions', 'Alert suggestions'), tab('/external-status', 'External Status'), tab('/certificates', 'Certificates & domains'),
+          tab('/services', 'Service inventory'), tab('/service-map', 'Service map'), tab('/slos', 'SLOs'), tab('/alert-suggestions', 'Alert suggestions'), tab('/external-status', 'External Status'), tab('/certificates', 'Certificates & domains'),
           tab('/connectivity', 'Connectivity'), tab('/connectivity/agents', 'Probe agents'),
         ],
       },
       { label: 'Kubernetes', tabs: [tab('/k8s', 'Kubernetes'), tab('/k8s-failures', 'Kubernetes failures'), tab('/cost/kubernetes', 'Kubernetes cost')] },
+      { label: 'Workflows', tabs: [tab('/workflows', 'Workflows')] },
       { label: 'Maintenance', tabs: [tab('/maintenance', 'Maintenance')] },
     ],
   },
@@ -53,7 +54,7 @@ export const WORK_MENU: MenuGroup[] = [
       {
         label: 'Releases',
         tabs: [
-          tab('/promotions', 'Releases'), tab('/deploy-intelligence', 'Repositories'), tab('/pull-requests', 'Pull requests'), tab('/pipelines', 'Pipelines'),
+          tab('/promotions', 'Releases'), tab('/deploy-intelligence', 'Repositories'), tab('/pull-requests', 'Pull requests'), tab('/pipelines', 'Pipelines'), tab('/builds', 'Builds'),
           tab('/gitops-projects', 'GitOps'), tab('/gitops-control', 'GitOps control'), tab('/previews', 'Preview environments'), tab('/release-notes', 'Release notes'),
         ],
       },

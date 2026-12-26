@@ -905,6 +905,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
           { href: '/k8s-failures', label: 'Failure history' },
           { href: '/k8s-failures/connect', label: 'Connect cluster' },
         ] },
+        { href: '/workflows', label: 'Workflows', Icon: IconFileText },
         { href: '/maintenance', label: 'Maintenance', Icon: IconAlertTriangle },
         { href: '/operations/freezes', label: 'Deployment freezes', Icon: IconAlertTriangle },
         { href: '/operations/webhooks', label: 'Webhooks', Icon: IconFileText },
@@ -991,6 +992,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
       { href: '/cleanup/runs/new', label: 'Run cleanup scan' },
     ] },
     { href: '/promotions', label: 'Releases', Icon: IconFileText },
+    { href: '/builds', label: 'Builds', Icon: IconFileText },
     { href: '/deploy-intelligence', label: 'Repositories', Icon: IconFileText },
   ];
   const securityNavItems: NavItem[] = isManager

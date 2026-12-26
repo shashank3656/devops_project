@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -240,6 +241,9 @@ func jiraCreateConnectionHandler(w http.ResponseWriter, r *http.Request, userID 
 func startJiraAuthorization(connectionID, userID int) (string, error) {
 	if !jiraOAuthConfigured() {
 		return "", fmt.Errorf("Jira OAuth is not configured. Onboard the Jira app with a client ID and secret first.")
+	}
+	if problem := liveAddressProblem(); problem != "" {
+		return "", errors.New(problem)
 	}
 	conn, err := getJiraConnection(connectionID)
 	if err != nil {

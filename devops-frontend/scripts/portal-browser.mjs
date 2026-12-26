@@ -75,6 +75,42 @@ function sampleCutCost() {
   };
 }
 
+/** Made-up answers for builds, workflows, the service map and the team overview. */
+function samplePlatform(path) {
+  if (path === '/api/devops/builds') return { repositories: [{ id: 9, name: 'sample/checkout' }] };
+  if (path === '/api/devops/builds/9') {
+    return { repository: 'sample/checkout', runs: 200,
+      workflows: [{ workflow: 'Tests', runs: 120, failed: 14, minutes: 14.2, was_minutes: 8.1, slower: true, unreliable: 3, signs: ['It takes 14.2 minutes now. Before it took 8.1.', '3 commits failed and then passed without a new commit.'], last_failed_id: 501 }, { workflow: 'Deploy', runs: 0, failed: 0, minutes: null, was_minutes: null, slower: false, unreliable: 0, signs: [], last_failed_id: null }],
+      failed: [{ id: 501, workflow: 'Tests', branch: 'feature/prices', commit: 'abcdef1', title: 'Show new prices', result: 'failure', minutes: 6, started_at: ago(40), url: 'https://github.com/sample/checkout/actions/runs/501' }] };
+  }
+  if (path.startsWith('/api/devops/builds/9/runs/')) return { job: 'unit', step: 'Run tests', url: 'https://github.com/sample/checkout', found: { cause: 'A test failed.', advice: 'Run this test on your own computer and compare the two values.', lines: ['--- FAIL: TestPrice (0.00s)', '    price_test.go:9: 3, want 4'], retry: false, known: true } };
+  if (path.startsWith('/api/devops/builds/9/release/')) return { title: 'Show new prices', number: 12, answer: { risk: 'medium', words: 'You can release this. Watch it closely.', reasons: [{ text: 'All checks passed.', level: 'good' }, { text: 'It changes payments.', level: 'careful' }], touches: ['payments'], after: ['Watch the error rate and the speed for the first 30 minutes.'] } };
+  if (path === '/api/devops/flows') {
+    const step = (id, action, label, risk, preview, state = 'waiting', result = '') => ({ id, action, label, risk, undo: 'Nothing is changed.', can_undo: false, preview, state, result, done_at: null });
+    const run = (id, more) => ({ id, title: 'When a release fails: Show new prices', state: 'waiting', automatic: false, runbook: false, incident_id: 0, asked_by: '', decided_by: '', created_at: ago(30), finished_at: null, link: '/changes/7', can_decide: true, steps: [step(id * 10, 'tell_team', 'Tell the managers', 'low', 'Send the managers this message: Release failed'), step(id * 10 + 1, 'open_incident', 'Open an incident', 'medium', 'Open an incident: Release failed')], ...more });
+    const flow = (id, name, kind, actions, more) => ({ id, project_id: 1, name, kind, service: '', environment: 'prod', actions, mode: 'ask', mode_note: '', clean_runs: 4, can_run_alone: false, ...more });
+    return {
+      manager: true, clean_runs_needed: 20, projects: [{ id: 1, name: project.name }], events: [{ id: 'release_failed', label: 'A release fails' }, { id: 'spending_jump', label: 'Spending jumps' }],
+      actions: [{ id: 'tell_team', label: 'Tell the managers', risk: 'low', undo: "A sent message can't be taken back.", kinds: null }, { id: 'open_incident', label: 'Open an incident', risk: 'medium', undo: 'The incident is closed with a note.', kinds: null }],
+      flows: [flow(1, 'When a release fails', 'release_failed', ['tell_team', 'open_incident']), flow(2, 'When spending jumps', 'spending_jump', ['tell_team'], { mode_note: 'The last run failed, so each run needs approval again.' })],
+      ready: [flow(0, 'When a release fails', 'release_failed', ['tell_team', 'open_incident'])],
+      runs: [run(1), run(2, { title: 'Runbook: Checkout is slow', state: 'approved', runbook: true, incident_id: 4, link: '', asked_by: 'sample.person', decided_by: 'dev.one', steps: [{ ...step(20, 'manual', 'Step for a person', '', 'Look at the pool'), undo: '' }] }), run(3, { state: 'done', decided_by: 'dev.one', steps: [{ ...step(30, 'open_incident', 'Open an incident', 'medium', 'Open an incident', 'done', 'Opened INC0000004.'), can_undo: true }] })],
+    };
+  }
+  if (path === '/api/devops/service-map') {
+    const service = (name, more) => ({ project_id: 1, project: project.name, service: name, team: 'Payments', environments: ['prod'], repo: 'sample/checkout', needs: ['search'], release: { id: 7, number: 'CHG0000007', state: 'monitoring', at: ago(90) }, open_incidents: 1, open_problems: 3, resources: [resource(1, 'checkout-db', 'database')], runbook: true, goal: true, risks: ['It is not known when a backup was last restored as a test.'], ...more });
+    const resource = (id, name, kind) => ({ id, name, kind, region: 'eu-west-1', state: 'available', environment: 'prod', owner: '', service: '', confirmed: false });
+    return { manager: true, services: [service('checkout'), service('search', { team: '', repo: '', needs: [], release: null, open_incidents: 0, open_problems: 0, resources: [], risks: ['No owner. Nobody is told when it breaks.', 'No runbook.', 'No service level goal, so nobody knows when it is too slow.'] })], loose: [resource(2, 'vol-0002', 'disk')] };
+  }
+  if (path === '/api/devops/role-home') {
+    const row = (label, value, before, link, more) => ({ label, value, before, link, bad: true, money: false, unit: '', ...more });
+    const numbers = [row('New incidents this week', 3, 5, '/incidents'), row('Failed releases this week', 2, 1, '/changes'), row('Cloud bill, last 30 days', null, null, '/cost/cut', { money: true, unit: 'USD' }), row('Savings proven on the bill, a month', 61, null, '/cost/cut', { bad: false, money: true, unit: 'USD' })];
+    return { roles: [{ id: 'management', label: 'Management', numbers, next: [{ text: 'Find out why 2 releases failed.', link: '/changes' }] }, { id: 'sre', label: 'Reliability', numbers: numbers.slice(0, 2), next: [] }] };
+  }
+  if (path === '/api/devops/incidents/4/why') return { causes: [{ kind: 'release', title: 'CHG0000007 Show new prices', why: 'This change went to the same service 10 min before.', link: '/changes/7', minutes_before: 10, fit: 'strong', check: 'Compare the errors before and after this change.' }, { kind: 'provider', title: 'Sample Cloud: Slow network', why: 'A provider reported a problem at that time.', link: '/external-status', minutes_before: null, fit: 'weak', check: 'Read the page of the provider.' }], not_checked: ['cloud resources'] };
+  return null;
+}
+
 /** Made-up answers for "Check my app". Check 8 is still running. */
 function sampleCheckAnswer(path, body) {
   const check = (id, more) => ({ id, project_id: 1, target_id: 3, repo_id: 9, kind: 'web', level: 'read', place: 'shop.example.com', state: 'done', percent: 100, step: '', error: '', checked: ['14 pages and 6 scripts', 'Certificate and cookies'], not_checked: ['/account needs a sign-in'], commit: '', package_scan_id: 0, pr_number: 0, stop_asked: false, trigger: 'manual', created_at: ago(30), started_at: ago(30), finished_at: ago(27), open_problems: 4, serious_problems: 2, ...more });
@@ -269,6 +305,8 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
     return ok({ events: [merge(61, 'Change payment retry rules', 'high', 400), merge(60, 'Show the order number on the receipt', 'low', 3000)] });
   }
   if (path === '/api/cost/cut') return ok(sampleCutCost());
+  const platform = samplePlatform(path);
+  if (platform) return ok(platform);
   if (path.startsWith('/api/devops/checks') || path.startsWith('/api/devops/check-targets') || path === '/api/devops/github-app' || path === '/api/devops/secrets') return ok(sampleCheckAnswer(path, body));
   if (path === '/api/devops/ai/settings') return ok({ connected: true, provider: 'openai', model: 'sample-model', all_on: true, areas: [
     { id: 'assistant', label: 'Assistant', hint: 'Answers questions.', uses_code: false, enabled: true, allow_source_code: false, monthly_limit: 2000, used_this_month: 40, tokens_this_month: 90000, cost_this_month: 0.42 },

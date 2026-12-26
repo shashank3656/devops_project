@@ -74,3 +74,77 @@ const cloudCostTables = `
 		still_there BOOLEAN NOT NULL DEFAULT TRUE,
 		UNIQUE (cloud_account_id, kind, resource_id)
 	)`
+
+// flowTables is schema step 14.
+const flowTables = `
+	CREATE TABLE IF NOT EXISTS platform_events (
+		id BIGSERIAL PRIMARY KEY,
+		event_key TEXT NOT NULL UNIQUE,
+		kind TEXT NOT NULL,
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		service TEXT NOT NULL DEFAULT '',
+		environment TEXT NOT NULL DEFAULT '',
+		title TEXT NOT NULL,
+		link TEXT NOT NULL DEFAULT '',
+		record_id INTEGER NOT NULL DEFAULT 0,
+		at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		matched_at TIMESTAMPTZ
+	);
+	CREATE INDEX IF NOT EXISTS idx_platform_events_project ON platform_events (project_id, at DESC);
+	CREATE INDEX IF NOT EXISTS idx_platform_events_new ON platform_events (id) WHERE matched_at IS NULL;
+	CREATE TABLE IF NOT EXISTS flows (
+		id SERIAL PRIMARY KEY,
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		service TEXT NOT NULL DEFAULT '',
+		environment TEXT NOT NULL DEFAULT '',
+		actions_json TEXT NOT NULL,
+		mode TEXT NOT NULL DEFAULT 'off',
+		mode_note TEXT NOT NULL DEFAULT '',
+		count_from TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_by INTEGER NOT NULL,
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	);
+	CREATE TABLE IF NOT EXISTS flow_runs (
+		id SERIAL PRIMARY KEY,
+		flow_id INTEGER REFERENCES flows(id) ON DELETE SET NULL,
+		event_id BIGINT REFERENCES platform_events(id) ON DELETE CASCADE,
+		runbook_id INTEGER,
+		incident_id INTEGER,
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		title TEXT NOT NULL,
+		state TEXT NOT NULL DEFAULT 'waiting',
+		automatic BOOLEAN NOT NULL DEFAULT FALSE,
+		asked_by INTEGER,
+		decided_by INTEGER,
+		decided_at TIMESTAMPTZ,
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		finished_at TIMESTAMPTZ,
+		UNIQUE (flow_id, event_id)
+	);
+	CREATE INDEX IF NOT EXISTS idx_flow_runs_project ON flow_runs (project_id, id DESC);
+	CREATE TABLE IF NOT EXISTS flow_run_steps (
+		id SERIAL PRIMARY KEY,
+		run_id INTEGER NOT NULL REFERENCES flow_runs(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		action TEXT NOT NULL,
+		preview TEXT NOT NULL,
+		state TEXT NOT NULL DEFAULT 'waiting',
+		result TEXT NOT NULL DEFAULT '',
+		undo_id INTEGER NOT NULL DEFAULT 0,
+		done_by INTEGER,
+		done_at TIMESTAMPTZ,
+		UNIQUE (run_id, position)
+	);
+	CREATE OR REPLACE FUNCTION keep_activity_record() RETURNS trigger AS $keep$
+	BEGIN
+		-- Taking the person out when an account is deleted is the only change that is allowed.
+		IF TG_OP = 'UPDATE' AND NEW.admin_user_id IS NULL AND (to_jsonb(NEW) - 'admin_user_id') = (to_jsonb(OLD) - 'admin_user_id') THEN
+			RETURN NEW;
+		END IF;
+		RAISE EXCEPTION 'the activity record can only grow';
+	END
+	$keep$ LANGUAGE plpgsql;
+	DROP TRIGGER IF EXISTS keep_activity_record ON admin_audit_log;
+	CREATE TRIGGER keep_activity_record BEFORE UPDATE OR DELETE ON admin_audit_log FOR EACH ROW EXECUTE FUNCTION keep_activity_record()`
