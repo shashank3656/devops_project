@@ -146,7 +146,31 @@ func TestAuditFactsAgainstPostgres(t *testing.T) {
 		}
 	}
 	person := addPerson(t, "audit.old", "audit-old-pass-1", "devops")
-	noteSeen(person)
+	accountFact := func() string {
+		for _, c := range listAuditControls() {
+			if c.ID == "unused_accounts" {
+				return c.State
+			}
+		}
+		return ""
+	}
+	mustExec(t, `UPDATE users SET verified = TRUE WHERE id = $1`, person)
+	if got := accountFact(); got != controlUnknown {
+		t.Errorf("an account whose last use is not recorded: %s", got)
+	}
+	peopleSeen.Lock()
+	peopleSeen.people = nil // Other tests use the same numbers.
+	peopleSeen.Unlock()
+	token, err := signSessionToken(person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateToken(token); err != nil {
+		t.Fatal(err)
+	}
+	if got := accountFact(); got != controlProven {
+		t.Errorf("the only account was used today: %s", got)
+	}
 	if readOne[int](t, `SELECT COUNT(*) FROM users WHERE id = $1 AND last_seen_at IS NOT NULL`, person) != 1 {
 		t.Error("the last use was not saved")
 	}
@@ -155,9 +179,8 @@ func TestAuditFactsAgainstPostgres(t *testing.T) {
 	if err != nil || len(unused) != 1 || unused[0].Username != "audit.old" {
 		t.Errorf("%+v %v", unused, err)
 	}
-	token, err := signSessionToken(person)
-	if err != nil {
-		t.Fatal(err)
+	if got := accountFact(); got != controlGap {
+		t.Errorf("an account without use for 100 days: %s", got)
 	}
 	if status, _ := postJSON(auditControlsHandler, http.MethodGet, "/api/devops/evidence/controls", token, "192.0.2.4", nil); status != http.StatusForbidden && status != http.StatusUnauthorized {
 		t.Errorf("a person without rights: %d", status)

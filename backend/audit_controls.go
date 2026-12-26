@@ -72,7 +72,7 @@ func listAuditControls() []auditControl {
 		counted(auditControl{ID: "incidents", Title: "Incidents are followed to the end", Link: "/incidents", SOC2: "CC7.4", ISO: "A.5.26", keywords: []string{"incident", "breach", "outage"}, claim: "Incidents are recorded and followed until they are solved."},
 			"incidents older than 7 days are solved", `SELECT COUNT(*) FILTER (WHERE LOWER(status) IN ('resolved', 'closed', 'cancelled')), COUNT(*) FROM request_incidents WHERE created_at BETWEEN CURRENT_TIMESTAMP - INTERVAL '365 days' AND CURRENT_TIMESTAMP - INTERVAL '7 days'`),
 		counted(auditControl{ID: "unused_accounts", Title: "No unused accounts", Link: "/team", SOC2: "CC6.2", ISO: "A.5.18", keywords: []string{"access review", "leaver", "offboard", "terminat", "unused account", "inactive", "access rights"}, claim: "No account stays open after 90 days without use."},
-			fmt.Sprintf("accounts were used in the last %d days", unusedAccountDays), `SELECT COUNT(*) FILTER (WHERE last_seen_at > CURRENT_TIMESTAMP - $1 * INTERVAL '1 day'), COUNT(*) FROM users WHERE COALESCE(verified, FALSE) AND (last_seen_at IS NOT NULL OR created_at < CURRENT_TIMESTAMP - $1 * INTERVAL '1 day')`, unusedAccountDays),
+			"accounts were used in the last 90 days", `SELECT COUNT(*) FILTER (WHERE last_seen_at > CURRENT_TIMESTAMP - $1 * INTERVAL '1 day'), COUNT(*) FROM users WHERE COALESCE(verified, FALSE) AND last_seen_at IS NOT NULL`, unusedAccountDays),
 		counted(auditControl{ID: "backups", Title: "Databases have backups", Link: "/cloud-resources", SOC2: "A1.2", ISO: "A.8.13", keywords: []string{"backup", "back up", "disaster recovery", "restore"}, claim: "Each known cloud database has automatic backups. When one was last restored as a test is not recorded here."},
 			"known cloud databases have automatic backups", `SELECT COUNT(*) FILTER (WHERE COALESCE(facts_json, '{}')::jsonb ->> 'backup_days' NOT IN ('', '0')), COUNT(*) FROM cloud_resources WHERE service_type = 'database' AND gone_at IS NULL AND cloud_account_ref IS NOT NULL`),
 		counted(auditControl{ID: "owners", Title: "Services have an owner", Link: "/service-map", SOC2: "CC1.3", ISO: "A.5.9", keywords: []string{"asset", "inventory", "owner", "responsib"}, claim: "Each service has a named owner."},
@@ -82,6 +82,13 @@ func listAuditControls() []auditControl {
 		if c := &out[i]; c.ID == "activity_record" {
 			c.Proof = map[string]string{controlProven: "The database refuses to change or delete a record.", controlGap: "The protection in the database is off."}[c.State]
 			c.Proof = firstNonEmpty(c.Proof, "This could not be counted.")
+		}
+		// An account whose last use nobody recorded is not known to be unused, and not known to be in use.
+		if c := &out[i]; c.ID == "unused_accounts" && c.State == controlProven {
+			quiet := 0
+			if err := queryRowContext(`SELECT COUNT(*) FROM users WHERE COALESCE(verified, FALSE) AND last_seen_at IS NULL`).Scan(&quiet); err != nil || quiet > 0 {
+				c.State, c.Proof = controlUnknown, "The last use of some accounts is not known yet. It is recorded since December 2026."
+			}
 		}
 	}
 	return out
