@@ -55,17 +55,19 @@ type appCheck struct {
 	FinishedAt *time.Time `json:"finished_at"`
 	Open       int        `json:"open_problems"`
 	Serious    int        `json:"serious_problems"`
+	Service    string     `json:"service"`
 }
 
 const appCheckColumns = `c.id, COALESCE(c.project_id,0), COALESCE(c.target_id,0), c.repo_id, c.kind, c.level, CASE WHEN r.provider = 'web' THEN r.name ELSE r.owner || '/' || r.name END,
 	c.state, c.percent, c.step, c.error, c.checked_json, c.skipped_json, c.commit_sha, COALESCE(c.package_scan_id,0), c.pr_number, c.stop_asked, c.trigger, c.created_by, c.created_at, c.started_at, c.finished_at,
 	(SELECT COUNT(*) FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE d.last_check_id = c.id AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive')),
-	(SELECT COUNT(*) FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE d.last_check_id = c.id AND d.severity IN ('critical','high') AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive'))`
+	(SELECT COUNT(*) FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE d.last_check_id = c.id AND d.severity IN ('critical','high') AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive')),
+	COALESCE((SELECT s.service FROM service_map s WHERE s.id = COALESCE((SELECT NULLIF(t.service_id,0) FROM check_targets t WHERE t.id = c.target_id), (SELECT l.service_id FROM vuln_service_repos l WHERE l.repo_id = c.repo_id ORDER BY l.id LIMIT 1))), '')`
 
 func scanAppCheck(scan func(...any) error) (appCheck, error) {
 	var c appCheck
 	var checked, skipped string
-	err := scan(&c.ID, &c.ProjectID, &c.TargetID, &c.RepoID, &c.Kind, &c.Level, &c.Place, &c.State, &c.Percent, &c.Step, &c.Error, &checked, &skipped, &c.Commit, &c.PackageJob, &c.PRNumber, &c.StopAsked, &c.Trigger, &c.CreatedBy, &c.CreatedAt, &c.StartedAt, &c.FinishedAt, &c.Open, &c.Serious)
+	err := scan(&c.ID, &c.ProjectID, &c.TargetID, &c.RepoID, &c.Kind, &c.Level, &c.Place, &c.State, &c.Percent, &c.Step, &c.Error, &checked, &skipped, &c.Commit, &c.PackageJob, &c.PRNumber, &c.StopAsked, &c.Trigger, &c.CreatedBy, &c.CreatedAt, &c.StartedAt, &c.FinishedAt, &c.Open, &c.Serious, &c.Service)
 	c.Checked, c.Skipped = []string{}, []string{}
 	if err == nil {
 		err = errors.Join(json.Unmarshal([]byte(checked), &c.Checked), json.Unmarshal([]byte(skipped), &c.Skipped))

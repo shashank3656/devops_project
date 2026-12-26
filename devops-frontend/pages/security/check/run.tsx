@@ -1,9 +1,9 @@
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonLink, Card, EmptyState, LoadState, PageHead, Status, buildPortalApiUrl, portalFetch, type LoadFailure } from '@infragate/ui';
-import { CheckedLists, CheckPage, FixFirst, ProblemTable, When } from '../../../components/appCheck';
+import { CheckedLists, CheckPage, FixList, When } from '../../../components/appCheck';
 import { useApiUrl } from '../../../context/ApiUrlContext';
-import { answerError, checkState, isOpenCheck, kindName, openProblem, severityLevel, severityName, whereIs, type AppCheck, type Problem } from '../../../lib/appCheck';
+import { answerError, checkState, fixesOf, isOpenCheck, kindName, openProblem, severityLevel, severityName, whereIs, type AppCheck, type Problem } from '../../../lib/appCheck';
 import { asRows, queryText, vulnRequest } from '../../../lib/securityVuln';
 
 interface PullRequestProblem { key: string; title: string; severity: string; file: string; line: number; fixed: boolean }
@@ -107,8 +107,12 @@ export default function CheckRunPage() {
               </ul>
             </section>
           ) : null}
-          <FixFirst problems={still} />
-          {still.length > 3 ? <section className="portal-surface" aria-labelledby="found"><h2 className="portal-surface__title" id="found">Everything found</h2><ProblemTable rows={problems} /></section> : null}
+          {still.length ? (
+            <section className="portal-surface" aria-labelledby="found">
+              <h2 className="portal-surface__title" id="found">What to fix, the most urgent first</h2>
+              <FixList fixes={fixesOf(still)} back={`/security/check/run?id=${check.id}`} />
+            </section>
+          ) : null}
           {check.state === 'done' && !still.length && !added.length ? <EmptyState title={check.not_checked?.length ? 'Nothing found in what was checked' : 'No open problems'} body="See below what was looked at and what was not." action={<ButtonLink href="/security/check/new">Check another place</ButtonLink>} /> : null}
           {!open ? <CheckedLists check={check} /> : null}
           {check.state === 'done' && !check.pr_number && (check.kind === 'web' || check.kind === 'code' || check.kind === 'api') ? (

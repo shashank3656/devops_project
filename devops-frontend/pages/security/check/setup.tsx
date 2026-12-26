@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, DataTable, Dialog, EmptyState, Field, LoadState, PageHead, Status, type LoadFailure } from '@infragate/ui';
-import { CheckPage, CheckTabs, When } from '../../../components/appCheck';
+import { Button, ButtonLink, Card, DataTable, Dialog, EmptyState, Field, LoadState, PageHead, Status, type LoadFailure } from '@infragate/ui';
+import { CheckPage, When } from '../../../components/appCheck';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { answerError, kindName, type CheckOptions, type CheckRepository } from '../../../lib/appCheck';
 import { navigateTo } from '../../../lib/navigate';
@@ -80,8 +80,7 @@ export default function CheckSetupPage() {
 
   return (
     <CheckPage title="Places and settings">
-      <PageHead eyebrow="Security" title="Places and settings" subtitle="What may be checked, how far a check may go, and what repeats by itself." />
-      <CheckTabs current="/security/check/setup" />
+      <PageHead eyebrow="Security" title="Places and settings" subtitle="What may be checked, how far a check may go, and what repeats by itself." actions={<ButtonLink href="/security/check">Back to your apps</ButtonLink>} />
       <LoadState failure={failure} onRetry={() => void load()} />
       {!options && !failure ? <Card aria-label="Places and settings" loading /> : null}
       {error && !open ? <p className="alert alert-error" role="alert">{error}</p> : null}

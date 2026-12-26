@@ -6,7 +6,7 @@ import { test } from 'node:test';
 registerHooks({
   resolve: (name, context, next) => (name === '@infragate/ui' ? { url: 'data:text/javascript,export const exactTimeTitle = String; export const formatShortTime = String;', shortCircuit: true } : next(name, context)),
 });
-const { addressProblem, checkState, openProblem, problemMatches, resultWords, severityLevel, severityName, whereIs } = await import('../lib/appCheck.ts');
+const { appsOf, appState, fixesOf, highestVersion, incidentHref, inView, addressProblem, checkState, openProblem, problemMatches, resultWords, severityLevel, severityName, whereIs } = await import('../lib/appCheck.ts');
 
 test('a check that missed something is never shown as a clean result', () => {
   const done = { state: 'done', not_checked: ['/account needs a sign-in'], stop_asked: false, open_problems: 0, serious_problems: 0 };
@@ -25,10 +25,10 @@ test('a severity nobody knows is unknown', () => {
 
 test('problems are filtered by words, part and state', () => {
   const problem = { title: 'Saved key', file: 'app.js', place: 'shop', owner: '', service: '', rule: '', severity: 'high', part: 'secret', state: 'proven', status: 'open', line: 3 };
-  const none = { words: '', severity: '', part: '', state: '', status: '' };
+  const none = { words: '', part: '', state: '' };
   const match = (more) => problemMatches(problem, { ...none, ...more });
-  assert.ok(match({}) && match({ severity: 'critical,high' }) && match({ words: 'APP.JS' }) && match({ status: 'all' }));
-  assert.ok(!match({ severity: 'low' }) && !match({ part: 'web' }) && !match({ words: 'orders' }) && !match({ status: 'closed' }));
+  assert.ok(match({}) && match({ part: 'secret,web' }) && match({ words: 'APP.JS' }));
+  assert.ok(!match({ part: 'web' }) && !match({ words: 'orders' }) && !match({ state: 'review' }));
   assert.equal(openProblem({ status: 'risk_accepted' }), false);
   assert.equal(whereIs(problem), 'app.js:3');
 });
@@ -36,4 +36,36 @@ test('problems are filtered by words, part and state', () => {
 test('an address is checked before it is sent', () => {
   assert.equal(addressProblem('shop.example.com'), '');
   for (const wrong of ['', 'localhost', 'https://', 'not a site']) assert.notEqual(addressProblem(wrong), '');
+});
+
+const row = (id, more) => ({ id, project_id: 1, place: 'org/shop', service: '', rule: 'secret.a', title: 'Saved key', severity: 'critical', state: 'proven', status: 'open', file: `.env${id}`, line: 1, internet: 'yes', used_in_attacks: false, fix: 'Replace it.', proof: 'sk_part', package: '', fixed_version: '', incident: null, ...more });
+
+test('problems that one action solves are one thing to do', () => {
+  const pack = { package: 'crypto', file: 'go.mod', internet: 'unknown', rule: 'CVE' };
+  const fixes = fixesOf([row(1), row(2), row(3, { ...pack, severity: 'medium', fixed_version: '0.9.0' }), row(4, { ...pack, fixed_version: '0.35.0' }), row(5, { status: 'fixed' })]);
+  assert.deepEqual(fixes.map((one) => [one.title, one.problems.length, one.severity, one.suggested]), [['Saved key', 2, 'critical', true], ['Update crypto', 2, 'critical', false], ['Saved key', 1, 'critical', false]]);
+  assert.match(fixes[1].detail, /Version 0\.35\.0 or later solves all of them/);
+  assert.deepEqual(['now', 'later', 'incidents', 'closed'].map((view) => fixes.filter((one) => inView(one, view)).length), [2, 0, 0, 1]);
+  assert.equal(highestVersion(['1.2.0', '']), '');
+  assert.equal(highestVersion(['1.10.0', '1.9.9']), '1.10.0');
+});
+
+test('an open incident is shown, and a closed one does not hide the need for one', () => {
+  const [open] = fixesOf([row(1, { incident: { id: 4, number: 'INC4', open: true } })]);
+  assert.ok(inView(open, 'incidents') && !open.suggested);
+  const [closed] = fixesOf([row(1, { incident: { id: 4, number: 'INC4', open: false } })]);
+  assert.ok(!inView(closed, 'incidents') && closed.suggested);
+  const query = new URL(incidentHref({ title: 'Saved key', problems: [row(1), row(2)] }, '/security/check'), 'https://x.example').searchParams;
+  assert.equal(query.get('problem_ids'), '1,2');
+  assert.ok(![...query.values()].some((value) => value.includes('sk_part')), 'what was found stays out of the address');
+});
+
+test('a site and a repository of one service are one app', () => {
+  const check = (id, place, more) => ({ id, project_id: 1, place, service: 'shop', state: 'done', not_checked: [], ...more });
+  const apps = appsOf([check(2, 'shop.example.com'), check(1, 'org/shop'), check(3, 'org/other', { service: '' })], [row(1)]);
+  assert.deepEqual(apps.map((one) => [one.name, one.places.length, one.now]), [['shop', 2, 1], ['org/other', 1, 0]]);
+  assert.equal(appState(apps[1]).level, 'healthy');
+  assert.notEqual(appState({ now: 0, later: 0, last: [check(4, 'a', { not_checked: ['b'] })] }).level, 'healthy');
+  assert.notEqual(appState({ now: 0, later: 0, last: [check(5, 'b'), check(4, 'a', { state: 'failed' })] }).level, 'healthy', 'a clean site does not hide a failed check of its code');
+  assert.equal(appState({ now: 0, later: 0, last: [] }).level, 'unknown');
 });

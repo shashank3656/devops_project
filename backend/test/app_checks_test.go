@@ -346,6 +346,26 @@ func TestCheckMyAppAgainstPostgres(t *testing.T) {
 	if items, err := listVulnFindings(admin, 0, 0, "", "all", ""); err != nil || len(items) != 0 {
 		t.Errorf("the package page shows page problems: %v %v", items, err)
 	}
+	// An incident opened for a problem shows on that problem, and only a person who sees the problem can link it.
+	incident := func(person int) (int, map[string]any) {
+		return call(person, "POST", "/api/devops/incidents", map[string]any{"summary": "A key is public", "status": "new", "priority": "high", "project_id": project, "problem_ids": []int{first}})
+	}
+	if code, _ := incident(outsider); code == http.StatusOK {
+		t.Error("a person without the project opened an incident in it")
+	}
+	if p, err := loadProblem(admin, first); err != nil || p.Incident != nil {
+		t.Errorf("an incident before there is one: %+v %v", p.Incident, err)
+	}
+	if code, body := incident(admin); code != http.StatusOK {
+		t.Errorf("incident: %d %v", code, body)
+	}
+	if p, err := loadProblem(admin, first); err != nil || p.Incident == nil || !p.Incident.Open || p.Incident.Number == "" {
+		t.Errorf("the incident is not on the problem: %+v %v", p.Incident, err)
+	}
+	mustExec(t, `UPDATE request_incidents SET status = 'resolved' WHERE id = (SELECT linked_incident_id FROM vuln_findings WHERE id = $1)`, first)
+	if p, err := loadProblem(admin, first); err != nil || p.Incident == nil || p.Incident.Open {
+		t.Errorf("a resolved incident counts as open: %+v %v", p.Incident, err)
+	}
 	again := func() {
 		code, answer := call(admin, "POST", fmt.Sprintf("/api/devops/checks/problems/%d/check-again", first), nil)
 		if code != http.StatusCreated {

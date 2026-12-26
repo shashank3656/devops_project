@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonLink, Card, Field, LoadState, MoreDetails, PageHead, Status, type LoadFailure } from '@infragate/ui';
-import { CheckPage, When } from '../../../components/appCheck';
+import { CheckPage, IncidentOf, When } from '../../../components/appCheck';
 import { useApiUrl } from '../../../context/ApiUrlContext';
-import { answerError, openProblem, partName, proofName, severityLevel, severityName, whereIs, type Problem } from '../../../lib/appCheck';
+import { answerError, fixesOf, incidentHref, openProblem, partName, proofName, severityLevel, severityName, whereIs, type Problem } from '../../../lib/appCheck';
 import { asRows, lifecycleLabel, queryText, vulnRequest } from '../../../lib/securityVuln';
 
 interface ProblemEvent { kind: string; detail: string; created_at: string }
@@ -72,6 +72,8 @@ export default function CheckProblemPage() {
 
   const ai = problem?.ai;
   const open = problem ? openProblem(problem) : false;
+  const fix = problem ? { ...fixesOf([problem])[0], title: problem.title } : null;
+  const here = `/security/check/problem?id=${id}`;
   return (
     <CheckPage title={problem?.title || 'Problem'}>
       <PageHead
@@ -84,13 +86,14 @@ export default function CheckProblemPage() {
       {!problem && !failure ? <Card aria-label="Problem" loading /> : null}
       {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
       {notice ? <p className="alert alert-success" role="status">{notice}</p> : null}
-      {problem ? (
+      {problem && fix ? (
         <>
           <section className="portal-surface" aria-label="In short">
             <div className="app-check__line">
               <Status level={severityLevel(problem.severity)}>{severityName(problem.severity)}</Status>
               <span>{proofName(problem.state)}</span>
               <span>{open ? 'Open' : lifecycleLabel(problem.status)}</span>
+              <span className="app-check__incident"><IncidentOf fix={fix} back={here} /></span>
             </div>
             {problem.reasons?.length ? <p>Place {problem.rank || 1} in the list: {problem.reasons.join('. ')}.</p> : null}
           </section>
@@ -129,6 +132,7 @@ export default function CheckProblemPage() {
               </div>
               <div className="portal-form-actions">
                 <Button type="submit" busy={busy === 'save'} disabled={busy !== ''}>Save</Button>
+                {open && !fix.incident?.open && !fix.suggested ? <Link href={incidentHref(fix, here)}>Open an incident</Link> : null}
                 <Link href={`/security/vulnerabilities/findings/${problem.id}`}>Link a change, ticket or Jira</Link>
               </div>
             </form>

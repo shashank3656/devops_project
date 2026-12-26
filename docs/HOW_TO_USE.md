@@ -65,11 +65,18 @@ You can leave the page. The check goes on. Press **Stop** at any time, and it st
 
 ### Read the result
 
-1. **Fix these 3 first** shows at most three problems, with the reason for their place.
-2. Open a problem. You see what is wrong, the **Proof**, **What could happen** and **How to fix it**.
-3. Press **Explain with AI** for an easier text and a suggested code change. Test the change before you use it.
-4. Set an **Owner** and a date in **Fix before**, or link a change, ticket or Jira.
-5. After the fix, press **Check again**. The problem closes only when the check no longer finds it.
+1. **Your apps** has one card for each app, the one that needs help most first. Press a card to see only that app. A site and a repository are one app when both have the same service in **Places and settings**.
+2. Choose what to see:
+   - **Fix now**: critical and high problems, the most urgent on top.
+   - **Fix later**: medium and low problems, and problems without a rating.
+   - **Incidents**: problems that already have an open incident.
+   - **Closed**: fixed, accepted for now, or not a real problem.
+3. One row is one thing to do. If one update solves 20 weaknesses, you see one row. Press **Show all** to see each of them.
+4. A problem is a weakness, not always an incident. **Should be an incident** means it is critical, proven, and used in real attacks or open to the internet. Press **Open an incident**. The form is filled in, and the incident then shows on the problem.
+5. Open a problem. You see what is wrong, the **Proof**, **What could happen** and **How to fix it**.
+6. Press **Explain with AI** for an easier text and a suggested code change. Test the change before you use it.
+7. Set an **Owner** and a date in **Fix before**, or link a change, ticket or Jira.
+8. After the fix, press **Check again**. The problem closes only when the check no longer finds it.
 
 **Package problems** close by themselves when a scan reads the same file and sees that the package was updated or removed. The history of the problem says which version it was and is now. They stay open when the file could not be read in full, or when the public list of weaknesses did not answer.
 

@@ -17,43 +17,53 @@ import (
 // One list for problems in code, pages, settings, saved keys and packages.
 
 type problemView struct {
-	ID         int        `json:"id"`
-	ProjectID  int        `json:"project_id"`
-	Place      string     `json:"place"`
-	Service    string     `json:"service"`
-	Kind       string     `json:"kind"`
-	Part       string     `json:"part"`
-	Rule       string     `json:"rule"`
-	Title      string     `json:"title"`
-	Severity   string     `json:"severity"`
-	State      string     `json:"state"`  // proven, review or likely_false
-	Status     string     `json:"status"` // the lifecycle that all findings share
-	File       string     `json:"file"`
-	Line       int        `json:"line"`
-	Proof      string     `json:"proof"`
-	Why        string     `json:"why"`
-	Fix        string     `json:"fix"`
-	CWE        string     `json:"cwe"`
-	Tool       string     `json:"tool"`
-	Owner      string     `json:"owner"`
-	DueAt      *time.Time `json:"due_at"`
-	FirstSeen  time.Time  `json:"first_seen_at"`
-	LastSeen   time.Time  `json:"last_seen_at"`
-	SourceURL  string     `json:"source_url"`
-	Attacked   bool       `json:"used_in_attacks"`
-	Internet   string     `json:"internet"` // yes or unknown
-	Live       string     `json:"live"`     // yes, no or unknown
-	HasFix     string     `json:"has_fix"`  // yes or unknown
-	Overdue    bool       `json:"overdue"`
-	Rank       int        `json:"rank"`
-	Reasons    []string   `json:"reasons"`
-	AI         *problemAI `json:"ai"`
-	Helpful    int        `json:"helpful"`
-	Wrong      int        `json:"wrong"`
-	LastCheck  int        `json:"last_check_id"`
-	RepoID     int        `json:"-"`
-	TargetID   int        `json:"target_id"`
+	ID        int        `json:"id"`
+	ProjectID int        `json:"project_id"`
+	Place     string     `json:"place"`
+	Service   string     `json:"service"`
+	Kind      string     `json:"kind"`
+	Part      string     `json:"part"`
+	Rule      string     `json:"rule"`
+	Title     string     `json:"title"`
+	Severity  string     `json:"severity"`
+	State     string     `json:"state"`  // proven, review or likely_false
+	Status    string     `json:"status"` // the lifecycle that all findings share
+	File      string     `json:"file"`
+	Line      int        `json:"line"`
+	Proof     string     `json:"proof"`
+	Why       string     `json:"why"`
+	Fix       string     `json:"fix"`
+	CWE       string     `json:"cwe"`
+	Tool      string     `json:"tool"`
+	Owner     string     `json:"owner"`
+	DueAt     *time.Time `json:"due_at"`
+	FirstSeen time.Time  `json:"first_seen_at"`
+	LastSeen  time.Time  `json:"last_seen_at"`
+	SourceURL string     `json:"source_url"`
+	Attacked  bool       `json:"used_in_attacks"`
+	Internet  string     `json:"internet"` // yes or unknown
+	Live      string     `json:"live"`     // yes, no or unknown
+	HasFix    string     `json:"has_fix"`  // yes or unknown
+	Overdue   bool       `json:"overdue"`
+	Rank      int        `json:"rank"`
+	Reasons   []string   `json:"reasons"`
+	AI        *problemAI `json:"ai"`
+	Helpful   int        `json:"helpful"`
+	Wrong     int        `json:"wrong"`
+	LastCheck int        `json:"last_check_id"`
+	RepoID    int        `json:"-"`
+	TargetID  int        `json:"target_id"`
+	Package   string     `json:"package"`       // only for a problem of a package
+	FixedIn   string     `json:"fixed_version"` // the first version without the weakness, when it is known
+	// Incident is the linked incident, when the person may see it.
+	Incident   *problemIncident `json:"incident"`
 	falseAlarm bool
+}
+
+type problemIncident struct {
+	ID     int    `json:"id"`
+	Number string `json:"number"`
+	Open   bool   `json:"open"`
 }
 
 type problemAI struct {
@@ -140,7 +150,7 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 	}
 	rows, cancel, err := queryRowsWithTimeout(`
 		SELECT f.id, COALESCE(NULLIF(f.project_id,0), r.project_id, 0), CASE WHEN r.provider = 'web' THEN r.name ELSE r.owner || '/' || r.name END, COALESCE(s.service,''),
-		       COALESCE(d.kind,'package'), COALESCE(d.part,'package'), COALESCE(d.rule,f.canonical_id), COALESCE(d.title, f.package_name || ' ' || f.installed_version || ': ' || a.title), COALESCE(d.severity,a.severity),
+		       COALESCE(d.kind,'package'), COALESCE(d.part,'packages'), COALESCE(d.rule,f.canonical_id), COALESCE(d.title, f.package_name || ' ' || f.installed_version || ': ' || a.title), COALESCE(d.severity,a.severity),
 		       COALESCE(d.state, CASE WHEN f.confidence = 'confirmed' THEN 'proven' ELSE 'review' END), f.lifecycle, COALESCE(d.file,f.path), COALESCE(d.line,0),
 		       COALESCE(d.proof, f.package_name || ' ' || f.installed_version || ' is listed in this file'), COALESCE(d.why, a.summary), COALESCE(d.fix, CASE WHEN f.first_fixed_version <> '' THEN 'Update ' || f.package_name || ' to version ' || f.first_fixed_version || ' or later.' ELSE 'No fixed version is known yet.' END),
 		       COALESCE(d.cwe,''), COALESCE(d.tool,'Package check'), f.owner, f.due_at, f.first_seen_at, f.last_seen_at, a.source_url, a.kev,
@@ -148,7 +158,9 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 		       COALESCE(NULLIF(LOWER(t.environment),''), NULLIF(LOWER(s.environment),''), ''),
 		       d.fix IS NOT NULL OR f.first_fixed_version <> '', ai.answer_json, COALESCE(ai.false_alarm,FALSE), ai.created_at,
 		       (SELECT COUNT(*) FROM check_finding_feedback b WHERE b.finding_id = f.id AND b.helpful), (SELECT COUNT(*) FROM check_finding_feedback b WHERE b.finding_id = f.id AND NOT b.helpful),
-		       COALESCE(d.last_check_id,0), f.repo_id, COALESCE(t.id,0)
+		       COALESCE(d.last_check_id,0), f.repo_id, COALESCE(t.id,0),
+		       CASE WHEN d.finding_id IS NULL THEN f.package_name ELSE '' END, CASE WHEN d.finding_id IS NULL THEN f.first_fixed_version ELSE '' END,
+		       COALESCE(i.id,0), COALESCE(i.project_id,0), COALESCE(i.incident_number,''), COALESCE(LOWER(i.status),'') NOT IN ('resolved','closed','cancelled')
 		FROM vuln_findings f
 		JOIN vuln_advisories a ON a.id = f.advisory_id
 		JOIN vuln_repositories r ON r.id = f.repo_id
@@ -156,6 +168,7 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 		LEFT JOIN check_finding_ai ai ON ai.finding_id = f.id
 		LEFT JOIN check_targets t ON r.provider = 'web' AND r.owner = 'site-' || t.id
 		LEFT JOIN service_map s ON s.id = COALESCE(f.service_id, t.service_id)
+		LEFT JOIN request_incidents i ON i.id = f.linked_incident_id
 		WHERE f.confidence IN ('confirmed','potential','needs_verification') `+where+`
 		ORDER BY f.lifecycle IN ('fixed','false_positive','withdrawn'), a.kev DESC, CASE COALESCE(d.severity,a.severity) WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, f.id DESC LIMIT 2000`, args...)
 	if err != nil {
@@ -171,9 +184,15 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 		var environment string
 		var answer *string
 		var answered *time.Time
+		var incident problemIncident
+		var incidentProject int
 		if err := rows.Scan(&p.ID, &p.ProjectID, &p.Place, &p.Service, &p.Kind, &p.Part, &p.Rule, &p.Title, &p.Severity, &p.State, &p.Status, &p.File, &p.Line, &p.Proof, &p.Why, &p.Fix, &p.CWE, &p.Tool, &p.Owner, &p.DueAt, &p.FirstSeen, &p.LastSeen, &p.SourceURL,
-			&p.Attacked, &internet, &environment, &hasFix, &answer, &p.falseAlarm, &answered, &p.Helpful, &p.Wrong, &p.LastCheck, &p.RepoID, &p.TargetID); err != nil {
+			&p.Attacked, &internet, &environment, &hasFix, &answer, &p.falseAlarm, &answered, &p.Helpful, &p.Wrong, &p.LastCheck, &p.RepoID, &p.TargetID, &p.Package, &p.FixedIn, &incident.ID, &incidentProject, &incident.Number, &incident.Open); err != nil {
 			return nil, err
+		}
+		if incident.ID > 0 && (seeAll || slices.Contains(ids, incidentProject)) {
+			incident.Number = firstNonEmpty(incident.Number, formatIncidentNumber(incident.ID))
+			p.Incident = &incident
 		}
 		p.Internet = map[bool]string{true: "yes", false: "unknown"}[internet]
 		p.HasFix = map[bool]string{true: "yes", false: "unknown"}[hasFix]
@@ -201,6 +220,30 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 	}
 	rankProblems(out)
 	return out, nil
+}
+
+// linkProblemsToIncident records the new incident on the problems it was opened for. A problem that the person
+// can't see is left out, and a problem that already has an open incident keeps it.
+func linkProblemsToIncident(userID int, problemIDs []int, incident requestIncident) {
+	if len(problemIDs) == 0 {
+		return
+	}
+	items, err := listProblems(userID, problemFilter{Status: "all"})
+	if err != nil {
+		log.Printf("[Checks] incident %d was not linked to its problems: %v", incident.ID, err)
+		return
+	}
+	number := firstNonEmpty(incident.IncidentNumber, formatIncidentNumber(incident.ID))
+	for _, p := range items {
+		if !slices.Contains(problemIDs, p.ID) || (p.Incident != nil && p.Incident.Open) {
+			continue
+		}
+		if _, err := execContext(`UPDATE vuln_findings SET linked_incident_id = $2 WHERE id = $1`, p.ID, incident.ID); err != nil {
+			log.Printf("[Checks] incident %d was not linked to problem %d: %v", incident.ID, p.ID, err)
+			continue
+		}
+		noteFinding(p.ID, userID, "linked", "Incident "+number+" was opened")
+	}
 }
 
 func loadProblem(userID, id int) (problemView, error) {
