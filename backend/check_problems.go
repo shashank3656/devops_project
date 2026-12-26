@@ -144,7 +144,7 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 		       COALESCE(d.state, CASE WHEN f.confidence = 'confirmed' THEN 'proven' ELSE 'review' END), f.lifecycle, COALESCE(d.file,f.path), COALESCE(d.line,0),
 		       COALESCE(d.proof, f.package_name || ' ' || f.installed_version || ' is listed in this file'), COALESCE(d.why, a.summary), COALESCE(d.fix, CASE WHEN f.first_fixed_version <> '' THEN 'Update ' || f.package_name || ' to version ' || f.first_fixed_version || ' or later.' ELSE 'No fixed version is known yet.' END),
 		       COALESCE(d.cwe,''), COALESCE(d.tool,'Package check'), f.owner, f.due_at, f.first_seen_at, f.last_seen_at, a.source_url, a.kev,
-		       r.provider = 'web' OR (d.rule LIKE 'secret.%' AND d.state = 'proven'),
+		       r.provider = 'web' OR COALESCE(d.rule LIKE 'secret.%' AND d.state = 'proven', FALSE),
 		       COALESCE(NULLIF(LOWER(t.environment),''), NULLIF(LOWER(s.environment),''), ''),
 		       d.fix IS NOT NULL OR f.first_fixed_version <> '', ai.answer_json, COALESCE(ai.false_alarm,FALSE), ai.created_at,
 		       (SELECT COUNT(*) FROM check_finding_feedback b WHERE b.finding_id = f.id AND b.helpful), (SELECT COUNT(*) FROM check_finding_feedback b WHERE b.finding_id = f.id AND NOT b.helpful),

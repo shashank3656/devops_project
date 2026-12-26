@@ -102,6 +102,7 @@ func loadServiceMap(projects []int) ([]mappedService, []mappedResource, error) {
 		if err := scan(&s.ProjectID, &s.Project, &s.Service, &s.Team, &environment, &s.Repo, &needs, &s.Runbook, &s.Goal); err != nil {
 			return err
 		}
+		s.Team, _, _ = strings.Cut(s.Team, "@") // An owner saved as an email address is shown by name only.
 		at, ok := index[key(s.ProjectID, s.Service)]
 		if !ok {
 			s.Environments, s.Needs, s.Resources = []string{}, []string{}, []mappedResource{}

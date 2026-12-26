@@ -80,7 +80,7 @@ function samplePlatform(path) {
   if (path === '/api/devops/builds') return { repositories: [{ id: 9, name: 'sample/checkout' }] };
   if (path === '/api/devops/builds/9') {
     return { repository: 'sample/checkout', runs: 200,
-      workflows: [{ workflow: 'Tests', runs: 120, failed: 14, minutes: 14.2, was_minutes: 8.1, slower: true, unreliable: 3, signs: ['It takes 14.2 minutes now. Before it took 8.1.', '3 commits failed and then passed without a new commit.'], last_failed_id: 501 }, { workflow: 'Deploy', runs: 0, failed: 0, minutes: null, was_minutes: null, slower: false, unreliable: 0, signs: [], last_failed_id: null }],
+      workflows: [{ workflow: 'Tests', runs: 120, failed: 14, minutes: 14.2, was_minutes: 8.1, slower: true, unreliable: 3, signs: ['It takes 14.2 minutes now. Before it took 8.1.', '3 commits passed only after another try, without a new commit.'], last_failed_id: 501 }, { workflow: 'Deploy', runs: 0, failed: 0, minutes: null, was_minutes: null, slower: false, unreliable: 0, signs: [], last_failed_id: null }],
       failed: [{ id: 501, workflow: 'Tests', branch: 'feature/prices', commit: 'abcdef1', title: 'Show new prices', result: 'failure', minutes: 6, started_at: ago(40), url: 'https://github.com/sample/checkout/actions/runs/501' }] };
   }
   if (path.startsWith('/api/devops/builds/9/runs/')) return { job: 'unit', step: 'Run tests', url: 'https://github.com/sample/checkout', found: { cause: 'A test failed.', advice: 'Run this test on your own computer and compare the two values.', lines: ['--- FAIL: TestPrice (0.00s)', '    price_test.go:9: 3, want 4'], retry: false, known: true } };

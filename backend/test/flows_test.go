@@ -149,6 +149,10 @@ func TestWorkflowsAgainstPostgres(t *testing.T) {
 	repo := readOne[int](t, `INSERT INTO vuln_repositories (provider, owner, name, project_id) VALUES ('github', 'a', 'shop', $1) RETURNING id`, project)
 	advisory := readOne[int](t, `INSERT INTO vuln_advisories (canonical_id) VALUES ('CVE-2026-1') RETURNING id`)
 	mustExec(t, `INSERT INTO vuln_findings (repo_id, project_id, advisory_id, canonical_id, ecosystem, package_name, priority) VALUES ($1,$2,$3,'CVE-2026-1','npm','left','high')`, repo, project, advisory)
+	// A package problem has no details of the newer checks, and still belongs in the list.
+	if items, err := listProblems(first, problemFilter{ProjectID: project}); err != nil || len(items) != 1 || items[0].Internet != "unknown" {
+		t.Errorf("the package problem is missing: %+v %v", items, err)
+	}
 	mustExec(t, `INSERT INTO k8s_failure_records (project_id, environment, namespace, pod_uid, workload, exit_reason, occurred_at) VALUES ($1,'prod','shop','u1','shop','OOMKilled','now')`, project)
 	now := time.Now().UTC()
 	recordPlatformEvent(platformEvent{Key: "slo|1", Kind: eventReliability, ProjectID: project, Service: "shop", Environment: "prod", Title: "Goal at risk"})
@@ -253,7 +257,7 @@ func TestWorkflowsAgainstPostgres(t *testing.T) {
 	}
 
 	// The causes, the map and the role pages read the same records.
-	mustExec(t, `INSERT INTO service_map (project_id, service, repo, environment, team, depends_on) VALUES ($1, 'shop', 'a/shop', 'prod', 'Shop team', '{payments}'), ($1, 'payments', '', 'prod', '', '{}')`, project)
+	mustExec(t, `INSERT INTO service_map (project_id, service, repo, environment, team, depends_on) VALUES ($1, 'shop', 'a/shop', 'prod', 'shop.team@example.test', '{payments}'), ($1, 'payments', '', 'prod', '', '{}')`, project)
 	mustExec(t, `UPDATE k8s_failure_records SET created_at = CURRENT_TIMESTAMP - INTERVAL '20 minutes'`)
 	needed, err := createStandaloneIncident(nil, "high", "open", "", nil, "Payments are down", "", &first, project, "payments", "prod")
 	if err != nil {
@@ -279,7 +283,7 @@ func TestWorkflowsAgainstPostgres(t *testing.T) {
 	for _, s := range services {
 		at[s.Service] = s
 	}
-	if s := at["shop"]; len(services) != 2 || s.Release == nil || s.Release.ID != change || s.Incidents < 1 || !s.Runbook || s.Needs[0] != "payments" || at["payments"].Release != nil {
+	if s := at["shop"]; len(services) != 2 || s.Release == nil || s.Release.ID != change || s.Incidents < 1 || !s.Runbook || s.Needs[0] != "payments" || s.Team != "shop.team" || at["payments"].Release != nil {
 		t.Errorf("%+v", services)
 	}
 	user, err := GetUserByID(first)

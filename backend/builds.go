@@ -102,7 +102,7 @@ func summarizeBuilds(runs []buildRun) []buildHealth {
 			h.Signs = append(h.Signs, fmt.Sprintf("It takes %.1f minutes now. Before it took %.1f.", *h.Minutes, *h.WasMinutes))
 		}
 		if h.Unreliable > 0 {
-			h.Signs = append(h.Signs, fmt.Sprintf("%s failed and then passed without a new commit.", countOf(h.Unreliable, "commit", "commits")))
+			h.Signs = append(h.Signs, fmt.Sprintf("%s passed only after another try, without a new commit.", countOf(h.Unreliable, "commit", "commits")))
 		}
 		if h.Runs >= 5 && h.Failed*5 >= h.Runs {
 			h.Signs = append(h.Signs, fmt.Sprintf("%d of the last %d runs failed.", h.Failed, h.Runs))
