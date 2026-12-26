@@ -107,7 +107,7 @@ try {
     await choice.waitFor({ timeout: 20000 });
     assert.ok(await choice.isChecked(), 'the menu grouped by work is the default');
     await main.getByRole('link', { name: 'Settings and access' }).waitFor();
-    assert.equal(await main.getByRole('link').count(), 18);
+    assert.equal(await main.getByRole('link').count(), 19);
     await main.getByRole('link', { name: 'Knowledge' }).click();
     await page.waitForURL(/\/knowledge/);
     const tabs = page.getByRole('navigation', { name: 'Pages in this section' });
