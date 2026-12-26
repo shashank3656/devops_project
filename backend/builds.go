@@ -447,6 +447,8 @@ func plainGitHubProblem(err error) error {
 	switch {
 	case errors.As(err, &limit):
 		return errors.New("GitHub asked us to wait. Try again in some minutes.")
+	case errors.As(err, &answer) && answer.Response != nil && answer.Response.StatusCode == http.StatusUnauthorized:
+		return errors.New("GitHub refused the key of the server. It has expired or was removed. The owner must add a new one.")
 	case errors.As(err, &answer) && answer.Response != nil && (answer.Response.StatusCode == http.StatusForbidden || answer.Response.StatusCode == http.StatusNotFound):
 		return errors.New("GitHub did not give access to the builds. Allow the app to read Actions.")
 	}

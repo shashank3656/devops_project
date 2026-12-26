@@ -37,12 +37,16 @@ export default function LoadState({
       </div>
     );
   }
+  // The reason the server gave helps more than its number.
+  const reason = failure.message && failure.message !== 'request failed' ? failure.message : '';
   const detail =
-    failure.status === 'timed out'
-      ? 'timed out'
-      : typeof failure.status === 'number'
-        ? `HTTP ${failure.status}`
-        : failure.message || 'request failed';
+    reason && typeof failure.status === 'number'
+      ? `${reason} (HTTP ${failure.status})`
+      : failure.status === 'timed out'
+        ? 'timed out'
+        : typeof failure.status === 'number'
+          ? `HTTP ${failure.status}`
+          : failure.message || 'request failed';
   return (
     <div className="ig-load-state" role="alert">
       <p>
