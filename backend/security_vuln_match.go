@@ -307,6 +307,36 @@ func versionInRange(version string, rng vulnAffectedRange) (hit bool, reason str
 	return true, "advisory listed this package without a bounded range"
 }
 
+// fixedVersionFor finds the fix in the version line that is in use. A fix of another line would ask for a needless
+// jump, or name a version that is older than the installed one. An empty text means that no fix is known.
+func fixedVersionFor(component vulnComponent, advisory vulnAdvisoryRecord) string {
+	eco := normalizeEcosystem(component.Ecosystem)
+	pkg := normalizePackageName(eco, component.PackageName)
+	known := component.Resolved && strings.TrimSpace(component.Version) != ""
+	fixed, lines := "", 0
+	for _, rng := range advisory.Ranges {
+		if normalizeEcosystem(rng.Ecosystem) != eco || normalizePackageName(eco, rng.Package) != pkg {
+			continue
+		}
+		lines++
+		if known {
+			if hit, _ := versionInRange(component.Version, rng); !hit {
+				continue
+			}
+		}
+		if rng.Fixed != "" && (fixed == "" || cmpVersion(rng.Fixed, fixed) < 0) {
+			fixed = rng.Fixed
+		}
+	}
+	if !known && lines > 1 {
+		return "" // Without the installed version nobody knows which line is in use.
+	}
+	if fixed == "" && lines <= 1 && (!known || cmpVersion(advisory.FirstFixed, component.Version) > 0) {
+		fixed = advisory.FirstFixed
+	}
+	return fixed
+}
+
 func cmpVersion(left, right string) int {
 	a := parseVersionParts(left)
 	b := parseVersionParts(right)
@@ -504,7 +534,7 @@ func correlateInventory(components []vulnComponent, advisories []vulnAdvisoryRec
 					Title:         advisory.Title,
 					Severity:      severityFromScore(advisory.CVSSScore, advisory.Severity),
 					KEV:           advisory.KEV,
-					FirstFixed:    firstNonEmpty(rng.Fixed, advisory.FirstFixed),
+					FirstFixed:    fixedVersionFor(component, advisory),
 					ParentPackage: component.ParentPackage,
 				}
 				if !component.Resolved || strings.TrimSpace(component.Version) == "" {

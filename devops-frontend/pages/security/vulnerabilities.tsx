@@ -110,7 +110,7 @@ type ScanEvent = { stage: string; detail: string; created_at: string };
 type ScanFinding = { id: number; canonical_id: string; severity: string; package_name: string; installed_version: string; lifecycle: string; confidence: string };
 type ScanDiff = {
   current_id?: number;
-  previous_id?: number;
+  previous_id?: number; ready?: boolean;
   repository?: string;
   note?: string;
   added?: ScanFinding[];
@@ -1622,7 +1622,7 @@ export default function GlobalVulnerabilitiesPage() {
                   />
                   <div className="sec-vuln-diff">
                     <h3 className="portal-surface__title">Changes since the last scan</h3>
-                    <p className="form-section__copy">{scanDiff?.note || 'A finding closes when the scan sees that the package was updated or removed. A file that could not be read closes nothing.'}{scanDiff?.previous_id ? ` Compared with job #${scanDiff.previous_id}.` : ' No previous succeeded scan to compare.'}</p>
+                    <p className="form-section__copy">{scanDiff?.note || 'A finding closes when the scan sees that the package was updated or removed. A file that could not be read closes nothing.'}{scanDiff?.ready === false ? '' : scanDiff?.previous_id ? ` Compared with job #${scanDiff.previous_id}.` : ' No previous succeeded scan to compare.'}</p>
                     <DataTable
                       label="Scan-to-scan diff"
                       columns={[
@@ -1635,10 +1635,10 @@ export default function GlobalVulnerabilitiesPage() {
                       rows={[
                         ...(scanDiff?.added || []).map((item) => ({ ...item, bucket: 'Added' })),
                         ...(scanDiff?.still_open || []).map((item) => ({ ...item, bucket: 'Still open' })),
-                        ...(scanDiff?.gone || []).map((item) => ({ ...item, bucket: 'Gone' })),
+                        ...(scanDiff?.gone || []).map((item) => ({ ...item, bucket: 'Not seen' })),
                       ]}
                       rowKey={(item) => `${item.bucket}-${item.id}`}
-                      empty={<EmptyState title="No scan-to-scan changes" body="Added, still-open, and gone rows appear after a succeeded or partial scan." />}
+                      empty={<EmptyState title={scanDiff?.ready === false ? 'Not compared' : 'No changes since the last scan'} body="New, still open and not seen problems appear when a scan is done." />}
                     />
                   </div>
                 </section>

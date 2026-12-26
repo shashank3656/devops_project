@@ -48,6 +48,9 @@ test('problems that one action solves are one thing to do', () => {
   assert.deepEqual(['now', 'later', 'incidents', 'closed'].map((view) => fixes.filter((one) => inView(one, view)).length), [2, 0, 0, 1]);
   assert.equal(highestVersion(['1.2.0', '']), '');
   assert.equal(highestVersion(['1.10.0', '1.9.9']), '1.10.0');
+  assert.equal(highestVersion(['0.52.0', '0.58.1-0.20261009181718-2f1f834330b2', '0.58.0']), '0.58.1-0.20261009181718-2f1f834330b2');
+  assert.equal(highestVersion(['2.0.0-rc.1', '2.0.0']), '2.0.0');
+  assert.equal(highestVersion(['2.0.0', 'newest']), '');
 });
 
 test('an open incident is shown, and a closed one does not hide the need for one', () => {
@@ -58,6 +61,13 @@ test('an open incident is shown, and a closed one does not hide the need for one
   const query = new URL(incidentHref({ title: 'Saved key', problems: [row(1), row(2)] }, '/security/check'), 'https://x.example').searchParams;
   assert.equal(query.get('problem_ids'), '1,2');
   assert.ok(![...query.values()].some((value) => value.includes('sk_part')), 'what was found stays out of the address');
+});
+
+test('a package that is only for development does not call for an incident', () => {
+  const vite = { package: 'vite', file: 'package-lock.json', internet: 'unknown', used_in_attacks: true };
+  assert.equal(fixesOf([row(1, vite)])[0].suggested, true);
+  const [fix] = fixesOf([row(1, { ...vite, dev_only: true })]);
+  assert.ok(!fix.suggested && inView(fix, 'now'), 'it stays in the list of what to fix now');
 });
 
 test('a site and a repository of one service are one app', () => {

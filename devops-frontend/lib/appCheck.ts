@@ -12,7 +12,7 @@ export interface Problem {
   id: number; project_id: number; place: string; service: string; kind: string; part: string; rule: string; title: string; severity: string; state: string; status: string; file: string; line: number;
   proof: string; why: string; fix: string; cwe: string; tool: string; owner: string; due_at: string | null; first_seen_at: string; last_seen_at: string; source_url: string; used_in_attacks: boolean;
   internet: string; live: string; has_fix: string; overdue: boolean; rank: number; reasons: string[] | null; ai: ProblemAI | null; helpful: number; wrong: number; last_check_id: number; target_id: number;
-  package?: string; fixed_version?: string; incident?: { id: number; number: string; open: boolean } | null;
+  package?: string; fixed_version?: string; dev_only?: boolean; incident?: { id: number; number: string; open: boolean } | null;
 }
 
 export interface CheckTarget {
@@ -96,21 +96,28 @@ export type FixView = 'now' | 'later' | 'incidents' | 'closed';
 
 const RANK = ['critical', 'high', 'medium', 'low'];
 const rankOf = (severity: string) => (RANK.includes(severity) ? RANK.indexOf(severity) : RANK.length);
-const numbersOf = (version: string) => (/^v?\d+(\.\d+)*$/.test(version) ? version.replace(/^v/, '').split('.').map(Number) : null);
+// The parts of a version. The text after "-" belongs to an early version, which comes before the final one.
+const numbersOf = (version: string) => {
+  const [, numbers, early] = /^v?(\d+(?:\.\d+)*)(?:-([\w.-]+))?(?:\+.*)?$/.exec(version) || [];
+  return numbers ? { numbers: numbers.split('.').map(Number), early: early || '' } : null;
+};
 
 /** The highest version, or nothing when one is unknown or can't be compared. */
 export function highestVersion(versions: string[]): string {
   if (!versions.length || versions.some((one) => !numbersOf(one))) return '';
   return versions.reduce((best, one) => {
-    const [a, b] = [numbersOf(best) || [], numbersOf(one) || []];
-    for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
-      if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0) ? best : one;
+    const [a, b] = [numbersOf(best), numbersOf(one)];
+    if (!a || !b) return best;
+    for (let i = 0; i < Math.max(a.numbers.length, b.numbers.length); i += 1) {
+      const [left, right] = [a.numbers[i] || 0, b.numbers[i] || 0];
+      if (left !== right) return left > right ? best : one;
     }
-    return best;
+    if (!a.early || !b.early) return a.early ? one : best;
+    return a.early >= b.early ? best : one;
   });
 }
 
-const usableNow = (problem: Problem) => openProblem(problem) && problem.severity === 'critical' && problem.state === 'proven' && (problem.used_in_attacks || problem.internet === 'yes');
+const usableNow = (problem: Problem) => openProblem(problem) && !problem.dev_only && problem.severity === 'critical' && problem.state === 'proven' && (problem.used_in_attacks || problem.internet === 'yes');
 
 function detailOf(problems: Problem[]): string {
   const first = problems[0];

@@ -49,7 +49,7 @@ export function FixList({ fixes, back, appName }: { fixes: Fix[]; back: string; 
               <div className="app-check__cell">
                 <h3>{fix.problems.length === 1 ? <Link href={problemHref(first)}>{fix.title}</Link> : fix.title}</h3>
                 <p>{fix.detail}</p>
-                <small>{[appName?.(first), partName(first.part), first.owner ? `Owner: ${first.owner}` : 'No owner', proof, fix.open ? '' : lifecycleLabel(first.status)].filter(Boolean).join(' · ')}</small>
+                <small>{[appName?.(first), partName(first.part), first.owner ? `Owner: ${first.owner}` : 'No owner', proof, fix.problems.every((one) => one.dev_only) ? 'Only for development or building' : '', fix.open ? '' : lifecycleLabel(first.status)].filter(Boolean).join(' · ')}</small>
                 {fix.problems.length > 1 ? (
                   <details>
                     <summary>{`Show all ${fix.problems.length}`}<span className="ig-sr-only">{` of ${fix.title}`}</span></summary>

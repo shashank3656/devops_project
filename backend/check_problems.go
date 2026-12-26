@@ -55,6 +55,7 @@ type problemView struct {
 	TargetID  int        `json:"target_id"`
 	Package   string     `json:"package"`       // only for a problem of a package
 	FixedIn   string     `json:"fixed_version"` // the first version without the weakness, when it is known
+	DevOnly   bool       `json:"dev_only"`      // the package is only used to develop or build the app
 	// Incident is the linked incident, when the person may see it.
 	Incident   *problemIncident `json:"incident"`
 	falseAlarm bool
@@ -96,7 +97,7 @@ func rankProblems(items []problemView) {
 	slices.SortFunc(items, func(a, b problemView) int {
 		key := func(p problemView) []int {
 			serious := severityOrder[p.Severity] >= 3
-			return []int{yes(p.Status != vulnLifeFixed && p.Status != vulnLifeFalsePos && p.Status != vulnLifeAccepted), yes(p.Attacked), yes(serious && p.Internet == "yes"), severityOrder[p.Severity], yes(p.Live == "yes"), yes(p.HasFix == "yes"), yes(p.Overdue)}
+			return []int{yes(p.Status != vulnLifeFixed && p.Status != vulnLifeFalsePos && p.Status != vulnLifeAccepted), yes(p.Attacked && !p.DevOnly), yes(serious && p.Internet == "yes"), severityOrder[p.Severity], yes(p.Live == "yes"), yes(p.HasFix == "yes"), yes(p.Overdue)}
 		}
 		if order := slices.Compare(key(b), key(a)); order != 0 {
 			return order
@@ -112,13 +113,14 @@ func rankProblems(items []problemView) {
 			}
 		}
 		add(p.Attacked, "This weakness is used in real attacks")
+		add(p.DevOnly, "This package is only used to develop or build the app")
 		add(p.Internet == "yes", "It can be reached from the internet")
 		p.Reasons = append(p.Reasons, "Seriousness: "+strings.ToLower(severityLabel(p.Severity)))
 		add(p.Live == "yes", "It is on the live site")
 		add(p.HasFix == "yes", "A fix is known")
 		add(p.Overdue, "It is past its due date")
 		add(p.Internet == "unknown", "Unknown: whether it can be reached from the internet")
-		add(p.Live == "unknown", "Unknown: whether it is on the live site")
+		add(p.Live == "unknown" && !p.DevOnly, "Unknown: whether it is on the live site")
 	}
 }
 
@@ -159,7 +161,7 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 		       d.fix IS NOT NULL OR f.first_fixed_version <> '', ai.answer_json, COALESCE(ai.false_alarm,FALSE), ai.created_at,
 		       (SELECT COUNT(*) FROM check_finding_feedback b WHERE b.finding_id = f.id AND b.helpful), (SELECT COUNT(*) FROM check_finding_feedback b WHERE b.finding_id = f.id AND NOT b.helpful),
 		       COALESCE(d.last_check_id,0), f.repo_id, COALESCE(t.id,0),
-		       CASE WHEN d.finding_id IS NULL THEN f.package_name ELSE '' END, CASE WHEN d.finding_id IS NULL THEN f.first_fixed_version ELSE '' END,
+		       CASE WHEN d.finding_id IS NULL THEN f.package_name ELSE '' END, CASE WHEN d.finding_id IS NULL THEN f.first_fixed_version ELSE '' END, d.finding_id IS NULL AND COALESCE(f.dev,FALSE),
 		       COALESCE(i.id,0), COALESCE(i.project_id,0), COALESCE(i.incident_number,''), COALESCE(LOWER(i.status),'') NOT IN ('resolved','closed','cancelled')
 		FROM vuln_findings f
 		JOIN vuln_advisories a ON a.id = f.advisory_id
@@ -187,7 +189,7 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 		var incident problemIncident
 		var incidentProject int
 		if err := rows.Scan(&p.ID, &p.ProjectID, &p.Place, &p.Service, &p.Kind, &p.Part, &p.Rule, &p.Title, &p.Severity, &p.State, &p.Status, &p.File, &p.Line, &p.Proof, &p.Why, &p.Fix, &p.CWE, &p.Tool, &p.Owner, &p.DueAt, &p.FirstSeen, &p.LastSeen, &p.SourceURL,
-			&p.Attacked, &internet, &environment, &hasFix, &answer, &p.falseAlarm, &answered, &p.Helpful, &p.Wrong, &p.LastCheck, &p.RepoID, &p.TargetID, &p.Package, &p.FixedIn, &incident.ID, &incidentProject, &incident.Number, &incident.Open); err != nil {
+			&p.Attacked, &internet, &environment, &hasFix, &answer, &p.falseAlarm, &answered, &p.Helpful, &p.Wrong, &p.LastCheck, &p.RepoID, &p.TargetID, &p.Package, &p.FixedIn, &p.DevOnly, &incident.ID, &incidentProject, &incident.Number, &incident.Open); err != nil {
 			return nil, err
 		}
 		if incident.ID > 0 && (seeAll || slices.Contains(ids, incidentProject)) {
@@ -197,7 +199,7 @@ func listProblems(userID int, filter problemFilter) ([]problemView, error) {
 		p.Internet = map[bool]string{true: "yes", false: "unknown"}[internet]
 		p.HasFix = map[bool]string{true: "yes", false: "unknown"}[hasFix]
 		p.Live = "unknown"
-		if environment != "" {
+		if environment != "" && !p.DevOnly {
 			p.Live = map[bool]string{true: "yes", false: "no"}[isProductionName(environment)]
 		}
 		p.Overdue = p.DueAt != nil && p.DueAt.Before(now)
