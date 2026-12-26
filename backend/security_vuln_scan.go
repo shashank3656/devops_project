@@ -119,7 +119,7 @@ func runVulnScanJob(jobID int) {
 	}
 	_, _ = execContext(`UPDATE vuln_scan_jobs SET stage='correlation' WHERE id=$1`, jobID)
 	appendVulnScanLog(jobID, "correlation", fmt.Sprintf("Matching %d components against saved advisories.", len(merged.Components)))
-	if err := saveInventoryAndCorrelate(jobID, repoID, commit, merged); err != nil {
+	if err := saveInventoryAndCorrelate(jobID, repoID, commit, &merged); err != nil {
 		failVulnScan(jobID, "correlation", "Inventory could not be saved.")
 		return
 	}

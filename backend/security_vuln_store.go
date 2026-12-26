@@ -559,7 +559,7 @@ func kickVulnScanWorker() {
 	go drainVulnScanJobs()
 }
 
-func saveInventoryAndCorrelate(jobID, repoID int, commit string, parsed vulnParsedInventory) error {
+func saveInventoryAndCorrelate(jobID, repoID int, commit string, parsed *vulnParsedInventory) error {
 	if DB == nil {
 		return fmt.Errorf("database is not configured")
 	}
@@ -599,6 +599,9 @@ func saveInventoryAndCorrelate(jobID, repoID int, commit string, parsed vulnPars
 		}
 	}
 	osv := enrichInventoryFromOSV(parsed.Components, true)
+	if osv.Failed > 0 {
+		parsed.Coverage = append(parsed.Coverage, vulnCoverageGap{Path: "/", Reason: fmt.Sprintf("%d of %d package versions were not checked against the public advisories. This is not a clean result.", osv.Failed, osv.Queried)})
+	}
 	catalog := loadAdvisoriesForMatch()
 	matches := mergeVulnMatches(osv.Matches, correlateInventory(parsed.Components, catalog))
 	assessed := map[string]bool{}
