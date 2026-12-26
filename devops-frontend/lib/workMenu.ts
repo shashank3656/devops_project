@@ -65,7 +65,7 @@ export const WORK_MENU: MenuGroup[] = [
     entries: [
       {
         label: 'Cost',
-        tabs: [tab('/cost', 'Cost overview'), tab('/cost/explorer', 'Explorer'), tab('/cost/optimization', 'Optimization'), tab('/cost/budgets', 'Budgets & alerts'), tab('/cost/savings', 'Savings'), tab('/cost/configuration', 'Data sources')],
+        tabs: [tab('/cost', 'Cost overview'), tab('/cost/cut', 'Cut my cloud cost'), tab('/cost/explorer', 'Explorer'), tab('/cost/optimization', 'Optimization'), tab('/cost/budgets', 'Budgets & alerts'), tab('/cost/savings', 'Savings'), tab('/cost/configuration', 'Data sources')],
       },
       {
         label: 'Security',

@@ -11337,3 +11337,8 @@ html[data-theme] :is(.describe-request li, .portal-surface__subtitle) a {
 .ai-areas h3, .ai-areas p { margin: 0 0 4px; }
 .ai-areas__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .ai-areas__form input[type='number'] { width: 120px; }
+.cut-cost__numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px 24px; }
+.cut-cost__numbers dt { color: var(--ig-muted); font-size: var(--ig-text-sm); }
+.cut-cost__numbers dd { margin: 4px 0 0; font-size: var(--ig-text-xl); font-weight: 600; overflow-wrap: anywhere; }
+.cut-cost__services { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cut-cost__services li { display: flex; justify-content: space-between; gap: 16px; }

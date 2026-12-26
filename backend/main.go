@@ -1059,6 +1059,7 @@ func main() {
 		startMonitorEvaluationWorker()
 		startVulnSecurityWorker()
 		startAppCheckWorker()
+		startCloudReader()
 		startOncallHandoverWorker()
 		startExpiryAssetWorker()
 		startExternalStatusWorker()

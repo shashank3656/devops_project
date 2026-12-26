@@ -33,7 +33,8 @@ var (
 	expiryWork  = recoverableWork{Table: "expiry_check_jobs", Reset: ", started_at = NULL", Fail: ", error_message = 'The check stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
 	monitorWork = recoverableWork{Table: "monitor_evaluation_batches", Reset: "", Fail: ", error = 'The run stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
 	checkWork   = recoverableWork{Table: "app_checks", Reset: ", started_at = NULL, percent = 0", Fail: ", error = 'The check stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
-	allWork     = []recoverableWork{scanWork, expiryWork, monitorWork, checkWork}
+	cloudWork   = recoverableWork{Table: "cloud_reads", Reset: ", started_at = NULL", Fail: ", error = 'The read stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
+	allWork     = []recoverableWork{scanWork, expiryWork, monitorWork, checkWork, cloudWork}
 )
 
 var (

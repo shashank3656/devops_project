@@ -966,6 +966,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   };
   const costNavItems: NavItem[] = [
     { href: '/cost', label: 'Cost overview', Icon: IconFileText },
+    { href: '/cost/cut', label: 'Cut my cloud cost', Icon: IconFileText },
     { href: '/cost/explorer', label: 'Explorer', Icon: IconFileText },
     { href: '/cost/optimization', label: 'Optimization', Icon: IconFileText },
     { href: '/cost/budgets', label: 'Budgets & alerts', Icon: IconFileText },

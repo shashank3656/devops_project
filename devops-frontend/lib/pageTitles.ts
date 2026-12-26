@@ -25,6 +25,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/cleanup/[id]': 'Cleanup candidate',
   '/cleanup/plan/[id]': 'Retirement plan',
   '/cost': 'Cost overview',
+  '/cost/cut': 'Cut my cloud cost',
   '/cost/accounts': 'Account spend',
   '/cost/projects': 'Project spend',
   '/cost/cloud': 'Cloud account spend',

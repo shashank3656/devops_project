@@ -110,6 +110,7 @@ var schemaSteps = []schemaStep{
 		CREATE INDEX IF NOT EXISTS idx_outbound_messages_finished ON outbound_messages (finished_at)`},
 	{Number: 11, Name: "secret store and AI settings", SQL: secretAndAITables},
 	{Number: 12, Name: "check my app", SQL: checkTables},
+	{Number: 13, Name: "cloud bill and savings", SQL: cloudCostTables},
 }
 
 // withSchemaLock lets one instance change tables at a time. The others wait.

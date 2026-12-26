@@ -97,6 +97,7 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/certificates/[id]',
   '/certificates/new',
   '/cost',
+  '/cost/cut',
   '/cost/accounts/[id]',
   '/cost/projects/[id]',
   '/cost/cloud/[id]',

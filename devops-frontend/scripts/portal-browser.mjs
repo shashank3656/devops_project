@@ -64,6 +64,17 @@ function otherIncidents() {
   return [more(5, 'Card retries are high after the last release', 'open', 'medium', 'prod', '', 240), more(6, 'Late emails', 'acknowledged', 'low', 'dev', 'dev.one', 400), more(2, 'Checkout slow after a release', 'resolved', 'high', 'prod', 'dev.one', 90000)];
 }
 
+/** Made-up answers for "Cut my cloud cost". */
+function sampleCutCost() {
+  const saving = (id, title, monthly, risk, more) => ({ id, account: 'Sample AWS', kind: 'unused disk', resource: `vol-000${id}`, name: '', region: 'eu-west-1', environment: 'dev', owner: 'Payments', title, why: 'This 500 GB disk is not attached to a server.', steps: 'Ask the owner. Make a snapshot, then delete the disk.', undo: 'Make a new disk from the snapshot.', risk, code: `aws ec2 delete-volume --region eu-west-1 --volume-id vol-000${id}`, monthly, currency: 'USD', counted: '500 GB × 0.0880 USD, the price on your own bill.', state: 'found', note: '', planned_by: '', approved_by: '', changed_at: null, proven_monthly: null, proof: '', found_at: ago(3000), can_approve: true, ...more });
+  return {
+    can_operate: true, possible_monthly: 214.4, proven_monthly: 61.2,
+    accounts: [{ id: 1, name: 'Sample AWS', number: '111122223333', provider: 'aws', daily: true, weekly_message: true, can_read: true, state: 'done', problem: '', missed: ['Databases in eu-west-1 could not be read. The role has no permission for this.'], read_at: ago(90) }],
+    bill: { known: true, currency: 'USD', from: '2026-01-01', to: '2026-01-30', total: 2140.5, forecast: 2210, services: [{ name: 'Amazon Elastic Compute Cloud', amount: 1200 }, { name: 'Amazon RDS', amount: 640.5 }], days: [], rises: [{ service: 'Amazon RDS', day: '2026-01-30', amount: 48, usual: 21 }] },
+    savings: [saving(1, 'Turn a test server off at night and at weekends', 170.4, 'low', { state: 'planned', planned_by: 'dev.one' }), saving(2, 'Remove a disk that no server uses', 44, 'medium'), saving(3, 'Remove an old snapshot', null, 'high', { owner: '' }), saving(4, 'Use a smaller server', 61.2, 'medium', { state: 'proven', proven_monthly: 61.2 })],
+  };
+}
+
 /** Made-up answers for "Check my app". Check 8 is still running. */
 function sampleCheckAnswer(path, body) {
   const check = (id, more) => ({ id, project_id: 1, target_id: 3, repo_id: 9, kind: 'web', level: 'read', place: 'shop.example.com', state: 'done', percent: 100, step: '', error: '', checked: ['14 pages and 6 scripts', 'Certificate and cookies'], not_checked: ['/account needs a sign-in'], commit: '', package_scan_id: 0, pr_number: 0, stop_asked: false, trigger: 'manual', created_at: ago(30), started_at: ago(30), finished_at: ago(27), open_problems: 4, serious_problems: 2, ...more });
@@ -257,6 +268,7 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
     const merge = (pr_number, title, risk_level, minutes) => ({ id: pr_number, repo_owner: 'sample', repo_name: 'checkout', pr_number, title, author: 'dev.one', merged_at: ago(minutes), risk_level, score: 40, commit_count: 3, pr_url: `https://github.com/sample/checkout/pull/${pr_number}` });
     return ok({ events: [merge(61, 'Change payment retry rules', 'high', 400), merge(60, 'Show the order number on the receipt', 'low', 3000)] });
   }
+  if (path === '/api/cost/cut') return ok(sampleCutCost());
   if (path.startsWith('/api/devops/checks') || path.startsWith('/api/devops/check-targets') || path === '/api/devops/github-app' || path === '/api/devops/secrets') return ok(sampleCheckAnswer(path, body));
   if (path === '/api/devops/ai/settings') return ok({ connected: true, provider: 'openai', model: 'sample-model', all_on: true, areas: [
     { id: 'assistant', label: 'Assistant', hint: 'Answers questions.', uses_code: false, enabled: true, allow_source_code: false, monthly_limit: 2000, used_this_month: 40, tokens_this_month: 90000, cost_this_month: 0.42 },
