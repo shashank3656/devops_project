@@ -315,7 +315,7 @@ export default function GitOpsProjectsPage() {
           {loading ? (
             <section className="portal-surface">
               <div className="portal-empty">
-                <p>Loading GitOps projects...</p>
+                <p>Loading GitOps projects…</p>
               </div>
             </section>
           ) : error ? (
@@ -566,7 +566,7 @@ export default function GitOpsProjectsPage() {
 
                       {previewLoading ? (
                         <div className="portal-empty">
-                          <p>Loading manifest preview...</p>
+                          <p>Loading manifest preview…</p>
                         </div>
                       ) : previewError ? (
                         <div className="portal-empty">

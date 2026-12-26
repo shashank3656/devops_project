@@ -151,7 +151,7 @@ export default function ViewDevOpsTemplate() {
           {loading ? (
             <section className="portal-surface">
               <div className="portal-empty">
-                <p>Loading template...</p>
+                <p>Loading template…</p>
               </div>
             </section>
           ) : template ? (

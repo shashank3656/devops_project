@@ -210,11 +210,9 @@ export default function DevOpsK8sWorkloadsPage() {
           title="Workloads"
           subtitle="Review workloads the way teams usually do inside a cluster console: pick the cluster, narrow the namespace, then inspect workload status."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

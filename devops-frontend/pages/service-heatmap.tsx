@@ -121,7 +121,7 @@ export default function DevOpsServiceHeatmapPage() {
           </div>
         </div>
 
-        {loading ? <div className="portal-surface"><div className="empty-state">Loading service heatmap...</div></div> : null}
+        {loading ? <div className="portal-surface"><div className="empty-state">Loading service heatmap…</div></div> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
 
         {!loading && !error && !heatmap ? (

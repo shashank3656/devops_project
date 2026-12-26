@@ -203,7 +203,7 @@ export default function ApprovalNotificationAnalyticsPage() {
           </div>
         </header>
 
-        {loading ? <div className="portal-surface"><div className="empty-state">Loading analytics...</div></div> : null}
+        {loading ? <div className="portal-surface"><div className="empty-state">Loading analytics…</div></div> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
 
         {!loading && !error && analytics ? (

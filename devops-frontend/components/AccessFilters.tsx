@@ -34,7 +34,6 @@ export default function AccessFilters({
   nouns,
   count,
 }: AccessFiltersProps) {
-  const active = query.trim() !== '' || kind !== 'all' || extra !== 'all';
   return (
     <FilterBar
       noun={noun}
@@ -45,31 +44,7 @@ export default function AccessFilters({
         { key: 'kind', label: kindLabel, value: kind, none: 'all', options: kindOptions, onChange: onKind },
         { key: 'extra', label: extraLabel, value: extra, none: 'all', options: extraOptions, onChange: onExtra },
       ]}
-      old={
-        <form className="access-filters" onSubmit={(event) => event.preventDefault()}>
-          <label>
-            Search
-            <input className="input" type="search" value={query} onChange={(event) => onQuery(event.target.value)} placeholder={placeholder} />
-          </label>
-          <label>
-            {kindLabel}
-            <select className="input" value={kind} onChange={(event) => onKind(event.target.value)}>
-              {kindOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <label>
-            {extraLabel}
-            <select className="input" value={extra} onChange={(event) => onExtra(event.target.value)}>
-              {extraOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          {active ? (
-            <button type="button" className="btn btn-secondary" onClick={() => { onQuery(''); onKind('all'); onExtra('all'); }}>
-              Clear
-            </button>
-          ) : <span />}
-        </form>
-      }
+
     />
   );
 }

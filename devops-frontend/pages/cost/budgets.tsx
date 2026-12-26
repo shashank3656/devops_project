@@ -165,7 +165,7 @@ export default function CostBudgetsPage() {
               <CostEmpty
                 canOperate={canOperate}
                 title="Create a budget to track spend"
-                copy="Budgets evaluate against their own calendar month, not the Overview window. Remaining stays Unknown until a complete billed window exists."
+                copy="Budgets evaluate against their own calendar month, not the Overview window."
                 actionHref={createHref}
                 actionLabel="Create budget"
                 deniedNote="Ask someone with Cost operate to create a budget."

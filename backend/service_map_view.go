@@ -36,17 +36,26 @@ type mappedRelease struct {
 	At     time.Time `json:"at"`
 }
 
+type restoreTest struct {
+	On      time.Time `json:"on"`
+	Worked  bool      `json:"worked"`
+	Minutes int       `json:"minutes"`
+}
+
 type mappedResource struct {
-	ID          int        `json:"id"`
-	Name        string     `json:"name"`
-	Kind        string     `json:"kind"`
-	Region      string     `json:"region"`
-	State       string     `json:"state"`
-	Environment string     `json:"environment"`
-	Owner       string     `json:"owner"`
-	Service     string     `json:"service"`
-	Confirmed   bool       `json:"confirmed"`
-	SeenAt      *time.Time `json:"seen_at"`
+	ID          int          `json:"id"`
+	Name        string       `json:"name"`
+	Kind        string       `json:"kind"`
+	Region      string       `json:"region"`
+	State       string       `json:"state"`
+	Environment string       `json:"environment"`
+	Owner       string       `json:"owner"`
+	Service     string       `json:"service"`
+	Confirmed   bool         `json:"confirmed"`
+	SeenAt      *time.Time   `json:"seen_at"`
+	Network     string       `json:"network"`
+	Reach       *cloudReach  `json:"reach"` // nothing means that it is not known
+	Restored    *restoreTest `json:"restored"`
 	backupDays  *int
 	projectID   int
 }
@@ -63,7 +72,7 @@ func serviceRisks(s mappedService) []string {
 	if !s.Goal {
 		out = append(out, "No service level goal, so nobody knows when it is too slow.")
 	}
-	servers, databases := 0, 0
+	servers := 0
 	for _, r := range s.Resources {
 		if r.State == "removed" || isTestPlace(r.Environment) {
 			continue
@@ -72,17 +81,24 @@ func serviceRisks(s mappedService) []string {
 		case "server":
 			servers++
 		case "database":
-			databases++
 			if r.backupDays != nil && *r.backupDays == 0 {
 				out = append(out, "The database "+r.Name+" has no automatic backup.")
+			}
+			switch {
+			case r.Restored == nil:
+				out = append(out, "No restore test of the database "+r.Name+" is recorded.")
+			case !r.Restored.Worked:
+				out = append(out, "The last restore test of the database "+r.Name+" failed.")
+			case time.Since(r.Restored.On) > restoreTestDays*24*time.Hour:
+				out = append(out, "The last restore test of the database "+r.Name+" is older than half a year.")
+			}
+			if r.Reach != nil && r.Reach.Open {
+				out = append(out, "The database "+r.Name+" can be reached from the internet.")
 			}
 		}
 	}
 	if servers == 1 {
 		out = append(out, "It runs on one server. If that server stops, the service stops.")
-	}
-	if databases > 0 {
-		out = append(out, "It is not known when a backup was last restored as a test.")
 	}
 	return out
 }
@@ -159,17 +175,26 @@ func loadServiceMap(projects []int) ([]mappedService, []mappedResource, error) {
 		}
 	}
 	loose := []mappedResource{}
-	err = eachRow(`SELECT r.id, a.project_id, r.display_name, r.service_type, r.region, r.status, r.environment, r.owner_name, r.service_name, r.service_confirmed, r.seen_at, COALESCE(r.facts_json, '{}')
-		FROM cloud_resources r JOIN cloud_accounts a ON a.id = r.cloud_account_ref WHERE a.project_id = ANY(string_to_array($1, ',')::int[]) AND r.gone_at IS NULL AND r.service_type <> 'snapshot' ORDER BY r.service_type, r.display_name LIMIT 3000`, []any{list}, func(scan func(...any) error) error {
+	err = eachRow(`SELECT r.id, a.project_id, r.display_name, r.service_type, r.region, r.status, r.environment, r.owner_name, r.service_name, r.service_confirmed, r.seen_at, COALESCE(r.facts_json, '{}'), t.tested_on, t.worked, t.minutes
+		FROM cloud_resources r JOIN cloud_accounts a ON a.id = r.cloud_account_ref LEFT JOIN LATERAL (SELECT * FROM restore_tests x WHERE x.resource_ref = r.id ORDER BY x.tested_on DESC, x.id DESC LIMIT 1) t ON TRUE WHERE a.project_id = ANY(string_to_array($1, ',')::int[]) AND r.gone_at IS NULL AND r.service_type <> 'snapshot' ORDER BY r.service_type, r.display_name LIMIT 3000`, []any{list}, func(scan func(...any) error) error {
 		var r mappedResource
 		facts := ""
-		if err := scan(&r.ID, &r.projectID, &r.Name, &r.Kind, &r.Region, &r.State, &r.Environment, &r.Owner, &r.Service, &r.Confirmed, &r.SeenAt, &facts); err != nil {
+		var tested *time.Time
+		var worked *bool
+		var minutes *int
+		if err := scan(&r.ID, &r.projectID, &r.Name, &r.Kind, &r.Region, &r.State, &r.Environment, &r.Owner, &r.Service, &r.Confirmed, &r.SeenAt, &facts, &tested, &worked, &minutes); err != nil {
 			return err
 		}
 		var known struct {
-			Backup string `json:"backup_days"`
+			Backup  string      `json:"backup_days"`
+			Network string      `json:"network"`
+			Reach   *cloudReach `json:"reach"`
+		}
+		if tested != nil && worked != nil && minutes != nil {
+			r.Restored = &restoreTest{*tested, *worked, *minutes}
 		}
 		if json.Unmarshal([]byte(facts), &known) == nil {
+			r.Network, r.Reach = known.Network, known.Reach
 			if days, err := strconv.Atoi(known.Backup); err == nil {
 				r.backupDays = &days
 			}
@@ -216,6 +241,14 @@ func serviceMapHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if strings.HasSuffix(r.URL.Path, "/restore-tests") {
+		if r.Method != http.MethodPost {
+			writeMethodNotAllowed(w, r)
+			return
+		}
+		saveRestoreTest(w, r, userID)
+		return
+	}
 	projects := openProjectIDs(userID)
 	switch r.Method {
 	case http.MethodGet:
@@ -224,7 +257,12 @@ func serviceMapHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "The map could not be loaded.", err)
 			return
 		}
-		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "services": services, "loose": loose, "manager": devopsUserIsManager(userID)})
+		space, err := listForecasts(projects)
+		if err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "The forecast could not be loaded.", err)
+			return
+		}
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "services": services, "loose": loose, "space": space, "manager": devopsUserIsManager(userID)})
 	case http.MethodPost:
 		if !devopsUserIsManager(userID) {
 			writeAPIError(w, r, http.StatusForbidden, "Only a manager can change the map.", nil)

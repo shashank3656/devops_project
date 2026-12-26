@@ -122,11 +122,9 @@ export default function DevOpsK8sConfigMapsPage() {
           title="ConfigMaps"
           subtitle="Review shared runtime configuration in a cluster-first view, similar to the config pages teams expect in cloud consoles."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

@@ -231,7 +231,7 @@ export default function NewDevOpsTemplate() {
 
               <div className="portal-form-actions">
                 <button type="submit" className="btn btn-primary" disabled={loading}>
-                  {loading ? 'Creating...' : 'Create template'}
+                  {loading ? 'Creating…' : 'Create template'}
                 </button>
                 <Link href="/templates" className="btn btn-secondary">
                   Cancel

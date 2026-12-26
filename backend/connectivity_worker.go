@@ -21,7 +21,7 @@ func startConnectivityWorker() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
-			processConnectivityQueue()
+			onOneInstance("connectivity", processConnectivityQueue)
 			<-ticker.C
 		}
 	}()

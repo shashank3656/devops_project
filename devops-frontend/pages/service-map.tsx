@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Button, ButtonLink, Card, DataTable, EmptyState, Field, LoadState, PageHead, Status, type DataTableColumn } from '@infragate/ui';
 import { CheckPage, When } from '../components/appCheck';
 import { type MapResource, type MapService, type ServiceMapData } from '../lib/platform';
+import { CloudFacts } from '../components/cloudFacts';
+import { TerraformCompare } from '../components/terraformCompare';
 import { usePlatform } from '../lib/usePlatform';
 
 const keyOf = (service: MapService) => `${service.project_id}|${service.service}`;
@@ -55,6 +57,8 @@ export default function ServiceMapPage() {
           <Loose data={data} busy={busy !== ''} onSet={async (id, service) => { if (await send('set', '/api/devops/service-map', { resource_id: id, service })) await load(); }} />
         </section>
       ) : null}
+      {data ? <CloudFacts data={data} busy={busy !== ''} onRestoreTest={async (test) => { const ok = await send('restore', '/api/devops/service-map/restore-tests', test); if (ok) await load(); return Boolean(ok); }} /> : null}
+      {data ? <TerraformCompare /> : null}
     </CheckPage>
   );
 }

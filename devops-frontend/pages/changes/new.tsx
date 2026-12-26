@@ -789,7 +789,7 @@ export default function NewChangeRequestPage() {
                   reason={!services.length ? 'Add a service to this project before you can request a change.' : !projectId ? 'Choose a project to continue.' : !serviceId ? 'Choose a service to continue.' : !environment.trim() ? 'Choose an environment to continue.' : !assigneeUserId ? 'Choose an assigned person to continue.' : !title.trim() ? 'Add a title to continue.' : ''}
                 >
                 <button type="submit" className="btn btn-primary" disabled={saving || !title.trim() || !projectId || !serviceId || !environment.trim() || !assigneeUserId || !services.length} title={!services.length ? 'Add a service to this project before you can request a change.' : !projectId ? 'Choose a project to continue.' : undefined}>
-                  {saving ? 'Creating...' : 'Create change request'}
+                  {saving ? 'Creating…' : 'Create change request'}
                 </button>
                 </BlockedAction>
                 <Link href={exitHref} className="btn btn-secondary">Cancel</Link>

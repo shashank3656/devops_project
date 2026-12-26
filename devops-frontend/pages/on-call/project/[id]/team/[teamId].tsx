@@ -270,29 +270,9 @@ export default function OnCallTeamUsersPage() {
             fields={[
               { key: 'selected', label: 'People', value: personFilter, options: [{ value: 'selected', label: 'Selected' }, { value: 'unselected', label: 'Not selected' }], onChange: setPersonFilter },
             ]}
-            old={
-              <div className="svc-filters">
-                <label>
-                  Search
-                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person" />
-                </label>
-                <label>
-                  People
-                  <select className="input" value={personFilter} onChange={(event) => setPersonFilter(event.target.value)}>
-                    <option value="">All people</option>
-                    <option value="selected">Selected</option>
-                    <option value="unselected">Not selected</option>
-                  </select>
-                </label>
-                {query || personFilter ? (
-                  <div className="svc-filters__actions">
-                    <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setPersonFilter(''); }}>Clear</button>
-                  </div>
-                ) : null}
-              </div>
-            }
+
           />
-          {loading ? <div className="empty-state">Loading people...</div> : null}
+          {loading ? <div className="empty-state">Loading people…</div> : null}
           {!loading && !people.length ? (
             <EmptyState
               title="This team has no members yet"
@@ -321,7 +301,7 @@ export default function OnCallTeamUsersPage() {
                 if (personFilter === 'unselected' && selected.includes(person.userId)) return false;
                 return !needle || person.name.toLowerCase().includes(needle);
               }) ? <p className="portal-surface__subtitle">No people match this filter.</p> : null}
-              <button type="submit" className="btn btn-secondary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving...' : 'Save people'}</button>
+              <button type="submit" className="btn btn-secondary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving…' : 'Save people'}</button>
             </form>
           ) : null}
         </section>

@@ -197,7 +197,7 @@ export default function DevOpsTeamPage() {
         {loading ? (
           <section className="portal-surface">
             <div className="portal-empty">
-              <p>Loading teams...</p>
+              <p>Loading teams…</p>
             </div>
           </section>
         ) : teams.length === 0 ? (
@@ -299,7 +299,7 @@ export default function DevOpsTeamPage() {
                         {rosterNote ? <p className="portal-surface__subtitle">{rosterNote}</p> : null}
                         <div className="portal-form-actions">
                           <button type="button" className="btn btn-primary" disabled={rosterSaving || members.length === 0} onClick={() => saveOnCall(team.id)}>
-                            {rosterSaving ? 'Saving...' : 'Save on-call set'}
+                            {rosterSaving ? 'Saving…' : 'Save on-call set'}
                           </button>
                         </div>
                       </div>
@@ -341,7 +341,7 @@ export default function DevOpsTeamPage() {
                         </div>
                         <div className="portal-form-actions">
                           <button type="submit" className="btn btn-primary" disabled={submitting}>
-                            {submitting ? 'Adding...' : 'Invite member'}
+                            {submitting ? 'Adding…' : 'Invite member'}
                           </button>
                         </div>
                       </form>

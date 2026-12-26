@@ -195,7 +195,7 @@ export default function GatePolicyEditorPage() {
               Cancel
             </Link>
             <button type="button" className="btn btn-primary" disabled={!project || saving} onClick={() => void saveProjectPolicies()}>
-              {saving ? 'Saving...' : 'Save rules'}
+              {saving ? 'Saving…' : 'Save rules'}
             </button>
           </div>
         </div>
@@ -208,7 +208,7 @@ export default function GatePolicyEditorPage() {
         {loading ? (
           <section className="portal-surface">
             <div className="portal-empty">
-              <p>Loading project rules...</p>
+              <p>Loading project rules…</p>
             </div>
           </section>
         ) : !project ? (

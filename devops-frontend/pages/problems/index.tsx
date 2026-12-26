@@ -96,34 +96,9 @@ export default function ProblemsPage() {
               { key: 'status', label: 'State', value: status, options: PROBLEM_STATES, onChange: setStatus },
             ]}
             onClear={clearFilters}
-            old={
-              <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
-                <label>
-                  Search
-                  <input
-                    className="input"
-                    type="search"
-                    value={query}
-                    placeholder="Number, summary, service, or fingerprint"
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </label>
-                <label>
-                  State
-                  <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
-                    <option value="">All states</option>
-                    {PROBLEM_STATES.map((item) => (
-                      <option key={item.value} value={item.value}>{item.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="iam-filters__actions">
-                  {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : null}
-                </div>
-              </form>
-            }
+
           />
-          {loading ? <div className="empty-state">Loading problems...</div> : null}
+          {loading ? <div className="empty-state">Loading problems…</div> : null}
           {!loading && !visible.length && filtering ? <NothingFound nouns="problems" onClear={clearFilters} /> : null}
           {noneYet ? (
             <EmptyState

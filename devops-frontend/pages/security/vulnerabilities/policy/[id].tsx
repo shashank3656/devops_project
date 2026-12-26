@@ -207,7 +207,6 @@ export default function VulnPolicyDetailPage() {
                     : mode === 'ci'
                       ? 'Scan now collects lockfiles and SBOMs from the registered branch automatically, including bom.json and CycloneDX files. Manual upload in Setup is only a fallback.'
                       : 'Hosted collector runs due jobs every five minutes when schedule is 15 or more. Pause leaves history and open findings in place. Agents and CI are not kicked from this schedule.'}
-                  {' '}Stale inventory stays Unknown; it is not a Secure label.
                 </p>
                 <div className="portal-form-actions">
                   <button type="submit" className="btn btn-primary" disabled={busy || !isManager}>Save policy</button>

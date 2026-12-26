@@ -1,0 +1,13 @@
+const client = new OpenAI({ apiKey: process.env.KEY, dangerouslyAllowBrowser: true });
+
+async function plan(req) {
+  const messages = [{ role: 'system', content: `You help ${req.query.name} with orders.` }];
+  const completion = await client.chat.completions.create({ messages });
+  eval(completion.choices[0].message.content);
+}
+
+async function safePlan(req) {
+  const messages = [{ role: 'system', content: 'You help with orders.' }, { role: 'user', content: req.query.text }];
+  const completion = await client.chat.completions.create({ messages });
+  return JSON.parse(completion.choices[0].message.content);
+}

@@ -239,7 +239,7 @@ jobs:
         if: always()
         run: npm run check:assistant
 
-      - name: Use the new look
+      - name: Use the main pages as a person would
         if: always()
         run: npm run check:look
 

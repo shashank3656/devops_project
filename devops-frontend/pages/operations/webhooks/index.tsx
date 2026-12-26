@@ -160,7 +160,6 @@ export default function WebhooksPage() {
     return source.enabled && source.has_secret;
   }
 
-  const filtering = Boolean(query.trim() || useFilter || projectFilter || statusFilter);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return sources.filter((source) => {
@@ -220,42 +219,9 @@ export default function WebhooksPage() {
               { key: 'status', label: 'Status', value: statusFilter, options: [{ value: 'ready', label: 'Ready' }, { value: 'off', label: 'Off' }], onChange: setStatusFilter },
             ]}
             onClear={clearFilters}
-            old={
-              <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
-                <label>
-                  Search
-                  <input className="input" type="search" value={query} placeholder="Name, use, or project" onChange={(event) => setQuery(event.target.value)} />
-                </label>
-                <label>
-                  Use
-                  <select className="input" value={useFilter} onChange={(event) => setUseFilter(event.target.value)}>
-                    <option value="">All uses</option>
-                    {WEBHOOK_USES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Project
-                  <select className="input" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
-                    <option value="">All projects</option>
-                    <option value="any">Any project</option>
-                    {projects.map((project) => <option key={project.id} value={String(project.id)}>{project.code || project.name}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Status
-                  <select className="input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                    <option value="">All statuses</option>
-                    <option value="ready">Ready</option>
-                    <option value="off">Off</option>
-                  </select>
-                </label>
-                <div className="iam-filters__actions">
-                  {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : null}
-                </div>
-              </form>
-            }
+
           />
-          {loading ? <div className="empty-state">Loading webhooks...</div> : sources.length === 0 ? (
+          {loading ? <div className="empty-state">Loading webhooks…</div> : sources.length === 0 ? (
             error ? null : (
               <EmptyState
                 title="No webhooks yet"

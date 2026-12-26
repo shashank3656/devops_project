@@ -44,6 +44,8 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `DB_SSLROOTCERT` | Optional CA certificate path for managed Postgres TLS verification |
 | `REDIS_ADDR`, `REDIS_PASSWORD`, `REDIS_DB` | Redis cache and queue connection |
 | `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_TOKEN` | GitHub integration for PR workflows |
+| `GITLAB_TOKEN` | GitLab, for builds and checks. The scope `read_api` is enough to read. Starting a build needs `api` |
+| A name that you choose, such as `AZURE_READ_KEY` | Read-only key of an Azure or Google Cloud account. The account stores only this name. See [HOW_TO_USE.md](./HOW_TO_USE.md#connect-an-azure-or-google-cloud-account) |
 | `ADMIN_SECRET` | Secret for emergency admin access (`X-Admin-Secret`). This access is always off in production. Elsewhere all three values are needed |
 | `ADMIN_BREAKGLASS_USER_ID` | Its own account for emergency access. Low numbers (under 1000) are refused |
 | `ADMIN_BREAKGLASS_TOTP_SECRET` | Base32 secret of an authenticator app. Each call sends a fresh one-time code, and each code works once |

@@ -735,7 +735,7 @@ export default function DevOpsProjectsPage() {
                       : 'Export projects as CSV'
                 }
               >
-                {exporting ? 'Exporting...' : 'Export CSV'}
+                {exporting ? 'Exporting…' : 'Export CSV'}
               </button>
             </BlockedAction>
             {loading || error || loadFailure || projects.length ? <button type="button" className={activePanel ? 'btn btn-secondary' : 'btn btn-primary'} onClick={() => void router.push('/projects/new')}>
@@ -832,7 +832,7 @@ export default function DevOpsProjectsPage() {
           </div>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary" onClick={() => void submitBulkProjects()} disabled={bulkImporting}>
-              {bulkImporting ? 'Importing...' : 'Import projects'}
+              {bulkImporting ? 'Importing…' : 'Import projects'}
             </button>
             <span style={{ color: 'var(--text-muted)' }}>
               Use owner team IDs and portal team IDs from the existing team catalog.
@@ -915,7 +915,7 @@ export default function DevOpsProjectsPage() {
                 <option value="revoke">Revoke team access</option>
               </select>
               <button type="button" className="btn btn-primary" onClick={() => void submitBulkTeamAccess()} disabled={bulkSaving}>
-                {bulkSaving ? 'Applying...' : 'Apply bulk update'}
+                {bulkSaving ? 'Applying…' : 'Apply bulk update'}
               </button>
             </div>
           </div>

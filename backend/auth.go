@@ -296,6 +296,7 @@ func validateTokenOrAPIKey(token string) (userID int, scopes string, err error) 
 			return 0, "", err
 		}
 		UpdateAPIKeyLastUsed(keyID)
+		noteSeen(uid)
 		return uid, sc, nil
 	}
 	uid, err := validateToken(token)

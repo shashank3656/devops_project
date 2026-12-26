@@ -6,7 +6,7 @@ import { test } from 'node:test';
 registerHooks({
   resolve: (name, context, next) => (name === '@infragate/ui' ? { url: 'data:text/javascript,export const exactTimeTitle = String; export const formatShortTime = String;', shortCircuit: true } : next(name, context)),
 });
-const { appsOf, appState, fixesOf, highestVersion, incidentHref, inView, addressProblem, checkState, openProblem, problemMatches, resultWords, severityLevel, severityName, whereIs } = await import('../lib/appCheck.ts');
+const { appsOf, appState, fixesOf, highestVersion, incidentHref, inView, addressProblem, checkState, openProblem, problemMatches, resultWords, severityLevel, severityName, updateCommand, whereIs } = await import('../lib/appCheck.ts');
 
 test('a check that missed something is never shown as a clean result', () => {
   const done = { state: 'done', not_checked: ['/account needs a sign-in'], stop_asked: false, open_problems: 0, serious_problems: 0 };
@@ -48,6 +48,9 @@ test('problems that one action solves are one thing to do', () => {
   assert.deepEqual(['now', 'later', 'incidents', 'closed'].map((view) => fixes.filter((one) => inView(one, view)).length), [2, 0, 0, 1]);
   assert.equal(highestVersion(['1.2.0', '']), '');
   assert.equal(highestVersion(['1.10.0', '1.9.9']), '1.10.0');
+  assert.equal(highestVersion(['0.52.0', '0.58.1-0.20261009181718-2f1f834330b2', '0.58.0']), '0.58.1-0.20261009181718-2f1f834330b2');
+  assert.equal(highestVersion(['2.0.0-rc.1', '2.0.0']), '2.0.0');
+  assert.equal(highestVersion(['2.0.0', 'newest']), '');
 });
 
 test('an open incident is shown, and a closed one does not hide the need for one', () => {
@@ -60,6 +63,13 @@ test('an open incident is shown, and a closed one does not hide the need for one
   assert.ok(![...query.values()].some((value) => value.includes('sk_part')), 'what was found stays out of the address');
 });
 
+test('a package that is only for development does not call for an incident', () => {
+  const vite = { package: 'vite', file: 'package-lock.json', internet: 'unknown', used_in_attacks: true };
+  assert.equal(fixesOf([row(1, vite)])[0].suggested, true);
+  const [fix] = fixesOf([row(1, { ...vite, dev_only: true })]);
+  assert.ok(!fix.suggested && inView(fix, 'now'), 'it stays in the list of what to fix now');
+});
+
 test('a site and a repository of one service are one app', () => {
   const check = (id, place, more) => ({ id, project_id: 1, place, service: 'shop', state: 'done', not_checked: [], ...more });
   const apps = appsOf([check(2, 'shop.example.com'), check(1, 'org/shop'), check(3, 'org/other', { service: '' })], [row(1)]);
@@ -68,4 +78,11 @@ test('a site and a repository of one service are one app', () => {
   assert.notEqual(appState({ now: 0, later: 0, last: [check(4, 'a', { not_checked: ['b'] })] }).level, 'healthy');
   assert.notEqual(appState({ now: 0, later: 0, last: [check(5, 'b'), check(4, 'a', { state: 'failed' })] }).level, 'healthy', 'a clean site does not hide a failed check of its code');
   assert.equal(appState({ now: 0, later: 0, last: [] }).level, 'unknown');
+});
+
+test('an update command is shown only when it surely works', () => {
+  assert.equal(updateCommand({ package: 'vite', fixed_version: '6.4.6', file: 'frontend/package-lock.json', direct: true, dev_only: true }), 'cd frontend && npm install --save-dev vite@6.4.6');
+  assert.equal(updateCommand({ package: 'nanoid', fixed_version: '3.3.18', file: 'package-lock.json' }), 'npm update nanoid');
+  assert.equal(updateCommand({ package: 'golang.org/x/text', fixed_version: '0.41.0', file: 'backend/go.mod', direct: true }), 'cd backend && go get golang.org/x/text@v0.41.0 && go mod tidy');
+  for (const odd of [{ package: 'x; rm', fixed_version: '1.0.0', file: 'go.mod' }, { package: 'x', fixed_version: '', file: 'go.mod' }, { package: 'x', fixed_version: '1.0.0', file: 'a b/go.mod' }, { package: 'x', fixed_version: '1.0.0', file: 'Gemfile.lock' }, {}]) assert.equal(updateCommand(odd), '');
 });

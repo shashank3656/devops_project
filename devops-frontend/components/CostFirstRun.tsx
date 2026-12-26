@@ -22,11 +22,11 @@ export default function CostFirstRun({
         </li>
         <li>
           <strong>Validate source</strong>
-          <span>Confirm the billed window is complete. Incomplete stays Unknown, never $0.</span>
+          <span>Confirm the billed window is complete.</span>
         </li>
         <li>
           <strong>Ingest billed data</strong>
-          <span>Import a labelled CUR export. Spend stays Unknown until a complete revision exists.</span>
+          <span>Import a labelled CUR export. Spend is not known until a complete revision exists.</span>
         </li>
       </ol>
       {operate ? (

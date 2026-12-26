@@ -139,7 +139,7 @@ export default function GatePoliciesCatalogPage() {
           </div>
           <div className="portal-page__actions">
             <button type="button" className="btn btn-secondary" onClick={() => void fetchProjects()} disabled={loading}>
-              {loading ? 'Refreshing...' : 'Refresh'}
+              {loading ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
         </div>
@@ -165,22 +165,7 @@ export default function GatePoliciesCatalogPage() {
           noun="project"
           count={loading ? null : visible.length}
           search={{ value: query, onChange: setQuery, placeholder: 'Search name, code, or owner team' }}
-          old={
-            <div className="k8s-filterbar">
-              <label className="k8s-filterbar__field k8s-filterbar__field--search">
-                <span className="k8s-filterbar__label">Find project</span>
-                <input
-                  className="input k8s-filterbar__input"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search name, code, or owner team"
-                />
-              </label>
-              <div className="k8s-filterbar__actions">
-                <span className="portal-pill">{visible.length} visible</span>
-              </div>
-            </div>
-          }
+
         />
 
         {error ? <div className="alert alert-error">{error}</div> : null}
@@ -188,7 +173,7 @@ export default function GatePoliciesCatalogPage() {
         {loading ? (
           <section className="portal-surface">
             <div className="portal-empty">
-              <p>Loading approval rules...</p>
+              <p>Loading approval rules…</p>
             </div>
           </section>
         ) : visible.length === 0 ? (

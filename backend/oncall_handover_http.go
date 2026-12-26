@@ -209,15 +209,14 @@ func writeHandoverMutation(w http.ResponseWriter, r *http.Request, item handover
 
 func startOncallHandoverWorker() {
 	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-		generateDueHandoverDrafts(time.Now().UTC())
-		remindDueHandoverDrafts(time.Now().UTC())
-		escalateOverdueHandovers(time.Now().UTC())
-		for range ticker.C {
-			generateDueHandoverDrafts(time.Now().UTC())
-			remindDueHandoverDrafts(time.Now().UTC())
-			escalateOverdueHandovers(time.Now().UTC())
+		for {
+			onOneInstance("on-call handover", func() {
+				now := time.Now().UTC()
+				generateDueHandoverDrafts(now)
+				remindDueHandoverDrafts(now)
+				escalateOverdueHandovers(now)
+			})
+			time.Sleep(5 * time.Minute)
 		}
 	}()
 }

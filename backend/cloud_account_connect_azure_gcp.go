@@ -34,7 +34,7 @@ func testAzureCloudAccount(item *cloudAccountRecord, creds *cloudAccountCredenti
 		}
 		return nil
 	case "static_ref":
-		return awsStaticRefConnectivityTest(subscription, creds.SecretRef)
+		return testOtherCloud("azure", subscription, creds)
 	default:
 		return fmt.Errorf("unsupported auth mode")
 	}
@@ -62,7 +62,7 @@ func testGCPCloudAccount(item *cloudAccountRecord, creds *cloudAccountCredential
 		}
 		return nil
 	case "static_ref":
-		return awsStaticRefConnectivityTest(projectID, creds.SecretRef)
+		return testOtherCloud("gcp", projectID, creds)
 	default:
 		return fmt.Errorf("unsupported auth mode")
 	}

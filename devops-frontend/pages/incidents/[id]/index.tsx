@@ -2,11 +2,10 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, ButtonLink, Card, Field, buttonClass, CopyButton, RecordActionHeader, Status, StatusBadge, StatusStepper, formatOperationalTime, levelOf, useConfirm, useNewLook } from '@infragate/ui';
+import { Button, ButtonLink, Card, Field, buttonClass, CopyButton, RecordActionHeader, Status, StatusBadge, StatusStepper, formatOperationalTime, levelOf, useConfirm } from '@infragate/ui';
 import DevOpsLayout from '../../../components/DevOpsLayout';
 import IncidentRecentChanges, { isProdLikeEnvironment } from '../../../components/IncidentRecentChanges';
 import IncidentSimilar from '../../../components/IncidentSimilar';
-import ITSMClock from '../../../components/ITSMClock';
 import LinkedJiraWork from '../../../components/LinkedJiraWork';
 import WhyDidItBreak from '../../../components/WhyDidItBreak';
 import RecordBrief from '../../../components/RecordBrief';
@@ -146,7 +145,6 @@ export default function IncidentPage() {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const confirm = useConfirm();
-  const newLook = useNewLook();
   const incidentId = Number(Array.isArray(router.query.id) ? router.query.id[0] : router.query.id) || 0;
   const [item, setItem] = useState<IncidentRecord | null>(null);
   const [extra, setExtra] = useState<Extra>(NO_EXTRA);
@@ -616,7 +614,7 @@ export default function IncidentPage() {
   ) : null;
   // Acknowledging makes the person the owner when there is none. Later stages would go backwards.
   const takesOwner = Boolean(item && !item.owner_user_id && ['new', 'acknowledged'].includes(incidentLifecycleStep(item.status)) && canUpdate && !draft);
-  const showAcknowledge = nextAction === 'acknowledge' || (newLook && takesOwner);
+  const showAcknowledge = nextAction === 'acknowledge' || takesOwner;
 
   return (
     <DevOpsLayout>
@@ -632,24 +630,15 @@ export default function IncidentPage() {
             </>
           }
           title={item?.summary.trim() || 'Incident'}
-          badges={
-            item && newLook ? (
+          badges={item ? (
               <>
                 <Status level={levelOf('severity', severityToPriority(item.severity))}>{priorityLabel(item.severity).replace(' — ', ' ')}</Status>
                 {item.major ? <Status level="critical">Major incident</Status> : null}
                 {finished ? null : <span className={`incident-due incident-due--${slaClockTone(item.sla, item.sla?.responded_at ? 'resolve' : 'response')}`}>{slaWords(item.sla)}</span>}
               </>
-            ) : item ? (
-              <>
-                <StatusBadge kind="severity" value={severityToPriority(item.severity)} label={priorityLabel(item.severity)} />
-                <StatusBadge kind="status" value={stateKey === 'cancelled' ? 'cancelled' : incidentLifecycleStep(item.status)} label={draft ? 'Draft' : incidentStateLabel(item.status)} />
-                {item.major ? <StatusBadge kind="severity" value="p1" label="Major incident" /> : null}
-              </>
-            ) : null
-          }
-          meta={loading && !item ? 'Loading this incident.' : item && newLook ? incidentPlace(item, finished) : item ? (item.owner_user_id ? `Owner: ${personLabel(item.owner_username, 'Name unavailable')}` : 'Unassigned') : 'Incident record'}
-          actions={
-            <>
+            ) : null}
+          meta={loading && !item ? 'Loading this incident.' : item ? incidentPlace(item, finished) : 'Incident record'}
+          actions={<>
               {draft && canUpdate ? (
                 <Button
                   look="primary"
@@ -666,13 +655,13 @@ export default function IncidentPage() {
                 </Button>
               ) : null}
               {showAcknowledge ? (
-                <Button look="primary" disabled={Boolean(busy)} onClick={() => void run('acknowledge', 'acknowledge', {}, newLook && takesOwner ? 'You own this incident now. It is acknowledged.' : 'Incident acknowledged.')}>
-                  {busy === 'acknowledge' ? (newLook && takesOwner ? 'Taking ownership…' : 'Acknowledging…') : newLook && takesOwner ? 'Take ownership' : 'Acknowledge'}
+                <Button look="primary" disabled={Boolean(busy)} onClick={() => void run('acknowledge', 'acknowledge', {}, takesOwner ? 'You own this incident now. It is acknowledged.' : 'Incident acknowledged.')}>
+                  {busy === 'acknowledge' ? (takesOwner ? 'Taking ownership…' : 'Acknowledging…') : takesOwner ? 'Take ownership' : 'Acknowledge'}
                 </Button>
               ) : null}
               {nextAction ? (
                 <Button
-                  look={nextAction === 'resolve' && !(newLook && takesOwner) ? 'primary' : 'secondary'}
+                  look={nextAction === 'resolve' && !takesOwner ? 'primary' : 'secondary'}
                   disabled={Boolean(busy)}
                   aria-expanded={finishing === 'resolve'}
                   onClick={() => setFinishing('resolve')}
@@ -745,9 +734,8 @@ export default function IncidentPage() {
                   </div>
                 </details>
               ) : null}
-              {newLook ? null : <ButtonLink href="/incidents">Back to incidents</ButtonLink>}
-            </>
-          }
+
+            </>}
         />
         {item ? <StatusStepper steps={INCIDENT_LIFECYCLE_STEPS} current={incidentLifecycleStep(item.status)} label="Incident lifecycle" /> : null}
 
@@ -834,7 +822,7 @@ export default function IncidentPage() {
                 />
                 <WhyDidItBreak key={`why-${item.id}-${causeTurn}`} incidentId={item.id} canRunbook={canUpdate} />
 
-                {newLook ? <>{timelineCard}{recentCard}{summaryCard}</> : <>{summaryCard}{similarCard}{recentCard}{timelineCard}</>}
+                {timelineCard}{recentCard}{summaryCard}
 
                 {around ? (
                   <IncidentReview
@@ -894,7 +882,7 @@ export default function IncidentPage() {
               <aside id="details" tabIndex={-1} className="incident-side" aria-label="Incident details">
                 <Card className="incident-section" aria-labelledby="incident-people-title">
                   <h2 id="incident-people-title" className="portal-surface__title">
-                    {newLook ? 'People and targets' : 'People and state'}
+                    People and targets
                   </h2>
                   <dl className="incident-facts">
                     <IncidentField {...picking} field="owner_user_id" label="Owner" kind="select" value={item.owner_user_id ? String(item.owner_user_id) : ''} options={[{ value: '', label: 'Unassigned' }, ...(choices.members[String(item.team_id)] || [])]} hint={choiceHint || (item.team_id ? 'Naming an owner does not acknowledge the incident.' : 'Choose an assignment group first.')}>
@@ -907,8 +895,7 @@ export default function IncidentPage() {
                       <dt>On call now</dt>
                       <dd>{around ? around.onCall.join(', ') || 'Nobody is scheduled' : aroundFailed ? 'Unknown' : 'Loading…'}</dd>
                     </div>
-                    {newLook ? (
-                      <>
+
                         <div className="incident-field">
                           <dt>Time to respond</dt>
                           <dd>{targetLabel(item.sla, 'response')}</dd>
@@ -917,8 +904,7 @@ export default function IncidentPage() {
                           <dt>Time to resolve</dt>
                           <dd>{targetLabel(item.sla, 'resolve')}</dd>
                         </div>
-                      </>
-                    ) : null}
+
                     <IncidentField field="severity" label="Priority" kind="select" value={severityToPriority(item.severity)} options={ITSM_PRIORITIES} canEdit={canUpdate} onSave={saveField}>
                       {priorityLabel(item.severity)}
                     </IncidentField>
@@ -931,18 +917,7 @@ export default function IncidentPage() {
                   </dl>
                 </Card>
 
-                {newLook ? similarCard : null}
-
-                {item.sla && !newLook ? (
-                  <Card className="incident-section" aria-labelledby="incident-targets-title">
-                    <h2 id="incident-targets-title" className="portal-surface__title">
-                      Targets
-                    </h2>
-                    <div className="request-facts incident-targets">
-                      <ITSMClock sla={item.sla} />
-                    </div>
-                  </Card>
-                ) : null}
+                {similarCard}
 
                 <Card className="incident-section" aria-labelledby="incident-bridge-title">
                   <h2 id="incident-bridge-title" className="portal-surface__title">

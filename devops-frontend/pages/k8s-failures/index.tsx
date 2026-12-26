@@ -385,36 +385,7 @@ export default function K8sFailuresPage() {
                   { key: 'reason', label: 'Reason', value: reasonFilter, kind: 'text', onChange: setReasonFilter },
                   { key: 'completeness', label: 'Completeness', value: completenessFilter, options: [{ value: 'complete', label: 'Capture complete' }, { value: 'partial', label: 'Partial' }, { value: 'enriching', label: 'Enriching' }, { value: 'observed', label: 'Observed' }], onChange: setCompletenessFilter },
                 ]}
-                old={
-                  <div className="kfr-filters">
-                    <label>
-                      Search
-                      <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Workload, reason, pod UID"
-                      />
-                    </label>
-                    <label>
-                      Reason
-                      <input
-                        value={reasonFilter}
-                        onChange={(event) => setReasonFilter(event.target.value)}
-                        placeholder="Reason filter"
-                      />
-                    </label>
-                    <label>
-                      Completeness
-                      <select value={completenessFilter} onChange={(event) => setCompletenessFilter(event.target.value)}>
-                        <option value="">All completeness</option>
-                        <option value="complete">Capture complete</option>
-                        <option value="partial">Partial</option>
-                        <option value="enriching">Enriching</option>
-                        <option value="observed">Observed</option>
-                      </select>
-                    </label>
-                  </div>
-                }
+
               />
 
               {loading ? (

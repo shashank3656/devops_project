@@ -243,7 +243,7 @@ export default function DevOpsK8sOnboardFormPage() {
           <section className="portal-surface" style={{ marginTop: 16 }}>
             {loading ? (
               <div className="portal-empty">
-                <p>Loading projects...</p>
+                <p>Loading projects…</p>
               </div>
             ) : (
               <form className="portal-stack" onSubmit={(e) => void handleSubmit(e)}>
@@ -510,7 +510,7 @@ export default function DevOpsK8sOnboardFormPage() {
                     {testing ? 'Testing…' : 'Test connection'}
                   </button>
                   <button type="submit" className="btn btn-primary" disabled={saving || testing || writableProjects.length === 0}>
-                    {saving ? 'Saving...' : 'Save cluster'}
+                    {saving ? 'Saving…' : 'Save cluster'}
                   </button>
                 </div>
               </form>

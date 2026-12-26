@@ -190,21 +190,7 @@ export default function CostExplorerPage() {
               search={{ value: search, onChange: (value) => patch({ q: value || undefined }), placeholder: 'Service, team, or resource' }}
               fields={[{ key: 'group', label: 'Group by', value: groupBy, onChange: (value) => patch({ group: value }), always: true, options: GROUPS.map((item) => ({ value: item.id, label: item.label })) }]}
               actions={savedSlices}
-              old={
-                <div className="cost-explorer-tools">
-                  <label className="cost-toolbar__field">
-                    <span>Group by</span>
-                    <select className="input" value={groupBy} onChange={(event) => patch({ group: event.target.value })}>
-                      {GROUPS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                    </select>
-                  </label>
-                  <label className="cost-toolbar__field cost-toolbar__field--grow">
-                    <span>Search</span>
-                    <input className="input" value={search} placeholder="Service, team, or resource" onChange={(event) => patch({ q: event.target.value || undefined })} />
-                  </label>
-                  {savedSlices}
-                </div>
-              }
+
             />
             <section className="portal-surface portal-surface--table">
               <table className="portal-table">

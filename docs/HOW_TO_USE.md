@@ -14,7 +14,8 @@ This guide shows each new feature step by step. The names in **bold** are the wo
 | [See who owns what](#7-service-map) | Services → **Service map** | Everyone who sees the project |
 | [See my numbers for the week](#8-team-overview) | Overview → **Team overview** | Everyone |
 | [Decide what the AI may do](#9-ai-settings) | Settings and access → **Assistant** | Managers |
-| [See what is not connected](#10-connections) | Settings and access → **Integration health** | Managers |
+| [Close the access of somebody who leaves](#10-when-somebody-leaves) | Settings and access → the person | Administrators |
+| [See what is not connected](#11-connections) | Settings and access → **Integration health** | Managers |
 
 Four rules hold everywhere:
 
@@ -35,13 +36,14 @@ The owner of the server does this. The product works without these values, but t
 | `COPILOT_API_KEY` | The key of your AI model | Fixed rules still answer. There are no AI texts |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | The values of your own GitHub App | Repositories are read with the shared server access, and there are no pull request comments |
 | `NEXT_PUBLIC_API_URL`, `DEVOPS_FRONTEND_URL` | The public addresses of the API and the portal | Jira and links in messages can't bring people back |
+| `LINEAR_API_KEY`, `LINEAR_TEAM_ID` | A Linear key and the id of the team that gets the tickets. A Jira space of the project comes first | Workflows make tickets only in Jira |
 | `SMTP_HOST` and the other `SMTP_` values | Your mail server | Messages stay in the app |
 
 **Make the GitHub App.** On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
 
 1. Set **Setup URL** to `https://<your portal>/security/connect-github`, and turn on the option to ask people for OAuth sign-in during installation.
 2. Set the callback address to the same page.
-3. Give these repository permissions: **Contents** read, **Pull requests** write, **Commit statuses** write, **Actions** read, **Checks** read, **Metadata** read.
+3. Give these repository permissions: **Contents** read, **Pull requests** write, **Commit statuses** write, **Actions** read (write, if managers may run failed builds again), **Checks** read, **Metadata** read.
 4. Choose the event **Pull request**. Use the webhook address `https://<your API>/api/webhooks/github` and the same secret as `GITHUB_WEBHOOK_SECRET`.
 5. Create a private key and put the values in the server settings.
 
@@ -72,11 +74,17 @@ You can leave the page. The check goes on. Press **Stop** at any time, and it st
    - **Incidents**: problems that already have an open incident.
    - **Closed**: fixed, accepted for now, or not a real problem.
 3. One row is one thing to do. If one update solves 20 weaknesses, you see one row. Press **Show all** to see each of them.
-4. A problem is a weakness, not always an incident. **Should be an incident** means it is critical, proven, and used in real attacks or open to the internet. Press **Open an incident**. The form is filled in, and the incident then shows on the problem.
+4. A problem is a weakness, not always an incident. **Should be an incident** means it is critical, proven, and used in real attacks or open to the internet. A package that is only used to develop or build the app never gets this mark. Press **Open an incident**. The form is filled in, and the incident then shows on the problem.
 5. Open a problem. You see what is wrong, the **Proof**, **What could happen** and **How to fix it**.
 6. Press **Explain with AI** for an easier text and a suggested code change. Test the change before you use it.
 7. Set an **Owner** and a date in **Fix before**, or link a change, ticket or Jira.
 8. After the fix, press **Check again**. The problem closes only when the check no longer finds it.
+
+The version in **How to fix it** is the first safe one in the version line you use, so you don't have to jump to a new main version.
+
+**Command** on the problem page updates one package of npm or Go. Run it on a new branch and run your tests.
+
+**Possible attack routes** shows problems of one app that are worse together: a door to the internet, a problem behind it, and a saved key. A route comes from fixed rules. It is possible, not proven. Fixing one step breaks it.
 
 **Package problems** close by themselves when a scan reads the same file and sees that the package was updated or removed. The history of the problem says which version it was and is now. They stay open when the file could not be read in full, or when the public list of weaknesses did not answer.
 
@@ -87,6 +95,7 @@ If you can't fix it now, open **Accept it for now** and give a reason and a date
 ### Repeat it, or share it
 
 - On a finished check, use **Repeat this check** to run it every day, week or month.
+- On a problem in your code, press **Draft a test with AI**. Read the test before you run it. It must fail now and pass after the fix. A manager must first allow lines of code in the AI settings.
 - Press **Download the report** for a file that you can give to a manager, customer or auditor.
 
 ### Check each pull request
@@ -122,9 +131,15 @@ Send a SARIF file from Semgrep, Gitleaks, Trivy or a similar tool to `POST /api/
 
 ## 2. Cut my cloud cost
 
-Reads your AWS account and its bill, finds savings, and proves them on the next bills. OpsTrellis can't change anything in the account. Azure and Google Cloud can't be read yet.
+Reads your cloud account and its bill, finds savings, and proves them on the next bills. OpsTrellis can't change anything in the account.
 
-### Connect the account
+| Cloud | Resources | Bill | Savings |
+| --- | --- | --- | --- |
+| AWS | Yes | Yes | Yes |
+| Azure | Yes | Yes | Not yet |
+| Google Cloud | Yes | Not yet | Not yet |
+
+### Connect an AWS account
 
 1. In AWS, make a role that OpsTrellis may use, with only these permissions:
 
@@ -150,6 +165,19 @@ Reads your AWS account and its bill, finds savings, and proves them on the next 
 
 AWS asks 0.01 USD for each page of the bill. That is a few cents a day.
 
+### Connect an Azure or Google Cloud account
+
+The owner of the server puts a key there first. Nobody types a key into OpsTrellis.
+
+1. Make a sign-in that can only read:
+   - Azure: an app registration with the roles **Reader** and **Cost Management Reader** on the subscription.
+   - Google Cloud: a service account with the role **Cloud Asset Viewer** on the project, and the Cloud Asset API turned on.
+2. Save its key as a setting of the server, for example `AZURE_READ_KEY` or `GOOGLE_READ_KEY`:
+   - Azure: `{"tenant_id":"…","client_id":"…","client_secret":"…"}`
+   - Google Cloud: the JSON key file of the service account.
+3. Add the account under **Cloud → Cloud accounts**. Choose **Server secret reference** and enter the name of the setting, not the key.
+4. Open **Cost → Cut my cloud cost** and press **Read the bill now**.
+
 ### Make a saving
 
 1. Open a saving in the list. You see why it was found, how it was counted, what to do and how to go back.
@@ -167,7 +195,7 @@ Under **Accounts** you can turn on **Read every day** and **Weekly message to ma
 
 ## 3. Builds
 
-Reads GitHub Actions. It never starts, merges or releases anything. GitLab can't be read yet.
+Reads GitHub Actions and GitLab pipelines. It never merges anything. For GitLab the server needs `GITLAB_TOKEN`.
 
 **See slow and unreliable builds.** Open **Releases → Builds** and choose a **Repository**. **Slow and unreliable builds** compares the usual time now with the time before. A build counts as unreliable when it failed and then passed without a new commit.
 
@@ -176,6 +204,7 @@ Reads GitHub Actions. It never starts, merges or releases anything. GitLab can't
 1. Under **Failed builds**, press **Why did it fail?**
 2. You see the cause, what to do, and the lines of the log.
 3. For more help, press **Ask the AI for a fix**. A manager must first allow lines of code for builds in the AI settings.
+4. If another try can help, a manager presses **Run the failed jobs again**. A build that also releases will release again, so it is refused while releases are paused.
 
 **Check a release.**
 
@@ -183,7 +212,15 @@ Reads GitHub Actions. It never starts, merges or releases anything. GitLab can't
 2. You see the risk and each reason: checks, review, size, tests, what it touches, open incidents, and paused releases.
 3. **After the release** says what to watch.
 
-The same pull request always gets the same answer, because fixed rules count the risk.
+The same pull request always gets the same answer, because fixed rules count the risk. This part works for GitHub only.
+
+**Start a build.** Only managers see this.
+
+1. Under **Start a build**, press **Choose a build to start** and choose one. It runs on the main branch.
+2. If its name sounds like a release, enter the number of an approved change of the same project.
+3. Press **Start on main**. While releases are paused, no build starts.
+
+**Begin with a ready build file.** Open **Build file for a new project** and choose Node.js, Go or Python. Copy the file into your repository. It only runs tests and holds no keys.
 
 ## 4. Why did it break?
 
@@ -198,6 +235,14 @@ Open an incident. **Why did it break?** shows at most three things that happened
 Each one has a link to the proof and one check to do. These are possible causes only. To confirm one, use **Recent changes** or the review on the same page. Press **Ask the AI what to check first** for a short text.
 
 For good results, each service needs its owner and **Depends on**. Set them on the page of the service, under **Services → Service inventory**.
+
+**Open the logs of that time** opens your own log tool at the right service and time. A manager sets it once for each project:
+
+1. In your log tool, search for one service and copy the address.
+2. On an incident, open **Link the logs** and paste it.
+3. Put `{service}`, `{from}` and `{to}` in the place of the service and the two times. If your tool counts in milliseconds, use `{from_ms}` and `{to_ms}`.
+
+OpsTrellis does not read the logs itself.
 
 ## 5. Workflows
 
@@ -223,6 +268,7 @@ The steps run in order and stop at the first one that fails.
 | Tell the managers | Low | None, the message is sent |
 | Find the runbook | Low | Nothing is changed |
 | Write down the way back | Low | Nothing is changed |
+| Make a ticket | Medium | A Linear ticket is archived. Close a Jira ticket in Jira |
 | Open an incident | Medium | **Take this step back** closes it |
 | Pause releases for 4 hours | High | **Take this step back** ends the pause |
 
@@ -245,13 +291,36 @@ Open **Services → Service map** and choose a service. You see its owner, code,
 
 **Will it survive a failure?** lists known gaps, such as no owner, no runbook, only one server, or a database without backup.
 
+**What the internet can reach** lists servers, databases and load balancers that are open to everyone, with the ports. Another rule in the network may still stop a visitor. This is read for AWS only.
+
+**What fills up** says when a database will be full, if it goes on as before. It needs 14 days of numbers. Until then the answer is **Unknown**.
+
+**Restore tests** shows when each database was last restored as a test. A manager restores a copy, then enters the day, the result and the minutes. OpsTrellis never restores anything itself.
+
 **Resources without a service** lists cloud resources that nobody claimed. A manager chooses the service and presses **Save**. A `service` tag in AWS does the same by itself.
+
+**Compare Terraform with the cloud** finds what somebody changed, made or deleted by hand.
+
+1. Get the state, for example with `terraform show -json > state.json`.
+2. Choose the AWS account and the file, and press **Compare**.
+3. Each difference says what to do.
+
+Your browser reads the file. Only the name, number, type and size of each resource are sent, and nothing is saved. Servers, disks, databases, load balancers, addresses and NAT gateways are compared.
 
 ## 8. Team overview
 
 Open **Overview → Team overview** and choose your role in **Show it for**. **Do this next** has at most three things. The numbers compare this week with the week before.
 
 Every Monday at 07:00 UTC, each manager gets the management numbers as a short message.
+
+### Prepare for an audit
+
+Open **Security → Evidence**. Only a manager who sees every project gets this part.
+
+- **Facts for an audit** counts from the records, for example how many live changes were approved. Each one is **Proof found**, **Gap** or **Unknown**. This is no certificate.
+- **Backups are tested** is proof only when every database has a restore test that worked. Write the tests down in the [service map](#7-service-map).
+- **Accounts that nobody uses** lists accounts without use for 90 days.
+- **Answer a customer questionnaire** drafts an answer for each question. It says "Yes" only when the records prove it. Read each answer before you send it.
 
 ## 9. AI settings
 
@@ -263,7 +332,11 @@ Open **Settings and access → Assistant**. Under **Where AI may be used** set f
 
 Keys and personal data are taken out before anything is sent. The page shows the uses, and the price if the owner set it.
 
-## 10. Connections
+## 10. When somebody leaves
+
+Open **Settings and access → People**, choose the person and set **Last day**. After that day they can't sign in and their API keys stop. The page says how many open incidents they still own, so you can give those to somebody else first. Leave the date empty while the person stays.
+
+## 11. Connections
 
 Open **Settings and access → Integration health**. **OpsTrellis server** says in plain words which setting is still missing. **Cloud accounts** shows when each account was read.
 

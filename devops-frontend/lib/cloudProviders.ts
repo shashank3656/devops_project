@@ -48,28 +48,28 @@ export function providerFormCopy(provider: CloudProviderId): ProviderFormCopy {
         accountIdLabel: 'Subscription ID',
         accountIdPlaceholder: '00000000-0000-0000-0000-000000000000',
         accountIdHint: 'Azure subscription GUID for this team.',
-        assumeAuthLabel: 'Federated / app role (recommended)',
-        staticAuthLabel: 'Server secret reference (last resort)',
+        assumeAuthLabel: 'Federated / app role (only registers it)',
+        staticAuthLabel: 'Server secret reference (can be read)',
         roleLabel: 'Role or scope ID',
         rolePlaceholder: 'Reader role assignment scope or app role ID',
         externalIdLabel: 'Directory (tenant) ID',
         externalIdPlaceholder: 'Azure AD tenant GUID (recommended)',
         onboardBlurb:
-          'Register the subscription and federated trust. Client secrets stay on the API host — use workload identity or a server-side secret reference.',
+          'Register the subscription and federated trust. To read it, store the sign-in of an app with the Reader role on the server and choose the server secret reference.',
       };
     case 'gcp':
       return {
         accountIdLabel: 'Project ID',
         accountIdPlaceholder: 'my-platform-prod',
         accountIdHint: 'GCP project that owns resources for this team.',
-        assumeAuthLabel: 'Service account impersonation (recommended)',
-        staticAuthLabel: 'Server secret reference (last resort)',
+        assumeAuthLabel: 'Service account impersonation (only registers it)',
+        staticAuthLabel: 'Server secret reference (can be read)',
         roleLabel: 'Service account email',
         rolePlaceholder: 'inventory@my-platform-prod.iam.gserviceaccount.com',
         externalIdLabel: 'Workload identity pool (optional)',
         externalIdPlaceholder: 'projects/…/locations/…/workloadIdentityPools/…',
         onboardBlurb:
-          'Register the project and service account to impersonate. Keys never go to the browser — use WIF or a server-side secret reference.',
+          'Register the project and service account to impersonate. To read it, store the key of a service account that can only view on the server and choose the server secret reference.',
       };
     default:
       return {

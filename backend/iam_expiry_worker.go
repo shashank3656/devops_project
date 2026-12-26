@@ -43,11 +43,11 @@ var (
 func startIAMExpiryWorker() {
 	go func() {
 		time.Sleep(30 * time.Second)
-		runIAMExpiryCycle(time.Now().UTC())
+		onOneInstance("access that ends", func() { runIAMExpiryCycle(time.Now().UTC()) })
 		ticker := time.NewTicker(iamExpiryInterval)
 		defer ticker.Stop()
 		for range ticker.C {
-			runIAMExpiryCycle(time.Now().UTC())
+			onOneInstance("access that ends", func() { runIAMExpiryCycle(time.Now().UTC()) })
 		}
 	}()
 }

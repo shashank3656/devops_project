@@ -142,7 +142,7 @@ export default function DevOpsRetryCenterPage() {
             </div>
           </div>
           {loading ? (
-            <div className="empty-state">Loading failed deliveries...</div>
+            <div className="empty-state">Loading failed deliveries…</div>
           ) : failures.length === 0 ? (
             error ? null : (
               <EmptyState
@@ -179,7 +179,7 @@ export default function DevOpsRetryCenterPage() {
                           disabled={retryingId === failure.id}
                           onClick={() => void retry(failure.id)}
                         >
-                          {retryingId === failure.id ? 'Retrying...' : 'Retry'}
+                          {retryingId === failure.id ? 'Retrying…' : 'Retry'}
                         </button>
                       </td>
                     </tr>

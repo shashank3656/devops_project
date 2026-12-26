@@ -53,19 +53,6 @@ function getLogKey(item: K8sLogsData['items'][number]) {
   return [item.cluster_name, item.namespace, item.name, item.container, item.timestamp, item.message].join('::');
 }
 
-function getLatestLogCursor(items: K8sLogsData['items']) {
-  let latest = '';
-  let latestTime = 0;
-  for (const item of items) {
-    const timestamp = new Date(item.timestamp).getTime();
-    if (Number.isNaN(timestamp)) continue;
-    if (timestamp >= latestTime) {
-      latest = item.timestamp;
-      latestTime = timestamp;
-    }
-  }
-  return latest;
-}
 
 function mergeLogItems(current: K8sLogsData['items'], incoming: K8sLogsData['items']) {
   const seen = new Set<string>();
@@ -226,8 +213,7 @@ export default function DevOpsK8sLogsPage() {
           title="Logs"
           subtitle="Use the logs view for rollout warnings, crash loops, and readiness noise without leaving the K8s workspace."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <div className="k8s-action-buttons">
+          actions={<div className="k8s-action-buttons">
               <span className="portal-pill">{liveMode ? `Live every ${liveIntervalSeconds}s` : 'Manual refresh'}</span>
               <span className="portal-pill">{streamStatus}</span>
               {newEntries > 0 ? <span className="portal-pill">{newEntries} new entries</span> : null}
@@ -251,8 +237,7 @@ export default function DevOpsK8sLogsPage() {
               >
                 {loading ? 'Refreshing…' : 'Refresh'}
               </button>
-            </div>
-          }
+            </div>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

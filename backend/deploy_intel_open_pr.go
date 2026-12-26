@@ -949,11 +949,9 @@ func startDeployIntelSlackDigestScheduler() {
 	}
 	go func() {
 		time.Sleep(12 * time.Minute)
-		runDeployIntelHighRiskOpenPRDigest(time.Now())
-		ticker := time.NewTicker(24 * time.Hour)
-		defer ticker.Stop()
-		for tick := range ticker.C {
-			runDeployIntelHighRiskOpenPRDigest(tick)
+		for {
+			onceEvery("risky pull requests", 24*time.Hour, func() { runDeployIntelHighRiskOpenPRDigest(time.Now()) })
+			time.Sleep(time.Hour)
 		}
 	}()
 }

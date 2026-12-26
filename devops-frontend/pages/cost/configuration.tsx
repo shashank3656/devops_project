@@ -137,7 +137,7 @@ export default function CostConfigurationPage() {
         method: 'POST',
         body: JSON.stringify({ cloud_account_id: Number(accountId) }),
       });
-      setNotice('Cost is enabled on that account. Spend stays Unknown until billed data is imported.');
+      setNotice('Cost is enabled on that account. Spend is not known until billed data is imported.');
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cost could not be enabled.');
@@ -270,7 +270,7 @@ export default function CostConfigurationPage() {
       });
       setNotice(data.note || (complete
         ? 'Complete billed data imported. Overview can show billed actual or amortized, never both added together.'
-        : 'Incomplete billed data imported. Overview stays Unknown for that window.'));
+        : 'Incomplete billed data imported. Overview has no total for that window.'));
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Billed data could not be imported.');

@@ -131,7 +131,9 @@ These checks are the ones the live screens use. Detail is in [FLOWS.md](./FLOWS.
 | `/api/devops/checks*`, `/api/devops/check-targets*` | DevOps user, only projects that the person may see. An active test on production needs two other managers |
 | `/api/devops/secrets*`, `/api/devops/ai/settings` (change) | Managers |
 | `/api/cost/cut*` | Cost access. A saving is never approved by the person who asked |
-| `/api/devops/builds*`, `/api/devops/service-map`, `/api/devops/incidents/:id/why` | DevOps user, only projects that the person may see |
+| `POST /api/devops/builds/:repo/runs/:run`, `POST /api/devops/builds/:repo/start`, `POST /api/devops/service-map/restore-tests`, `POST /api/devops/log-address` | DevOps manager, only projects that the person may see |
+| `/api/devops/evidence/controls` | DevOps manager who sees every project |
+| `/api/devops/builds*`, `/api/devops/service-map`, `/api/devops/terraform-compare`, `/api/devops/incidents/:id/why` | DevOps user, only projects that the person may see |
 | `/api/devops/flows*` | DevOps user reads and asks. Managers save, approve and refuse, never their own request. A step without approval is refused and recorded |
 
 ## Admin / break-glass

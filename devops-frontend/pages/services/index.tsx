@@ -545,68 +545,7 @@ export default function ServiceInventoryPage() {
             ]}
             onClear={clearFilters}
             onSubmit={search}
-            old={
-              <form className="svc-filters svc-filters--inventory" onSubmit={search}>
-                <label>
-                  Search
-                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, repository, or team" />
-                </label>
-                <label>
-                  Project
-                  <select className="input" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
-                    <option value="">All projects</option>
-                    {projectFilter && !selectedProject ? <option value={projectFilter}>Project {projectFilter}</option> : null}
-                    {projects.map((project) => (
-                      <option key={project.id} value={project.id}>{project.name || project.code}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Criticality
-                  <select className="input" value={classFilter} onChange={(event) => setClassFilter(event.target.value)}>
-                    <option value="">All classes</option>
-                    {SERVICE_CLASSES.map((entry) => (
-                      <option key={entry.value} value={entry.value}>{entry.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Owner team
-                  <select
-                    className="input"
-                    value={ownerTeamId}
-                    onChange={(event) => setOwnerTeamId(event.target.value)}
-                    disabled={loading || (!teams.length && !ownerTeamId)}
-                    aria-busy={loading}
-                  >
-                    <option value="">
-                      {loading ? 'Loading teams…' : teams.length ? 'All owner teams' : 'No owner teams available'}
-                    </option>
-                    {teams.map((team) => (
-                      <option key={team.id} value={team.id}>{team.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Findings
-                  <select className="input" value={findingsFilter} onChange={(event) => setFindingsFilter(event.target.value)}>
-                    <option value="">Any findings</option>
-                    <option value="open">Has open findings</option>
-                    <option value="critical">Has critical findings</option>
-                    <option value="none">No open findings</option>
-                  </select>
-                </label>
-                <label>
-                  Missing
-                  <select className="input" value={gapFilter} onChange={(event) => setGapFilter(event.target.value)}>
-                    <option value="">Any setup</option>
-                    <option value="owner">No owner</option>
-                    <option value="slo">No SLO</option>
-                  </select>
-                </label>
-                {filtering ? <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear</button> : <span />}
-              </form>
-            }
+
           />
           <PageFilters chips={filterChips} onRemoveChip={removeChip} />
           <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 0' }}>

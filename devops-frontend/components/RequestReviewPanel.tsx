@@ -47,7 +47,7 @@ export default function RequestReviewPanel({
   outsideScope: boolean;
   pendingLabel?: string;
   onDecide: (action: 'approve' | 'reject') => void;
-  /** Leaves out what the new Approvals page shows itself: the evidence, the plan and the decision. */
+  /** Leaves out what the Approvals page shows itself: the evidence, the plan and the decision. */
   rest?: boolean;
 }) {
   const {
@@ -487,7 +487,7 @@ export default function RequestReviewPanel({
                     onClick={submitComment}
                     disabled={!commentBody.trim() || commentSubmitting}
                   >
-                    {commentSubmitting ? 'Posting...' : 'Post comment'}
+                    {commentSubmitting ? 'Posting…' : 'Post comment'}
                   </Button>
                 </div>
               </div>

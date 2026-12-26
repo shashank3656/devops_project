@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Button, Card, LoadState, Status } from '@infragate/ui';
+import { Button, Card, Field, LoadState, MoreDetails, Status } from '@infragate/ui';
 import { useState } from 'react';
 import { beforeText, fitWords, type CauseAnswer } from '../lib/platform';
 import { usePlatform } from '../lib/usePlatform';
@@ -9,6 +9,7 @@ export default function WhyDidItBreak({ incidentId, canRunbook }: { incidentId: 
   const path = `/api/devops/incidents/${incidentId}/why`;
   const { data, failure, load, send, busy, error } = usePlatform<CauseAnswer>(path, 'possible causes');
   const [words, setWords] = useState<CauseAnswer | null>(null);
+  const [address, setAddress] = useState('');
   const ask = async () => {
     const got = await send('ai', `${path}?ai=true`, undefined, 'GET');
     if (got) setWords(got as unknown as CauseAnswer);
@@ -40,7 +41,16 @@ export default function WhyDidItBreak({ incidentId, canRunbook }: { incidentId: 
       <div className="incident-field__actions">
         {data?.causes.length && !words?.ai ? <Button small busy={busy === 'ai'} disabled={busy !== ''} onClick={() => void ask()}>{busy === 'ai' ? 'Asking…' : 'Ask the AI what to check first'}</Button> : null}
         {canRunbook ? <Link href={`/workflows?incident=${incidentId}`}>Run a runbook</Link> : null}
+        {data?.logs ? <a href={data.logs} target="_blank" rel="noreferrer">Open the logs of that time</a> : null}
       </div>
+      {data?.may_set_logs && !data.logs ? (
+        <MoreDetails title="Link the logs" note="Not set for this project">
+          <form onSubmit={(event) => { event.preventDefault(); void send('logs', '/api/devops/log-address', { project_id: data.project_id, address }).then((ok) => { if (ok) void load(); }); }}>
+            <Field label="Search address of your log tool" hint="Copy it from the tool. Then put {service}, {from} and {to} in the place of the service and the two times."><input className="input" type="url" pattern="https://.+" title="It must start with https://" required maxLength={2000} value={address} onChange={(event) => setAddress(event.target.value)} /></Field>
+            <Button type="submit" small busy={busy === 'logs'} disabled={busy !== ''}>Save</Button>
+          </form>
+        </MoreDetails>
+      ) : null}
     </Card>
   );
 }
