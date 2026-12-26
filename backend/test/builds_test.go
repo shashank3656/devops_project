@@ -61,6 +61,11 @@ func TestBuildLogsAreExplained(t *testing.T) {
 	if got := explainBuildLog(cleanBuildLog("downloading, 30 second timeout set\nok 12 tests\n0 failed")); got.Known {
 		t.Errorf("a normal log got a cause: %+v", got)
 	}
+	// The words of other steps and of the command itself are not the cause.
+	step := "##[group]Run npm ci\nnpm error code ERESOLVE\n##[endgroup]\n##[group]Run ./deploy.sh || echo 'no space left on device'\nshell: bash\n##[endgroup]\nreading the plan\nbucket name is empty\n##[error]Process completed with exit code 1.\n##[group]Run report\n--arg status \"failed\"\n##[endgroup]\nconnection refused"
+	if got := explainBuildLog(cleanBuildLog(step)); got.Known || !strings.Contains(strings.Join(got.Lines, "\n"), "bucket name is empty") || strings.Contains(strings.Join(got.Lines, "\n"), "status") {
+		t.Errorf("the lines are not from the failed step: %+v", got)
+	}
 	if got := explainBuildLog(nil); got.Known || len(got.Lines) != 0 {
 		t.Errorf("an empty log: %+v", got)
 	}

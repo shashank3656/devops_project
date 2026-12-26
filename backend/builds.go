@@ -156,9 +156,34 @@ func cleanBuildLog(raw string) []string {
 	return out
 }
 
+// failedStepLog keeps what the failed step wrote. A job log also has the steps before it, the steps that always run
+// after it, and the source of each command; their words must not be taken for the cause.
+func failedStepLog(lines []string) []string {
+	end := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "##[error]Process completed with exit code") })
+	for i := len(lines) - 1; end < 0 && i >= 0; i-- {
+		if strings.HasPrefix(lines[i], "##[error]") {
+			end = i
+		}
+	}
+	if end < 0 {
+		return lines
+	}
+	start := end
+	for start > 0 && !strings.HasPrefix(lines[start], "##[group]Run ") {
+		start--
+	}
+	if strings.HasPrefix(lines[start], "##[group]Run ") {
+		if source := slices.Index(lines[start:end], "##[endgroup]"); source >= 0 && start+source+1 < end {
+			start += source + 1
+		}
+	}
+	return lines[start : end+1]
+}
+
 // explainBuildLog finds the cause with fixed rules, the most telling rule first. It shows the first line that matches,
 // because later errors often come from it.
 func explainBuildLog(lines []string) buildCause {
+	lines = failedStepLog(lines)
 	best, bestAt := buildCause{Cause: "The cause is not known.", Advice: "Read the last lines of the log below."}, -1
 	from := max(0, len(lines)-1500)
 	for _, rule := range buildCauses {
@@ -613,6 +638,7 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		lines := cleanBuildLog(step.Log)
+		failed := failedStepLog(lines)
 		answer := map[string]any{"status": "ok", "job": step.Job, "step": step.Step, "url": step.URL, "found": explainBuildLog(lines)}
 		if r.URL.Query().Get("ai") == "true" {
 			var ai buildAnswer
@@ -622,7 +648,7 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 				answer["ai_note"] = "A manager must allow source code for builds in Assistant settings first."
 			} else {
 				outcome = askModelForm(aiDelivery, userID, "build failure", `Say why this build failed and what to change. The log is in "data". Copy one line of the log into "line" as proof. "change" is a small code or setup change, or an empty text when you are not sure. Form: {"cause":"","line":"","suggestion":"","change":""}.`,
-					map[string]any{"job": step.Job, "step": step.Step, "rule": explainBuildLog(lines).Cause}, []modelData{{Name: "end of the log", Text: strings.Join(lines[max(0, len(lines)-250):], "\n")}}, &ai, func() error { return checkBuildAnswer(&ai, lines) })
+					map[string]any{"job": step.Job, "step": step.Step, "rule": explainBuildLog(lines).Cause}, []modelData{{Name: "end of the log", Text: strings.Join(failed[max(0, len(failed)-250):], "\n")}}, &ai, func() error { return checkBuildAnswer(&ai, lines) })
 				answer["ai_note"] = aiNote(outcome)
 			}
 			if outcome == assistantOutcomeAnswered {
