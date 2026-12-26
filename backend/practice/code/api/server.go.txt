@@ -1,0 +1,27 @@
+package main
+
+import (
+	"crypto/tls"
+	"database/sql"
+	"math/rand"
+	"net/http"
+	"os/exec"
+)
+
+func search(db *sql.DB, name string) {
+	db.Query("SELECT * FROM orders WHERE name = '" + name + "'")
+}
+
+func safeSearch(db *sql.DB, name string) {
+	db.Query("SELECT * FROM orders WHERE name = $1", name)
+}
+
+func ping(host string) {
+	exec.Command("sh", "-c", "ping -c 1 "+host).Run()
+}
+
+func safePing(host string) { exec.Command("ping", "-c", "1", host).Run() }
+
+var client = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+
+func newSession() int { sessionToken := rand.Int63(); return int(sessionToken) }

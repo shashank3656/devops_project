@@ -446,7 +446,7 @@ func listVulnRepoConfigs(userID int) []vulnRepoConfig {
 		       COALESCE(NULLIF(provider,''),'github'), enabled, updated_at,
 		       COALESCE(NULLIF(access_state,''),'unknown'), COALESCE(access_detail,''), access_checked_at, last_scheduled_at,
 		       COALESCE(stale_after_days,14)
-		FROM vuln_repositories WHERE 1=1 `+extra+` ORDER BY id
+		FROM vuln_repositories WHERE COALESCE(provider,'') <> 'web' `+extra+` ORDER BY id
 	`, args...)
 	if err != nil {
 		return []vulnRepoConfig{}
@@ -645,6 +645,7 @@ func handleVulnGitHubEvent(event string, payload map[string]any) {
 			return
 		}
 		_, _ = runVulnPRComparisonFrom(0, repoID, number, "webhook")
+		queuePRCheck(repoID, projectID, number)
 	}
 }
 

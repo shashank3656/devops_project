@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 const (
 	vulnMaxTreeEntries = 8000
 	vulnMaxLockfiles   = 40
-	vulnMaxFileBytes   = 200000
+	vulnMaxFileBytes   = 8 << 20
 )
 
 func runVulnScanJob(jobID int) {
@@ -191,7 +192,7 @@ func notifyVulnScanFailed(jobID int, message string) {
 }
 
 func loadGitHubPRSHAs(owner, name string, prNumber int, allowFork bool) (string, string, error) {
-	client, err := vulnGitHubClient()
+	client, err := gitHubClientFor(owner, name)
 	if err != nil {
 		return "", "", err
 	}
@@ -231,7 +232,7 @@ func githubStatusCode(err error) int {
 }
 
 func resolveGitHubVulnCommit(owner, name, branch string) (string, string, error) {
-	client, err := vulnGitHubClient()
+	client, err := gitHubClientFor(owner, name)
 	if err != nil {
 		return "", "", err
 	}
@@ -282,7 +283,7 @@ func resolveGitHubVulnCommit(owner, name, branch string) (string, string, error)
 }
 
 func listGitHubVulnRepoPaths(owner, name, sha string) ([]string, bool, error) {
-	client, err := vulnGitHubClient()
+	client, err := gitHubClientFor(owner, name)
 	if err != nil {
 		return nil, false, err
 	}
@@ -313,11 +314,14 @@ func listGitHubVulnRepoPaths(owner, name, sha string) ([]string, bool, error) {
 }
 
 func fetchGitHubVulnRepoFile(owner, name, path, sha string) (string, bool, error) {
-	client, err := vulnGitHubClient()
+	client, err := gitHubClientFor(owner, name)
 	if err != nil {
 		return "", false, err
 	}
-	file, _, _, err := client.Repositories.GetContents(context.Background(), owner, name, path, &github.RepositoryContentGetOptions{Ref: sha})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	opts := &github.RepositoryContentGetOptions{Ref: sha}
+	file, _, _, err := client.Repositories.GetContents(ctx, owner, name, path, opts)
 	if err != nil {
 		return "", false, err
 	}
@@ -327,12 +331,22 @@ func fetchGitHubVulnRepoFile(owner, name, path, sha string) (string, bool, error
 	if file.GetSize() > vulnMaxFileBytes {
 		return "", false, nil
 	}
+	// GitHub leaves the text out of files over 1 MB, so those are downloaded.
+	if file.GetSize() > 1<<20 || file.GetEncoding() == "none" {
+		body, _, err := client.Repositories.DownloadContents(ctx, owner, name, path, opts)
+		if err != nil {
+			return "", false, err
+		}
+		defer func() { _ = body.Close() }()
+		raw, err := io.ReadAll(io.LimitReader(body, vulnMaxFileBytes+1))
+		if err != nil || len(raw) > vulnMaxFileBytes {
+			return "", false, err
+		}
+		return string(raw), true, nil
+	}
 	content, err := file.GetContent()
 	if err != nil {
 		return "", false, err
-	}
-	if len(content) > vulnMaxFileBytes {
-		return "", false, nil
 	}
 	return content, true, nil
 }

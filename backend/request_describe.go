@@ -560,7 +560,7 @@ func describeRequestHandler(w http.ResponseWriter, r *http.Request) {
 							project = &projects[i]
 						}
 					}
-					outcome = describeWithModel(&out, text, *intent, project, callCopilotModel)
+					outcome = describeWithModel(&out, text, *intent, project, modelFor(aiAssistant, userID, "request"))
 				}
 				if outcome == assistantOutcomeAnswered {
 					out.Notice = "Filled in from your words, partly by AI. Check every value before you raise the request."

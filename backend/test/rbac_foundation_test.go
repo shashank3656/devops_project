@@ -116,7 +116,7 @@ func TestDevopsCloudAccountTestRequiresAuth(t *testing.T) {
 
 func TestAdminBreakGlassRejectsBrowserOrigin(t *testing.T) {
 	t.Setenv("ADMIN_SECRET", "break-glass")
-	t.Setenv("ADMIN_BREAKGLASS_USER_ID", "42")
+	t.Setenv("ADMIN_BREAKGLASS_USER_ID", "904211")
 	req := httptest.NewRequest(http.MethodGet, "/api/admin/users", nil)
 	req.Header.Set("X-Admin-Secret", "break-glass")
 	req.Header.Set("Origin", "http://localhost:3001")

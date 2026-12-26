@@ -36,12 +36,9 @@ func probeVulnRepoAccess(provider, owner, name string) (state, detail string) {
 		}
 		return "reachable", "Bitbucket returned this repository."
 	default:
-		if strings.TrimSpace(GitHubToken) == "" {
-			return "no_token", "GITHUB_TOKEN is not set on the API."
-		}
-		client, err := vulnGitHubClient()
+		client, err := gitHubClientFor(owner, name)
 		if err != nil {
-			return "no_token", "GITHUB_TOKEN is not set on the API."
+			return "no_token", err.Error()
 		}
 		_, resp, getErr := client.Repositories.Get(context.Background(), owner, name)
 		status := 0

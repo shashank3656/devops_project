@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
-	"io"
 	"net"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -33,45 +29,10 @@ func copilotAPIKey() string {
 
 func copilotModelReady() bool { return copilotAPIKey() != "" }
 
-// callCopilotModel sends one request to the configured model and says how it went.
+// callCopilotModel sends one request without the settings of an area. Features use modelFor or askModelForm.
 func callCopilotModel(systemPrompt, content string) (string, string) {
-	apiKey := copilotAPIKey()
-	if apiKey == "" {
-		return "", assistantOutcomeNoKey
-	}
-	endpoint := firstNonEmpty(strings.TrimSpace(os.Getenv("COPILOT_API_URL")), "https://api.openai.com/v1/chat/completions")
-	raw, _ := json.Marshal(map[string]interface{}{
-		"model":       firstNonEmpty(strings.TrimSpace(os.Getenv("COPILOT_MODEL")), "gpt-4o-mini"),
-		"messages":    []copilotMessage{{Role: "system", Content: systemPrompt}, {Role: "user", Content: content}},
-		"temperature": 0.2,
-	})
-	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(raw))
-	if err != nil {
-		return "", assistantOutcomeFailed
-	}
-	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 12 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", copilotFailure(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 300 {
-		return "", assistantOutcomeFailed
-	}
-	var parsed struct {
-		Choices []struct {
-			Message copilotMessage `json:"message"`
-		} `json:"choices"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&parsed); err != nil {
-		return "", copilotFailure(err)
-	}
-	if len(parsed.Choices) == 0 || strings.TrimSpace(parsed.Choices[0].Message.Content) == "" {
-		return "", assistantOutcomeUnreadable
-	}
-	return strings.TrimSpace(parsed.Choices[0].Message.Content), assistantOutcomeAnswered
+	answer, outcome, _ := sendToModel(systemPrompt, content, 12*time.Second)
+	return answer, outcome
 }
 
 func copilotFailure(err error) string {

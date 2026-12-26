@@ -60,6 +60,7 @@ func githubWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	go func() {
 		handleVulnGitHubEvent(eventType, payload)
+		handleInstallationEvent(eventType, payload)
 		finishGitHubDelivery(key)
 	}()
 	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "event": eventType})

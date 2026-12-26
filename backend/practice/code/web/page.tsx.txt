@@ -1,0 +1,12 @@
+import DOMPurify from 'dompurify';
+
+export function Comment({ text }: { text: string }) {
+  return <div dangerouslySetInnerHTML={{ __html: text }} />;
+}
+
+export function SafeComment({ text }: { text: string }) {
+  return <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(text) }} />;
+}
+
+export const payments = 'sk_live_{{stripe}}';
+export const sample = 'sk_live_your-key-here-example';

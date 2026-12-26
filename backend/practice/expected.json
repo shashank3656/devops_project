@@ -1,0 +1,17 @@
+{
+  "code": [
+    "go.sql-text api/server.go:12", "go.shell api/server.go:20", "go.no-certificate-check api/server.go:25", "go.weak-random api/server.go:27",
+    "py.shell api/worker.py:12", "py.unsafe-load api/worker.py:20", "py.unsafe-load api/worker.py:21", "py.sql-text api/worker.py:26", "py.no-certificate-check api/worker.py:31", "py.eval api/worker.py:36", "py.debug api/worker.py:40",
+    "secret.saved-password api/worker.py:7", "secret.stripe-key web/page.tsx:11", "secret.aws-access-key web/settings.env:1", "secret.database-address web/settings.env:2",
+    "js.raw-html web/page.tsx:4", "js.open-redirect web/server.js:4", "js.shell web/server.js:5", "js.sql-text web/server.js:7", "js.any-site-signed-in web/server.js:9", "js.no-certificate-check web/server.js:10",
+    "docker.root deploy/Dockerfile:5", "k8s.host deploy/pod.yaml:4", "k8s.privileged deploy/pod.yaml:9", "tf.open-port deploy/main.tf:2", "tf.public-storage deploy/main.tf:20", "tf.public-database deploy/main.tf:24", "tf.not-encrypted deploy/main.tf:25",
+    "ci.untrusted-code .github/workflows/build.yml:2", "ci.untrusted-text .github/workflows/build.yml:10"
+  ],
+  "code_review_only": ["js.no-certificate-check tests/server.test.js:1"],
+  "web": [
+    "web.no-https /", "web.no-script-policy /", "web.can-be-framed /", "web.no-nosniff /", "web.any-site-may-read /", "web.open-cookie /", "web.debug-page /broken", "web.source-map /app.js.map", "web.weak-library /jquery-3.4.1.min.js", "web.api-description /openapi.json", "secret.stripe-key /app.js"
+  ],
+  "api": [
+    "api.no-sign-in GET /orders", "api.other-persons-record GET /orders/{id}", "api.sql GET /search", "api.text-in-page GET /hello", "api.open-redirect GET /go", "api.error-details GET /crash", "api.no-sign-in-described DELETE /orders/{id}"
+  ]
+}

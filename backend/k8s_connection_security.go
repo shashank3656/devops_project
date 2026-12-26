@@ -80,8 +80,11 @@ func encryptK8sCredential(plaintext string) (string, error) {
 	if plaintext == "" {
 		return "", nil
 	}
-	if strings.HasPrefix(plaintext, k8sCredentialEncPrefix) {
+	if strings.HasPrefix(plaintext, k8sCredentialEncPrefix) || isStoreSealed(plaintext) {
 		return plaintext, nil
+	}
+	if sealed, ok, err := sealWithMaster(plaintext); ok {
+		return sealed, err
 	}
 	key, err := deriveK8sCredentialKey()
 	if err != nil {
@@ -107,6 +110,9 @@ func decryptK8sCredential(stored string) (string, error) {
 	stored = strings.TrimSpace(stored)
 	if stored == "" {
 		return "", nil
+	}
+	if isStoreSealed(stored) {
+		return openFromStore(stored)
 	}
 	if !strings.HasPrefix(stored, k8sCredentialEncPrefix) {
 		return stored, nil
@@ -406,7 +412,7 @@ func maybeReencryptK8sStoredCredential(mode, stored string) (string, error) {
 	if stored == "" || !k8sCredentialStoresSecret(mode) {
 		return stored, nil
 	}
-	if strings.HasPrefix(stored, k8sCredentialEncPrefix) {
+	if strings.HasPrefix(stored, k8sCredentialEncPrefix) || isStoreSealed(stored) {
 		return stored, nil
 	}
 	return encryptK8sCredential(stored)
@@ -423,6 +429,7 @@ func migrateK8sCredentialsEncryption() {
 		FROM project_k8s_connections
 		WHERE COALESCE(auth_credential, '') <> ''
 		  AND auth_credential NOT LIKE 'enc:v1:%'
+		  AND auth_credential NOT LIKE 'enc:store:%'
 	`)
 	if err != nil {
 		return

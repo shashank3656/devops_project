@@ -521,7 +521,7 @@ func copilotHandler(w http.ResponseWriter, r *http.Request) {
 			blocked = assistantOutcomeFailed
 		}
 	}
-	answer := answerAssistant(ask, evidence, callCopilotModel, blocked, settings.HourlyLimit)
+	answer := answerAssistant(ask, evidence, modelFor(aiAssistant, userID, "question"), blocked, settings.HourlyLimit)
 	finishAssistantCall(callID, answer, time.Since(started))
 	source := "grounded"
 	if answer.Mode == assistantModeAnswer {

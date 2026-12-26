@@ -32,7 +32,8 @@ var (
 	scanWork    = recoverableWork{Table: "vuln_scan_jobs", Reset: ", stage = 'queued', started_at = NULL", Fail: ", stage = 'done', error = 'The scan stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
 	expiryWork  = recoverableWork{Table: "expiry_check_jobs", Reset: ", started_at = NULL", Fail: ", error_message = 'The check stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
 	monitorWork = recoverableWork{Table: "monitor_evaluation_batches", Reset: "", Fail: ", error = 'The run stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
-	allWork     = []recoverableWork{scanWork, expiryWork, monitorWork}
+	checkWork   = recoverableWork{Table: "app_checks", Reset: ", started_at = NULL, percent = 0", Fail: ", error = 'The check stopped several times before it finished.', finished_at = CURRENT_TIMESTAMP"}
+	allWork     = []recoverableWork{scanWork, expiryWork, monitorWork, checkWork}
 )
 
 var (

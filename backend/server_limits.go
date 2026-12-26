@@ -25,6 +25,7 @@ var largerBodies = []struct {
 	{"/api/webhooks/github", githubWebhookMaxBytes},
 	{"/api/webhooks/jira", 2 << 20},
 	{"/api/security/", 8 << 20},
+	{"/api/devops/check-targets", 4 << 20},
 	{"/api/artifacts/", 8 << 20},
 	{"/api/cost", 16 << 20},
 	{"/api/otlp/", 2 << 20},

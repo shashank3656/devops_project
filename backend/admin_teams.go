@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -18,29 +17,6 @@ func encodeAdminTeamJSON(w http.ResponseWriter, payload interface{}) {
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		log.Printf("admin teams response encode failed: %v", err)
 	}
-}
-
-func adminBreakGlassUserID(r *http.Request) (int, bool) {
-	secret := strings.TrimSpace(os.Getenv("ADMIN_SECRET"))
-	if secret == "" || r.Header.Get("X-Admin-Secret") != secret {
-		return 0, false
-	}
-	if isProductionRuntime() {
-		log.Printf("admin break-glass rejected (disabled in production) path=%s", r.URL.Path)
-		return 0, false
-	}
-	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-		log.Printf("admin break-glass rejected (browser Origin) origin=%s path=%s", origin, r.URL.Path)
-		return 0, false
-	}
-	id, err := strconv.Atoi(strings.TrimSpace(os.Getenv("ADMIN_BREAKGLASS_USER_ID")))
-	if err != nil || id <= 0 {
-		log.Printf("admin break-glass rejected (ADMIN_BREAKGLASS_USER_ID unset) path=%s remote=%s", r.URL.Path, r.RemoteAddr)
-		return 0, false
-	}
-	log.Printf("admin break-glass used user_id=%d path=%s remote=%s", id, r.URL.Path, r.RemoteAddr)
-	AppendAuditLog(&id, "admin_break_glass", "auth", r.URL.Path, r.RemoteAddr)
-	return id, true
 }
 
 // requireAdmin returns true if the request is from an admin (Bearer token with role=admin or audited break-glass).

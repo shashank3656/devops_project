@@ -108,6 +108,8 @@ var schemaSteps = []schemaStep{
 		CREATE INDEX IF NOT EXISTS idx_github_deliveries_received ON github_webhook_deliveries (received_at);
 		CREATE INDEX IF NOT EXISTS idx_jira_events_processed ON jira_processed_events (processed_at);
 		CREATE INDEX IF NOT EXISTS idx_outbound_messages_finished ON outbound_messages (finished_at)`},
+	{Number: 11, Name: "secret store and AI settings", SQL: secretAndAITables},
+	{Number: 12, Name: "check my app", SQL: checkTables},
 }
 
 // withSchemaLock lets one instance change tables at a time. The others wait.

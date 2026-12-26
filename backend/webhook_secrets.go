@@ -22,7 +22,7 @@ func sealWebhookSecret(secret string) (string, error) { return encryptJiraSecret
 
 // openWebhookSecret also reads plain text, which an older copy of the API can still save during a release.
 func openWebhookSecret(stored string) (string, error) {
-	if !strings.HasPrefix(stored, jiraSecretEncPrefix) {
+	if !strings.HasPrefix(stored, jiraSecretEncPrefix) && !isStoreSealed(stored) {
 		return strings.TrimSpace(stored), nil
 	}
 	return decryptJiraSecret(stored)

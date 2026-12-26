@@ -1089,5 +1089,5 @@ func atoiSafe(s string) int {
 func jiraJSONHasSecret(v any) bool {
 	raw, _ := json.Marshal(v)
 	lower := strings.ToLower(string(raw))
-	return strings.Contains(lower, "access_token") || strings.Contains(lower, "refresh_token") || strings.Contains(lower, jiraSecretEncPrefix)
+	return strings.Contains(lower, "access_token") || strings.Contains(lower, "refresh_token") || strings.Contains(lower, jiraSecretEncPrefix) || strings.Contains(lower, secretStorePrefix)
 }

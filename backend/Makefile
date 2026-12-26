@@ -20,5 +20,12 @@ assistant-eval: $(TEST_SOURCES)
 	@cp test/*_test.go .
 	@set -e; trap '$(MAKE) test-clean' EXIT; go test . -count=1 -run 'TestAssistant(Brief)?Evaluation' -v
 
+# Compares the security checks with the planted problems of the practice app. See practice/README.md.
+practice-check: $(TEST_SOURCES)
+	@cp test/*_test.go .
+	@set -e; trap '$(MAKE) test-clean' EXIT; go test . -count=1 -run 'TestPractice' -v
+
+.PHONY: practice-check
+
 test-clean:
 	@rm -f $(notdir $(TEST_SOURCES))

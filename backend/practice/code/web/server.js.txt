@@ -1,0 +1,10 @@
+const { exec, execFile } = require('child_process');
+const app = require('express')();
+
+app.get('/go', (req, res) => res.redirect(req.query.next));
+app.get('/zip', (req, res) => { exec(`zip out.zip ${req.query.file}`); res.end(); });
+app.get('/safe-zip', (req, res) => { execFile('zip', ['out.zip', 'fixed.txt']); res.end(); });
+app.get('/orders', (req, res) => db.query(`SELECT * FROM orders WHERE id = ${req.query.id}`));
+app.get('/safe-orders', (req, res) => db.query('SELECT * FROM orders WHERE id = $1', [req.query.id]));
+const cors = { origin: true, credentials: true };
+const agent = new https.Agent({ rejectUnauthorized: false });

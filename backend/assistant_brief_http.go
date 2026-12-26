@@ -187,7 +187,7 @@ func assistantBriefHandler(w http.ResponseWriter, r *http.Request) {
 			blocked = assistantOutcomeFailed
 		}
 	}
-	brief, reply := writeBrief(draft, callCopilotModel, blocked, saved, settings.HourlyLimit)
+	brief, reply := writeBrief(draft, modelFor(aiAssistant, userID, "summary"), blocked, saved, settings.HourlyLimit)
 	if brief.Outcome == assistantOutcomeAnswered {
 		saveBriefReply(task, body.Record.ID, fingerprint, reply)
 	}

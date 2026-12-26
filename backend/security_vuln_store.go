@@ -243,7 +243,7 @@ func listVulnAdvisories(severity string, kevOnly bool, limit, offset int) ([]vul
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	where := []string{"1=1"}
+	where := []string{"source <> 'opstrellis-check'"}
 	args := []any{}
 	if sev := strings.ToLower(strings.TrimSpace(severity)); sev != "" && sev != "all" {
 		args = append(args, sev)
@@ -1108,7 +1108,12 @@ func listVulnServiceRows(userID, projectID int) ([]vulnServiceRow, error) {
 	return out, nil
 }
 
+// listVulnFindings lists package problems. Problems in code, pages and settings are listed by Check my app.
 func listVulnFindings(userID, projectID, serviceID int, severity, lifecycle, matchSource string) ([]vulnFindingView, error) {
+	return readVulnFindings(userID, 0, projectID, serviceID, severity, lifecycle, matchSource)
+}
+
+func readVulnFindings(userID, onlyID, projectID, serviceID int, severity, lifecycle, matchSource string) ([]vulnFindingView, error) {
 	if DB == nil {
 		return []vulnFindingView{}, nil
 	}
@@ -1120,6 +1125,12 @@ func listVulnFindings(userID, projectID, serviceID int, severity, lifecycle, mat
 	where := " WHERE f.confidence IN ('confirmed','potential','needs_verification') "
 	extra, args := vulnProjectFilter(seeAll, ids, "COALESCE(NULLIF(f.project_id,0), r.project_id)", args)
 	where += extra
+	if onlyID > 0 {
+		args = append(args, onlyID)
+		where += fmt.Sprintf(" AND f.id = $%d", len(args))
+	} else {
+		where += " AND NOT EXISTS (SELECT 1 FROM check_finding_details d WHERE d.finding_id = f.id)"
+	}
 	if projectID > 0 {
 		args = append(args, projectID)
 		where += fmt.Sprintf(" AND COALESCE(NULLIF(f.project_id,0), r.project_id) = $%d", len(args))
@@ -1196,7 +1207,7 @@ func listVulnFindings(userID, projectID, serviceID int, severity, lifecycle, mat
 }
 
 func getVulnFinding(userID, id int) (*vulnFindingView, []map[string]any, error) {
-	items, err := listVulnFindings(userID, 0, 0, "", "all", "")
+	items, err := readVulnFindings(userID, id, 0, 0, "", "all", "")
 	if err != nil {
 		return nil, nil, err
 	}
