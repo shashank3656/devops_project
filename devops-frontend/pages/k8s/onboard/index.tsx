@@ -218,7 +218,7 @@ export default function DevOpsK8sOnboardCatalogPage() {
               </div>
             ) : loading ? (
               <div className="portal-empty">
-                <p>Loading registered clusters...</p>
+                <p>Loading registered clusters…</p>
               </div>
             ) : visible.length === 0 ? (
               data.connections.length ? (

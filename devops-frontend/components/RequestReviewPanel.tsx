@@ -487,7 +487,7 @@ export default function RequestReviewPanel({
                     onClick={submitComment}
                     disabled={!commentBody.trim() || commentSubmitting}
                   >
-                    {commentSubmitting ? 'Posting...' : 'Post comment'}
+                    {commentSubmitting ? 'Posting…' : 'Post comment'}
                   </Button>
                 </div>
               </div>

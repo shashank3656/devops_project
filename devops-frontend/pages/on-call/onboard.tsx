@@ -143,7 +143,7 @@ export default function OnboardOnCallProjectPage() {
           <Link href="/on-call" className="btn btn-secondary">Back to on-call</Link>
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
-        {loading ? <div className="empty-state">Loading projects and teams...</div> : (
+        {loading ? <div className="empty-state">Loading projects and teams…</div> : (
           <form className="portal-surface" onSubmit={(event) => void submit(event)}>
             <label className="label">
               Project
@@ -194,7 +194,7 @@ export default function OnboardOnCallProjectPage() {
             ) : null}
             <div className="portal-form-actions">
               <button type="submit" className="btn btn-primary" disabled={saving || !projectId || !selected.length}>
-                {saving ? 'Saving...' : 'Save teams'}
+                {saving ? 'Saving…' : 'Save teams'}
               </button>
             </div>
           </form>

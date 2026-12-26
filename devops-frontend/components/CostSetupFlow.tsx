@@ -118,8 +118,8 @@ export default function CostSetupFlow({
       ? 'Setup follows the selected project cloud. AWS, GCP, and Azure each have their own billing source.'
       : setup.emptyCopy,
     running: 'First collection is waiting on an operator import.',
-    partial: 'Some billed lines are available. Incomplete amounts stay Unknown.',
-    failed: 'Collection did not finish. Spend stays Unknown until a complete revision exists.',
+    partial: 'Some billed lines are available.',
+    failed: 'Collection did not finish. Spend is not known until a complete revision exists.',
     filtered: 'No results match the selected filters.',
     zero: 'This complete window billed zero. That is a genuine result, not missing data.',
   }[state];

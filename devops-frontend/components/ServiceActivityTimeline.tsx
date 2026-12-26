@@ -124,7 +124,7 @@ export default function ServiceActivityTimeline({
       />
       {error ? <div className="alert alert-error">{error}</div> : null}
       {loading ? <p className="work-empty">Loading activity…</p> : null}
-      {!loading && !visible.length ? <p className="work-empty">No recorded deployments, configuration changes, incidents, or SLO breaches for this selection. Missing telemetry stays Unknown.</p> : null}
+      {!loading && !visible.length ? <p className="work-empty">No recorded deployments, configuration changes, incidents, or SLO breaches for this selection.</p> : null}
       {!loading && visible.length ? (
         <ul className="request-timeline">
           {visible.map((event) => {

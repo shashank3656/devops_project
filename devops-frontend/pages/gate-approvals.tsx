@@ -402,7 +402,7 @@ export default function GateApprovalsPage() {
             </div>
 
             {loading ? (
-              <div className="empty-state">Loading deployment gate approvals...</div>
+              <div className="empty-state">Loading deployment gate approvals…</div>
             ) : approvals.length === 0 && hasActiveFilters ? (
               <NothingFound nouns="promotion decisions" onClear={clearFilters} />
             ) : approvals.length === 0 && !error ? (

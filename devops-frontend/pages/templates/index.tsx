@@ -149,7 +149,7 @@ export default function DevOpsTemplatesList() {
           {loading ? (
             <div className="portal-surface">
               <div className="portal-empty">
-                <p>Loading templates...</p>
+                <p>Loading templates…</p>
               </div>
             </div>
           ) : templates.length === 0 ? (

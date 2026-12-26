@@ -139,7 +139,7 @@ export default function GatePoliciesCatalogPage() {
           </div>
           <div className="portal-page__actions">
             <button type="button" className="btn btn-secondary" onClick={() => void fetchProjects()} disabled={loading}>
-              {loading ? 'Refreshing...' : 'Refresh'}
+              {loading ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
         </div>
@@ -188,7 +188,7 @@ export default function GatePoliciesCatalogPage() {
         {loading ? (
           <section className="portal-surface">
             <div className="portal-empty">
-              <p>Loading approval rules...</p>
+              <p>Loading approval rules…</p>
             </div>
           </section>
         ) : visible.length === 0 ? (

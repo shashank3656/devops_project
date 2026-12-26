@@ -255,7 +255,7 @@ export default function WebhooksPage() {
               </form>
             }
           />
-          {loading ? <div className="empty-state">Loading webhooks...</div> : sources.length === 0 ? (
+          {loading ? <div className="empty-state">Loading webhooks…</div> : sources.length === 0 ? (
             error ? null : (
               <EmptyState
                 title="No webhooks yet"

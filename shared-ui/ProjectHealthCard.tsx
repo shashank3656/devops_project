@@ -187,7 +187,7 @@ export default function ProjectHealthCard({
           </span>
         </div>
         <p className="ig-health__note">
-          The percentage is known checks only, over the last {health.window_days} days. Missing telemetry stays Unknown and is left out.
+          The percentage is known checks only, over the last {health.window_days} days. Checks without data are left out.
         </p>
         {scoreKnown ? (
           <div

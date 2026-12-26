@@ -292,7 +292,7 @@ export default function OnCallTeamUsersPage() {
               </div>
             }
           />
-          {loading ? <div className="empty-state">Loading people...</div> : null}
+          {loading ? <div className="empty-state">Loading people…</div> : null}
           {!loading && !people.length ? (
             <EmptyState
               title="This team has no members yet"
@@ -321,7 +321,7 @@ export default function OnCallTeamUsersPage() {
                 if (personFilter === 'unselected' && selected.includes(person.userId)) return false;
                 return !needle || person.name.toLowerCase().includes(needle);
               }) ? <p className="portal-surface__subtitle">No people match this filter.</p> : null}
-              <button type="submit" className="btn btn-secondary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving...' : 'Save people'}</button>
+              <button type="submit" className="btn btn-secondary" disabled={saving} style={{ marginTop: 16 }}>{saving ? 'Saving…' : 'Save people'}</button>
             </form>
           ) : null}
         </section>

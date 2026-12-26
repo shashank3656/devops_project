@@ -988,7 +988,7 @@ export default function DevOpsProjectDetailPage() {
         </div>
 
         {loading ? (
-          <div className="portal-surface"><div className="empty-state">Loading project...</div></div>
+          <div className="portal-surface"><div className="empty-state">Loading project…</div></div>
         ) : error ? (
           <div className="portal-surface"><div className="alert alert-error" role="alert">{error}</div><Link href="/projects" className="btn btn-secondary">Back to projects</Link></div>
         ) : !project ? (

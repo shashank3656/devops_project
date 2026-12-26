@@ -56,7 +56,7 @@ export default function KnowledgeIndexPage() {
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
-          {loading ? <div className="empty-state">Loading knowledge...</div> : null}
+          {loading ? <div className="empty-state">Loading knowledge…</div> : null}
           {!loading && !error && !items.length ? (
             <EmptyState
               title="No knowledge articles yet"

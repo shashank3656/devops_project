@@ -216,7 +216,7 @@ export default function CertificatesPage() {
           <div>
             <span className="portal-page__eyebrow">Operations</span>
             <h1 className="portal-page__title">Certificates & domains</h1>
-            <p className="portal-page__subtitle">Certificate expiry and domain registration expiry are different assets. Empty coverage stays Unknown. Auto-renew is not proof of completed renewal. Issued inventory is not served-endpoint proof.</p>
+            <p className="portal-page__subtitle">Certificate expiry and domain registration expiry are different assets. Auto-renew is not proof of completed renewal. Issued inventory is not served-endpoint proof.</p>
           </div>
           <div className="portal-page__actions">
             <Link href="/certificates/new" className="btn btn-primary">Register asset</Link>
@@ -270,7 +270,7 @@ export default function CertificatesPage() {
             ) : (
               <EmptyState
                 title="No checks recorded yet"
-                body="Coverage stays Unknown until a check stores evidence. Open an asset to run its first check."
+                body="Coverage is not known until a check stores evidence. Open an asset to run its first check."
                 action={<button type="button" className="btn btn-secondary btn-sm" onClick={() => setTab('certificate')}>Show certificates</button>}
               />
             )
@@ -298,7 +298,7 @@ export default function CertificatesPage() {
                     </li>
                   ))}
                 </ul>
-              ) : <div className="empty-state">No private collectors yet. Enter a name above to create the first one. Internal names stay Unknown until a collector posts evidence.</div>}
+              ) : <div className="empty-state">No private collectors yet. Enter a name above to create the first one. Internal names appear after a collector sends its first result.</div>}
             </>
           ) : null}
           {tab !== 'history' && tab !== 'collectors' && loading ? <div className="empty-state">Loading registered endpoints and domains…</div> : null}
@@ -306,8 +306,8 @@ export default function CertificatesPage() {
             <EmptyState
               title={tab === 'renewal' ? 'Nothing is in the renewal queue' : tab === 'domain' ? 'No domains registered yet' : 'No certificates registered yet'}
               body={tab === 'renewal'
-                ? 'Only registered assets can appear here. An asset that is not registered stays Unknown.'
-                : 'Register a public endpoint or domain you are allowed to check. Checks never collect private keys. Until then, coverage stays Unknown.'}
+                ? 'Only registered assets can appear here. Register an asset to see it.'
+                : 'Register a public endpoint or domain you are allowed to check. Checks never collect private keys.'}
               action={<Link href="/certificates/new" className="btn btn-secondary btn-sm">Register asset</Link>}
             />
           ) : null}

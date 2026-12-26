@@ -712,7 +712,7 @@ export default function OnCallPage() {
                   </select>
                 </label>
                 <p className="access-hint">Acceptance overlays this interval only. The published weekly rotation stays as it is.</p>
-                <button type="submit" className="btn btn-secondary" disabled={saving}>{saving ? 'Sending...' : 'Send override'}</button>
+                <button type="submit" className="btn btn-secondary" disabled={saving}>{saving ? 'Sending…' : 'Send override'}</button>
               </>
             ) : <p>Add another person on this team before a temporary override can be requested.</p>}
           </form>

@@ -313,7 +313,7 @@ export default function NewMaintenancePage() {
           </div>
           <p className="access-hint">Review: the window is {zoneLabel || 'this browser’s timezone'}.</p>
           <div className="portal-page__actions">
-            <button className="btn btn-primary" type="submit" disabled={!canWrite || saving}>{saving ? 'Creating...' : 'Create'}</button>
+            <button className="btn btn-primary" type="submit" disabled={!canWrite || saving}>{saving ? 'Creating…' : 'Create'}</button>
           </div>
         </form>
       </div>

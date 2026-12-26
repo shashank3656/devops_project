@@ -118,7 +118,7 @@ export default function OnCallProjectsPage() {
               </div>
             }
           />
-          {loading ? <div className="empty-state">Loading projects...</div> : null}
+          {loading ? <div className="empty-state">Loading projects…</div> : null}
           {!loading && !visible.length && query ? <NothingFound nouns="projects" onClear={() => setQuery('')} /> : null}
           {noneYet ? (
             <EmptyState

@@ -739,7 +739,7 @@ export default function GlobalVulnerabilitiesPage() {
     const result = await vulnRequest(apiUrl, `/api/devops/security/scans/${scanId}/inventory`);
     setBusy(false);
     if (result.status !== 200) {
-      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that scan. Coverage is Unknown.');
+      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that scan.');
       return;
     }
     downloadJSONFile(inventoryFilename(repo, `scan-${scanId}-sbom`), result.body.inventory ?? result.body);
@@ -751,7 +751,7 @@ export default function GlobalVulnerabilitiesPage() {
     const result = await vulnRequest(apiUrl, `/api/devops/security/repositories/${repoId}/inventory`);
     setBusy(false);
     if (result.status !== 200) {
-      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that repository. Coverage is Unknown.');
+      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that repository.');
       return;
     }
     downloadJSONFile(inventoryFilename(repo, 'inventory-sbom'), result.body.inventory ?? result.body);
@@ -1573,7 +1573,7 @@ export default function GlobalVulnerabilitiesPage() {
                   <div className="portal-surface__header">
                     <div>
                       <h2 className="portal-surface__title">Scan results</h2>
-                      <p className="portal-surface__subtitle">{scanDetail.repository} · job #{scanDetail.id}. Empty coverage is not a secure label.</p>
+                      <p className="portal-surface__subtitle">{scanDetail.repository} · job #{scanDetail.id}</p>
                     </div>
                     <span className="sec-vuln-row-actions">
                       {scanDetail.state === 'queued' ? <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void cancelScan(scanDetail.id)}>Cancel queued scan</button> : null}
@@ -1618,7 +1618,7 @@ export default function GlobalVulnerabilitiesPage() {
                     ]}
                     rows={scanFindings}
                     rowKey={(item) => String(item.id)}
-                    empty={<EmptyState title={scanDetail.state === 'queued' || scanDetail.state === 'running' ? 'Scan in progress' : (scanDetail.state === 'cancelled' ? 'Scan cancelled' : 'No matches from this scan')} body="This is not a secure label. Unscanned modules stay Unknown." />}
+                    empty={<EmptyState title={scanDetail.state === 'queued' || scanDetail.state === 'running' ? 'Scan in progress' : (scanDetail.state === 'cancelled' ? 'Scan cancelled' : 'No matches from this scan')} body="Only the scanned modules were checked." />}
                   />
                   <div className="sec-vuln-diff">
                     <h3 className="portal-surface__title">Changes since the last scan</h3>
@@ -1733,7 +1733,7 @@ export default function GlobalVulnerabilitiesPage() {
             <div className="portal-surface__header">
               <div>
                 <h2 className="portal-surface__title">New dependencies</h2>
-                <p className="portal-surface__subtitle">Packages that appeared between the last two inventories. Missing metadata is Unknown, not malicious.</p>
+                <p className="portal-surface__subtitle">Packages that appeared between the last two inventories.</p>
               </div>
             </div>
             <DataTable

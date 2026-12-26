@@ -438,7 +438,7 @@ export default function EnvironmentsCatalogPage() {
           </div>
         </section>
       ) : null}
-          {loading ? <div className="empty-state">Loading environments...</div> : null}
+          {loading ? <div className="empty-state">Loading environments…</div> : null}
           {!loading && !projectFilter && !visibleFolders.length && filtering ? <NothingFound nouns="projects" onClear={clearFilters} /> : null}
           {!loading && !projectFilter && !visibleFolders.length && !filtering && !error ? (
             <EmptyState

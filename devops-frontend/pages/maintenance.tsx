@@ -116,7 +116,7 @@ export default function MaintenancePage() {
               </form>
             }
           />
-          {loading ? <div className="empty-state">Loading maintenance...</div> : null}
+          {loading ? <div className="empty-state">Loading maintenance…</div> : null}
           {!loading && !visible.length && filtering ? <NothingFound nouns="windows" onClear={() => { setQuery(''); setStatus(''); }} /> : null}
           {noneYet ? (
             <EmptyState

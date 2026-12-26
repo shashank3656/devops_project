@@ -602,7 +602,7 @@ export default function SreServiceWorkspace({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Failed to update connector');
-      setNotice(enabled ? `${item.name} is enabled.` : `${item.name} is disabled. Queries using it stay Unknown until it is enabled.`);
+      setNotice(enabled ? `${item.name} is enabled.` : `${item.name} is disabled. Queries that use it have no data until it is enabled.`);
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update connector');
@@ -720,7 +720,7 @@ export default function SreServiceWorkspace({
             source={observabilitySource}
             lastSuccess={lastEval}
             state={collectionState}
-            detail="Missing telemetry stays Unknown, not Healthy."
+            detail="Add a monitor to see health."
           />
           {primaryAction}
         </div>
@@ -749,7 +749,7 @@ export default function SreServiceWorkspace({
             <article className={`sre-card is-${(score(availability)?.budget_remaining_bps ?? 10000) < 2000 ? 'at_risk' : score(availability)?.state || 'unknown'}`}>
               <span>Error budget remaining</span>
               <strong>{budgetDisplay(score(availability))}</strong>
-              <small>Burn rate {score(availability)?.burn_rate_milli != null ? `${(Number(score(availability)?.burn_rate_milli) / 1000).toFixed(2)}x` : 'Unknown'}. Missing telemetry stays Unknown.</small>
+              <small>Burn rate {score(availability)?.burn_rate_milli != null ? `${(Number(score(availability)?.burn_rate_milli) / 1000).toFixed(2)}x` : 'Unknown'}.</small>
             </article>
             <article className={`sre-card is-${openFindings.some((item) => item.severity === 'critical') ? 'breached' : openFindings.length ? 'at_risk' : 'unknown'}`}>
               <span>Active findings</span>
@@ -758,7 +758,7 @@ export default function SreServiceWorkspace({
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTab('findings')}>{openFindings.length ? 'Open findings' : 'View findings'}</button>
             </article>
           </section>
-          <p className="form-section__copy">{scheduleCopy}. Missing telemetry stays Unknown, not Healthy.{lastEval ? ` Last evaluation ${formatOperationalTime(lastEval)}.` : ' This service has not been evaluated yet.'}</p>
+          <p className="form-section__copy">{scheduleCopy}.{lastEval ? ` Last evaluation ${formatOperationalTime(lastEval)}.` : ' This service has not been evaluated yet.'}</p>
           {overview}
         </div>
       ) : null}
@@ -769,7 +769,7 @@ export default function SreServiceWorkspace({
             <div className="portal-surface__header">
               <div>
                 <h2 className="portal-surface__title">Environment versions</h2>
-                <p className="portal-surface__subtitle">Commit and image actually observed in each recorded environment. Missing stays Unknown.</p>
+                <p className="portal-surface__subtitle">Commit and image actually observed in each recorded environment.</p>
               </div>
             </div>
             <ServiceEnvironmentMatrix apiUrl={apiUrl} token={token} serviceId={serviceId} />
@@ -793,7 +793,7 @@ export default function SreServiceWorkspace({
 
       {tab === 'observability' ? (
         <div className="sre-panel">
-          <p className="form-section__copy">Each card is one saved monitor and one SLI percentage. Name the monitor after the endpoint or route. A query that sums every route is still one service SLI, not a list of URLs. Missing telemetry stays Unknown.</p>
+          <p className="form-section__copy">Each card is one saved monitor and one SLI percentage. Name the monitor after the endpoint or route. A query that sums every route is still one service SLI, not a list of URLs.</p>
           <section className="sre-cards sre-cards--watch" aria-label="Observability scorecards">
             {monitors.length ? monitors.map((monitor, index) => {
               const measurement = monitor.latest?.measurement;
@@ -855,7 +855,7 @@ export default function SreServiceWorkspace({
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Recent evaluations</h2>
-                  <p className="portal-surface__subtitle">{trendMonitor?.name ? `${trendMonitor.name}. Click a card to change this trend. ` : ''}Missing points stay Unknown, not Healthy.</p>
+                  <p className="portal-surface__subtitle">{trendMonitor?.name ? `${trendMonitor.name}. Click a card to change this trend. ` : ''}Gaps mean no data.</p>
                 </div>
               </div>
               <div className="sre-spark" aria-hidden="true">
@@ -868,7 +868,7 @@ export default function SreServiceWorkspace({
                 {history[1]?.measurement
                   ? ` Previous window ${scoreDisplay(history[1].measurement)}.`
                   : ' No previous window yet.'}
-                {' Missing points stay Unknown, not Healthy.'}
+                {' Gaps mean no data.'}
               </p>
             </section>
           ) : null}
@@ -1005,7 +1005,7 @@ export default function SreServiceWorkspace({
             ) : (
               <div className="sre-empty">
                 <strong>No monitors yet</strong>
-                <p>Add one monitor per endpoint you want as its own SLI percentage. Until a query runs, health stays Unknown.</p>
+                <p>Add one monitor per endpoint you want as its own SLI percentage. Health appears after the first query.</p>
               </div>
             )}
             {isManager && formOpen ? (
@@ -1064,8 +1064,8 @@ export default function SreServiceWorkspace({
                     <label className="label">Warning if remaining budget below %<input className="input" type="number" value={form.warning_below} onChange={(event) => setForm({ ...form, warning_below: Number(event.target.value) })} /></label>
                     <label className="label">Critical if remaining budget below %<input className="input" type="number" value={form.critical_below} onChange={(event) => setForm({ ...form, critical_below: Number(event.target.value) })} /></label>
                     <label className="label">Evaluate every N minutes (0 = on-demand only)<input className="input" type="number" min={0} value={form.schedule_minutes} onChange={(event) => setForm({ ...form, schedule_minutes: Number(event.target.value) })} /></label>
-                    <p className="form-section__copy">A schedule runs the saved query on an OpsTrellis worker. It is not 24/7 alerting until a webhook or on-call policy is on. Missing data stays Unknown.</p>
-                    <p className="form-section__copy">Rule preview is a local simulation. Critical wins when both rules match. Missing data is Unknown.</p>
+                    <p className="form-section__copy">A schedule runs the saved query on an OpsTrellis worker. It is not 24/7 alerting until a webhook or on-call policy is on.</p>
+                    <p className="form-section__copy">Rule preview is a local simulation. Critical wins when both rules match.</p>
                     <p>Healthy sample: {previewFindingRule(form.warning_below + 5, form.warning_below, form.critical_below)}. Warning sample: {previewFindingRule(form.warning_below - 1, form.warning_below, form.critical_below)}. Critical sample: {previewFindingRule(form.critical_below - 1, form.warning_below, form.critical_below)}. Missing data: {previewFindingRule(null, form.warning_below, form.critical_below)}.</p>
                   </div>
                 ) : null}

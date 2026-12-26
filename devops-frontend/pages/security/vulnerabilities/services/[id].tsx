@@ -133,7 +133,7 @@ export default function VulnServiceDetailPage() {
     const result = await vulnRequest(apiUrl, `/api/devops/security/scans/${scanId}/inventory`);
     setBusy(false);
     if (result.status !== 200) {
-      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that scan. Coverage is Unknown.');
+      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that scan.');
       return;
     }
     const slug = (service?.repository || 'inventory').replace(/[^a-zA-Z0-9._-]+/g, '-');
@@ -173,7 +173,7 @@ export default function VulnServiceDetailPage() {
           <div>
             <span className="portal-page__eyebrow">Security</span>
             <h1 className="portal-page__title">{service?.service || 'Service security'}</h1>
-            <p className="portal-page__subtitle">Repository findings for this service. Empty coverage is Unknown, never Secure.</p>
+            <p className="portal-page__subtitle">Repository findings for this service.</p>
           </div>
           <Link className="btn btn-secondary" href="/security/vulnerabilities?tab=services">Back to services</Link>
         </div>
@@ -214,7 +214,7 @@ export default function VulnServiceDetailPage() {
                   </ul>
                 ) : <p className="form-section__copy">No declared runtime observations stored yet.</p>}
                 <h3 className="portal-surface__title">Deployment digest</h3>
-                <p className="form-section__copy">Record an observed image digest. Images are not pulled. Without a digest-linked SBOM, production patch state stays Unknown.</p>
+                <p className="form-section__copy">Record an observed image digest. Images are not pulled. Link an SBOM to the digest to see which patches are live.</p>
                 <form className="portal-form-grid" onSubmit={(event) => { event.preventDefault(); void recordDeployment(); }}>
                   <label className="label">Environment<input className="input" value={environment} onChange={(event) => setEnvironment(event.target.value)} /></label>
                   <label className="label">Digest<input className="input" value={digest} onChange={(event) => setDigest(event.target.value)} placeholder="sha256:…" /></label>
@@ -243,7 +243,7 @@ export default function VulnServiceDetailPage() {
                   columns={findingColumns}
                   rows={findings}
                   rowKey={(item) => String(item.id)}
-                  empty={<EmptyState title="No matches in scanned scope" body="This is not a secure label if coverage is still Unknown." />}
+                  empty={<EmptyState title="No matches in scanned scope" body="Only the scanned modules were checked." />}
                 />
               </section>
             ) : null}
@@ -312,7 +312,7 @@ export default function VulnServiceDetailPage() {
                   ]}
                   rows={scans}
                   rowKey={(item) => String(item.id)}
-                  empty={<EmptyState title="No scans yet" body="Scan this service from the services list, or scan its repository in Setup. Empty history is not a secure label." />}
+                  empty={<EmptyState title="No scans yet" body="Scan this service from the services list, or scan its repository in Setup." />}
                 />
               </section>
             ) : null}

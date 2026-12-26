@@ -561,7 +561,7 @@ export default function DevOpsWorkload() {
               <div className="portal-selection-bar">
                 <span className="portal-selection-bar__count">{selectedIds.size} selected</span>
                 <button type="button" className="btn btn-primary btn-sm" disabled={bulkActioning} onClick={handleBulkApprove}>
-                  {bulkActioning ? 'Working...' : 'Approve selected'}
+                  {bulkActioning ? 'Working…' : 'Approve selected'}
                 </button>
                 <button type="button" className="btn btn-secondary btn-sm" disabled={bulkActioning} onClick={handleBulkReject}>
                   Reject selected
@@ -574,7 +574,7 @@ export default function DevOpsWorkload() {
 
             {pendingLoading ? (
               <div className="portal-empty">
-                <p>Loading approvals...</p>
+                <p>Loading approvals…</p>
               </div>
             ) : pendingError ? (
               <div className="portal-empty" role="alert">
@@ -632,7 +632,7 @@ export default function DevOpsWorkload() {
                         <td>
                           <div className="portal-page__actions">
                             <button type="button" className="btn btn-secondary btn-sm" disabled={actioningId === request.id} onClick={() => handleApprove(request.id)}>
-                              {actioningId === request.id ? 'Working...' : 'Approve'}
+                              {actioningId === request.id ? 'Working…' : 'Approve'}
                             </button>
                             <button type="button" className="btn btn-secondary btn-sm" disabled={actioningId === request.id} onClick={() => handleReject(request.id)}>
                               Reject
@@ -714,7 +714,7 @@ export default function DevOpsWorkload() {
 
             {loading ? (
               <div className="portal-empty">
-                <p>Loading workload...</p>
+                <p>Loading workload…</p>
               </div>
             ) : filteredWorkload.length === 0 ? (
               workload.length ? (

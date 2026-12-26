@@ -298,7 +298,7 @@ export default function NewServiceMapPage() {
               note="Monitoring, support, runbook"
               filled={Boolean(grafanaUID || dashboardURL || metricsURL || promql || supportTeam || escalationRoute || runbookURL)}
             >
-              <p className="form-section__copy">A dashboard or metrics address lets us check health. Until then health stays Unknown.</p>
+              <p className="form-section__copy">A dashboard or metrics address lets us check health.</p>
               <div className="portal-form-grid">
                 <label className="label">
                   Grafana UID
@@ -343,7 +343,7 @@ export default function NewServiceMapPage() {
                 title={projectId ? 'A project is selected, so this save creates an active service.' : 'Save an incomplete draft'}
                 onClick={() => { saveIntent.current = 'draft'; }}
               >
-                {saving && saveIntent.current === 'draft' ? 'Saving...' : 'Save draft'}
+                {saving && saveIntent.current === 'draft' ? 'Saving…' : 'Save draft'}
               </button>
               <button
                 type="submit"
@@ -352,7 +352,7 @@ export default function NewServiceMapPage() {
                 title={projectId ? 'Create an active service' : 'Choose a project to create an active service.'}
                 onClick={() => { saveIntent.current = 'active'; }}
               >
-                {saving && saveIntent.current === 'active' ? 'Saving...' : 'Create active service'}
+                {saving && saveIntent.current === 'active' ? 'Saving…' : 'Create active service'}
               </button>
               <Link href="/services" className="btn btn-secondary">Cancel</Link>
             </div>

@@ -431,7 +431,7 @@ export default function EditProjectPage() {
         {notice ? <div className="alert alert-success">{notice}</div> : null}
 
         {loading ? (
-          <div className="empty-state">Loading project...</div>
+          <div className="empty-state">Loading project…</div>
         ) : (
           <form className="project-edit" onSubmit={submitForm} onChange={() => setDirty(true)}>
             <fieldset className="form-section">
@@ -591,7 +591,7 @@ export default function EditProjectPage() {
 
             <div className="portal-form-actions">
               <button type="submit" className="btn btn-primary" disabled={saving || deleting}>
-                {saving ? 'Saving...' : 'Save changes'}
+                {saving ? 'Saving…' : 'Save changes'}
               </button>
               <Link href={projectId ? `/projects/${projectId}` : '/projects'} className="btn btn-secondary">
                 Cancel
@@ -606,7 +606,7 @@ export default function EditProjectPage() {
               {confirmDelete ? (
                 <div className="project-edit__danger-actions">
                   <button type="button" className="btn btn-primary" disabled={deleting} onClick={() => void deleteProject()}>
-                    {deleting ? 'Deleting...' : 'Delete project'}
+                    {deleting ? 'Deleting…' : 'Delete project'}
                   </button>
                   <button type="button" className="btn btn-secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>
                     Keep project

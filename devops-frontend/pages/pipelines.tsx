@@ -339,7 +339,7 @@ export default function PipelinesPage() {
             <section>
               <h3>Recorded run</h3>
               <p>{selected.pipeline_label || 'Unknown'} · {selected.environment || 'Unknown'} · {formatWhen(selected.last_checked || selected.updated_at)}</p>
-              <p className="delivery-table__hint">Environment comes from the recorded change, not the run title. Missing telemetry stays Inconclusive, never Healthy.</p>
+              <p className="delivery-table__hint">Environment comes from the recorded change, not the run title.</p>
             </section>
             <DeploymentVerificationCard verification={detailVerification || selected.verification} />
           </div>

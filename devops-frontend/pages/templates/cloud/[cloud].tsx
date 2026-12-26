@@ -194,7 +194,7 @@ export default function DevOpsTemplateCloudPage() {
           {loading ? (
             <div className="portal-surface">
               <div className="portal-empty">
-                <p>Loading templates...</p>
+                <p>Loading templates…</p>
               </div>
             </div>
           ) : !selectedCloud ? (
@@ -347,7 +347,7 @@ export default function DevOpsTemplateCloudPage() {
                               disabled={deletingId === template.id}
                               onClick={() => handleDelete(template)}
                             >
-                              {deletingId === template.id ? 'Deleting...' : 'Delete'}
+                              {deletingId === template.id ? 'Deleting…' : 'Delete'}
                             </button>
                           </div>
                         </td>

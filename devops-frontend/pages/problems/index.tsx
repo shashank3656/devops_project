@@ -123,7 +123,7 @@ export default function ProblemsPage() {
               </form>
             }
           />
-          {loading ? <div className="empty-state">Loading problems...</div> : null}
+          {loading ? <div className="empty-state">Loading problems…</div> : null}
           {!loading && !visible.length && filtering ? <NothingFound nouns="problems" onClear={clearFilters} /> : null}
           {noneYet ? (
             <EmptyState

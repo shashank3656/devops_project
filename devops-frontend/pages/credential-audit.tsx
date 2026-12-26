@@ -460,22 +460,22 @@ export default function CredentialAuditPage() {
                               <div className="credential-audit__action-row">
                                 {item.workflow_state !== 'acknowledged' ? (
                                   <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'acknowledged')}>
-                                    {saving ? 'Saving...' : 'Acknowledge'}
+                                    {saving ? 'Saving…' : 'Acknowledge'}
                                   </button>
                                 ) : null}
                                 {item.workflow_state !== 'in_progress' ? (
                                   <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'in_progress')}>
-                                    {saving ? 'Saving...' : 'Start rotation'}
+                                    {saving ? 'Saving…' : 'Start rotation'}
                                   </button>
                                 ) : null}
                                 {item.workflow_state !== 'rotated' ? (
                                   <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'rotated')}>
-                                    {saving ? 'Saving...' : 'Mark rotated'}
+                                    {saving ? 'Saving…' : 'Mark rotated'}
                                   </button>
                                 ) : null}
                                 {item.workflow_state !== 'open' ? (
                                   <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => updateWorkflow(item, 'open')}>
-                                    {saving ? 'Saving...' : 'Reopen'}
+                                    {saving ? 'Saving…' : 'Reopen'}
                                   </button>
                                 ) : null}
                               </div>
@@ -505,7 +505,7 @@ export default function CredentialAuditPage() {
                   </div>
                 </div>
                 <div className="portal-empty">
-                  <p>Loading credential audit...</p>
+                  <p>Loading credential audit…</p>
                 </div>
               </section>
             ) : entries.length === 0 ? (

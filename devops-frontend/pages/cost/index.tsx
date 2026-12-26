@@ -217,7 +217,7 @@ export default function CostOverviewPage() {
                   rangeLow: showSample ? COST_SAMPLE.forecastLow : undefined,
                   rangeHigh: showSample ? COST_SAMPLE.forecastHigh : undefined,
                   href: explorerHref(),
-                  unknown: showSample ? null : (forecastUnknown ? { code: 'incomplete', title: 'Forecast needs two complete windows', detail: data?.forecast?.note || 'Incomplete stays Unknown, never $0.' } : null),
+                  unknown: showSample ? null : (forecastUnknown ? { code: 'incomplete', title: 'Forecast needs two complete windows', detail: data?.forecast?.note || 'Import a second complete month to see it.' } : null),
                   meaning: 'spend',
                 },
                 {
@@ -228,7 +228,7 @@ export default function CostOverviewPage() {
                   visual: 'progress',
                   progress: showSample ? COST_SAMPLE.budgetPercent : undefined,
                   href: showSample ? undefined : costHref('/cost/budgets', router.query),
-                  unknown: showSample ? null : (remainingUnknown ? { code: 'incomplete', title: 'Budget remaining is Unknown', detail: 'Remaining stays Unknown until a complete billed window exists.' } : null),
+                  unknown: showSample ? null : (remainingUnknown ? { code: 'incomplete', title: 'Budget remaining is Unknown', detail: 'Remaining is not known until a complete billed window exists.' } : null),
                   meaning: riskBudget?.alert === 'over' ? 'risk' : 'neutral',
                 },
                 {
@@ -240,7 +240,7 @@ export default function CostOverviewPage() {
                   visual: 'count',
                   countLabel: showSample ? `${COST_SAMPLE.opportunityCount} opportunities` : ((data?.opportunities || []).length ? `${(data?.opportunities || []).length} opportunities` : undefined),
                   href: costHref('/cost/optimization', router.query),
-                  unknown: showSample ? null : (savingsUnknown ? { code: 'incomplete', title: 'Estimated savings stay Unknown', detail: 'Overlapping recommendations are not summed.' } : null),
+                  unknown: showSample ? null : (savingsUnknown ? { code: 'incomplete', title: 'Estimated savings are not known', detail: 'Overlapping recommendations are not summed.' } : null),
                   meaning: 'savings',
                 },
               ]}
@@ -249,7 +249,7 @@ export default function CostOverviewPage() {
               <EmptyState
                 icon="○"
                 title="No accounts match these filters"
-                body="Spend stays Unknown for accounts outside this view. Clear filters to see the full operating bill."
+                body="Accounts outside this view are not shown. Clear filters to see the full operating bill."
                 action={<Link href={costHref('/cost', { basis, currency, from, to })} className="btn btn-primary btn-sm">Clear filters</Link>}
                 learnMoreHref="/cost/configuration"
                 learnMoreLabel="Cost configuration"
@@ -293,7 +293,7 @@ export default function CostOverviewPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p>No complete billed mix for this window. Incomplete is never $0. <Link href={explorerHref({ group: 'service' })}>Open explorer</Link></p>
+                  <p>No complete billed mix for this window. <Link href={explorerHref({ group: 'service' })}>Open explorer</Link></p>
                 )}
               </article>
               <article className="cost-split__col">
