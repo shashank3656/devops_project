@@ -149,7 +149,6 @@ export default function CloudAccountsPage() {
     [],
   );
 
-  const hasLocalFilters = Boolean(query.trim() || statusFilter || providerFilter);
   const showEmptyCatalog = !loading && !error && rows.length === 0;
   const showEmptyFilter = !loading && !error && rows.length > 0 && visible.length === 0;
 
@@ -227,52 +226,7 @@ export default function CloudAccountsPage() {
                 fields={[
                   { key: 'status', label: 'Status', value: statusFilter, options: STATUS_FILTER_OPTIONS, onChange: setStatusFilter },
                 ]}
-                old={
-                  <section className="devops-incident-filter-surface cloud-accounts-filter-surface">
-                    <div className="devops-incident-filter-row">
-                      <input
-                        className="input"
-                        type="search"
-                        placeholder="Search name, account ID, or team"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        aria-label="Search cloud accounts"
-                      />
-                      <label className="devops-incident-filter-chip">
-                        <span className="devops-incident-filter-chip__label">Status</span>
-                        <select
-                          className="devops-incident-filter-chip__control"
-                          value={statusFilter}
-                          onChange={(e) => setStatusFilter(e.target.value)}
-                          aria-label="Filter by status"
-                        >
-                          {STATUS_FILTER_OPTIONS.map((option) => (
-                            <option key={option.value || 'all'} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="devops-incident-filter-row__actions">
-                        {hasLocalFilters ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => {
-                              setQuery('');
-                              setStatusFilter('');
-                            }}
-                          >
-                            Clear
-                          </button>
-                        ) : null}
-                        <span className="ig-table-toolbar__count">
-                          {loading ? 'Loading…' : `${visible.length} shown`}
-                        </span>
-                      </div>
-                    </div>
-                  </section>
-                }
+
               />
 
               <DataTable

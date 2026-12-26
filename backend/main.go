@@ -976,6 +976,8 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/devops/flows", flowsHandler)
 	mux.HandleFunc("/api/devops/flows/", flowsHandler)
 	mux.HandleFunc("/api/devops/service-map", serviceMapHandler)
+	mux.HandleFunc("/api/devops/service-map/restore-tests", serviceMapHandler)
+	mux.HandleFunc("/api/devops/log-address", logAddressHandler)
 	mux.HandleFunc("/api/devops/role-home", roleHomeHandler)
 	mux.HandleFunc("/api/devops/builds/", buildsHandler)
 	mux.HandleFunc("/api/devops/scorecards", devopsScorecardsHandler)

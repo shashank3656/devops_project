@@ -9,7 +9,6 @@ import { asRecord, getString } from '../lib/payload';
 import { expireSession } from '../lib/sessionExpiry';
 
 const DEVOPS_TOKEN_KEY = 'devops_token';
-const DEVOPS_USER_KEY = 'devops_user';
 
 interface ProjectOption {
   id: number;
@@ -83,19 +82,19 @@ export default function DevOpsRunbooksPage() {
   const router = useRouter();
   const apiUrl = useApiUrl();
   const confirm = useConfirm();
-  const [activePanel, setActivePanel] = useState<'editor' | null>(null);
+  const [] = useState<'editor' | null>(null);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [runbooks, setRunbooks] = useState<Runbook[]>([]);
-  const [projectId, setProjectId] = useState('');
+  const [projectId] = useState('');
   const [libraryProjectId, setLibraryProjectId] = useState('');
   const [libraryService, setLibraryService] = useState('');
   const [service, setService] = useState('');
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
-  const [linkUrl, setLinkUrl] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [] = useState('');
+  const [] = useState('');
+  const [] = useState('');
+  const [editingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [diagnosticRunbookID, setDiagnosticRunbookID] = useState('');
@@ -199,10 +198,6 @@ export default function DevOpsRunbooksPage() {
     return Array.from(values).sort((left, right) => left.localeCompare(right));
   }, [libraryProjectId, projects, runbooks]);
 
-  const selectedProject = useMemo(
-    () => projects.find((item) => String(item.id) === projectId) ?? null,
-    [projectId, projects],
-  );
 
   const loadData = async () => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -243,27 +238,7 @@ export default function DevOpsRunbooksPage() {
     setLibraryService(normalizeQueryValue(router.query.service));
   }, [router.isReady, router.query.project_id, router.query.service]);
 
-  const resetForm = () => {
-    setEditingId(null);
-    setProjectId('');
-    setService('');
-    setTitle('');
-    setContent('');
-    setLinkUrl('');
-    setActivePanel(null);
-  };
 
-  const openCreatePanel = () => {
-    setEditingId(null);
-    setProjectId('');
-    setService('');
-    setTitle('');
-    setContent('');
-    setLinkUrl('');
-    setError('');
-    setNotice('');
-    setActivePanel('editor');
-  };
 
   useEffect(() => {
     if (!projectId) {
@@ -275,50 +250,6 @@ export default function DevOpsRunbooksPage() {
     setService('');
   }, [availableEditorServices, editingId, projectId, service]);
 
-  const submit = async () => {
-    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-    if (!token) {
-      clearSessionAndRedirect();
-      return;
-    }
-    setSaving(true);
-    setError('');
-    setNotice('');
-    try {
-      const response = await fetch(
-        editingId ? `${apiUrl}/api/devops/runbooks/${editingId}` : `${apiUrl}/api/devops/runbooks`,
-        {
-          method: editingId ? 'PATCH' : 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            project_id: Number(projectId),
-            service,
-            title,
-            content,
-            link_url: linkUrl,
-          }),
-        },
-      );
-      if (response.status === 401) {
-        clearSessionAndRedirect();
-        return;
-      }
-      const data = asRecord(await response.json().catch(() => ({})));
-      if (!response.ok) {
-        throw new Error(getString(data.error, 'Failed to save runbook'));
-      }
-      setNotice(editingId ? 'Runbook updated.' : 'Runbook created.');
-      resetForm();
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save runbook');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const removeRunbook = async (id: number) => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -478,30 +409,7 @@ export default function DevOpsRunbooksPage() {
               { key: 'project', label: 'Project', value: libraryProjectId, options: projects.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : project.name })), onChange: setLibraryProjectId },
               { key: 'service', label: 'Service', value: libraryService, options: options(availableLibraryServices), onChange: setLibraryService },
             ]}
-            old={
-              <div className="portal-form-grid runbooks__filters">
-                <label className="label">
-                  Filter by project
-                  <select className="input" value={libraryProjectId} onChange={(event) => setLibraryProjectId(event.target.value)}>
-                    <option value="">All projects</option>
-                    {projects.map((project) => (
-                      <option key={project.id} value={project.id}>{project.name} ({project.code})</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="label">
-                  Filter by service
-                  <select className="input" value={libraryService} onChange={(event) => setLibraryService(event.target.value)}>
-                    <option value="">All services</option>
-                    {availableLibraryServices.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            }
+
           />
           <div className="ig-legacy-table">
             <DataTable<Runbook>

@@ -203,11 +203,9 @@ func startCostDigestScheduler() {
 	}
 	go func() {
 		time.Sleep(5 * time.Minute)
-		runCostIdleDigestSweep(time.Now())
-		ticker := time.NewTicker(7 * 24 * time.Hour)
-		defer ticker.Stop()
-		for tick := range ticker.C {
-			runCostIdleDigestSweep(tick)
+		for {
+			onceEvery("cost digest", 7*24*time.Hour, func() { runCostIdleDigestSweep(time.Now()) })
+			time.Sleep(time.Hour)
 		}
 	}()
 }
@@ -359,11 +357,9 @@ func startDriftAutomationScheduler() {
 	}
 	go func() {
 		time.Sleep(8 * time.Minute)
-		runDriftAutomationSweep(time.Now())
-		ticker := time.NewTicker(24 * time.Hour)
-		defer ticker.Stop()
-		for tick := range ticker.C {
-			runDriftAutomationSweep(tick)
+		for {
+			onceEvery("drift", 24*time.Hour, func() { runDriftAutomationSweep(time.Now()) })
+			time.Sleep(time.Hour)
 		}
 	}()
 }

@@ -176,26 +176,7 @@ export default function OnCallProjectTeamsPage() {
             fields={[
               { key: 'team', label: 'Team', value: teamFilter, options: teams.map((team) => ({ value: String(team.team_id), label: known(team.team_name) })), onChange: setTeamFilter },
             ]}
-            old={
-              <div className="svc-filters">
-                <label>
-                  Search
-                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Team" />
-                </label>
-                <label>
-                  Team
-                  <select className="input" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}>
-                    <option value="">All teams</option>
-                    {teams.map((team) => <option key={team.team_id} value={team.team_id}>{known(team.team_name)}</option>)}
-                  </select>
-                </label>
-                {query || teamFilter ? (
-                  <div className="svc-filters__actions">
-                    <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setTeamFilter(''); }}>Clear</button>
-                  </div>
-                ) : null}
-              </div>
-            }
+
           />
           <div className="oncall-controls">
             <label>

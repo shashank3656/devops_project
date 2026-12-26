@@ -10,7 +10,7 @@ export interface CutBill {
   known: boolean; currency: string; from: string; to: string; total: number; forecast: number | null;
   services: { name: string; amount: number }[]; days: { name: string; amount: number }[]; rises: { service: string; day: string; amount: number; usual: number }[];
 }
-export interface CutCost { accounts: CutAccount[]; bill: CutBill; savings: Saving[]; possible_monthly: number; proven_monthly: number; can_operate: boolean }
+export interface CutCost { accounts: CutAccount[]; bill: CutBill; savings: Saving[]; possible_monthly: number; proven_monthly: number; can_operate: boolean; other_currencies?: string[] }
 
 /** An amount that is not known is said in words. It is never shown as zero. */
 export function amountText(value: number | null | undefined, currency: string): string {

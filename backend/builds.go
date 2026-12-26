@@ -18,7 +18,8 @@ import (
 	"github.com/google/go-github/v61/github"
 )
 
-// Builds are read live from GitHub Actions. A manager can run the failed jobs again. Nothing is merged or rolled back.
+// Builds are read live from GitHub Actions and GitLab. A manager can start one, or run the failed jobs again.
+// Nothing is merged or rolled back.
 
 type buildRun struct {
 	ID        int64     `json:"id"`
@@ -572,7 +573,8 @@ var readReleaseFacts = func(ctx context.Context, owner, name string, number int)
 	return cutText(pr.GetTitle(), 200), f, nil
 }
 
-// buildsHandler: GET /api/devops/builds, /{repo}, /{repo}/runs/{run} and /{repo}/release/{number}.
+// buildsHandler: GET /api/devops/builds, /{repo}, /{repo}/runs/{run}, /{repo}/release/{number} and /{repo}/start.
+// POST /{repo}/runs/{run} runs the failed jobs again, and POST /{repo}/start starts a build.
 func buildsHandler(w http.ResponseWriter, r *http.Request) {
 	enableCORS(w)
 	if r.Method == http.MethodOptions {
@@ -596,7 +598,7 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 	if parts[0] == "" {
 		names := []namedID{}
 		for _, repo := range repos {
-			if repo.Provider == "github" {
+			if repo.Provider == "github" || repo.Provider == "gitlab" {
 				names = append(names, namedID{repo.ID, repo.Name})
 			}
 		}
@@ -605,12 +607,12 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	id, _ := strconv.Atoi(parts[0])
 	at := slices.IndexFunc(repos, func(c checkRepository) bool { return c.ID == id })
-	if at < 0 || repos[at].Provider != "github" {
+	if at < 0 || (repos[at].Provider != "github" && repos[at].Provider != "gitlab") {
 		writeAPIError(w, r, http.StatusNotFound, "This repository was not found.", nil)
 		return
 	}
 	repo := repos[at]
-	owner, name, _ := strings.Cut(repo.Name, "/")
+	owner, name := splitRepository(repo.Name)
 	ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second)
 	defer cancel()
 	number := int64(0)
@@ -618,6 +620,8 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 		number, _ = strconv.ParseInt(parts[2], 10, 64)
 	}
 	switch {
+	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "start":
+		startBuild(ctx, w, r, userID, repo)
 	case r.Method == http.MethodPost:
 		if len(parts) != 3 || parts[1] != "runs" || number <= 0 {
 			writeAPIError(w, r, http.StatusNotFound, "This page was not found.", nil)
@@ -625,7 +629,7 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		runBuildAgain(ctx, w, r, userID, repo, number)
 	case len(parts) == 1:
-		runs, err := readBuilds(ctx, owner, name)
+		runs, err := buildsOf(ctx, repo)
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadGateway, err.Error(), nil)
 			return
@@ -636,9 +640,16 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 				failed = append(failed, run)
 			}
 		}
-		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "repository": repo.Name, "workflows": summarizeBuilds(runs), "failed": failed, "runs": len(runs), "manager": devopsUserIsManager(userID)})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "repository": repo.Name, "provider": repo.Provider, "workflows": summarizeBuilds(runs), "failed": failed, "runs": len(runs), "manager": devopsUserIsManager(userID)})
+	case len(parts) == 2 && parts[1] == "start":
+		list, branch, err := readStartable(ctx, repo)
+		if err != nil {
+			writeAPIError(w, r, http.StatusBadGateway, err.Error(), nil)
+			return
+		}
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "builds": list, "branch": branch})
 	case len(parts) == 3 && parts[1] == "runs" && number > 0:
-		step, err := readFailedStep(ctx, owner, name, number)
+		step, err := failedStepOf(ctx, repo, number)
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadGateway, err.Error(), nil)
 			return
@@ -662,7 +673,7 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_ = writeJSONResponse(w, http.StatusOK, answer)
-	case len(parts) == 3 && parts[1] == "release" && number > 0:
+	case len(parts) == 3 && parts[1] == "release" && number > 0 && repo.Provider == "github":
 		title, facts, err := readReleaseFacts(ctx, owner, name, int(number))
 		if err != nil {
 			writeAPIError(w, r, http.StatusBadGateway, err.Error(), nil)
@@ -678,19 +689,20 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 // runBuildAgain starts only the failed jobs of one build. A build can release, so a manager decides, and a pause
 // of the releases holds it too.
 func runBuildAgain(ctx context.Context, w http.ResponseWriter, r *http.Request, userID int, repo checkRepository, number int64) {
-	if !devopsUserIsManager(userID) {
-		writeAPIError(w, r, http.StatusForbidden, "Only a manager can run a build again.", nil)
+	if !buildMayStart(w, r, userID, repo) {
 		return
 	}
-	var project *int
-	if repo.ProjectID > 0 {
-		project = &repo.ProjectID
-	}
-	if reason := activeFreezeReason(project, "prod"); reason != "" {
-		writeAPIError(w, r, http.StatusConflict, "Releases are paused, and this build may release: "+reason, nil)
+	owner, name := splitRepository(repo.Name)
+	if repo.Provider == "gitlab" {
+		if _, err := gitlabDo(http.MethodPost, fmt.Sprintf("/api/v4/projects/%s/pipelines/%d/retry", gitlabProjectPath(owner, name), number), nil); err != nil {
+			AppendAuditLog(&userID, "build_run_again_failed", "repository", strconv.Itoa(repo.ID), strconv.FormatInt(number, 10))
+			writeAPIError(w, r, http.StatusBadGateway, "GitLab did not start it. The token of the server needs the right to start pipelines.", err)
+			return
+		}
+		AppendAuditLog(&userID, "build_run_again", "repository", strconv.Itoa(repo.ID), strconv.FormatInt(number, 10))
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 		return
 	}
-	owner, name, _ := strings.Cut(repo.Name, "/")
 	client, err := gitHubClientWith(owner, name, gitHubRunBuilds)
 	if err != nil {
 		writeAPIError(w, r, http.StatusBadGateway, err.Error(), nil)
@@ -702,9 +714,7 @@ func runBuildAgain(ctx context.Context, w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	AppendAuditLog(&userID, "build_run_again", "repository", strconv.Itoa(repo.ID), strconv.FormatInt(number, 10))
-	savedBuilds.Lock()
-	clear(savedBuilds.items)
-	savedBuilds.Unlock()
+	forgetBuilds()
 	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 

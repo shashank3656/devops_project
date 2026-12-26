@@ -23,9 +23,9 @@ func startCleanupWorker() {
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
-		runCleanupWorkerPass()
+		onOneInstance("cleanup", runCleanupWorkerPass)
 		for range ticker.C {
-			runCleanupWorkerPass()
+			onOneInstance("cleanup", runCleanupWorkerPass)
 		}
 	}()
 	log.Printf("[cleanup] worker started interval=%s", interval)

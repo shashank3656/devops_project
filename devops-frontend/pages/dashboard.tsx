@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
-import Link from 'next/link';
 import OverviewDay from '../components/OverviewDay';
 import { DoNext, GapsToClose } from '../components/OverviewWork';
 import AwaySummary from '../components/AwaySummary';
@@ -14,7 +13,6 @@ import {
   PORTAL_LOAD_TIMEOUT_MS,
   buildPortalApiUrl,
   portalFetch,
-  useNewLook,
   useWorkspaceScope,
   WORKSPACE_SCOPE_EVENT,
   WorkQueue,
@@ -65,7 +63,6 @@ export default function DevOpsDashboard() {
   const routerRef = useRef(router);
   routerRef.current = router;
   const apiUrl = useApiUrl();
-  const newLook = useNewLook();
   const [day, setDay] = useState<Day | null>(null);
   const [dayLoading, setDayLoading] = useState(true);
   const [workspace, setWorkspace] = useState<WorkspacePayload>(emptyWorkspace);
@@ -258,7 +255,6 @@ export default function DevOpsDashboard() {
   }, [apiUrl, scope.environment, scope.projectId]);
 
   useEffect(() => {
-    if (!newLook) return;
     setDay(null);
     setDayLoading(true);
     let stop = loadDay();
@@ -270,7 +266,7 @@ export default function DevOpsDashboard() {
       window.clearInterval(id);
       stop();
     };
-  }, [loadDay, newLook]);
+  }, [loadDay]);
 
   useEffect(() => {
     const onScope = () => loadWorkspace();
@@ -296,8 +292,6 @@ export default function DevOpsDashboard() {
       .catch(() => setOnCallReady(false));
   }, [apiUrl, setupService?.project_id]);
 
-  const allProjects = scope.projectId.trim() === '';
-  const envLabel = scope.environment || 'all environments';
   const scoped = (href: string) => {
     const [path, existing] = href.split('?');
     const params = new URLSearchParams(existing || '');
@@ -395,80 +389,7 @@ export default function DevOpsDashboard() {
       <DevOpsLayout>
         <div className="ops-home desk-landing">
           <FreezeBanner />
-          {newLook ? today : null}
-          {newLook ? null : <>
-          <header className="ops-home__head">
-            <div className="ops-home__intro">
-              <p className="ops-home__eyebrow">Your control room</p>
-              <h1>Overview</h1>
-              <p>{allProjects ? 'Across every project you can access.' : `Work that needs you in this project · ${envLabel}.`}</p>
-            </div>
-            <div className="ops-home__head-actions">
-              <Link href={scoped('/my-work')} className="ops-home__primary">Open my work</Link>
-            </div>
-          </header>
-
-          <AwaySummary projectId={Number(scope.projectId) || 0} />
-
-          <section className="ops-card" aria-label="Needs my action">
-            <div className="ops-card__head">
-              <h2>Needs my action</h2>
-              <div className="ops-card__head-meta">
-                <FreshnessIndicator
-                  updatedAt={updatedAt}
-                  live={!loadFailure && !refreshFailed}
-                  loading={queueLoading}
-                  refreshFailed={refreshFailed}
-                  onRefresh={() => loadWorkspace()}
-                  label="Action list"
-                />
-                <span className="ops-card__head-status" aria-live="polite">
-                  {queueLoading ? 'Loading…' : loadFailure ? 'Could not load' : actionItems.length === 0 ? 'Nothing waiting' : `${actionItems.length} in ${allProjects ? 'all projects' : envLabel}`}
-                </span>
-              </div>
-            </div>
-            {unavailable && !queueLoading && !loadFailure ? (
-              <div className="alert alert-error" role="alert">
-                This list may be incomplete. These could not be loaded: {unavailable}.
-              </div>
-            ) : null}
-            {actionItems.length > 1 && !queueLoading ? (
-              <p className="ops-card__sort">Highest risk first, then the nearest deadline, then the oldest.</p>
-            ) : null}
-            {loadFailure && !queueLoading ? (
-              <LoadState failure={loadFailure} onRetry={() => loadWorkspace()} />
-            ) : (
-              <WorkQueue
-                items={actionItems}
-                loading={queueLoading}
-                emptyPresentation={unavailable ? 'empty' : 'success'}
-                error=""
-                onRetry={() => loadWorkspace()}
-                onPrimaryAction={onPrimaryAction}
-                emptyTitle={unavailable ? 'Nothing else was found' : "You're all caught up"}
-                emptyBody="Approvals, assigned incidents, handovers, failed requests, and coverage gaps show up here."
-              />
-            )}
-          </section>
-
-          <div className="ops-scores__meta">
-            <h2 className="ops-scores__title">Gaps to fix</h2>
-            <span>{allProjects ? 'All projects' : 'This project'} · {envLabel}</span>
-          </div>
-          <section className="ops-scores" aria-label="Gaps to fix" aria-busy={loading}>
-            {gaps.map((gap) => (
-              <Link
-                key={gap.key}
-                href={scoped(gap.href)}
-                className={`ops-score${!loading && gap.count === null ? ' ops-score--disconnected' : ''}${!loading && gap.count ? ' ops-score--peach' : ''}`}
-              >
-                <span>{gap.label}</span>
-                <strong>{loading ? '—' : gap.count === null ? 'Unknown' : gap.count}</strong>
-                <small>{loading ? 'Loading…' : gap.detail}</small>
-              </Link>
-            ))}
-          </section>
-          </>}
+          {today}
 
           {loading || !setupComplete ? (
             <div className="ops-card ops-card--setup-compact">

@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, Dialog } from './parts';
 import { filterWords, isUsed, noFilter, plural, toggleValue, valuesOf, valueWords, type FilterField, type FilterOption } from './filterFields';
-import { useNewLook } from './useNewLook';
 
 type Search = { value: string; onChange: (value: string) => void; label?: string; placeholder?: string };
 type Sort = { value: string; onChange: (value: string) => void; options: readonly FilterOption[] };
@@ -22,16 +21,10 @@ export type FilterBarProps = {
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
   /** Controls of the list itself at the end of the line, such as Columns. */
   actions?: ReactNode;
-  /** The filters of today's look. They go away with that look (SHA-97). */
-  old: ReactNode;
 };
 
 /** One line of filters above a list (SHA-91): words, the filters in use, and a button to add one. */
-export default function FilterBar({ old, ...rest }: FilterBarProps) {
-  return useNewLook() ? <NewFilterBar {...rest} /> : old;
-}
-
-function NewFilterBar({ noun, nouns, count, total, search, fields = [], sort, onClear, onSubmit, actions }: Omit<FilterBarProps, 'old'>) {
+export default function FilterBar({ noun, nouns, count, total, search, fields = [], sort, onClear, onSubmit, actions }: FilterBarProps) {
   const [open, setOpen] = useState('');
   const [adding, setAdding] = useState('');
   const [sheet, setSheet] = useState(false);

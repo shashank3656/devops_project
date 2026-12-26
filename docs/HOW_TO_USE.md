@@ -14,7 +14,8 @@ This guide shows each new feature step by step. The names in **bold** are the wo
 | [See who owns what](#7-service-map) | Services → **Service map** | Everyone who sees the project |
 | [See my numbers for the week](#8-team-overview) | Overview → **Team overview** | Everyone |
 | [Decide what the AI may do](#9-ai-settings) | Settings and access → **Assistant** | Managers |
-| [See what is not connected](#10-connections) | Settings and access → **Integration health** | Managers |
+| [Close the access of somebody who leaves](#10-when-somebody-leaves) | Settings and access → the person | Administrators |
+| [See what is not connected](#11-connections) | Settings and access → **Integration health** | Managers |
 
 Four rules hold everywhere:
 
@@ -94,6 +95,7 @@ If you can't fix it now, open **Accept it for now** and give a reason and a date
 ### Repeat it, or share it
 
 - On a finished check, use **Repeat this check** to run it every day, week or month.
+- On a problem in your code, press **Draft a test with AI**. Read the test before you run it. It must fail now and pass after the fix. A manager must first allow lines of code in the AI settings.
 - Press **Download the report** for a file that you can give to a manager, customer or auditor.
 
 ### Check each pull request
@@ -129,9 +131,15 @@ Send a SARIF file from Semgrep, Gitleaks, Trivy or a similar tool to `POST /api/
 
 ## 2. Cut my cloud cost
 
-Reads your AWS account and its bill, finds savings, and proves them on the next bills. OpsTrellis can't change anything in the account. Azure and Google Cloud can't be read yet.
+Reads your cloud account and its bill, finds savings, and proves them on the next bills. OpsTrellis can't change anything in the account.
 
-### Connect the account
+| Cloud | Resources | Bill | Savings |
+| --- | --- | --- | --- |
+| AWS | Yes | Yes | Yes |
+| Azure | Yes | Yes | Not yet |
+| Google Cloud | Yes | Not yet | Not yet |
+
+### Connect an AWS account
 
 1. In AWS, make a role that OpsTrellis may use, with only these permissions:
 
@@ -157,6 +165,19 @@ Reads your AWS account and its bill, finds savings, and proves them on the next 
 
 AWS asks 0.01 USD for each page of the bill. That is a few cents a day.
 
+### Connect an Azure or Google Cloud account
+
+The owner of the server puts a key there first. Nobody types a key into OpsTrellis.
+
+1. Make a sign-in that can only read:
+   - Azure: an app registration with the roles **Reader** and **Cost Management Reader** on the subscription.
+   - Google Cloud: a service account with the role **Cloud Asset Viewer** on the project, and the Cloud Asset API turned on.
+2. Save its key as a setting of the server, for example `AZURE_READ_KEY` or `GOOGLE_READ_KEY`:
+   - Azure: `{"tenant_id":"…","client_id":"…","client_secret":"…"}`
+   - Google Cloud: the JSON key file of the service account.
+3. Add the account under **Cloud → Cloud accounts**. Choose **Server secret reference** and enter the name of the setting, not the key.
+4. Open **Cost → Cut my cloud cost** and press **Read the bill now**.
+
 ### Make a saving
 
 1. Open a saving in the list. You see why it was found, how it was counted, what to do and how to go back.
@@ -174,7 +195,7 @@ Under **Accounts** you can turn on **Read every day** and **Weekly message to ma
 
 ## 3. Builds
 
-Reads GitHub Actions. It never merges anything. GitLab can't be read yet.
+Reads GitHub Actions and GitLab pipelines. It never merges anything. For GitLab the server needs `GITLAB_TOKEN`.
 
 **See slow and unreliable builds.** Open **Releases → Builds** and choose a **Repository**. **Slow and unreliable builds** compares the usual time now with the time before. A build counts as unreliable when it failed and then passed without a new commit.
 
@@ -191,7 +212,15 @@ Reads GitHub Actions. It never merges anything. GitLab can't be read yet.
 2. You see the risk and each reason: checks, review, size, tests, what it touches, open incidents, and paused releases.
 3. **After the release** says what to watch.
 
-The same pull request always gets the same answer, because fixed rules count the risk.
+The same pull request always gets the same answer, because fixed rules count the risk. This part works for GitHub only.
+
+**Start a build.** Only managers see this.
+
+1. Under **Start a build**, press **Choose a build to start** and choose one. It runs on the main branch.
+2. If its name sounds like a release, enter the number of an approved change of the same project.
+3. Press **Start on main**. While releases are paused, no build starts.
+
+**Begin with a ready build file.** Open **Build file for a new project** and choose Node.js, Go or Python. Copy the file into your repository. It only runs tests and holds no keys.
 
 ## 4. Why did it break?
 
@@ -206,6 +235,14 @@ Open an incident. **Why did it break?** shows at most three things that happened
 Each one has a link to the proof and one check to do. These are possible causes only. To confirm one, use **Recent changes** or the review on the same page. Press **Ask the AI what to check first** for a short text.
 
 For good results, each service needs its owner and **Depends on**. Set them on the page of the service, under **Services → Service inventory**.
+
+**Open the logs of that time** opens your own log tool at the right service and time. A manager sets it once for each project:
+
+1. In your log tool, search for one service and copy the address.
+2. On an incident, open **Link the logs** and paste it.
+3. Put `{service}`, `{from}` and `{to}` in the place of the service and the two times. If your tool counts in milliseconds, use `{from_ms}` and `{to_ms}`.
+
+OpsTrellis does not read the logs itself.
 
 ## 5. Workflows
 
@@ -254,6 +291,12 @@ Open **Services → Service map** and choose a service. You see its owner, code,
 
 **Will it survive a failure?** lists known gaps, such as no owner, no runbook, only one server, or a database without backup.
 
+**What the internet can reach** lists servers, databases and load balancers that are open to everyone, with the ports. Another rule in the network may still stop a visitor. This is read for AWS only.
+
+**What fills up** says when a database will be full, if it goes on as before. It needs 14 days of numbers. Until then the answer is **Unknown**.
+
+**Restore tests** shows when each database was last restored as a test. A manager restores a copy, then enters the day, the result and the minutes. OpsTrellis never restores anything itself.
+
 **Resources without a service** lists cloud resources that nobody claimed. A manager chooses the service and presses **Save**. A `service` tag in AWS does the same by itself.
 
 **Compare Terraform with the cloud** finds what somebody changed, made or deleted by hand.
@@ -275,6 +318,7 @@ Every Monday at 07:00 UTC, each manager gets the management numbers as a short m
 Open **Security → Evidence**. Only a manager who sees every project gets this part.
 
 - **Facts for an audit** counts from the records, for example how many live changes were approved. Each one is **Proof found**, **Gap** or **Unknown**. This is no certificate.
+- **Backups are tested** is proof only when every database has a restore test that worked. Write the tests down in the [service map](#7-service-map).
 - **Accounts that nobody uses** lists accounts without use for 90 days.
 - **Answer a customer questionnaire** drafts an answer for each question. It says "Yes" only when the records prove it. Read each answer before you send it.
 
@@ -288,7 +332,11 @@ Open **Settings and access → Assistant**. Under **Where AI may be used** set f
 
 Keys and personal data are taken out before anything is sent. The page shows the uses, and the price if the owner set it.
 
-## 10. Connections
+## 10. When somebody leaves
+
+Open **Settings and access → People**, choose the person and set **Last day**. After that day they can't sign in and their API keys stop. The page says how many open incidents they still own, so you can give those to somebody else first. Leave the date empty while the person stays.
+
+## 11. Connections
 
 Open **Settings and access → Integration health**. **OpsTrellis server** says in plain words which setting is still missing. **Cloud accounts** shows when each account was read.
 

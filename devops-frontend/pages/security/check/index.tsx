@@ -112,7 +112,7 @@ export default function CheckMyAppPage() {
             </div>
             <SegmentedControl label="Show" value={view} onChange={(next) => set({ view: next })} options={VIEWS.map((one) => ({ value: one.value, label: `${one.label} (${counts[one.value]})` }))} />
             <p className="alert-hint">{VIEWS.find((one) => one.value === view)?.hint}</p>
-            <FilterBar noun="thing to do" nouns="things to do" count={shown.length} search={search} fields={fields} onClear={clear} old={null} />
+            <FilterBar noun="thing to do" nouns="things to do" count={shown.length} search={search} fields={fields} onClear={clear}  />
             {shown.length ? <FixList key={`${app?.key || ''} ${view}`} fixes={shown} back={hrefOf(app?.key || '')} appName={app || apps.length < 2 ? undefined : (problem) => find(problem).name} />
               : filtered ? <NothingFound nouns="problems" search={search} fields={fields} onClear={clear} />
                 : <p>{VIEWS.find((one) => one.value === view)?.empty}</p>}

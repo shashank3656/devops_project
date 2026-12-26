@@ -158,19 +158,7 @@ export default function OnboardOnCallProjectPage() {
               noun="team"
               count={loading ? null : visibleTeams.length}
               search={{ value: query, onChange: setQuery, placeholder: 'Team' }}
-              old={
-                <div className="svc-filters" style={{ marginTop: 16 }}>
-                  <label>
-                    Search teams
-                    <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Team" />
-                  </label>
-                  {query ? (
-                    <div className="svc-filters__actions">
-                      <button type="button" className="btn btn-secondary" onClick={() => setQuery('')}>Clear</button>
-                    </div>
-                  ) : null}
-                </div>
-              }
+
             />
             {!teams.length && !error ? (
               <EmptyState

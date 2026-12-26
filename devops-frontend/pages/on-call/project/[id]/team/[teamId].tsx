@@ -270,27 +270,7 @@ export default function OnCallTeamUsersPage() {
             fields={[
               { key: 'selected', label: 'People', value: personFilter, options: [{ value: 'selected', label: 'Selected' }, { value: 'unselected', label: 'Not selected' }], onChange: setPersonFilter },
             ]}
-            old={
-              <div className="svc-filters">
-                <label>
-                  Search
-                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Person" />
-                </label>
-                <label>
-                  People
-                  <select className="input" value={personFilter} onChange={(event) => setPersonFilter(event.target.value)}>
-                    <option value="">All people</option>
-                    <option value="selected">Selected</option>
-                    <option value="unselected">Not selected</option>
-                  </select>
-                </label>
-                {query || personFilter ? (
-                  <div className="svc-filters__actions">
-                    <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setPersonFilter(''); }}>Clear</button>
-                  </div>
-                ) : null}
-              </div>
-            }
+
           />
           {loading ? <div className="empty-state">Loading people…</div> : null}
           {!loading && !people.length ? (

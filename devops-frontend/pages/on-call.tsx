@@ -20,11 +20,10 @@ import {
   preferredOnCallTimezone,
   timezoneAbbrev,
   timezoneCompactLabel,
-  weekdayShort,
   weekdayLong,
 } from '../lib/onCallMonth';
 import { runPlaces, type RunPlace } from '../lib/onCallRuns';
-import { FilterBar, options, InspectorDrawer, PageFilters, SavedViews, useNewLook, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
+import { FilterBar, options, InspectorDrawer, PageFilters, SavedViews, useSavedFilterViews, useWorkspaceScope } from '@infragate/ui';
 import { OPERATIONS_SCOPE, OPERATIONS_STORAGE_KEY, asOperationalView, type OperationalView } from '../lib/operationalViews';
 
 const TOKEN_KEY = 'devops_token';
@@ -159,7 +158,6 @@ function WarningIcon() {
 export default function OnCallPage() {
   const apiUrl = useApiUrl();
   const router = useRouter();
-  const fresh = useNewLook();
   const { scope, updateScope } = useWorkspaceScope();
   const [timezone, setTimezone] = useState(() => preferredOnCallTimezone(TIMEZONES));
   const [periodStart, setPeriodStart] = useState(() => todayKey(preferredOnCallTimezone(TIMEZONES)));
@@ -323,7 +321,6 @@ export default function OnCallPage() {
     return projects.filter((project) => String(project.id) === scope.projectId);
   }, [projects, scope.projectId]);
   const hideProjectFilter = Boolean(scope.projectId) && scopedProjects.length <= 1;
-  const criticalServices = catalogServices.filter((item) => String(item.criticality || '').toLowerCase() === 'mission_critical');
 
   const teamNames = useMemo(() => {
     const names = new Set<string>();
@@ -361,23 +358,10 @@ export default function OnCallPage() {
   const upcomingRows = scopedRows.filter((row) => row.day.date >= todayDate && row.day.date <= lookaheadEnd);
   const myUpcomingRows = upcomingRows.filter((row) => isMine(row.shift));
   const upcomingGaps = upcomingRows.filter((row) => isCoverageGap(kindOf(row)));
-  const affectedDates = new Set(upcomingGaps.map((row) => row.day.date));
-  const teamDaysWithoutCoverage = upcomingGaps.filter((row) => kindOf(row) === 'primary').length;
 
-  const criticalWithoutPrimary = criticalServices.filter((item) => {
-    if (scope.projectId && item.project_id && String(item.project_id) !== scope.projectId) return false;
-    const serviceTeam = (item.team || '').trim().toLowerCase();
-    if (!serviceTeam) return false;
-    return todayRows.some((row) => {
-      if (item.project_id && row.project.id !== item.project_id) return false;
-      const teamName = (row.shift.team_name || '').trim().toLowerCase();
-      return teamName === serviceTeam && !row.shift.user_id;
-    });
-  });
   const pending = scopedRows.filter((row) => row.shift.status === 'pending');
   const teamsToday = new Map<string, RosterRow>();
   todayRows.forEach((row) => teamsToday.set(`${row.project.id}-${row.shift.team_id}`, row));
-  const teamsCoveredNow = [...teamsToday.values()].filter((row) => kindOf(row) === 'covered').length;
 
   const gapGroups = useMemo(() => {
     const grouped = new Map<string, { row: RosterRow; dates: string[]; kinds: Set<CoverageKind> }>();
@@ -609,14 +593,6 @@ export default function OnCallPage() {
     setPeriodStart(addCalendarDays(periodStart, delta * 7));
   };
 
-  const reviewGaps = () => {
-    setGapsOpen(true);
-    setCalendarView('week');
-    setPeriodStart(todayDate);
-    window.requestAnimationFrame(() => {
-      document.getElementById('oncall-gaps')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  };
 
   const panelRows = panel
     ? rows.filter((row) => {
@@ -631,9 +607,8 @@ export default function OnCallPage() {
     ? assignCoverageHref(scheduleTeams[0].project.id, scheduleTeams[0].teamId, todayDate, timezone)
     : '/on-call/projects';
   const rangeLabel = calendarView === 'month' ? monthTitle(month) : formatDateRange(periodStart, weekEnd);
-  const scoreCopy = `${affectedDates.size} dates · ${teamDaysWithoutCoverage} team-days`;
   const zoneLabel = timezoneCompactLabel(timezone);
-  let gapsSummary = fresh ? `Gaps in the next ${forecastDays} days` : 'Coverage gaps';
+  let gapsSummary = `Gaps in the next ${forecastDays} days`;
   if (gapGroups.length) gapsSummary += ` · ${gapGroups.length} team${gapGroups.length === 1 ? '' : 's'}`;
   if (overlapGroups.length) gapsSummary += ` · ${overlapGroups.length} overlapping`;
   if (!gapGroups.length && !overlapGroups.length) gapsSummary += ' · 0 teams';
@@ -799,25 +774,6 @@ export default function OnCallPage() {
     );
   };
 
-  const renderCell = (row: RosterRow | undefined, date: string) => {
-    const kind = coverageOf(row?.shift, row ? teamIsCritical(catalogServices, row.project.id, row.shift.team_name) : false);
-    const selected = panel?.date === date && panel.projectId === row?.project.id && panel.teamId === row?.shift.team_id;
-    return (
-      <button
-        type="button"
-        className={`oncall-grid__cell${date === todayDate ? ' is-today' : ''}${selected ? ' is-selected' : ''}${kind === 'primary' ? ' is-unassigned' : ''}`}
-        onClick={() => openCell(row, date)}
-        aria-label={`${row ? known(row.shift.team_name) : 'Shift'} ${formatCompactDay(date)} ${coverageLabel(kind)}. Open to assign coverage.`}
-      >
-        {kind === 'primary' ? (
-          <span className="oncall-grid__unassigned"><WarningIcon />Unassigned</span>
-        ) : null}
-        {row?.shift.user_id ? <span className="oncall-grid__name">{known(row.shift.name)}</span> : null}
-        {row?.shift.backup_user_id ? <span className="oncall-grid__backup">{known(row.shift.backup_name)}</span> : null}
-        {kind === 'backup' ? <span className="oncall-badge oncall-badge--backup">Backup</span> : null}
-      </button>
-    );
-  };
 
   const periodControls = (
     <>
@@ -865,7 +821,7 @@ export default function OnCallPage() {
           <div>
             <span className="portal-page__eyebrow">Operations</span>
             <h1 className="portal-page__title">On-call</h1>
-            {fresh && !error ? (
+            {!error ? (
               <p className="portal-page__subtitle">
                 {loading ? 'Loading today’s coverage…' : statusLine}
                 {!loading && myNextShift ? ` Your next shift is ${myNextShift.day.date === todayDate ? 'today' : formatCompactDay(myNextShift.day.date)}, ${known(myNextShift.shift.team_name)}.` : ''}
@@ -886,26 +842,9 @@ export default function OnCallPage() {
         ) : null}
         {note ? <div className="alert alert-success">{note}</div> : null}
 
-        {fresh && !loading && !error ? <OnCallNow teams={nowTeams} day={formatCompactDay(todayDate)} /> : null}
+        {!loading && !error ? <OnCallNow teams={nowTeams} day={formatCompactDay(todayDate)} /> : null}
 
         {/* Summary counts stay above filters (SHA-52). The new look says them in the page head and on the cards. */}
-        {fresh ? null : <section className="portal-stat-grid portal-stat-grid--three oncall-summary" aria-label="On-call summary">
-          <button type="button" className="portal-stat-card" onClick={goToday}>
-            <span className="portal-stat-card__label">Teams covered</span>
-            <span className="portal-stat-card__value">{loading || loadFailed ? '—' : noMatchingTeams ? '—' : `${teamsCoveredNow}/${teamsToday.size || 0}`}</span>
-            <p className="portal-stat-card__copy">{loadFailed ? 'Coverage unknown' : noMatchingTeams ? 'No teams match these filters—coverage not evaluated' : 'Primary and backup in place today'}</p>
-          </button>
-          <button type="button" className="portal-stat-card" onClick={reviewGaps}>
-            <span className="portal-stat-card__label">Critical services uncovered</span>
-            <span className="portal-stat-card__value">{loading || loadFailed ? '—' : noMatchingTeams ? '—' : criticalWithoutPrimary.length}</span>
-            <p className="portal-stat-card__copy">{loadFailed ? 'Coverage unknown' : noMatchingTeams ? 'Coverage not evaluated' : 'Missing primary coverage today'}</p>
-          </button>
-          <button type="button" className="portal-stat-card" onClick={reviewGaps}>
-            <span className="portal-stat-card__label">Upcoming gaps</span>
-            <span className="portal-stat-card__value">{loading || loadFailed ? '—' : noMatchingTeams ? '—' : affectedDates.size}</span>
-            <p className="portal-stat-card__copy">{loadFailed ? 'Coverage unknown' : noMatchingTeams ? 'Coverage not evaluated' : loading ? 'Coverage forecast' : scoreCopy}</p>
-          </button>
-        </section>}
 
         <SavedViews<OperationalView>
           storageKey={OPERATIONS_STORAGE_KEY}
@@ -951,52 +890,7 @@ export default function OnCallPage() {
               { key: 'timezone', label: 'Timezone', value: timezone, always: true, options: TIMEZONES.map((zone) => ({ value: zone, label: timezoneCompactLabel(zone) })), onChange: (value) => { setTimezone(value); setMonth(currentMonth(value)); } },
             ]}
             actions={periodControls}
-            old={
-              <div className="oncall-toolbar">
-                {hideProjectFilter ? null : (
-                  <label className="oncall-toolbar__field">
-                    <span className="ig-sr-only">Project</span>
-                    <select className="input" aria-label="Project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-                      <option value="">All projects</option>
-                      {scopedProjects.map((project) => <option key={project.id} value={project.id}>{project.code ? `${project.name} (${project.code})` : known(project.name)}</option>)}
-                    </select>
-                  </label>
-                )}
-                <label className="oncall-toolbar__field">
-                  <span className="ig-sr-only">Team</span>
-                  <select id="oncall-team-filter" className="input" aria-label="Team" value={team} onChange={(event) => setTeam(event.target.value)}>
-                    <option value="">All teams</option>
-                    {me > 0 ? <option value="mine">My team</option> : null}
-                    {teamNames.map((name) => <option key={name} value={name}>{name}</option>)}
-                  </select>
-                </label>
-                <label className="oncall-toolbar__field">
-                  <span className="ig-sr-only">Coverage</span>
-                  <select
-                    className="input"
-                    aria-label="Coverage"
-                    value={mineOnly ? 'mine' : unassignedOnly ? 'unassigned' : ''}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      setMineOnly(next === 'mine');
-                      setUnassignedOnly(next === 'unassigned');
-                    }}
-                  >
-                    <option value="">All coverage</option>
-                    {me > 0 ? <option value="mine">My shifts</option> : null}
-                    <option value="unassigned">Unassigned</option>
-                  </select>
-                </label>
-                {periodControls}
-                <label className="oncall-tz">
-                  <span className="ig-sr-only">Timezone</span>
-                  <select className="input" aria-label="Roster timezone" title={timezone} value={timezone} onChange={(event) => { setTimezone(event.target.value); setMonth(currentMonth(event.target.value)); }}>
-                    {TIMEZONES.map((zone) => <option key={zone} value={zone}>{timezoneCompactLabel(zone)}</option>)}
-                  </select>
-                </label>
-                <p className="access-hint">Days start at 00:00 in the selected timezone.</p>
-              </div>
-            }
+
           />
           {mineOnly && me > 0 ? <p className="oncall-mine-hint">{myNextHandover}</p> : null}
 
@@ -1029,11 +923,11 @@ export default function OnCallPage() {
 
           {!loading && !loadFailed && calendarView === 'week' ? (
             <>
-              <div className={`oncall-grid${fresh ? ' duty-week' : ''}`} role="group" aria-label={`Weekly schedule ${rangeLabel}`}>
+              <div className="oncall-grid duty-week" role="group" aria-label={`Weekly schedule ${rangeLabel}`}>
                 <div className="oncall-grid__corner" />
                 {weekDates.map((date) => (
                   <div key={date} className={`oncall-grid__head${date === todayDate ? ' is-today' : ''}`}>
-                    <span>{fresh ? weekdayLong(date).slice(0, 3) : weekdayShort(date)}</span>
+                    <span>{weekdayLong(date).slice(0, 3)}</span>
                     <strong>{Number(date.slice(-2))}</strong>
                     {date === todayDate ? <span className="oncall-today-badge">Today</span> : null}
                   </div>
@@ -1043,14 +937,14 @@ export default function OnCallPage() {
                     <div className="oncall-grid__team">
                       <strong>{known(item.teamName)}</strong>
                       {hideProjectFilter ? null : <span>{known(item.project.name)}</span>}
-                      {fresh ? null : <span className="oncall-grid__hours-note">24-hour coverage</span>}
+
                     </div>
                     {(() => {
                       const days = weekDates.map((date) => weekRows.find((itemRow) => itemRow.project.id === item.project.id && itemRow.shift.team_id === item.teamId && itemRow.day.date === date));
                       const places = runPlaces(days.map((row) => (row ? `${row.shift.user_id}-${row.shift.backup_user_id || 0}-${row.shift.status === 'pending' ? 'pending' : ''}` : '')));
                       return weekDates.map((date, index) => (
                         <div key={`${item.key}-${date}`} className={date === todayDate ? 'is-today' : undefined}>
-                          {fresh ? renderBar(days[index], date, places[index]) : renderCell(days[index], date)}
+                          {renderBar(days[index], date, places[index])}
                         </div>
                       ));
                     })()}
@@ -1115,14 +1009,13 @@ export default function OnCallPage() {
                     >
                       <span className="oncall-month-grid__num">{cell.day}</span>
                       {cell.date === todayDate ? <span className="oncall-today-badge">Today</span> : null}
-                      {fresh && dayRows.length ? (
+                      {dayRows.length ? (
                         <span className="duty-month">
                           {dayRows.filter((row) => row.shift.user_id > 0).slice(0, 3).map((row) => <PersonMark key={rowKey(row)} id={row.shift.user_id} name={known(row.shift.name)} small />)}
                           {kinds.filter((item) => item === 'primary').length ? <span className="duty-month__open"><WarningIcon />{kinds.filter((item) => item === 'primary').length} open</span> : null}
                         </span>
                       ) : null}
-                      {!fresh && kind === 'primary' ? <span className="oncall-grid__unassigned"><WarningIcon />Unassigned</span> : null}
-                      {!fresh && kind === 'backup' ? <span className="oncall-badge oncall-badge--backup">Backup</span> : null}
+
                     </button>
                   );
                 })}

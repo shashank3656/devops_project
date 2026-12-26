@@ -196,63 +196,7 @@ export default function PullRequestsPage() {
             { key: 'age', label: 'Waiting', value: ageFilter, none: 'all', options: [{ value: 'overdue', label: 'Overdue' }, { value: 'awaiting', label: 'Awaiting reviewer' }], onChange: (value) => setAgeFilter(value as typeof ageFilter) },
             { key: 'repo', label: 'Repository', value: repoFilter, none: 'all', options: options(repos), onChange: setRepoFilter },
           ]}
-          old={
-            <div className="delivery-toolbar delivery-toolbar--pipe">
-              <label className="delivery-search">
-                <span className="delivery-search__label">Find pull request</span>
-                <input
-                  className="delivery-search__input"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Title, repository, or author"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Risk">
-                {([
-                  ['all', 'All'],
-                  ['high', 'High'],
-                  ['medium', 'Medium'],
-                  ['low', 'Low'],
-                ] as const).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`delivery-filter delivery-filter--${id}${riskFilter === id ? ' is-active' : ''}`}
-                    onClick={() => setRiskFilter(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className={`delivery-filter delivery-filter--overdue${ageFilter === 'overdue' ? ' is-active' : ''}`}
-                  onClick={() => setAgeFilter(ageFilter === 'overdue' ? 'all' : 'overdue')}
-                >
-                  Overdue
-                </button>
-                <button
-                  type="button"
-                  className={`delivery-filter delivery-filter--pending${ageFilter === 'awaiting' ? ' is-active' : ''}`}
-                  onClick={() => setAgeFilter(ageFilter === 'awaiting' ? 'all' : 'awaiting')}
-                >
-                  Awaiting reviewer
-                </button>
-              </div>
-              {repos.length > 1 ? (
-                <label className="delivery-search delivery-search--repo">
-                  <span className="delivery-search__label">Repository</span>
-                  <select className="delivery-search__input" value={repoFilter} onChange={(event) => setRepoFilter(event.target.value)} aria-label="Repository">
-                    <option value="all">All repositories</option>
-                    {repos.map((name) => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-            </div>
-          }
+
         />
         {loading ? <p className="delivery-empty">Loading pull requests…</p> : null}
         {!loading && items.length === 0 ? (

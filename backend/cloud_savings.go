@@ -447,6 +447,7 @@ func savingsToProve(account int) ([]savingToProve, error) {
 	return items, rows.Err()
 }
 
+// loadBill gives the bill in one currency, the one with the most lines. Amounts in two currencies can't be added.
 func loadBill(accounts []int, since time.Time) ([]billDay, string, error) {
 	rows, cancel, err := queryRowsWithTimeout(`SELECT to_char(day, 'YYYY-MM-DD'), service, usage_type, amount, quantity, currency FROM cloud_bill_days WHERE cloud_account_id = ANY(string_to_array($1, ',')::int[]) AND day >= $2::date`, joinNumbers(accounts), since.Format(time.DateOnly))
 	if err != nil {
@@ -454,13 +455,20 @@ func loadBill(accounts []int, since time.Time) ([]billDay, string, error) {
 	}
 	defer cancel()
 	defer func() { _ = rows.Close() }()
-	out, currency := []billDay{}, "USD"
+	kinds := map[string][]billDay{}
 	for rows.Next() {
 		var line billDay
+		currency := ""
 		if err := rows.Scan(&line.Day, &line.Service, &line.Usage, &line.Amount, &line.Quantity, &currency); err != nil {
 			return nil, "", err
 		}
-		out = append(out, line)
+		kinds[currency] = append(kinds[currency], line)
 	}
-	return out, currency, rows.Err()
+	out, main := []billDay{}, "USD"
+	for _, currency := range sortedKeys(kinds) {
+		if len(kinds[currency]) > len(out) {
+			out, main = kinds[currency], currency
+		}
+	}
+	return out, main, rows.Err()
 }

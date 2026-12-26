@@ -165,22 +165,7 @@ export default function GatePoliciesCatalogPage() {
           noun="project"
           count={loading ? null : visible.length}
           search={{ value: query, onChange: setQuery, placeholder: 'Search name, code, or owner team' }}
-          old={
-            <div className="k8s-filterbar">
-              <label className="k8s-filterbar__field k8s-filterbar__field--search">
-                <span className="k8s-filterbar__label">Find project</span>
-                <input
-                  className="input k8s-filterbar__input"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search name, code, or owner team"
-                />
-              </label>
-              <div className="k8s-filterbar__actions">
-                <span className="portal-pill">{visible.length} visible</span>
-              </div>
-            </div>
-          }
+
         />
 
         {error ? <div className="alert alert-error">{error}</div> : null}

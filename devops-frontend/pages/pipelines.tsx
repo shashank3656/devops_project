@@ -205,34 +205,7 @@ export default function PipelinesPage() {
             fields={[
               { key: 'state', label: 'State', value: stateFilter, none: 'all', options: filters.map((filter) => ({ value: filter.id, label: filter.label, count: loading ? undefined : filter.count })), onChange: (value) => setStateFilter(value as typeof stateFilter) },
             ]}
-            old={
-              <div className="delivery-toolbar delivery-toolbar--pipe">
-                <label className="delivery-search">
-                  <input
-                    className="delivery-search__input"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Find run"
-                    aria-label="Find run"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </label>
-                <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Pipeline state">
-                  {filters.map((filter) => (
-                    <button
-                      key={filter.id}
-                      type="button"
-                      className={`delivery-filter delivery-filter--${filter.id}${stateFilter === filter.id ? ' is-active' : ''}`}
-                      onClick={() => setStateFilter(filter.id)}
-                    >
-                      {filter.label}
-                      <strong>{loading ? '—' : filter.count}</strong>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            }
+
           />
         ) : null}
 

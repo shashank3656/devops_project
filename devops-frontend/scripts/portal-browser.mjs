@@ -79,10 +79,11 @@ function sampleCutCost() {
 function samplePlatform(path) {
   if (path === '/api/devops/builds') return { repositories: [{ id: 9, name: 'sample/checkout' }] };
   if (path === '/api/devops/builds/9') {
-    return { repository: 'sample/checkout', runs: 200, manager: true,
+    return { repository: 'sample/checkout', provider: 'github', runs: 200, manager: true,
       workflows: [{ workflow: 'Tests', runs: 120, failed: 14, minutes: 14.2, was_minutes: 8.1, slower: true, unreliable: 3, signs: ['It takes 14.2 minutes now. Before it took 8.1.', '3 commits passed only after another try, without a new commit.'], last_failed_id: 501 }, { workflow: 'Deploy', runs: 0, failed: 0, minutes: null, was_minutes: null, slower: false, unreliable: 0, signs: [], last_failed_id: null }],
       failed: [{ id: 501, workflow: 'Tests', branch: 'feature/prices', commit: 'abcdef1', title: 'Show new prices', result: 'failure', minutes: 6, started_at: ago(40), url: 'https://github.com/sample/checkout/actions/runs/501' }] };
   }
+  if (path === '/api/devops/builds/9/start') return { branch: 'main', builds: [{ id: 2, name: 'Tests', release: false }, { id: 1, name: 'Deploy', release: true }] };
   if (path.startsWith('/api/devops/builds/9/runs/')) return { job: 'unit', step: 'Run tests', url: 'https://github.com/sample/checkout', found: { cause: 'A test failed.', advice: 'Run this test on your own computer and compare the two values.', lines: ['--- FAIL: TestPrice (0.00s)', '    price_test.go:9: 3, want 4'], retry: false, known: true } };
   if (path.startsWith('/api/devops/builds/9/release/')) return { title: 'Show new prices', number: 12, answer: { risk: 'medium', words: 'You can release this. Watch it closely.', reasons: [{ text: 'All checks passed.', level: 'good' }, { text: 'It changes payments.', level: 'careful' }], touches: ['payments'], after: ['Watch the error rate and the speed for the first 30 minutes.'] } };
   if (path === '/api/devops/flows') {
@@ -103,16 +104,16 @@ function samplePlatform(path) {
     return { controls: [control('a', 'The activity record can only grow', 'proven', 'The database refuses to change or delete a record.'), control('b', 'Live changes are approved', 'gap', 'Only 3 of 5 live changes of the last 90 days have a recorded approval.'), control('c', 'Databases have backups', 'unknown', 'There is no record of this yet.')], unused_accounts: [{ id: 5, username: 'dev.old', last_seen_at: ago(200000) }], never_seen: 2 };
   }
   if (path === '/api/devops/service-map') {
-    const service = (name, more) => ({ project_id: 1, project: project.name, service: name, team: 'Payments', environments: ['prod'], repo: 'sample/checkout', needs: ['search'], release: { id: 7, number: 'CHG0000007', state: 'monitoring', at: ago(90) }, open_incidents: 1, open_problems: 3, resources: [resource(1, 'checkout-db', 'database')], runbook: true, goal: true, risks: ['It is not known when a backup was last restored as a test.'], ...more });
-    const resource = (id, name, kind) => ({ id, name, kind, region: 'eu-west-1', state: 'available', environment: 'prod', owner: '', service: '', confirmed: false });
-    return { manager: true, services: [service('checkout'), service('search', { team: '', repo: '', needs: [], release: null, open_incidents: 0, open_problems: 0, resources: [], risks: ['No owner. Nobody is told when it breaks.', 'No runbook.', 'No service level goal, so nobody knows when it is too slow.'] })], loose: [resource(2, 'vol-0002', 'disk')] };
+    const service = (name, more) => ({ project_id: 1, project: project.name, service: name, team: 'Payments', environments: ['prod'], repo: 'sample/checkout', needs: ['search'], release: { id: 7, number: 'CHG0000007', state: 'monitoring', at: ago(90) }, open_incidents: 1, open_problems: 3, resources: [resource(1, 'checkout-db', 'database')], runbook: true, goal: true, risks: ['No restore test of the database checkout-db is recorded.', 'The database checkout-db can be reached from the internet.'], ...more });
+    const resource = (id, name, kind) => ({ id, name, kind, region: 'eu-west-1', state: 'available', environment: 'prod', owner: '', service: '', confirmed: false, network: 'vpc-1', reach: kind === 'database' ? { open: true, ports: ['5432'] } : null, restored: null });
+    return { manager: true, services: [service('checkout'), service('search', { team: '', repo: '', needs: [], release: null, open_incidents: 0, open_problems: 0, resources: [], risks: ['No owner. Nobody is told when it breaks.', 'No runbook.', 'No service level goal, so nobody knows when it is too slow.'] })], loose: [resource(2, 'vol-0002', 'disk')], space: [{ name: 'checkout-db', used_gb: 61.4, size_gb: 100, days: 41, state: 'later', words: 'Full in about 41 days, if it goes on like this. It grows by 6.6 GB a week.' }] };
   }
   if (path === '/api/devops/role-home') {
     const row = (label, value, before, link, more) => ({ label, value, before, link, bad: true, money: false, unit: '', ...more });
     const numbers = [row('New incidents this week', 3, 5, '/incidents'), row('Failed releases this week', 2, 1, '/changes'), row('Cloud bill, last 30 days', null, null, '/cost/cut', { money: true, unit: 'USD' }), row('Savings proven on the bill, a month', 61, null, '/cost/cut', { bad: false, money: true, unit: 'USD' })];
     return { roles: [{ id: 'management', label: 'Management', numbers, next: [{ text: 'Find out why 2 releases failed.', link: '/changes' }] }, { id: 'sre', label: 'Reliability', numbers: numbers.slice(0, 2), next: [] }] };
   }
-  if (path === '/api/devops/incidents/4/why') return { causes: [{ kind: 'release', title: 'CHG0000007 Show new prices', why: 'This change went to the same service 10 min before.', link: '/changes/7', minutes_before: 10, fit: 'strong', check: 'Compare the errors before and after this change.' }, { kind: 'provider', title: 'Sample Cloud: Slow network', why: 'A provider reported a problem at that time.', link: '/external-status', minutes_before: null, fit: 'weak', check: 'Read the page of the provider.' }], not_checked: ['cloud resources'] };
+  if (path === '/api/devops/incidents/4/why') return { causes: [{ kind: 'release', title: 'CHG0000007 Show new prices', why: 'This change went to the same service 10 min before.', link: '/changes/7', minutes_before: 10, fit: 'strong', check: 'Compare the errors before and after this change.' }, { kind: 'provider', title: 'Sample Cloud: Slow network', why: 'A provider reported a problem at that time.', link: '/external-status', minutes_before: null, fit: 'weak', check: 'Read the page of the provider.' }], not_checked: ['cloud resources'], logs: '', may_set_logs: true, project_id: 1 };
   return null;
 }
 
@@ -553,20 +554,18 @@ export async function startPortal() {
   };
 }
 
-/** `look: ''` opens the page as somebody who never chose a look. */
-export async function openPortal(browser, { theme = 'light', menu = '', look = 'today', signedIn = true, width = 1440, height = 1000 } = {}) {
+export async function openPortal(browser, { theme = 'light', menu = '', signedIn = true, width = 1440, height = 1000 } = {}) {
   const state = { incident: sampleIncident(), decided: [], alerts: true, turnedDown: null, notes: [], actions: [], raised: [], away: true, handover: sampleHandover(), article: { id: 3, article_number: 'KB0000003', title: 'Checkout pool runs out', body: '## Symptom\nCheckout is slow', incident_id: 4, incident_number: 'INC0000004', published: false, can_edit: true }, ruledOut: false, planHash: 'plan-1', briefs: 0, briefDown: false, overtake: null, asked: [], rated: [], assistant: { enabled: true, hourly_limit: 30, written_briefs: false }, assistantDown: false, unknown: new Set(), errors: [] };
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: theme });
   await context.addInitScript(
-    ({ theme: wanted, menu: chosen, look: chosenLook, person }) => {
+    ({ theme: wanted, menu: chosen, person }) => {
       localStorage.setItem('opstrellis-theme', wanted);
       if (chosen) localStorage.setItem('opstrellis-menu', chosen);
-      if (chosenLook) localStorage.setItem('opstrellis-look', chosenLook);
       if (!person) return;
       localStorage.setItem('devops_token', 'sample.session.token');
       localStorage.setItem('devops_user', JSON.stringify(person));
     },
-    { theme, menu, look, person: signedIn ? user : null },
+    { theme, menu, person: signedIn ? user : null },
   );
   await context.route('**/*', async (route) => {
     const address = new URL(route.request().url());

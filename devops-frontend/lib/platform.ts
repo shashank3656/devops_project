@@ -3,7 +3,7 @@ import type { StatusLevel } from '@infragate/ui';
 export interface Named { id: number; name: string }
 export interface BuildHealth { workflow: string; runs: number; failed: number; minutes: number | null; was_minutes: number | null; slower: boolean; unreliable: number; signs: string[]; last_failed_id: number | null }
 export interface BuildRun { id: number; workflow: string; branch: string; commit: string; title: string; result: string; minutes: number; started_at: string; url: string }
-export interface BuildList { repository: string; workflows: BuildHealth[]; failed: BuildRun[]; runs: number; manager: boolean }
+export interface BuildList { repository: string; workflows: BuildHealth[]; failed: BuildRun[]; runs: number; manager: boolean; provider: string }
 export interface BuildWhy { job: string; step: string; url: string; found: { cause: string; advice: string; lines: string[]; retry: boolean; known: boolean }; ai?: { cause: string; line: string; suggestion: string; change: string }; ai_note?: string }
 export interface ReleaseAnswer { title: string; number: number; answer: { risk: string; words: string; reasons: { text: string; level: string }[]; touches: string[]; after: string[] } }
 
@@ -15,11 +15,12 @@ export interface FlowPage { flows: Flow[]; runs: FlowRun[]; events: { id: string
 export interface FlowTest { looked_at: number; matches: { event: { id: number; title: string; at: string }; would: string[] }[] }
 
 export interface Cause { kind: string; title: string; why: string; link: string; minutes_before: number | null; fit: string; check: string }
-export interface CauseAnswer { causes: Cause[]; not_checked: string[] | null; ai?: { summary: string; first_check: string }; ai_note?: string }
+export interface CauseAnswer { causes: Cause[]; not_checked: string[] | null; ai?: { summary: string; first_check: string }; ai_note?: string; logs?: string; may_set_logs?: boolean; project_id?: number }
 
-export interface MapResource { id: number; name: string; kind: string; region: string; state: string; environment: string; owner: string; service: string; confirmed: boolean }
+export interface MapResource { id: number; name: string; kind: string; region: string; state: string; environment: string; owner: string; service: string; confirmed: boolean; network: string; reach: { open: boolean; ports: string[] } | null; restored: { on: string; worked: boolean; minutes: number } | null }
+export interface SpaceForecast { name: string; used_gb: number; size_gb: number; days: number | null; state: string; words: string }
 export interface MapService { project_id: number; project: string; service: string; team: string; environments: string[]; repo: string; needs: string[]; release: { id: number; number: string; state: string; at: string } | null; open_incidents: number; open_problems: number; resources: MapResource[]; runbook: boolean; goal: boolean; risks: string[] }
-export interface ServiceMapData { services: MapService[]; loose: MapResource[]; manager: boolean }
+export interface ServiceMapData { services: MapService[]; loose: MapResource[]; space: SpaceForecast[]; manager: boolean }
 
 export interface RoleNumber { label: string; value: number | null; before: number | null; link: string; bad: boolean; money: boolean; unit: string }
 export interface RoleView { id: string; label: string; numbers: RoleNumber[]; next: { text: string; link: string }[] }
@@ -28,6 +29,9 @@ const RISKS: Record<string, { level: StatusLevel; text: string }> = {
   high: { level: 'critical', text: 'High risk' }, medium: { level: 'warning', text: 'Medium risk' }, low: { level: 'healthy', text: 'Low risk' },
 };
 export const riskOf = (risk: string) => RISKS[risk] || { level: 'unknown' as StatusLevel, text: 'Unknown' };
+export const spaceLevel = (state: string): StatusLevel => ({ soon: 'critical', later: 'warning', steady: 'healthy' } as Record<string, StatusLevel>)[state] || 'unknown';
+export const spaceWord = (state: string) => ({ soon: 'Full soon', later: 'Fills up', steady: 'Enough space' } as Record<string, string>)[state] || 'Unknown';
+export const reachText = (item: Pick<MapResource, 'kind' | 'reach'>) => (item.reach?.ports.length ? `Port ${item.reach.ports.join(', ')}`.replace('Port all ports', 'All ports') : 'Yes');
 export const reasonLevel = (level: string): StatusLevel => ({ stop: 'critical', careful: 'warning', good: 'healthy' } as Record<string, StatusLevel>)[level] || 'unknown';
 export const reasonWord = (level: string) => ({ stop: 'Stop', careful: 'Careful', good: 'Good' } as Record<string, string>)[level] || 'Unknown';
 

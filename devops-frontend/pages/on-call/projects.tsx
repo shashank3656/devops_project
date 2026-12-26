@@ -104,19 +104,7 @@ export default function OnCallProjectsPage() {
             noun="project"
             count={loading ? null : visible.length}
             search={{ value: query, onChange: setQuery, placeholder: 'Project' }}
-            old={
-              <div className="svc-filters">
-                <label>
-                  Search
-                  <input className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Project" />
-                </label>
-                {query ? (
-                  <div className="svc-filters__actions">
-                    <button type="button" className="btn btn-secondary" onClick={() => setQuery('')}>Clear</button>
-                  </div>
-                ) : null}
-              </div>
-            }
+
           />
           {loading ? <div className="empty-state">Loading projects…</div> : null}
           {!loading && !visible.length && query ? <NothingFound nouns="projects" onClear={() => setQuery('')} /> : null}

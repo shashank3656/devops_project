@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, ButtonLink, Card, DataTable, EmptyState, Field, LoadState, PageHead, Status, type DataTableColumn } from '@infragate/ui';
 import { CheckPage, When } from '../components/appCheck';
+import { BuildTemplates, StartBuild } from '../components/StartBuild';
 import { minutesText, reasonLevel, reasonWord, riskOf, type BuildHealth, type BuildList, type BuildRun, type BuildWhy, type Named, type ReleaseAnswer } from '../lib/platform';
 import { usePlatform } from '../lib/usePlatform';
 
@@ -19,7 +20,7 @@ export default function BuildsPage() {
       />
       <LoadState failure={list.failure} onRetry={() => void list.load()} />
       {!list.data && !list.failure ? <Card aria-label="Repositories" loading /> : null}
-      {list.data && !repositories.length ? <EmptyState title="No GitHub repository yet" body="Connect GitHub first. GitLab builds can't be read yet." action={<ButtonLink look="primary" href="/security/check/setup">Connect GitHub</ButtonLink>} /> : null}
+      {list.data && !repositories.length ? <EmptyState title="No repository yet" body="Connect a GitHub or GitLab repository first." action={<ButtonLink look="primary" href="/security/check/setup">Connect a repository</ButtonLink>} /> : null}
       {current ? <Repository key={current} id={current} /> : null}
     </CheckPage>
   );
@@ -73,7 +74,7 @@ function Repository({ id }: { id: number }) {
       <LoadState failure={failure} onRetry={() => void load()} />
       {!data && !failure ? <Card aria-label="Builds" loading /> : null}
       {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
-      <section className="portal-surface" aria-labelledby="release">
+      {data?.provider === 'gitlab' ? null : <section className="portal-surface" aria-labelledby="release">
         <h2 className="portal-surface__title" id="release">Is this release safe?</h2>
         <form className="app-check__line" onSubmit={(event) => { event.preventDefault(); void judge(); }}>
           <Field label="Pull request number"><input className="input" inputMode="numeric" pattern="[0-9]{1,7}" title="Digits only" required value={number} onChange={(event) => setNumber(event.target.value)} /></Field>
@@ -88,7 +89,7 @@ function Repository({ id }: { id: number }) {
             <ul>{release.answer.after.map((item) => <li key={item}>{item}</li>)}</ul>
           </div>
         ) : null}
-      </section>
+      </section>}
       {why ? (
         <section className="portal-surface" aria-labelledby="why" role="status">
           <h2 className="portal-surface__title" id="why">Why did it fail?</h2>
@@ -107,7 +108,7 @@ function Repository({ id }: { id: number }) {
           <div className="app-check__line">
             {!why.answer.ai ? <Button busy={busy === 'ai'} disabled={busy !== ''} onClick={() => void explain(why.run, true)}>{busy === 'ai' ? 'Asking…' : 'Ask the AI for a fix'}</Button> : null}
             {data?.manager && !sure && !started ? <Button disabled={busy !== ''} onClick={() => setSure(true)}>Run the failed jobs again</Button> : null}
-            <a href={why.answer.url} target="_blank" rel="noreferrer">Open on GitHub</a>
+            <a href={why.answer.url} target="_blank" rel="noreferrer">Open on {data?.provider === 'gitlab' ? 'GitLab' : 'GitHub'}</a>
           </div>
           {sure ? (
             <div className="app-check__line">
@@ -116,14 +117,14 @@ function Repository({ id }: { id: number }) {
               <Button disabled={busy !== ''} onClick={() => setSure(false)}>No</Button>
             </div>
           ) : null}
-          {started ? <p>GitHub started the failed jobs again. Open GitHub to follow them.</p> : null}
+          {started ? <p>The failed jobs started again. Open the build to follow them.</p> : null}
         </section>
       ) : null}
       {data ? (
         <>
           <section className="portal-surface" aria-labelledby="failed">
             <h2 className="portal-surface__title" id="failed">Failed builds, the newest on top</h2>
-            {data.failed.length ? <DataTable label="Failed builds" columns={failed} rows={data.failed} rowKey={(row) => row.id} /> : <p>{data.runs ? `None of the last ${data.runs} builds failed.` : 'This repository has no builds in GitHub Actions.'}</p>}
+            {data.failed.length ? <DataTable label="Failed builds" columns={failed} rows={data.failed} rowKey={(row) => row.id} /> : <p>{data.runs ? `None of the last ${data.runs} builds failed.` : 'This repository has no builds yet.'}</p>}
           </section>
           {data.workflows.length ? (
             <section className="portal-surface" aria-labelledby="health">
@@ -131,6 +132,8 @@ function Repository({ id }: { id: number }) {
               <DataTable label="Build health" columns={health} rows={data.workflows} rowKey={(row) => row.workflow} />
             </section>
           ) : null}
+          {data.manager ? <StartBuild id={id} onStarted={load} /> : null}
+          <BuildTemplates provider={data.provider} />
         </>
       ) : null}
     </>

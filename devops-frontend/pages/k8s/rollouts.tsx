@@ -148,11 +148,9 @@ export default function DevOpsK8sRolloutsPage() {
           title="Rollouts"
           subtitle="Track workload rollout readiness, inspect replica health, and jump into the workload-specific rollout view before taking action."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

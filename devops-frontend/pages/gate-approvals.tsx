@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
-import CalendarDateInput from '../components/CalendarDateInput';
 import ApprovalsSectionNav from '../components/ApprovalsSectionNav';
-import { Counts, EmptyState, NothingFound, FilterBar, options, formatOperationalTime , useNewLook } from '@infragate/ui';
+import { Counts, EmptyState, NothingFound, FilterBar, options, formatOperationalTime  } from '@infragate/ui';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { asRecord, getString } from '../lib/payload';
@@ -90,7 +89,6 @@ function gateTone(status: string): { background: string; color: string } {
 }
 
 export default function GateApprovalsPage() {
-  const newLook = useNewLook();
   const router = useRouter();
   const apiUrl = useApiUrl();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -105,7 +103,7 @@ export default function GateApprovalsPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [expiresWithinDays, setExpiresWithinDays] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const [, setShowFilters] = useState(false);
 
   const fetchApprovals = useCallback(() => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -258,24 +256,7 @@ export default function GateApprovalsPage() {
               { label: 'Production', value: summary.production_count },
             ]}
           />
-          {newLook ? null : <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowFilters((current) => !current)}>
-            {showFilters ? 'Hide filters' : 'Show filters'}
-          </button>}
 
-          {hasActiveFilters && !newLook ? (
-            <div className="alert alert-info gate-approvals__scope-alert">
-              Viewing a filtered approval audit slice.
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={clearFilters}
-              >
-                Clear filters
-              </button>
-            </div>
-          ) : null}
-
-          {showFilters || newLook ? (
           <section className="portal-surface">
             <div className="portal-surface__header">
               <div>
@@ -301,95 +282,9 @@ export default function GateApprovalsPage() {
                 { key: 'expiry', label: 'Expiring within', value: expiresWithinDays, options: [{ value: '1', label: '24 hours' }, { value: '7', label: '7 days' }, { value: '14', label: '14 days' }, { value: '30', label: '30 days' }], onChange: setExpiresWithinDays },
               ]}
               actions={<><button type="button" className="btn btn-secondary" onClick={fetchApprovals}>Refresh</button><button type="button" className="btn btn-secondary" onClick={() => void exportCSV()}>Export CSV</button><Link href="/promotions" className="btn btn-ghost">Open Promotions</Link></>}
-              old={
-                <div className="portal-toolbar">
-                  <div className="portal-toolbar__group">
-                    <div className="portal-toolbar__item">
-                      <label className="credential-audit-label" htmlFor="gate-audit-project-filter">Project</label>
-                      <select id="gate-audit-project-filter" value={projectId} onChange={(event) => setProjectId(event.target.value)} className="input">
-                        <option value="">All projects</option>
-                        {projects.map((project) => (
-                          <option key={project.id} value={project.id}>
-                            {project.name}{project.code ? ` (${project.code})` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="portal-toolbar__item">
-                      <label className="credential-audit-label" htmlFor="gate-audit-environment-filter">Target environment</label>
-                      <select
-                        id="gate-audit-environment-filter"
-                        value={targetEnvironment}
-                        onChange={(event) => setTargetEnvironment(event.target.value)}
-                        className="input"
-                      >
-                        <option value="">All environments</option>
-                        {environmentOptions.map((value) => (
-                          <option key={value} value={value}>
-                            {value.toUpperCase()}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="portal-toolbar__item">
-                      <label className="credential-audit-label" htmlFor="gate-audit-state-filter">State</label>
-                      <select id="gate-audit-state-filter" value={stateFilter} onChange={(event) => setStateFilter(event.target.value)} className="input">
-                        <option value="">All states</option>
-                        <option value="active">Active</option>
-                        <option value="expired">Expired</option>
-                        <option value="revoked">Revoked</option>
-                      </select>
-                    </div>
-                    <div className="portal-toolbar__item">
-                      <label className="credential-audit-label" htmlFor="gate-audit-approver-filter">Approver</label>
-                      <input
-                        id="gate-audit-approver-filter"
-                        value={approver}
-                        onChange={(event) => setApprover(event.target.value)}
-                        className="input"
-                        placeholder="e.g. ops-lead"
-                      />
-                    </div>
-                    <div className="portal-toolbar__item">
-                      <label className="credential-audit-label" htmlFor="gate-audit-from-date">From date</label>
-                      <CalendarDateInput id="gate-audit-from-date" value={fromDate} onChange={setFromDate} />
-                    </div>
-                    <div className="portal-toolbar__item">
-                      <label className="credential-audit-label" htmlFor="gate-audit-to-date">To date</label>
-                      <CalendarDateInput id="gate-audit-to-date" value={toDate} onChange={setToDate} />
-                    </div>
-                    <div className="portal-toolbar__item">
-                      <label className="credential-audit-label" htmlFor="gate-audit-expiry-window">Expiring within</label>
-                      <select
-                        id="gate-audit-expiry-window"
-                        value={expiresWithinDays}
-                        onChange={(event) => setExpiresWithinDays(event.target.value)}
-                        className="input"
-                      >
-                        <option value="">Any expiry window</option>
-                        <option value="1">24 hours</option>
-                        <option value="7">7 days</option>
-                        <option value="14">14 days</option>
-                        <option value="30">30 days</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="portal-page__actions">
-                    <button type="button" className="btn btn-secondary" onClick={fetchApprovals}>
-                      Refresh
-                    </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => void exportCSV()}>
-                      Export CSV
-                    </button>
-                    <Link href="/promotions" className="btn btn-primary">
-                      Open Promotions
-                    </Link>
-                  </div>
-                </div>
-              }
+
             />
           </section>
-          ) : null}
 
           {error ? <div className="alert alert-error">{error}</div> : null}
 

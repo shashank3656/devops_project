@@ -159,48 +159,7 @@ export default function DevOpsK8sOnboardCatalogPage() {
                 { key: 'project', label: 'Project', value: projectId, options: data.projects.map((project) => ({ value: String(project.id), label: project.code ? `${project.name} (${project.code})` : project.name })), onChange: setProjectId },
                 { key: 'environment', label: 'Environment', value: environment, options: options(environmentOptions, (item) => item.toLowerCase()), onChange: setEnvironment },
               ]}
-              old={
-                <div className="k8s-filterbar">
-                  <label className="k8s-filterbar__field k8s-filterbar__field--search">
-                    <span className="k8s-filterbar__label">Search</span>
-                    <input
-                      className="input k8s-filterbar__input"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search cluster, endpoint, or project"
-                    />
-                  </label>
-                  <label className="k8s-filterbar__field">
-                    <span className="k8s-filterbar__label">Project</span>
-                    <select className="input k8s-filterbar__input" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-                      <option value="">All projects</option>
-                      {data.projects.map((project) => (
-                        <option key={project.id} value={project.id}>
-                          {project.name} ({project.code})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="k8s-filterbar__field">
-                    <span className="k8s-filterbar__label">Environment</span>
-                    <select
-                      className="input k8s-filterbar__input"
-                      value={environment}
-                      onChange={(event) => setEnvironment(event.target.value)}
-                    >
-                      <option value="">All envs</option>
-                      {environmentOptions.map((item) => (
-                        <option key={item} value={item}>
-                          {item.toLowerCase()}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="k8s-filterbar__actions">
-                    <span className="portal-pill">{visible.length} visible</span>
-                  </div>
-                </div>
-              }
+
             />
 
             {error ? (

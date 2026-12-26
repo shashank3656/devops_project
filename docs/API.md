@@ -790,6 +790,7 @@ All routes need a DevOps sign-in and show only projects that the person may see.
 | POST | `/api/devops/builds/:repo/runs/:run` | A manager runs the failed jobs again. |
 | GET, POST | `/api/devops/terraform-compare` | The AWS accounts, and compare one with a list of Terraform resources. |
 | GET, POST | `/api/devops/evidence/controls` | Audit facts, and draft answers to questions. Managers who see every project. |
+| GET, POST | `/api/devops/builds/:repo/start` | The builds that a person can start, and start one. One that may release needs `change`, the number of an approved change. |
 | GET | `/api/devops/builds/:repo/runs/:run` | Why a build failed. `?ai=true` asks the model. |
 | GET | `/api/devops/builds/:repo/release/:number` | The risk of a pull request. |
 | GET | `/api/devops/incidents/:id/why` | Up to three possible causes. `?ai=true` asks the model. |
@@ -798,6 +799,9 @@ All routes need a DevOps sign-in and show only projects that the person may see.
 | DELETE | `/api/devops/flows/:id` | Delete a workflow. |
 | POST | `/api/devops/flows/runs/:id/approve`, `/refuse`, `/step`, `/undo` | Decide on a run, finish a runbook step, take a step back. |
 | GET, POST | `/api/devops/service-map` | The map, and match a resource to a service. |
+| POST | `/api/devops/service-map/restore-tests` | Write down a restore test: `resource_id`, `tested_on`, `worked`, `minutes`. |
+| POST | `/api/devops/log-address` | Where the logs of a project open: `project_id`, `address`. An empty address removes it. |
+| POST | `/api/devops/checks/problems/:id/draft-test` | A test for a code problem, written by the model and not run. |
 | GET | `/api/devops/role-home` | Numbers and next steps for a role. |
 
 ---

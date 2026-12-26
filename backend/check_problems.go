@@ -293,6 +293,8 @@ func problemsHandler(w http.ResponseWriter, r *http.Request, userID int, parts [
 			return
 		}
 		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "problem": problem, "note": aiNote(outcome)})
+	case step == "draft-test" && r.Method == http.MethodPost:
+		serveDraftTest(w, r, userID, problem)
 	case step == "feedback" && r.Method == http.MethodPost:
 		var body struct {
 			Helpful bool `json:"helpful"`
@@ -387,6 +389,49 @@ func explainProblem(userID int, p problemView) string {
 		return assistantOutcomeFailed
 	}
 	return outcome
+}
+
+type draftTest struct {
+	Test string `json:"test"`
+	Runs string `json:"runs"`
+	Note string `json:"note"`
+}
+
+func checkDraftTest(d *draftTest) error {
+	if strings.TrimSpace(d.Test) == "" || len(d.Test) > 6000 || strings.TrimSpace(d.Runs) == "" || len(d.Runs) > 200 || strings.ContainsAny(d.Runs, "\n;|&`$<>") || len(d.Note) > 600 {
+		return errors.New("a part is missing or too long")
+	}
+	return nil
+}
+
+// serveDraftTest lets the AI write a test for one problem in the code. Nothing is run or saved.
+func serveDraftTest(w http.ResponseWriter, r *http.Request, userID int, p problemView) {
+	area, err := readAIArea(aiSecurity)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "The AI settings could not be read.", err)
+		return
+	}
+	if p.Kind != "code" || p.Part == "secret" {
+		writeAPIError(w, r, http.StatusConflict, "A test can be drafted only for a problem in the code.", nil)
+		return
+	}
+	if area.Enabled && !area.AllowCode {
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "note": "A manager must allow source code for security in Assistant settings first."})
+		return
+	}
+	lines := linesAround(p)
+	if lines == "" {
+		writeAPIError(w, r, http.StatusBadGateway, "The code around this problem could not be read.", nil)
+		return
+	}
+	var draft draftTest
+	outcome := askModelForm(aiSecurity, userID, "draft a test", `Write one short automatic test that fails while this problem is in the code and passes when it is fixed. Use the language of the file and its usual test tool. Send only harmless input, and never connect to a real system. Form: {"test":"the test file","runs":"the one command that runs it","note":"what the developer must adapt"}.`,
+		map[string]any{"title": p.Title, "file": p.File, "line": p.Line, "what_the_rule_says": p.Why, "advice_of_the_rule": p.Fix}, []modelData{{"lines around it", lines}}, &draft, func() error { return checkDraftTest(&draft) })
+	answer := map[string]any{"status": "ok", "note": aiNote(outcome)}
+	if outcome == assistantOutcomeAnswered {
+		answer["draft"] = draft
+	}
+	_ = writeJSONResponse(w, http.StatusOK, answer)
 }
 
 func linesAround(p problemView) string {

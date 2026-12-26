@@ -77,11 +77,11 @@ func migratePreviewExpirySchema() {
 func startPreviewExpiryWorker() {
 	go func() {
 		time.Sleep(time.Minute)
-		runPreviewExpiryCycle(time.Now().UTC())
+		onOneInstance("previews", func() { runPreviewExpiryCycle(time.Now().UTC()) })
 		ticker := time.NewTicker(previewExpiryInterval)
 		defer ticker.Stop()
 		for range ticker.C {
-			runPreviewExpiryCycle(time.Now().UTC())
+			onOneInstance("previews", func() { runPreviewExpiryCycle(time.Now().UTC()) })
 		}
 	}()
 }

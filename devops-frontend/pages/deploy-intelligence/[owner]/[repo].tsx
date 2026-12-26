@@ -625,73 +625,7 @@ export default function DeployIntelligenceRepoPage() {
                 </div>
               </details>
 )}
-            old={
-              <div className="delivery-toolbar delivery-toolbar--repo">
-                <label className="delivery-search">
-                  <input
-                    className="delivery-search__input"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Find pull request"
-                    aria-label="Find pull request"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </label>
-                {section === 'open' ? (
-                  <>
-                    <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Risk">
-                      {([
-                        ['all', 'All'],
-                        ['high', 'High'],
-                        ['medium', 'Medium'],
-                        ['low', 'Low'],
-                      ] as const).map(([id, label]) => (
-                        <button
-                          key={id}
-                          type="button"
-                          className={`delivery-filter delivery-filter--${id}${riskFilter === id ? ' is-active' : ''}`}
-                          onClick={() => setRiskFilter(id)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        className={`delivery-filter delivery-filter--overdue${overdueOnly ? ' is-active' : ''}`}
-                        onClick={() => setOverdueOnly((value) => !value)}
-                      >
-                        Overdue
-                      </button>
-                      <button
-                        type="button"
-                        className={`delivery-filter delivery-filter--pending${awaitingOwnerOnly ? ' is-active' : ''}`}
-                        onClick={() => setAwaitingOwnerOnly((value) => !value)}
-                      >
-                        Awaiting reviewer
-                      </button>
-                    </div>
-                    <label className="delivery-check">
-                      <input type="checkbox" checked={includeDrafts} onChange={(event) => setIncludeDrafts(event.target.checked)} />
-                      Include drafts
-                    </label>
-                  </>
-                ) : (
-                  <details className="delivery-menu delivery-menu--action">
-                    <summary>Import merged PR</summary>
-                    <div className="delivery-menu__panel delivery-menu__panel--form">
-                      <label className="label">
-                        PR number
-                        <input className="input" value={refreshPR} onChange={(event) => setRefreshPR(event.target.value.replace(/[^\d]/g, ''))} />
-                      </label>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={!refreshPR || refreshing} onClick={() => void importMergedPR()}>
-                        {refreshing ? 'Importing…' : 'Import'}
-                      </button>
-                    </div>
-                  </details>
-                )}
-              </div>
-            }
+
           />
         ) : null}
 

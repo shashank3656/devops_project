@@ -35,16 +35,6 @@ type CostFilterBarProps = {
   showScope?: boolean;
 };
 
-function formatCostEnvironment(value: string): string {
-  const raw = value.trim();
-  if (!raw) return 'All environments';
-  const key = raw.toLowerCase().replace(/[_-]+/g, ' ');
-  if (key === 'prod' || key === 'production') return 'Production';
-  if (key === 'stg' || key === 'stage' || key === 'staging') return 'Staging';
-  if (key === 'dev' || key === 'development') return 'Development';
-  if (key === 'uat') return 'UAT';
-  return key.replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 function withCurrent(list: string[] | undefined, current: string) {
   const values = list || [];
@@ -52,33 +42,6 @@ function withCurrent(list: string[] | undefined, current: string) {
   return values;
 }
 
-function FilterSelect({
-  label,
-  value,
-  emptyLabel,
-  options,
-  optionLabel,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  emptyLabel: string;
-  options: string[];
-  optionLabel?: (value: string) => string;
-  onChange: (next: string) => void;
-}) {
-  return (
-    <label className="cost-toolbar__field">
-      <span>{label}</span>
-      <select className="input" value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{emptyLabel}</option>
-        {options.map((item) => (
-          <option key={item} value={item}>{optionLabel ? optionLabel(item) : item}</option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 function useCostQuery(hydrateScope = false) {
   const router = useRouter();
@@ -225,7 +188,6 @@ export default function CostFilterBar({
   sample = false,
   visibleAccounts,
   totalAccounts,
-  showScope = false,
 }: CostFilterBarProps) {
   const apiUrl = useApiUrl();
   const { scope } = useWorkspaceScope();
@@ -238,11 +200,9 @@ export default function CostFilterBar({
   const team = typeof router.query.team === 'string' ? router.query.team : '';
   const account = typeof router.query.account === 'string' ? router.query.account : '';
   const family = typeof router.query.family === 'string' ? router.query.family : '';
-  const extraOn = Boolean(cloud || freshness || importStatus || service || region || team || account || family);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const secondaryOn = extraOn;
+  const [] = useState(false);
   const range = typeof router.query.range === 'string' ? router.query.range : '';
-  const [catalogName, setCatalogName] = useState('');
+  const [, setCatalogName] = useState('');
   useEffect(() => {
     const fromOptions = options?.projects.find((item) => String(item.id) === scope.projectId)?.name || '';
     if (fromOptions) {
@@ -264,18 +224,6 @@ export default function CostFilterBar({
       });
     return () => { cancelled = true; };
   }, [apiUrl, options?.projects, scope.projectId]);
-  const projectName = catalogName || (scope.projectId ? 'Selected project' : 'All projects');
-  const environmentName = formatCostEnvironment(scope.environment);
-  const chips = [
-    cloud ? { key: 'cloud', label: `Cloud ${cloud}` } : null,
-    freshness ? { key: 'freshness', label: freshnessLabel(freshness) } : null,
-    importStatus ? { key: 'import', label: importableLabel(importStatus) } : null,
-    family ? { key: 'family', label: `Family ${family}` } : null,
-    service ? { key: 'service', label: `Product ${service}` } : null,
-    team ? { key: 'team', label: team.toLowerCase() === 'unallocated' ? 'No team' : `Team ${team}` } : null,
-    region ? { key: 'region', label: `Region ${region}` } : null,
-    account ? { key: 'account', label: `Account ${account}` } : null,
-  ].filter(Boolean) as { key: string; label: string }[];
   const exportTitle = exportDisabled
     ? (exportDisabledReason || 'Connect a billing source to export costs.')
     : undefined;
@@ -329,168 +277,7 @@ export default function CostFilterBar({
           {onExport ? <button type="button" className="btn btn-secondary" disabled={exporting || exportDisabled} title={exportTitle} aria-label={exportDisabled ? exportTitle : 'Export costs'} onClick={onExport}>{exporting ? 'Exporting…' : 'Export'}</button> : null}
         </>
       }
-      old={
-        <div className="cost-toolbar-wrap">
-          <section className="cost-toolbar" aria-label="Cost filters">
-            {showScope && sample ? (
-              <p className="cost-scope-label">Scope: Sample billed window</p>
-            ) : showScope ? (
-              <p className="cost-scope-label">
-                Scope: {projectName} / {environmentName}{' '}
-                <button type="button" className="cost-scope-label__change" onClick={focusWorkspaceScope}>Change</button>
-              </p>
-            ) : null}
-            {showPeriod ? (
-              <CostWindowPicker
-                from={from}
-                to={to}
-                range={range}
-                onChange={(next) => patch(next)}
-              />
-            ) : null}
-            {showBasis ? (
-              <label className="cost-toolbar__field">
-                <span>Basis</span>
-                <select className="input" value={basis} onChange={(event) => patch({ basis: event.target.value })}>
-                  <option value="actual">Actual</option>
-                  <option value="amortized">Amortized</option>
-                </select>
-              </label>
-            ) : null}
-            <div className="cost-toolbar__actions">
-              {options || explorer ? (
-                <button type="button" className={`btn btn-sm btn-secondary${secondaryOn ? ' is-on' : ''}`} onClick={() => setDrawerOpen(true)}>
-                  More filters
-                </button>
-              ) : null}
-              {extraOn ? (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-secondary"
-                  onClick={() => patch({
-                    cloud: undefined,
-                    freshness: undefined,
-                    import: undefined,
-                    service: undefined,
-                    region: undefined,
-                    team: undefined,
-                    account: undefined,
-                    family: undefined,
-                  })}
-                >
-                  Clear all
-                </button>
-              ) : null}
-              {onExport ? (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-secondary"
-                  disabled={exporting || exportDisabled}
-                  title={exportTitle}
-                  aria-label={exportDisabled ? exportTitle : 'Export costs'}
-                  onClick={onExport}
-                >
-                  {exporting ? 'Exporting…' : 'Export'}
-                </button>
-              ) : null}
-            </div>
-          </section>
-          {drawerOpen ? (
-            <div className="cost-drawer" role="presentation" onClick={() => setDrawerOpen(false)}>
-              <aside className="cost-drawer__panel" role="dialog" aria-label="More filters" onClick={(event) => event.stopPropagation()}>
-                <header className="cost-drawer__head">
-                  <h2>More filters</h2>
-                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => setDrawerOpen(false)}>Done</button>
-                </header>
-                {explorer ? (
-                  <>
-                    <FilterSelect
-                      label="Product"
-                      value={service}
-                      emptyLabel="All products"
-                      options={withCurrent(explorerOptions?.products, service)}
-                      onChange={(next) => patch({ service: next || undefined })}
-                    />
-                    <FilterSelect
-                      label="Team"
-                      value={team}
-                      emptyLabel="All teams"
-                      options={withCurrent(explorerOptions?.teams, team)}
-                      optionLabel={(item) => (item.toLowerCase() === 'unallocated' ? 'Unallocated' : item)}
-                      onChange={(next) => patch({ team: next || undefined })}
-                    />
-                    <FilterSelect
-                      label="Region"
-                      value={region}
-                      emptyLabel="All regions"
-                      options={withCurrent(explorerOptions?.regions, region)}
-                      onChange={(next) => patch({ region: next || undefined })}
-                    />
-                    <FilterSelect
-                      label="Account"
-                      value={account}
-                      emptyLabel="All accounts"
-                      options={withCurrent(explorerOptions?.accounts, account)}
-                      onChange={(next) => patch({ account: next || undefined })}
-                    />
-                  </>
-                ) : null}
-                {options ? (
-                  <>
-                    <label className="cost-toolbar__field">
-                      <span>Cloud</span>
-                      <select className="input" value={cloud} onChange={(event) => patch({ cloud: event.target.value || undefined })}>
-                        <option value="">All clouds</option>
-                        {options.clouds.map((item) => (
-                          <option key={item} value={item}>{item}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="cost-toolbar__field">
-                      <span>Freshness</span>
-                      <select className="input" value={freshness} onChange={(event) => patch({ freshness: event.target.value || undefined })}>
-                        <option value="">Any freshness</option>
-                        {options.freshness.map((item) => (
-                          <option key={item} value={item}>{freshnessLabel(item)}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="cost-toolbar__field">
-                      <span>Import</span>
-                      <select className="input" value={importStatus} onChange={(event) => patch({ import: event.target.value || undefined })}>
-                        <option value="">Any import</option>
-                        {options.imports.map((item) => (
-                          <option key={item} value={item}>{importableLabel(item)}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </>
-                ) : null}
-              </aside>
-            </div>
-          ) : null}
-          {chips.length || (!sample && typeof visibleAccounts === 'number' && typeof totalAccounts === 'number' && totalAccounts > 0) ? (
-            <div className="cost-chips" aria-label="Active filters">
-              {chips.map((chip) => (
-                <button
-                  key={chip.key}
-                  type="button"
-                  className="cost-chips__chip"
-                  onClick={() => patch({ [chip.key]: undefined })}
-                >
-                  {chip.label} ×
-                </button>
-              ))}
-              {!sample && typeof visibleAccounts === 'number' && typeof totalAccounts === 'number' && totalAccounts > 0 ? (
-                <span className="cost-chips__count">{visibleAccounts} of {totalAccounts} accounts</span>
-              ) : null}
-              {extraOn && options ? (
-                <span className="cost-chips__note">Operating bill is the billed window, not this list.</span>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      }
+
     />
   );
 }

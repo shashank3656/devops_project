@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Opens every page in one look and reports serious accessibility problems in light and dark, script
+ * Opens every page and reports serious accessibility problems in light and dark, script
  * errors, more than one main button, and pages that scroll sideways on a phone (SHA-97). Pages without sample records show their
- * empty or error state. LOOK=today checks the other look. PART=1/3 checks a third of the
+ * empty or error state. PART=1/3 checks a third of the
  * pages, and naming pages checks only those: node scripts/every-page.mjs /iam /on-call
  */
 import { readdirSync } from 'node:fs';
@@ -12,7 +12,6 @@ import axe from 'axe-core';
 import { openPortal, startPortal, SITE } from './portal-browser.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), '../pages');
-const LOOK = process.env.LOOK === 'today' ? 'today' : 'new';
 const [part, parts] = (process.env.PART || '1/1').split('/').map(Number);
 const SAMPLES = { '/changes/[id]': '/changes/7', '/on-call/handovers/[id]': '/on-call/handovers/5', '/knowledge/[id]': '/knowledge/3', '/incidents/[id]': '/incidents/4', '/security/check/run': '/security/check/run?id=7', '/security/check/problem': '/security/check/problem?id=2', '/security/check/site': '/security/check/site?id=3' };
 const SIGNED_OUT = ['/login', '/forgot-password', '/reset-password', '/verify-required'];
@@ -29,7 +28,7 @@ let failed = 0;
 const total = routes.length;
 
 async function check(route) {
-  const { page, state, close } = await openPortal(browser, { look: LOOK, signedIn: !SIGNED_OUT.includes(route) });
+  const { page, state, close } = await openPortal(browser, { signedIn: !SIGNED_OUT.includes(route) });
   const problems = new Set();
   try {
     await page.goto(SITE + (SAMPLES[route] || route.replace(/\[[^\]]+\]/g, '1')));
@@ -48,7 +47,7 @@ async function check(route) {
     const main = await page.evaluate(() => [...document.querySelectorAll('main .btn-primary, .devops-main-new .btn-primary')]
       .filter((one) => one.getClientRects().length && !one.closest('[role="dialog"], .ig-bulkbar, .ext-status'))
       .map((one) => one.innerText.trim()));
-    if (LOOK === 'new' && main.length > 1 && route !== '/ui-parts') problems.add(`more than one main button: ${main.join(' | ')}`);
+    if (main.length > 1 && route !== '/ui-parts') problems.add(`more than one main button: ${main.join(' | ')}`);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.waitForTimeout(250);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
