@@ -3,7 +3,7 @@ import type { StatusLevel } from '@infragate/ui';
 export interface Named { id: number; name: string }
 export interface BuildHealth { workflow: string; runs: number; failed: number; minutes: number | null; was_minutes: number | null; slower: boolean; unreliable: number; signs: string[]; last_failed_id: number | null }
 export interface BuildRun { id: number; workflow: string; branch: string; commit: string; title: string; result: string; minutes: number; started_at: string; url: string }
-export interface BuildList { repository: string; workflows: BuildHealth[]; failed: BuildRun[]; runs: number }
+export interface BuildList { repository: string; workflows: BuildHealth[]; failed: BuildRun[]; runs: number; manager: boolean }
 export interface BuildWhy { job: string; step: string; url: string; found: { cause: string; advice: string; lines: string[]; retry: boolean; known: boolean }; ai?: { cause: string; line: string; suggestion: string; change: string }; ai_note?: string }
 export interface ReleaseAnswer { title: string; number: number; answer: { risk: string; words: string; reasons: { text: string; level: string }[]; touches: string[]; after: string[] } }
 

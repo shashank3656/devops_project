@@ -12,7 +12,7 @@ export interface Problem {
   id: number; project_id: number; place: string; service: string; kind: string; part: string; rule: string; title: string; severity: string; state: string; status: string; file: string; line: number;
   proof: string; why: string; fix: string; cwe: string; tool: string; owner: string; due_at: string | null; first_seen_at: string; last_seen_at: string; source_url: string; used_in_attacks: boolean;
   internet: string; live: string; has_fix: string; overdue: boolean; rank: number; reasons: string[] | null; ai: ProblemAI | null; helpful: number; wrong: number; last_check_id: number; target_id: number;
-  package?: string; fixed_version?: string; dev_only?: boolean; incident?: { id: number; number: string; open: boolean } | null;
+  package?: string; fixed_version?: string; dev_only?: boolean; direct?: boolean; incident?: { id: number; number: string; open: boolean } | null;
 }
 
 export interface CheckTarget {
@@ -209,4 +209,19 @@ export function incidentHref(fix: Pick<Fix, 'title' | 'problems'>, back: string)
   if (first.project_id) query.set('project_id', String(first.project_id));
   if (first.service) query.set('service', first.service);
   return `/incidents/new?${query}`;
+}
+
+export interface AttackRoute { app: string; steps: { id: number; title: string; place: string; why: string }[]; words: string }
+
+/** The command that updates a package, or '' when we don't know one that surely works. */
+export function updateCommand(problem: Problem) {
+  const { package: name = '', fixed_version: version = '', file = '' } = problem;
+  if (!/^[\w@./~+-]+$/.test(name) || !/^v?\d[\w.+-]*$/.test(version)) return '';
+  const base = file.split('/').pop() || '';
+  const folder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+  const go = folder && /^[\w./-]+$/.test(folder) ? `cd ${folder} && ` : '';
+  if (folder && !go) return '';
+  if (base === 'go.mod' || base === 'go.sum') return `${go}go get ${name}@v${version.replace(/^v/, '')} && go mod tidy`;
+  if (base === 'package-lock.json' || base === 'package.json') return `${go}${problem.direct ? `npm install ${problem.dev_only ? '--save-dev ' : ''}${name}@${version}` : `npm update ${name}`}`;
+  return '';
 }

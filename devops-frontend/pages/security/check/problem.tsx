@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonLink, Card, Field, LoadState, MoreDetails, PageHead, Status, type LoadFailure } from '@infragate/ui';
 import { CheckPage, IncidentOf, When } from '../../../components/appCheck';
 import { useApiUrl } from '../../../context/ApiUrlContext';
-import { answerError, fixesOf, incidentHref, openProblem, partName, proofName, severityLevel, severityName, whereIs, type Problem } from '../../../lib/appCheck';
+import { answerError, fixesOf, incidentHref, openProblem, partName, proofName, severityLevel, severityName, updateCommand, whereIs, type Problem } from '../../../lib/appCheck';
 import { asRows, lifecycleLabel, queryText, vulnRequest } from '../../../lib/securityVuln';
 
 interface ProblemEvent { kind: string; detail: string; created_at: string }
@@ -108,6 +108,7 @@ export default function CheckProblemPage() {
           <section className="portal-surface" aria-labelledby="fix">
             <h2 className="portal-surface__title" id="fix">How to fix it</h2>
             <p>{ai?.fix || problem.fix || 'Unknown'}</p>
+            {open && updateCommand(problem) ? <><h3>Command</h3><pre className="app-check__code" tabIndex={0} aria-label="Command">{updateCommand(problem)}</pre><p className="alert-hint">{problem.direct ? 'Run' : 'Another package brings this one in. Run'} this on a new branch, run your tests, then check the app again.</p></> : null}
             {ai?.code_change ? <><h3>Suggested change</h3><pre className="app-check__code" tabIndex={0} aria-label="Suggested change">{ai.code_change}</pre><p className="alert-hint">Test this before you use it.</p></> : null}
             {ai?.likely_false_alarm ? <p>AI thinks this may be a false alarm: {ai.false_alarm_reason} Only a person can close it.</p> : null}
             {ai ? (

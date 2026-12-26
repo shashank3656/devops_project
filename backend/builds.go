@@ -18,7 +18,7 @@ import (
 	"github.com/google/go-github/v61/github"
 )
 
-// Builds are read live from GitHub Actions. Nothing is started, merged or rolled back here.
+// Builds are read live from GitHub Actions. A manager can run the failed jobs again. Nothing is merged or rolled back.
 
 type buildRun struct {
 	ID        int64     `json:"id"`
@@ -583,7 +583,7 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		writeMethodNotAllowed(w, r)
 		return
 	}
@@ -618,6 +618,12 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 		number, _ = strconv.ParseInt(parts[2], 10, 64)
 	}
 	switch {
+	case r.Method == http.MethodPost:
+		if len(parts) != 3 || parts[1] != "runs" || number <= 0 {
+			writeAPIError(w, r, http.StatusNotFound, "This page was not found.", nil)
+			return
+		}
+		runBuildAgain(ctx, w, r, userID, repo, number)
 	case len(parts) == 1:
 		runs, err := readBuilds(ctx, owner, name)
 		if err != nil {
@@ -630,7 +636,7 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 				failed = append(failed, run)
 			}
 		}
-		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "repository": repo.Name, "workflows": summarizeBuilds(runs), "failed": failed, "runs": len(runs)})
+		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok", "repository": repo.Name, "workflows": summarizeBuilds(runs), "failed": failed, "runs": len(runs), "manager": devopsUserIsManager(userID)})
 	case len(parts) == 3 && parts[1] == "runs" && number > 0:
 		step, err := readFailedStep(ctx, owner, name, number)
 		if err != nil {
@@ -667,6 +673,39 @@ func buildsHandler(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeAPIError(w, r, http.StatusNotFound, "This page was not found.", nil)
 	}
+}
+
+// runBuildAgain starts only the failed jobs of one build. A build can release, so a manager decides, and a pause
+// of the releases holds it too.
+func runBuildAgain(ctx context.Context, w http.ResponseWriter, r *http.Request, userID int, repo checkRepository, number int64) {
+	if !devopsUserIsManager(userID) {
+		writeAPIError(w, r, http.StatusForbidden, "Only a manager can run a build again.", nil)
+		return
+	}
+	var project *int
+	if repo.ProjectID > 0 {
+		project = &repo.ProjectID
+	}
+	if reason := activeFreezeReason(project, "prod"); reason != "" {
+		writeAPIError(w, r, http.StatusConflict, "Releases are paused, and this build may release: "+reason, nil)
+		return
+	}
+	owner, name, _ := strings.Cut(repo.Name, "/")
+	client, err := gitHubClientWith(owner, name, gitHubRunBuilds)
+	if err != nil {
+		writeAPIError(w, r, http.StatusBadGateway, err.Error(), nil)
+		return
+	}
+	if _, err := client.Actions.RerunFailedJobsByID(ctx, owner, name, number); err != nil {
+		AppendAuditLog(&userID, "build_run_again_failed", "repository", strconv.Itoa(repo.ID), strconv.FormatInt(number, 10))
+		writeAPIError(w, r, http.StatusBadGateway, "GitHub did not start it. The app needs the right to write Actions, and a build older than 30 days can't run again.", err)
+		return
+	}
+	AppendAuditLog(&userID, "build_run_again", "repository", strconv.Itoa(repo.ID), strconv.FormatInt(number, 10))
+	savedBuilds.Lock()
+	clear(savedBuilds.items)
+	savedBuilds.Unlock()
+	_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 // addReleaseRecords adds what OpsTrellis knows. A fact that can't be read stays out of the answer.

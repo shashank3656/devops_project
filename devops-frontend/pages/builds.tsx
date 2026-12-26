@@ -28,12 +28,26 @@ export default function BuildsPage() {
 function Repository({ id }: { id: number }) {
   const { data, failure, load, send, busy, error } = usePlatform<BuildList>(`/api/devops/builds/${id}`, 'the builds');
   const [why, setWhy] = useState<{ run: BuildRun; answer: BuildWhy } | null>(null);
+  const [sure, setSure] = useState(false);
+  const [started, setStarted] = useState(false);
   const [number, setNumber] = useState('');
   const [release, setRelease] = useState<ReleaseAnswer | null>(null);
 
   const explain = async (run: BuildRun, ai = false) => {
     const got = await send(ai ? 'ai' : `run-${run.id}`, `/api/devops/builds/${id}/runs/${run.id}${ai ? '?ai=true' : ''}`, undefined, 'GET');
-    if (got) setWhy({ run, answer: got as unknown as BuildWhy });
+    if (!got) return;
+    if (!ai) {
+      setSure(false);
+      setStarted(false);
+    }
+    setWhy({ run, answer: got as unknown as BuildWhy });
+  };
+  const again = async (run: BuildRun) => {
+    if (await send('again', `/api/devops/builds/${id}/runs/${run.id}`, {})) {
+      setSure(false);
+      setStarted(true);
+      await load();
+    }
   };
   const judge = async () => {
     setRelease(null);
@@ -92,8 +106,17 @@ function Repository({ id }: { id: number }) {
           {why.answer.ai_note ? <p className="alert-hint">{why.answer.ai_note}</p> : null}
           <div className="app-check__line">
             {!why.answer.ai ? <Button busy={busy === 'ai'} disabled={busy !== ''} onClick={() => void explain(why.run, true)}>{busy === 'ai' ? 'Asking…' : 'Ask the AI for a fix'}</Button> : null}
+            {data?.manager && !sure && !started ? <Button disabled={busy !== ''} onClick={() => setSure(true)}>Run the failed jobs again</Button> : null}
             <a href={why.answer.url} target="_blank" rel="noreferrer">Open on GitHub</a>
           </div>
+          {sure ? (
+            <div className="app-check__line">
+              <p>{why.answer.found.retry ? 'Another try can help here.' : 'Another try helps only if the cause is gone.'} If this build also releases, it will release again.</p>
+              <Button busy={busy === 'again'} disabled={busy !== ''} onClick={() => void again(why.run)}>{busy === 'again' ? 'Starting…' : 'Yes, run them again'}</Button>
+              <Button disabled={busy !== ''} onClick={() => setSure(false)}>No</Button>
+            </div>
+          ) : null}
+          {started ? <p>GitHub started the failed jobs again. Open GitHub to follow them.</p> : null}
         </section>
       ) : null}
       {data ? (

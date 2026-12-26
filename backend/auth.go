@@ -302,6 +302,7 @@ func validateTokenOrAPIKey(token string) (userID int, scopes string, err error) 
 	if err != nil {
 		return 0, "", err
 	}
+	noteSeen(uid)
 	return uid, "", nil
 }
 

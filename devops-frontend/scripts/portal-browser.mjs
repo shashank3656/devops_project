@@ -79,7 +79,7 @@ function sampleCutCost() {
 function samplePlatform(path) {
   if (path === '/api/devops/builds') return { repositories: [{ id: 9, name: 'sample/checkout' }] };
   if (path === '/api/devops/builds/9') {
-    return { repository: 'sample/checkout', runs: 200,
+    return { repository: 'sample/checkout', runs: 200, manager: true,
       workflows: [{ workflow: 'Tests', runs: 120, failed: 14, minutes: 14.2, was_minutes: 8.1, slower: true, unreliable: 3, signs: ['It takes 14.2 minutes now. Before it took 8.1.', '3 commits passed only after another try, without a new commit.'], last_failed_id: 501 }, { workflow: 'Deploy', runs: 0, failed: 0, minutes: null, was_minutes: null, slower: false, unreliable: 0, signs: [], last_failed_id: null }],
       failed: [{ id: 501, workflow: 'Tests', branch: 'feature/prices', commit: 'abcdef1', title: 'Show new prices', result: 'failure', minutes: 6, started_at: ago(40), url: 'https://github.com/sample/checkout/actions/runs/501' }] };
   }
@@ -96,6 +96,11 @@ function samplePlatform(path) {
       ready: [flow(0, 'When a release fails', 'release_failed', ['tell_team', 'open_incident'])],
       runs: [run(1), run(2, { title: 'Runbook: Checkout is slow', state: 'approved', runbook: true, incident_id: 4, link: '', asked_by: 'sample.person', decided_by: 'dev.one', steps: [{ ...step(20, 'manual', 'Step for a person', '', 'Look at the pool'), undo: '' }] }), run(3, { state: 'done', decided_by: 'dev.one', steps: [{ ...step(30, 'open_incident', 'Open an incident', 'medium', 'Open an incident', 'done', 'Opened INC0000004.'), can_undo: true }] })],
     };
+  }
+  if (path === '/api/devops/terraform-compare') return { accounts: [{ id: 3, name: 'Sample AWS' }], total: 2, read_at: ago(90), differences: [{ state: 'missing', kind: 'server', name: 'aws_instance.web', id: 'i-1', resource: 0, words: 'Terraform knows it, but it was not found in the cloud.', suggest: 'Somebody may have deleted it by hand.' }, { state: 'not_in_code', kind: 'disk', name: 'vol-0002', id: 'vol-0002', resource: 2, words: 'It is in the cloud, but not in this Terraform file.', suggest: 'Find out who made it.' }] };
+  if (path === '/api/devops/evidence/controls') {
+    const control = (id, title, state, proof) => ({ id, title, state, proof, link: '/changes', soc2: 'CC8.1', iso: 'A.8.32' });
+    return { controls: [control('a', 'The activity record can only grow', 'proven', 'The database refuses to change or delete a record.'), control('b', 'Live changes are approved', 'gap', 'Only 3 of 5 live changes of the last 90 days have a recorded approval.'), control('c', 'Databases have backups', 'unknown', 'There is no record of this yet.')], unused_accounts: [{ id: 5, username: 'dev.old', last_seen_at: ago(200000) }], never_seen: 2 };
   }
   if (path === '/api/devops/service-map') {
     const service = (name, more) => ({ project_id: 1, project: project.name, service: name, team: 'Payments', environments: ['prod'], repo: 'sample/checkout', needs: ['search'], release: { id: 7, number: 'CHG0000007', state: 'monitoring', at: ago(90) }, open_incidents: 1, open_problems: 3, resources: [resource(1, 'checkout-db', 'database')], runbook: true, goal: true, risks: ['It is not known when a backup was last restored as a test.'], ...more });
@@ -130,7 +135,7 @@ function sampleCheckAnswer(path, body) {
   if (path === '/api/devops/checks' && body?.confirmed) return { id: 8 };
   if (path === '/api/devops/checks') return { checks: [check(8, { state: 'running', percent: 40, step: 'Reading page 6 of 14' }), check(7), check(6, { kind: 'code', place: 'sample/checkout', service: 'checkout', state: 'failed', error: 'GitHub did not answer.', open_problems: 0 })] };
   if (path === '/api/devops/checks/options') return { manager: true, github_app: true, ai_on: true, secrets_ready: true, projects: [{ id: 1, name: project.name }], targets: [target], repositories: [{ id: 9, project_id: 1, name: 'sample/checkout', provider: 'github', owner_team: '', service_id: 0, service: '', facts: { languages: ['TypeScript'], frameworks: ['React'] }, pr_checks: true, pr_block: false, with_app: true, suggested_service_id: 4, suggested_service: 'checkout', suggested_owner: 'Payments' }] };
-  if (path === '/api/devops/checks/problems') return { problems };
+  if (path === '/api/devops/checks/problems') return { problems, routes: [{ app: 'checkout', words: 'Someone could come in through the first problem, use the second one to get further. This is possible, not proven. Fixing one step breaks the route.', steps: problems.slice(0, 2).map((one) => ({ id: one.id, title: one.title, place: one.place, why: 'It can be reached from the internet.' })) }] };
   if (path.startsWith('/api/devops/checks/problems/')) return { problem: problems[Number(path.split('/')[5]) - 1] || problems[0], events: [{ kind: 'detected', detail: 'First found', created_at: ago(4000) }], exceptions: [] };
   if (path === '/api/devops/checks/schedules') return { schedules: [{ id: 1, place: 'shop.example.com', kind: 'web', every_days: 7, next_at: ago(-4000), last_problem: '' }] };
   if (path === '/api/devops/checks/8') return { check: check(8, { state: 'running', percent: 40, step: 'Reading page 6 of 14', checked: [], not_checked: [] }), problems: [], pull_request_problems: [] };

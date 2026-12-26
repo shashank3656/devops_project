@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@infragate/ui';
+import { AuditFacts } from '../components/auditFacts';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 
@@ -80,6 +81,7 @@ export default function EvidencePage() {
           <button type="button" className="btn btn-secondary" onClick={download}>Download markdown</button>
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
+        <AuditFacts />
         {loading ? <div className="empty-state">Building pack…</div> : null}
         {!loading && !error && !pack ? (
           <EmptyState

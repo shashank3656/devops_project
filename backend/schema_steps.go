@@ -112,6 +112,7 @@ var schemaSteps = []schemaStep{
 	{Number: 12, Name: "check my app", SQL: checkTables},
 	{Number: 13, Name: "cloud bill and savings", SQL: cloudCostTables},
 	{Number: 14, Name: "events and workflows", SQL: flowTables},
+	{Number: 15, Name: "tickets from workflows and unused accounts", SQL: ticketTables},
 }
 
 // withSchemaLock lets one instance change tables at a time. The others wait.

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 registerHooks({
   resolve: (name, context, next) => (name === '@infragate/ui' ? { url: 'data:text/javascript,export const exactTimeTitle = String; export const formatShortTime = String;', shortCircuit: true } : next(name, context)),
 });
-const { appsOf, appState, fixesOf, highestVersion, incidentHref, inView, addressProblem, checkState, openProblem, problemMatches, resultWords, severityLevel, severityName, whereIs } = await import('../lib/appCheck.ts');
+const { appsOf, appState, fixesOf, highestVersion, incidentHref, inView, addressProblem, checkState, openProblem, problemMatches, resultWords, severityLevel, severityName, updateCommand, whereIs } = await import('../lib/appCheck.ts');
 
 test('a check that missed something is never shown as a clean result', () => {
   const done = { state: 'done', not_checked: ['/account needs a sign-in'], stop_asked: false, open_problems: 0, serious_problems: 0 };
@@ -78,4 +78,11 @@ test('a site and a repository of one service are one app', () => {
   assert.notEqual(appState({ now: 0, later: 0, last: [check(4, 'a', { not_checked: ['b'] })] }).level, 'healthy');
   assert.notEqual(appState({ now: 0, later: 0, last: [check(5, 'b'), check(4, 'a', { state: 'failed' })] }).level, 'healthy', 'a clean site does not hide a failed check of its code');
   assert.equal(appState({ now: 0, later: 0, last: [] }).level, 'unknown');
+});
+
+test('an update command is shown only when it surely works', () => {
+  assert.equal(updateCommand({ package: 'vite', fixed_version: '6.4.6', file: 'frontend/package-lock.json', direct: true, dev_only: true }), 'cd frontend && npm install --save-dev vite@6.4.6');
+  assert.equal(updateCommand({ package: 'nanoid', fixed_version: '3.3.18', file: 'package-lock.json' }), 'npm update nanoid');
+  assert.equal(updateCommand({ package: 'golang.org/x/text', fixed_version: '0.41.0', file: 'backend/go.mod', direct: true }), 'cd backend && go get golang.org/x/text@v0.41.0 && go mod tidy');
+  for (const odd of [{ package: 'x; rm', fixed_version: '1.0.0', file: 'go.mod' }, { package: 'x', fixed_version: '', file: 'go.mod' }, { package: 'x', fixed_version: '1.0.0', file: 'a b/go.mod' }, { package: 'x', fixed_version: '1.0.0', file: 'Gemfile.lock' }, {}]) assert.equal(updateCommand(odd), '');
 });

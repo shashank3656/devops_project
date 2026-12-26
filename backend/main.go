@@ -980,6 +980,8 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/devops/builds/", buildsHandler)
 	mux.HandleFunc("/api/devops/scorecards", devopsScorecardsHandler)
 	mux.HandleFunc("/api/devops/evidence", devopsEvidenceHandler)
+	mux.HandleFunc("/api/devops/evidence/controls", auditControlsHandler)
+	mux.HandleFunc("/api/devops/terraform-compare", terraformCompareHandler)
 	mux.HandleFunc("/api/devops/credential-audit", devopsCredentialAuditHandler)
 	mux.HandleFunc("/api/devops/expiry-tracker/actions", devopsExpiryTrackerActionsHandler)
 	mux.HandleFunc("/api/webhooks/github", githubWebhookHandler)

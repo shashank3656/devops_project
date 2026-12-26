@@ -35,13 +35,14 @@ The owner of the server does this. The product works without these values, but t
 | `COPILOT_API_KEY` | The key of your AI model | Fixed rules still answer. There are no AI texts |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | The values of your own GitHub App | Repositories are read with the shared server access, and there are no pull request comments |
 | `NEXT_PUBLIC_API_URL`, `DEVOPS_FRONTEND_URL` | The public addresses of the API and the portal | Jira and links in messages can't bring people back |
+| `LINEAR_API_KEY`, `LINEAR_TEAM_ID` | A Linear key and the id of the team that gets the tickets. A Jira space of the project comes first | Workflows make tickets only in Jira |
 | `SMTP_HOST` and the other `SMTP_` values | Your mail server | Messages stay in the app |
 
 **Make the GitHub App.** On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
 
 1. Set **Setup URL** to `https://<your portal>/security/connect-github`, and turn on the option to ask people for OAuth sign-in during installation.
 2. Set the callback address to the same page.
-3. Give these repository permissions: **Contents** read, **Pull requests** write, **Commit statuses** write, **Actions** read, **Checks** read, **Metadata** read.
+3. Give these repository permissions: **Contents** read, **Pull requests** write, **Commit statuses** write, **Actions** read (write, if managers may run failed builds again), **Checks** read, **Metadata** read.
 4. Choose the event **Pull request**. Use the webhook address `https://<your API>/api/webhooks/github` and the same secret as `GITHUB_WEBHOOK_SECRET`.
 5. Create a private key and put the values in the server settings.
 
@@ -79,6 +80,10 @@ You can leave the page. The check goes on. Press **Stop** at any time, and it st
 8. After the fix, press **Check again**. The problem closes only when the check no longer finds it.
 
 The version in **How to fix it** is the first safe one in the version line you use, so you don't have to jump to a new main version.
+
+**Command** on the problem page updates one package of npm or Go. Run it on a new branch and run your tests.
+
+**Possible attack routes** shows problems of one app that are worse together: a door to the internet, a problem behind it, and a saved key. A route comes from fixed rules. It is possible, not proven. Fixing one step breaks it.
 
 **Package problems** close by themselves when a scan reads the same file and sees that the package was updated or removed. The history of the problem says which version it was and is now. They stay open when the file could not be read in full, or when the public list of weaknesses did not answer.
 
@@ -169,7 +174,7 @@ Under **Accounts** you can turn on **Read every day** and **Weekly message to ma
 
 ## 3. Builds
 
-Reads GitHub Actions. It never starts, merges or releases anything. GitLab can't be read yet.
+Reads GitHub Actions. It never merges anything. GitLab can't be read yet.
 
 **See slow and unreliable builds.** Open **Releases → Builds** and choose a **Repository**. **Slow and unreliable builds** compares the usual time now with the time before. A build counts as unreliable when it failed and then passed without a new commit.
 
@@ -178,6 +183,7 @@ Reads GitHub Actions. It never starts, merges or releases anything. GitLab can't
 1. Under **Failed builds**, press **Why did it fail?**
 2. You see the cause, what to do, and the lines of the log.
 3. For more help, press **Ask the AI for a fix**. A manager must first allow lines of code for builds in the AI settings.
+4. If another try can help, a manager presses **Run the failed jobs again**. A build that also releases will release again, so it is refused while releases are paused.
 
 **Check a release.**
 
@@ -225,6 +231,7 @@ The steps run in order and stop at the first one that fails.
 | Tell the managers | Low | None, the message is sent |
 | Find the runbook | Low | Nothing is changed |
 | Write down the way back | Low | Nothing is changed |
+| Make a ticket | Medium | A Linear ticket is archived. Close a Jira ticket in Jira |
 | Open an incident | Medium | **Take this step back** closes it |
 | Pause releases for 4 hours | High | **Take this step back** ends the pause |
 
@@ -249,11 +256,27 @@ Open **Services → Service map** and choose a service. You see its owner, code,
 
 **Resources without a service** lists cloud resources that nobody claimed. A manager chooses the service and presses **Save**. A `service` tag in AWS does the same by itself.
 
+**Compare Terraform with the cloud** finds what somebody changed, made or deleted by hand.
+
+1. Get the state, for example with `terraform show -json > state.json`.
+2. Choose the AWS account and the file, and press **Compare**.
+3. Each difference says what to do.
+
+Your browser reads the file. Only the name, number, type and size of each resource are sent, and nothing is saved. Servers, disks, databases, load balancers, addresses and NAT gateways are compared.
+
 ## 8. Team overview
 
 Open **Overview → Team overview** and choose your role in **Show it for**. **Do this next** has at most three things. The numbers compare this week with the week before.
 
 Every Monday at 07:00 UTC, each manager gets the management numbers as a short message.
+
+### Prepare for an audit
+
+Open **Security → Evidence**. Only a manager who sees every project gets this part.
+
+- **Facts for an audit** counts from the records, for example how many live changes were approved. Each one is **Proof found**, **Gap** or **Unknown**. This is no certificate.
+- **Accounts that nobody uses** lists accounts without use for 90 days.
+- **Answer a customer questionnaire** drafts an answer for each question. It says "Yes" only when the records prove it. Read each answer before you send it.
 
 ## 9. AI settings
 

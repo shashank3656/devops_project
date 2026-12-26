@@ -544,7 +544,7 @@ Reads require Kubernetes **Read** on the project. Writes (onboard, and the resta
 **DevOps UI (no extra API):** Account-scoped inventory landing is `/cloud-resources/account?cloud=&account_id=` — it calls the same list endpoint with `account_id` set. See [FEATURES.md](./FEATURES.md) § Cloud workspace.
 | GET | `/api/devops/evidence` | devops | Evidence pack. `?format=md` downloads Markdown. |
 | GET | `/api/devops/policies` | devops | Stored Rego deny rules. |
-| POST | `/api/devops/policies` | manager | `{ name, target, rego }` target `change` or `request`. |
+| POST | `/api/devops/policies` | manager | `{ name, target, rego }` target `change` or `request`. A line compares one value with `==`, `!=`, `>=`, `<=`, `>` or `<`, for example `input.risk == "high"` or `input.hour >= 18` (UTC). |
 | GET | `/api/devops/credential-audit` | devops | Cloud key audit. |
 | POST | `/api/devops/expiry-tracker/actions` | manager | Act on expiring credentials. |
 | GET/POST | `/api/devops/access-overrides` | manager | Time-boxed extra access. |
@@ -787,6 +787,9 @@ All routes need a DevOps sign-in and show only projects that the person may see.
 | GET | `/api/cost/cut` | The bill, the savings and the accounts. |
 | POST | `/api/cost/cut/read`, `/ask`, `/savings/:id` | Read now, ask about the bill, and decide on a saving. |
 | GET | `/api/devops/builds`, `/:repo` | Repositories, and the builds of one. |
+| POST | `/api/devops/builds/:repo/runs/:run` | A manager runs the failed jobs again. |
+| GET, POST | `/api/devops/terraform-compare` | The AWS accounts, and compare one with a list of Terraform resources. |
+| GET, POST | `/api/devops/evidence/controls` | Audit facts, and draft answers to questions. Managers who see every project. |
 | GET | `/api/devops/builds/:repo/runs/:run` | Why a build failed. `?ai=true` asks the model. |
 | GET | `/api/devops/builds/:repo/release/:number` | The risk of a pull request. |
 | GET | `/api/devops/incidents/:id/why` | Up to three possible causes. `?ai=true` asks the model. |
