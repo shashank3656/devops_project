@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base32"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -211,8 +212,8 @@ func TestProductionCORSStripsLocalhostOrigins(t *testing.T) {
 		}
 	}
 	want := map[string]bool{
-		"https://devopsproject-frontend-production.up.railway.app":       true,
-		"https://devopsproject-admin-frontend-production.up.railway.app": true,
+		"https://devopsproject-frontend-production.up.railway.app":        true,
+		"https://devopsproject-admin-frontend-production.up.railway.app":  true,
 		"https://devopsproject-devops-frontend-production.up.railway.app": true,
 		"https://evil.example": true,
 	}
@@ -430,23 +431,39 @@ func TestDefaultAdminPasswordIsNotWellKnown(t *testing.T) {
 	}
 }
 
-func TestAdminBreakGlassRequiresConfiguredUser(t *testing.T) {
-	t.Setenv("ADMIN_SECRET", "break-glass")
-	t.Setenv("ADMIN_BREAKGLASS_USER_ID", "")
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/users", nil)
-	req.Header.Set("X-Admin-Secret", "break-glass")
-	if _, ok := adminBreakGlassUserID(req); ok {
-		t.Fatal("break-glass must not succeed as userID 0")
+func TestAdminBreakGlassRules(t *testing.T) {
+	const totp = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+	now := time.Unix(1_790_000_000, 0)
+	key, _ := base32.StdEncoding.DecodeString(totp)
+	good := oneTimeCode(key, uint64(now.Unix())/30)
+	for _, item := range []struct{ name, account, code, env, secret, want string }{
+		{"no account", "", good, "local", "break-glass", "not set"},
+		{"easy to guess account", "1", good, "local", "break-glass", "1000 or higher"},
+		{"wrong secret", "904211", good, "local", "no", "wrong secret"},
+		{"no code", "904211", "", "local", "break-glass", "one-time code"},
+		{"wrong code", "904211", "000000", "local", "break-glass", "one-time code"},
+		{"production", "904211", good, "production", "break-glass", "off in production"},
+		{"all correct", "904211", good, "local", "break-glass", ""},
+		{"same code again", "904211", good, "local", "break-glass", "already used"},
+	} {
+		t.Setenv("ADMIN_SECRET", "break-glass")
+		t.Setenv("ADMIN_BREAKGLASS_TOTP_SECRET", totp)
+		t.Setenv("ADMIN_BREAKGLASS_USER_ID", item.account)
+		t.Setenv("APP_ENV", item.env)
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/users", nil)
+		req.Header.Set("X-Admin-Code", item.code)
+		id, problem := checkBreakGlass(req, item.secret, now)
+		if (item.want == "") != (problem == "") || !strings.Contains(problem, item.want) || (item.want == "" && id != 904211) {
+			t.Errorf("%s: %d %q", item.name, id, problem)
+		}
 	}
+}
 
-	t.Setenv("ADMIN_BREAKGLASS_USER_ID", "42")
-	id, ok := adminBreakGlassUserID(req)
-	if !ok || id != 42 {
-		t.Fatalf("break-glass userID = %d ok=%v, want 42 true", id, ok)
-	}
-
-	t.Setenv("APP_ENV", "production")
-	if _, ok := adminBreakGlassUserID(req); ok {
-		t.Fatal("break-glass must be disabled in production")
+// The example codes from RFC 6238, shortened to six digits.
+func TestOneTimeCode(t *testing.T) {
+	for at, want := range map[uint64]string{59: "287082", 1111111109: "081804", 20000000000: "353130"} {
+		if got := oneTimeCode([]byte("12345678901234567890"), at/30); got != want {
+			t.Errorf("at %d: %s, want %s", at, got, want)
+		}
 	}
 }

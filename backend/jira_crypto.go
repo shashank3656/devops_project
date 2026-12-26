@@ -28,8 +28,11 @@ func encryptJiraSecret(plaintext string) (string, error) {
 	if plaintext == "" {
 		return "", nil
 	}
-	if strings.HasPrefix(plaintext, jiraSecretEncPrefix) {
+	if strings.HasPrefix(plaintext, jiraSecretEncPrefix) || isStoreSealed(plaintext) {
 		return plaintext, nil
+	}
+	if sealed, ok, err := sealWithMaster(plaintext); ok {
+		return sealed, err
 	}
 	key, err := deriveJiraSecretKey()
 	if err != nil {
@@ -55,6 +58,9 @@ func decryptJiraSecret(stored string) (string, error) {
 	stored = strings.TrimSpace(stored)
 	if stored == "" {
 		return "", nil
+	}
+	if isStoreSealed(stored) {
+		return openFromStore(stored)
 	}
 	if !strings.HasPrefix(stored, jiraSecretEncPrefix) {
 		return "", fmt.Errorf("jira secret is not encrypted")

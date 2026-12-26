@@ -1,0 +1,40 @@
+import os
+import pickle
+import requests
+import subprocess
+import yaml
+
+DB_PASSWORD = "{{password}}"
+SAFE_PASSWORD = os.environ["DB_PASSWORD"]
+
+
+def run(name):
+    subprocess.run(f"convert {name} out.png", shell=True)
+
+
+def safe_run(name):
+    subprocess.run(["convert", name, "out.png"])
+
+
+def load(raw, text):
+    pickle.loads(raw)
+    yaml.load(text)
+    return yaml.load(text, Loader=yaml.SafeLoader)
+
+
+def find(cursor, name):
+    cursor.execute(f"SELECT * FROM users WHERE name = '{name}'")
+    cursor.execute("SELECT * FROM users WHERE name = %s", (name,))
+
+
+def call():
+    requests.get("https://internal.example.com", verify=False)
+
+
+# eval(name) was removed last year
+def calculate(text):
+    return eval(text)
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", debug=True)

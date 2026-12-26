@@ -203,7 +203,7 @@ func openCloudSecret(value string) (string, error) {
 }
 
 func cloudSecretIsSealed(value string) bool {
-	return strings.HasPrefix(strings.TrimSpace(value), k8sCredentialEncPrefix)
+	return strings.HasPrefix(strings.TrimSpace(value), k8sCredentialEncPrefix) || isStoreSealed(value)
 }
 
 func listCloudAccountsForTeams(teamSlugs []string) ([]cloudAccountRecord, error) {

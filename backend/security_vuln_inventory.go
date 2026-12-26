@@ -43,6 +43,8 @@ type vulnParsedInventory struct {
 	Components []vulnComponent
 	Coverage   []vulnCoverageGap
 	Modules    []string
+	// OwnRead is true when we read the files from the repository ourselves. An uploaded list may leave packages out.
+	OwnRead bool
 }
 
 func applyVulnExclusions(paths []string, exclusions string) ([]string, []vulnCoverageGap) {

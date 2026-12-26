@@ -417,7 +417,7 @@ export default function GlobalVulnerabilitiesPage() {
     setNotice(
       repos.length > 1
         ? `${ok.length} scans finished. Open findings from those repositories are listed together; closed findings stay off this list.`
-        : `Scan for ${repos[0]} finished. New matches were added; open findings were kept.`,
+        : `Scan for ${repos[0]} finished. New matches were added, and findings of updated or removed packages were closed.`,
     );
   }, [scans, watchScanIds]);
 
@@ -1456,7 +1456,7 @@ export default function GlobalVulnerabilitiesPage() {
             <ul className="vuln-notes">
               <li>A finding is a package in one of your repositories that a public advisory names. It is not proof that production is exposed.</li>
               <li>Totals count confirmed matches. The list also has possible matches that still need a check.</li>
-              <li>A finding stays open until somebody closes it. Being overdue does not close it, and neither does a clean scan.</li>
+              <li>A finding closes by itself when a scan reads the same file and sees that the package was updated or removed. Being overdue does not close it.</li>
               <li>A repository that was never scanned is Unknown, not safe.</li>
             </ul>
           </MoreDetails>
@@ -1542,7 +1542,7 @@ export default function GlobalVulnerabilitiesPage() {
               <div className="portal-surface__header">
                 <div>
                   <h2 className="portal-surface__title">Scan history</h2>
-                  <p className="portal-surface__subtitle">Pick a job to see its results and log. A partial or failed scan keeps the last good inventory and closes nothing.</p>
+                  <p className="portal-surface__subtitle">Pick a job to see its results and log. A failed scan, or a file that could not be read, closes nothing.</p>
                 </div>
                 {scans.some((item) => item.state === 'queued') ? (
                   <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void cancelQueuedScans()}>Cancel queued</button>
@@ -1622,7 +1622,7 @@ export default function GlobalVulnerabilitiesPage() {
                   />
                   <div className="sec-vuln-diff">
                     <h3 className="portal-surface__title">Changes since the last scan</h3>
-                    <p className="form-section__copy">{scanDiff?.note || 'Gone since the previous scan is not Fixed. Close only after a verify scan or an explicit disposition.'}{scanDiff?.previous_id ? ` Compared with job #${scanDiff.previous_id}.` : ' No previous succeeded scan to compare.'}</p>
+                    <p className="form-section__copy">{scanDiff?.note || 'A finding closes when the scan sees that the package was updated or removed. A file that could not be read closes nothing.'}{scanDiff?.previous_id ? ` Compared with job #${scanDiff.previous_id}.` : ' No previous succeeded scan to compare.'}</p>
                     <DataTable
                       label="Scan-to-scan diff"
                       columns={[
@@ -1635,10 +1635,10 @@ export default function GlobalVulnerabilitiesPage() {
                       rows={[
                         ...(scanDiff?.added || []).map((item) => ({ ...item, bucket: 'Added' })),
                         ...(scanDiff?.still_open || []).map((item) => ({ ...item, bucket: 'Still open' })),
-                        ...(scanDiff?.gone || []).map((item) => ({ ...item, bucket: 'Gone · not Fixed' })),
+                        ...(scanDiff?.gone || []).map((item) => ({ ...item, bucket: 'Gone' })),
                       ]}
                       rowKey={(item) => `${item.bucket}-${item.id}`}
-                      empty={<EmptyState title="No scan-to-scan changes" body="Added, still-open, and gone rows appear after a succeeded or partial scan. Gone is not Fixed." />}
+                      empty={<EmptyState title="No scan-to-scan changes" body="Added, still-open, and gone rows appear after a succeeded or partial scan." />}
                     />
                   </div>
                 </section>

@@ -59,6 +59,9 @@ var (
 
 func oidcPublicAPIBase() string {
 	base := strings.TrimRight(os.Getenv("NEXT_PUBLIC_API_URL"), "/")
+	if domain := strings.TrimSpace(os.Getenv("RAILWAY_PUBLIC_DOMAIN")); base == "" && domain != "" {
+		base = "https://" + domain // The host knows its own address, so a live site never falls back to a local one.
+	}
 	if base == "" {
 		base = "http://localhost:8080"
 	}

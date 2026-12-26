@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -431,16 +432,42 @@ type osvEnrichResult struct {
 	Saved   int
 	Failed  int
 	Note    string
+	records []vulnAdvisoryRecord
 }
 
+const (
+	osvBatchSize    = 1000
+	osvMostAffected = 200
+)
+
+var postVulnFeed = fetchVulnFeedPost
+
 func enrichInventoryFromOSV(components []vulnComponent, force bool) osvEnrichResult {
-	out := osvEnrichResult{Matches: []vulnMatch{}, Note: "OSV was not queried."}
 	if !force && !sourceEnabled("osv") {
-		out.Note = "OSV is paused, so package versions were not checked against public advisories."
-		return out
+		return osvEnrichResult{Matches: []vulnMatch{}, Note: "OSV is paused, so package versions were not checked against public advisories."}
 	}
+	out, lastErr := askOSV(components)
+	for _, rec := range out.records {
+		if upsertVulnAdvisory(rec) == nil {
+			out.Saved++
+		}
+	}
+	if out.Queried > 0 && out.Failed == 0 {
+		out.Note = fmt.Sprintf("OSV returned %d advisories for %d package versions.", out.Saved, out.Queried)
+		_, _ = execContext(`UPDATE vuln_intelligence_sources SET status='ok', last_success_at=CURRENT_TIMESTAMP, fetched_count=fetched_count+$1, updated_at=CURRENT_TIMESTAMP WHERE provider='osv'`, out.Queried)
+	} else if out.Failed > 0 {
+		out.Note = fmt.Sprintf("OSV queried %d packages, %d failed (%s). Package findings stay Unknown until the feed answers.", out.Queried, out.Failed, lastErr)
+	} else {
+		out.Note = "No resolved lockfile packages were eligible for an OSV query."
+	}
+	return out
+}
+
+// askOSV sends the names and versions of all packages, and nothing else.
+func askOSV(components []vulnComponent) (out osvEnrichResult, lastErr string) {
+	out.Matches = []vulnMatch{}
 	seen := map[string]bool{}
-	lastErr := ""
+	items, queries := []vulnComponent{}, []map[string]any{}
 	for _, item := range components {
 		if item.Usage == "declared_runtime" || item.Usage == "image_tag" || !item.Resolved || item.Version == "" {
 			continue
@@ -455,34 +482,58 @@ func enrichInventoryFromOSV(components []vulnComponent, force bool) osvEnrichRes
 			continue
 		}
 		seen[key] = true
-		if out.Queried >= 40 {
-			out.Note = fmt.Sprintf("OSV queried 40 packages; remaining packages were not checked in this pass.")
+		items = append(items, item)
+		queries = append(queries, osvQueryPayload(pkg, eco, item.Version))
+	}
+	out.Queried = len(items)
+	// One short question covers up to 1000 packages. Only a package with an advisory needs its own, longer answer.
+	affected := []int{}
+	for from := 0; from < len(items); from += osvBatchSize {
+		to := min(from+osvBatchSize, len(items))
+		var answer struct {
+			Results []struct {
+				Vulns []struct {
+					ID string `json:"id"`
+				} `json:"vulns"`
+			} `json:"results"`
+		}
+		body, err := postVulnFeed("https://api.osv.dev/v1/querybatch", map[string]any{"queries": queries[from:to]})
+		if err == nil {
+			err = json.Unmarshal(body, &answer)
+		}
+		if err == nil && len(answer.Results) != to-from {
+			err = errors.New("the feed did not answer for every package")
+		}
+		if err != nil {
+			out.Failed += to - from
+			lastErr = err.Error()
+			continue
+		}
+		for i, result := range answer.Results {
+			if len(result.Vulns) > 0 {
+				affected = append(affected, from+i)
+			}
+		}
+	}
+	for n, i := range affected {
+		if n >= osvMostAffected {
+			out.Failed += len(affected) - n
+			lastErr = fmt.Sprintf("more than %d packages have an advisory", osvMostAffected)
 			break
 		}
-		out.Queried++
-		body, err := fetchVulnFeedPost("https://api.osv.dev/v1/query", osvQueryPayload(pkg, eco, item.Version))
+		item := items[i]
+		body, err := postVulnFeed("https://api.osv.dev/v1/query", queries[i])
 		if err != nil {
 			out.Failed++
 			lastErr = err.Error()
 			continue
 		}
-		recs := parseOSVQuery(body, item.Ecosystem, pkg)
-		for _, rec := range recs {
-			if upsertVulnAdvisory(rec) == nil {
-				out.Saved++
-			}
+		for _, rec := range parseOSVQuery(body, item.Ecosystem, normalizePackageName(item.Ecosystem, item.PackageName)) {
+			out.records = append(out.records, rec)
 			out.Matches = append(out.Matches, osvRecordToMatch(item, rec))
 		}
 	}
-	if out.Queried > 0 && out.Failed == 0 {
-		out.Note = fmt.Sprintf("OSV returned %d advisories for %d package versions.", out.Saved, out.Queried)
-		_, _ = execContext(`UPDATE vuln_intelligence_sources SET status='ok', last_success_at=CURRENT_TIMESTAMP, fetched_count=fetched_count+$1, updated_at=CURRENT_TIMESTAMP WHERE provider='osv'`, out.Queried)
-	} else if out.Failed > 0 {
-		out.Note = fmt.Sprintf("OSV queried %d packages, %d failed (%s). Package findings stay Unknown until the feed answers.", out.Queried, out.Failed, lastErr)
-	} else if out.Note == "OSV was not queried." {
-		out.Note = "No resolved lockfile packages were eligible for an OSV query."
-	}
-	return out
+	return out, lastErr
 }
 
 func osvRecordToMatch(component vulnComponent, rec vulnAdvisoryRecord) vulnMatch {

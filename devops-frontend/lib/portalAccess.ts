@@ -100,6 +100,9 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/tickets', key: 'tickets' },
   { prefix: '/knowledge', key: 'knowledge' },
   { prefix: '/services', key: 'services' },
+  { prefix: '/service-map', key: 'services' },
+  { prefix: '/team-overview', key: 'overview' },
+  { prefix: '/builds', key: 'releases' },
   { prefix: '/slos', key: 'services' },
   { prefix: '/alert-suggestions', key: 'services' },
   { prefix: '/on-call', key: 'on-call' },
@@ -116,6 +119,8 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/maintenance', key: 'maintenance' },
   { prefix: '/reports-automation', key: 'reports' },
   { prefix: '/security/vulnerabilities', key: 'vulnerabilities' },
+  { prefix: '/security/check', key: 'vulnerabilities' },
+  { prefix: '/security/connect-github', key: 'vulnerabilities' },
   { prefix: '/security/cloud-scan', key: 'cloud-scan' },
   { prefix: '/security/code-scan', key: 'vulnerabilities' },
   { prefix: '/security/findings', key: 'findings' },
@@ -187,7 +192,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'my-teams', true)) prefixes.push('/my-teams');
   }
   if (grants.daily) {
-    if (pageOn(grants, 'overview', true)) prefixes.push('/dashboard', '/getting-started');
+    if (pageOn(grants, 'overview', true)) prefixes.push('/dashboard', '/getting-started', '/team-overview');
     if (pageOn(grants, 'my-work', true)) prefixes.push('/my-work');
     if (pageOn(grants, 'service-desk', true)) prefixes.push('/service-desk');
     if (pageOn(grants, 'incidents', true)) prefixes.push('/incidents');
@@ -196,12 +201,13 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'problems', true)) prefixes.push('/problems');
     if (pageOn(grants, 'tickets', true)) prefixes.push('/tickets');
     if (pageOn(grants, 'knowledge', true)) prefixes.push('/knowledge');
-    if (pageOn(grants, 'services', true)) prefixes.push('/services', '/slos', '/alert-suggestions');
+    if (pageOn(grants, 'services', true)) prefixes.push('/services', '/service-map', '/slos', '/alert-suggestions');
   }
   if (grants.cost) {
     if (pageOn(grants, 'cost', true)) prefixes.push('/cost');
   }
   if (grants.operations) {
+    prefixes.push('/workflows');
     if (pageOn(grants, 'on-call', true)) prefixes.push('/on-call');
     if (pageOn(grants, 'certificates', true)) prefixes.push('/certificates');
     if (pageOn(grants, 'external-status', true)) prefixes.push('/external-status');
@@ -222,7 +228,7 @@ export function pathAllowed(pathname: string, grants: PortalGrants): boolean {
     if (pageOn(grants, 'environments', grants.manager)) prefixes.push('/environments');
     if (pageOn(grants, 'cloud-accounts', grants.manager)) prefixes.push('/cloud-accounts');
     if (pageOn(grants, 'cloud-inventory', grants.manager)) prefixes.push('/cloud-resources');
-    if (pageOn(grants, 'releases', grants.manager)) prefixes.push('/promotions', '/deploy-intelligence', '/pull-requests', '/pipelines', '/gitops-projects', '/gitops-control', '/release-notes', '/project-operations');
+    if (pageOn(grants, 'releases', grants.manager)) prefixes.push('/promotions', '/deploy-intelligence', '/pull-requests', '/pipelines', '/builds', '/gitops-projects', '/gitops-control', '/release-notes', '/project-operations');
     if (grants.manager) prefixes.push('/gate-approvals', '/gate-policies');
   }
   if (grants.security) {

@@ -44,8 +44,9 @@ docker compose --env-file config/.env --profile dev up -d --build
 | `DB_SSLROOTCERT` | Optional CA certificate path for managed Postgres TLS verification |
 | `REDIS_ADDR`, `REDIS_PASSWORD`, `REDIS_DB` | Redis cache and queue connection |
 | `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_TOKEN` | GitHub integration for PR workflows |
-| `ADMIN_SECRET` | Admin API secret. Break-glass only when `ADMIN_BREAKGLASS_USER_ID` is also set |
-| `ADMIN_BREAKGLASS_USER_ID` | User id recorded for `X-Admin-Secret` break-glass calls. Required; secret-only calls as user 0 are rejected |
+| `ADMIN_SECRET` | Secret for emergency admin access (`X-Admin-Secret`). This access is always off in production. Elsewhere all three values are needed |
+| `ADMIN_BREAKGLASS_USER_ID` | Its own account for emergency access. Low numbers (under 1000) are refused |
+| `ADMIN_BREAKGLASS_TOTP_SECRET` | Base32 secret of an authenticator app. Each call sends a fresh one-time code, and each code works once |
 | `APP_ENV` | Runtime tier (`local`, `production` / `prod`, …). **Railway production must set `APP_ENV=production`.** The production image defaults to `production` and does not bake `config/.env`. Startup refuses managed/prod database hosts (Supabase, Railway, RDS, …) when `APP_ENV` is not production, and refuses `RAILWAY_ENVIRONMENT=production` with a non-prod `APP_ENV`. Exceptional break-glass: `ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true`. |
 | `SESSION_SECRET` or `JWT_SECRET` | HMAC key for signed session tokens. Also encrypts saved webhook, Jira and cluster secrets, so **changing it means entering those again**. Required when `APP_ENV=production` |
 | `API_KEY_HASH_SECRET` | API key hash pepper. Required when `APP_ENV=production` |
@@ -91,6 +92,23 @@ The Cost analysis assistant and the grounded assistant share `POST /api/copilot`
 | `COPILOT_MODEL` | Model name. Default `gpt-4o-mini`. |
 
 When both keys are unset, or the model request fails or exceeds 12 seconds, the assistant shows the matching records and says that no written answer is available. DevOps managers can turn written answers off and set an hourly limit on `/assistant-settings`. Cost requests are sanitized before they are sent to the model. `GET /api/cost/ai-proof` reports redaction counts for cost-related requests. The request flow is described in [AI_ASSISTANT.md](./AI_ASSISTANT.md).
+
+The areas of the AI, whether each one may see code, and the monthly number of uses are set on `/assistant-settings`. `AI_PROVIDER` is the name shown there. `AI_PRICE_INPUT_USD` and `AI_PRICE_OUTPUT_USD` are the prices for a million tokens; without them the cost shows as unknown.
+
+### Saved keys
+
+| Variable | Purpose |
+| --- | --- |
+| `SECRET_MASTER_KEY` | Locks saved keys. At least 32 random characters, used for nothing else. Without it no new key can be saved. Keep a copy: without it the saved keys are lost. |
+| `SECRET_MASTER_KEY_PREVIOUS` | Only for a key change. Put the old key here and the new one in `SECRET_MASTER_KEY`, start once, and then remove it. |
+
+### GitHub App
+
+The app lets people choose which repositories are read, and writes the pull request comment. Set all five values: `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`. How to make the app is in [HOW_TO_USE.md](./HOW_TO_USE.md#before-you-start-set-up-the-server-once). Events come in at `/api/webhooks/github`, signed with `GITHUB_WEBHOOK_SECRET`.
+
+### Test site
+
+`backend test-site reset` empties and fills a test database. It needs `APP_ENV=test` and `TEST_SITE_PASSWORD` (at least 14 characters), and refuses a database that it did not fill itself. A hosted test database also needs `ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true`. See [HOW_TO_USE.md](./HOW_TO_USE.md#a-separate-test-site).
 
 ### Kubernetes cluster connections (DevOps)
 

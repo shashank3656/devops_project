@@ -57,7 +57,9 @@ Phase 1 uses existing roles only (no new role product).
 
 - Server-side only: requests with an `Origin` header are **rejected** (browser portals cannot use break-glass).
 - Each successful use is logged to audit and application logs.
-- Requires `ADMIN_SECRET` and `ADMIN_BREAKGLASS_USER_ID`.
+- Always off in production.
+- Requires `ADMIN_SECRET`, `ADMIN_BREAKGLASS_USER_ID` (1000 or higher) and a one-time code from `ADMIN_BREAKGLASS_TOTP_SECRET`.
+- Each refused try is logged too, and each use tells the admins.
 
 See also [RBAC_ENDPOINTS.md](./RBAC_ENDPOINTS.md) for a route-level inventory and URL bypass notes.
 

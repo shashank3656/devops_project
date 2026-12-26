@@ -377,6 +377,10 @@ func handleVulnInventoryUpload(w http.ResponseWriter, r *http.Request, userID, a
 	}
 	if len(sarifRaw) > 0 && looksLikeSARIF(sarifRaw) {
 		sarifInv, extra := parseSARIFMatches(sarifRaw)
+		repoProject := 0
+		if err := queryRowContext(`SELECT COALESCE(project_id,0) FROM vuln_repositories WHERE id = $1`, req.RepoID).Scan(&repoProject); err == nil {
+			importSARIFFindings(req.RepoID, repoProject, userID, commit, sarifRaw)
+		}
 		parsed = mergeParsedInventories([]vulnParsedInventory{parsed, sarifInv})
 		if len(extra) > 0 {
 			appendVulnScanLog(jobID, "correlation", fmt.Sprintf("SARIF package identity: %d results with a CVE/GHSA rule still need catalog correlation.", len(extra)))
@@ -401,7 +405,7 @@ func handleVulnInventoryUpload(w http.ResponseWriter, r *http.Request, userID, a
 	}
 	_, _ = execContext(`UPDATE vuln_scan_jobs SET state='running', stage='correlation', commit_sha=$2 WHERE id=$1 AND state IN ('queued','running')`, jobID, commit)
 	appendVulnScanLog(jobID, "correlation", "Uploaded inventory received for commit "+commit+".")
-	if err := saveInventoryAndCorrelate(jobID, req.RepoID, commit, parsed); err != nil {
+	if err := saveInventoryAndCorrelate(jobID, req.RepoID, commit, &parsed); err != nil {
 		failVulnScan(jobID, "correlation", "Uploaded inventory could not be saved.")
 		writeAPIError(w, r, http.StatusInternalServerError, "inventory could not be saved", err)
 		return

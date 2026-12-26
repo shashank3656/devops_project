@@ -872,6 +872,15 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/coverage/gaps", coverageGapHandler)
 	mux.HandleFunc("/api/coverage", coverageReportHandler)
 	mux.HandleFunc("/api/devops/security/", devopsSecurityVulnHandler)
+	mux.HandleFunc("/api/devops/secrets", savedSecretsHandler)
+	mux.HandleFunc("/api/devops/secrets/", savedSecretsHandler)
+	mux.HandleFunc("/api/devops/ai/settings", aiSettingsHandler)
+	mux.HandleFunc("/api/devops/check-targets", checkTargetsHandler)
+	mux.HandleFunc("/api/devops/check-targets/", checkTargetsHandler)
+	mux.HandleFunc("/api/devops/checks", appChecksHandler)
+	mux.HandleFunc("/api/devops/checks/", appChecksHandler)
+	mux.HandleFunc("/api/devops/github-app", gitHubAppHandler)
+	mux.HandleFunc("/api/devops/github-app/", gitHubAppHandler)
 	mux.HandleFunc("/api/security/agent/", securityVulnAgentHandler)
 	mux.HandleFunc("/api/security/webhooks/github", githubWebhookHandler)
 	mux.HandleFunc("/api/security/vulnerabilities/", securityVulnAliasHandler)
@@ -963,6 +972,12 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/devops/previews", devopsPreviewsHandler)
 	mux.HandleFunc("/api/devops/previews/", devopsPreviewsHandler)
 	mux.HandleFunc("/api/devops/pipelines", devopsPipelinesHandler)
+	mux.HandleFunc("/api/devops/builds", buildsHandler)
+	mux.HandleFunc("/api/devops/flows", flowsHandler)
+	mux.HandleFunc("/api/devops/flows/", flowsHandler)
+	mux.HandleFunc("/api/devops/service-map", serviceMapHandler)
+	mux.HandleFunc("/api/devops/role-home", roleHomeHandler)
+	mux.HandleFunc("/api/devops/builds/", buildsHandler)
 	mux.HandleFunc("/api/devops/scorecards", devopsScorecardsHandler)
 	mux.HandleFunc("/api/devops/evidence", devopsEvidenceHandler)
 	mux.HandleFunc("/api/devops/credential-audit", devopsCredentialAuditHandler)
@@ -990,6 +1005,12 @@ func registerRoutes(mux *http.ServeMux) {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == checkWorkerArg {
+		os.Exit(checkWorkerMain())
+	}
+	if len(os.Args) >= 2 && os.Args[1] == testSiteArg {
+		os.Exit(testSiteMain(os.Args[2:]))
+	}
 	loadBackendEnvFiles()
 	reloadConfigFromEnv()
 	if err := validateRuntimeEnvironment(); err != nil {
@@ -1026,6 +1047,7 @@ func main() {
 		if err := withSchemaLock(prepareSchema); err != nil {
 			log.Fatalf("Start-up stopped: %v", err)
 		}
+		lockSavedSecretsAtStart()
 		// Verify user_activity table exists (for admin activity feed)
 		if DB != nil {
 			var n int
@@ -1045,6 +1067,9 @@ func main() {
 		startSSOSyncScheduler()
 		startMonitorEvaluationWorker()
 		startVulnSecurityWorker()
+		startAppCheckWorker()
+		startCloudReader()
+		startFlows()
 		startOncallHandoverWorker()
 		startExpiryAssetWorker()
 		startExternalStatusWorker()

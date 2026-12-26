@@ -1914,6 +1914,7 @@ func devopsIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 			ConferenceNotes  string `json:"conference_notes"`
 			Major            *bool  `json:"major"`
 			FindingID        int    `json:"finding_id"`
+			ProblemIDs       []int  `json:"problem_ids"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid payload", err)
@@ -1966,6 +1967,7 @@ func devopsIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		if item != nil {
 			pageIncidentOwners(*item)
 			attachIncidentToMonitorFinding(managerID, body.FindingID, item.ID)
+			linkProblemsToIncident(managerID, body.ProblemIDs, *item)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "status": "ok"})
@@ -2112,6 +2114,10 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "status": "ok"})
 			return
 		}
+	}
+	if len(parts) == 2 && parts[1] == "why" {
+		handleIncidentWhy(w, r, managerID, *current)
+		return
 	}
 	if len(parts) == 2 && strings.EqualFold(parts[1], "recent-changes") {
 		handleIncidentRecentChanges(w, r, *current)

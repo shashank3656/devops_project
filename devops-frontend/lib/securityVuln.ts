@@ -219,7 +219,7 @@ export function lifecycleLabel(value: string): string {
   }
 }
 
-export async function vulnRequest(apiUrl: string, path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' = 'GET', body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+export async function vulnRequest(apiUrl: string, path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE' = 'GET', body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('devops_token') : '';
   if (!token) {
     if (typeof window !== 'undefined') navigateTo('/login');

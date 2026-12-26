@@ -89,7 +89,7 @@ func attachVulnRepoFreshness(item *vulnRepoConfig) {
 func diffVulnScan(scanID int) vulnScanDiffView {
 	out := vulnScanDiffView{
 		CurrentID: scanID,
-		Note:      "Gone since the previous scan is not Fixed. Close only after a verify scan or an explicit disposition.",
+		Note:      "A finding closes when the scan sees that the package was updated or removed. A file that could not be read closes nothing.",
 		Added:     []vulnScanFinding{},
 		StillOpen: []vulnScanFinding{},
 		Gone:      []vulnScanFinding{},

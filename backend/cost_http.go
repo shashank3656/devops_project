@@ -32,6 +32,8 @@ func costAPIHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch parts[0] {
+	case "cut":
+		serveCutCost(w, r, userID, parts[1:])
 	case "overview":
 		serveCostOverview(w, r, userID)
 	case "tree":

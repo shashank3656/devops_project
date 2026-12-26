@@ -15,7 +15,7 @@ Live stubs: `GET /swagger.json`, `GET /api-docs` (the in-process spec is incompl
 | Audience | How |
 | --- | --- |
 | Portal (browser) | `Authorization: Bearer <token>` from `POST /api/auth/login` (email or username). Browser key: `devops_token`. Tokens are HMAC-signed HS256 JWTs. Legacy `userID:unix` values return 401. Section grants decide what each person sees. |
-| Admin capabilities | Same portal token with `role=admin`, **or** `X-Admin-Secret: $ADMIN_SECRET` plus `ADMIN_BREAKGLASS_USER_ID` for break-glass. |
+| Admin capabilities | Same portal token with `role=admin`, **or** `X-Admin-Secret: $ADMIN_SECRET` with a one-time code for emergency access. That is off in production. See [CONFIGURATION.md](./CONFIGURATION.md). |
 | DevOps operator | Portal token for `user_type=devops_user` **or** `role=admin`. |
 | DevOps manager | Same as DevOps, plus `devops_profiles.is_manager = true`. Many write routes require this. |
 | Inbound webhooks | `X-CI-Secret` / `X-OpsTrellis-Secret` / `X-Webhook-Secret` matching `CHANGE_WEBHOOK_SECRET`, `ALERT_WEBHOOK_SECRET`, `CI_WEBHOOK_SECRET`, or an Admin inbound source. **Or** `X-Hub-Signature-256: sha256=<hex>` HMAC of the raw body. Unsigned posts return **401**. |
@@ -762,6 +762,40 @@ UI: `/cost` and its subpages. Routes under `/api/cost/` require a DevOps user. R
 | GET | `/api/cost/ai-proof` | devops | Latest 20 redaction proofs for the signed-in user’s cost-related `POST /api/copilot` requests. Returns `safe`, `blocked`, `dropped_key_count`, and `proofs[]`. Proofs store counts only. |
 
 The Cost analysis assistant itself calls `POST /api/copilot`. See [FEATURES.md](./FEATURES.md#cost-analysis-and-the-ai-assistant) and [AI_ASSISTANT.md](./AI_ASSISTANT.md).
+
+---
+
+## App checks, savings, builds and workflows
+
+All routes need a DevOps sign-in and show only projects that the person may see. How people use them is in [HOW_TO_USE.md](./HOW_TO_USE.md).
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| GET, POST | `/api/devops/checks` | List checks. Start one. |
+| GET | `/api/devops/checks/options` | What can be checked. |
+| GET | `/api/devops/checks/:id`, `/:id/report` | One check, and its report. |
+| POST | `/api/devops/checks/:id/stop` | Stop within ten seconds. |
+| GET, PUT | `/api/devops/checks/problems`, `/problems/:id` | Problems in order, and one problem. |
+| POST | `/api/devops/checks/problems/:id/explain`, `/feedback`, `/check-again` | AI text, rating, and a new check. |
+| any | `/api/devops/checks/schedules`, `/api/devops/checks/repositories/:id/…` | Repeated checks, and pull request checks of a repository. |
+| GET, POST | `/api/devops/check-targets` | Sites. |
+| GET, PUT, DELETE | `/api/devops/check-targets/:id` | One site and its limits. |
+| POST | `/api/devops/check-targets/:id/prove`, `/approvals` | Proof of ownership, and approval for production. |
+| GET, POST, PUT, DELETE | `/api/devops/secrets`, `/:id` | Saved keys. A value is never returned. |
+| GET, POST | `/api/devops/github-app`, `/finish` | Connected repositories. |
+| GET, PUT | `/api/devops/ai/settings` | Where AI may be used, and the uses. Managers change it. |
+| GET | `/api/cost/cut` | The bill, the savings and the accounts. |
+| POST | `/api/cost/cut/read`, `/ask`, `/savings/:id` | Read now, ask about the bill, and decide on a saving. |
+| GET | `/api/devops/builds`, `/:repo` | Repositories, and the builds of one. |
+| GET | `/api/devops/builds/:repo/runs/:run` | Why a build failed. `?ai=true` asks the model. |
+| GET | `/api/devops/builds/:repo/release/:number` | The risk of a pull request. |
+| GET | `/api/devops/incidents/:id/why` | Up to three possible causes. `?ai=true` asks the model. |
+| GET, POST | `/api/devops/flows` | Workflows. Managers save them. |
+| POST | `/api/devops/flows/test`, `/runbook` | Test on past events, and ask to run a runbook. |
+| DELETE | `/api/devops/flows/:id` | Delete a workflow. |
+| POST | `/api/devops/flows/runs/:id/approve`, `/refuse`, `/step`, `/undo` | Decide on a run, finish a runbook step, take a step back. |
+| GET, POST | `/api/devops/service-map` | The map, and match a resource to a service. |
+| GET | `/api/devops/role-home` | Numbers and next steps for a role. |
 
 ---
 

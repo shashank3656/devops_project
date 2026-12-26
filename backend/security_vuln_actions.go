@@ -66,7 +66,7 @@ func publishVulnPRCheck(repoID, prNumber int, coverage string, introC, introH in
 	case vulnProviderBitbucket:
 		publishBitbucketCommitStatus(owner, name, headSHA, state, desc, target)
 	default:
-		client, err := vulnGitHubClient()
+		client, err := gitHubClientFor(owner, name)
 		if err != nil {
 			return
 		}
@@ -131,7 +131,7 @@ func openVulnPatchPR(userID, planID int) (string, error) {
 }
 
 func openGitHubPatchPR(owner, name, branch, branchName, path, title, prBody, content string) (string, error) {
-	client, err := vulnGitHubClient()
+	client, err := gitHubClientFor(owner, name)
 	if err != nil {
 		return "", err
 	}

@@ -249,6 +249,7 @@ export default function NewIncidentPage() {
     return (value || '').trim();
   }, [router.query.notes]);
   const queryFindingId = useMemo(() => parsePositiveIntQuery(router.query.finding_id), [router.query.finding_id]);
+  const queryProblemIds = useMemo(() => String(router.query.problem_ids || '').split(',').map(Number).filter((id) => Number.isInteger(id) && id > 0), [router.query.problem_ids]);
   const returnPath = safeReturnPath(router.query.return);
   const [scopeProjects, setScopeProjects] = useState<ScopeProject[]>([]);
   const [scopeServices, setScopeServices] = useState<ScopeService[]>([]);
@@ -589,6 +590,7 @@ export default function NewIncidentPage() {
           conference_url: conferenceURL,
           conference_notes: conferenceNotes,
           finding_id: queryFindingId || 0,
+          problem_ids: queryProblemIds,
       };
       const response = await fetch(`${apiUrl}/api/devops/incidents`, {
         method: 'POST',

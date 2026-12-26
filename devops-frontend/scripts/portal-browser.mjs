@@ -64,6 +64,84 @@ function otherIncidents() {
   return [more(5, 'Card retries are high after the last release', 'open', 'medium', 'prod', '', 240), more(6, 'Late emails', 'acknowledged', 'low', 'dev', 'dev.one', 400), more(2, 'Checkout slow after a release', 'resolved', 'high', 'prod', 'dev.one', 90000)];
 }
 
+/** Made-up answers for "Cut my cloud cost". */
+function sampleCutCost() {
+  const saving = (id, title, monthly, risk, more) => ({ id, account: 'Sample AWS', kind: 'unused disk', resource: `vol-000${id}`, name: '', region: 'eu-west-1', environment: 'dev', owner: 'Payments', title, why: 'This 500 GB disk is not attached to a server.', steps: 'Ask the owner. Make a snapshot, then delete the disk.', undo: 'Make a new disk from the snapshot.', risk, code: `aws ec2 delete-volume --region eu-west-1 --volume-id vol-000${id}`, monthly, currency: 'USD', counted: '500 GB × 0.0880 USD, the price on your own bill.', state: 'found', note: '', planned_by: '', approved_by: '', changed_at: null, proven_monthly: null, proof: '', found_at: ago(3000), can_approve: true, ...more });
+  return {
+    can_operate: true, possible_monthly: 214.4, proven_monthly: 61.2,
+    accounts: [{ id: 1, name: 'Sample AWS', number: '111122223333', provider: 'aws', daily: true, weekly_message: true, can_read: true, state: 'done', problem: '', missed: ['Databases in eu-west-1 could not be read. The role has no permission for this.'], read_at: ago(90) }],
+    bill: { known: true, currency: 'USD', from: '2026-01-01', to: '2026-01-30', total: 2140.5, forecast: 2210, services: [{ name: 'Amazon Elastic Compute Cloud', amount: 1200 }, { name: 'Amazon RDS', amount: 640.5 }], days: [], rises: [{ service: 'Amazon RDS', day: '2026-01-30', amount: 48, usual: 21 }] },
+    savings: [saving(1, 'Turn a test server off at night and at weekends', 170.4, 'low', { state: 'planned', planned_by: 'dev.one' }), saving(2, 'Remove a disk that no server uses', 44, 'medium'), saving(3, 'Remove an old snapshot', null, 'high', { owner: '' }), saving(4, 'Use a smaller server', 61.2, 'medium', { state: 'proven', proven_monthly: 61.2 })],
+  };
+}
+
+/** Made-up answers for builds, workflows, the service map and the team overview. */
+function samplePlatform(path) {
+  if (path === '/api/devops/builds') return { repositories: [{ id: 9, name: 'sample/checkout' }] };
+  if (path === '/api/devops/builds/9') {
+    return { repository: 'sample/checkout', runs: 200,
+      workflows: [{ workflow: 'Tests', runs: 120, failed: 14, minutes: 14.2, was_minutes: 8.1, slower: true, unreliable: 3, signs: ['It takes 14.2 minutes now. Before it took 8.1.', '3 commits passed only after another try, without a new commit.'], last_failed_id: 501 }, { workflow: 'Deploy', runs: 0, failed: 0, minutes: null, was_minutes: null, slower: false, unreliable: 0, signs: [], last_failed_id: null }],
+      failed: [{ id: 501, workflow: 'Tests', branch: 'feature/prices', commit: 'abcdef1', title: 'Show new prices', result: 'failure', minutes: 6, started_at: ago(40), url: 'https://github.com/sample/checkout/actions/runs/501' }] };
+  }
+  if (path.startsWith('/api/devops/builds/9/runs/')) return { job: 'unit', step: 'Run tests', url: 'https://github.com/sample/checkout', found: { cause: 'A test failed.', advice: 'Run this test on your own computer and compare the two values.', lines: ['--- FAIL: TestPrice (0.00s)', '    price_test.go:9: 3, want 4'], retry: false, known: true } };
+  if (path.startsWith('/api/devops/builds/9/release/')) return { title: 'Show new prices', number: 12, answer: { risk: 'medium', words: 'You can release this. Watch it closely.', reasons: [{ text: 'All checks passed.', level: 'good' }, { text: 'It changes payments.', level: 'careful' }], touches: ['payments'], after: ['Watch the error rate and the speed for the first 30 minutes.'] } };
+  if (path === '/api/devops/flows') {
+    const step = (id, action, label, risk, preview, state = 'waiting', result = '') => ({ id, action, label, risk, undo: 'Nothing is changed.', can_undo: false, preview, state, result, done_at: null });
+    const run = (id, more) => ({ id, title: 'When a release fails: Show new prices', state: 'waiting', automatic: false, runbook: false, incident_id: 0, asked_by: '', decided_by: '', created_at: ago(30), finished_at: null, link: '/changes/7', can_decide: true, steps: [step(id * 10, 'tell_team', 'Tell the managers', 'low', 'Send the managers this message: Release failed'), step(id * 10 + 1, 'open_incident', 'Open an incident', 'medium', 'Open an incident: Release failed')], ...more });
+    const flow = (id, name, kind, actions, more) => ({ id, project_id: 1, name, kind, service: '', environment: 'prod', actions, mode: 'ask', mode_note: '', clean_runs: 4, can_run_alone: false, ...more });
+    return {
+      manager: true, clean_runs_needed: 20, projects: [{ id: 1, name: project.name }], events: [{ id: 'release_failed', label: 'A release fails' }, { id: 'spending_jump', label: 'Spending jumps' }],
+      actions: [{ id: 'tell_team', label: 'Tell the managers', risk: 'low', undo: "A sent message can't be taken back.", kinds: null }, { id: 'open_incident', label: 'Open an incident', risk: 'medium', undo: 'The incident is closed with a note.', kinds: null }],
+      flows: [flow(1, 'When a release fails', 'release_failed', ['tell_team', 'open_incident']), flow(2, 'When spending jumps', 'spending_jump', ['tell_team'], { mode_note: 'The last run failed, so each run needs approval again.' })],
+      ready: [flow(0, 'When a release fails', 'release_failed', ['tell_team', 'open_incident'])],
+      runs: [run(1), run(2, { title: 'Runbook: Checkout is slow', state: 'approved', runbook: true, incident_id: 4, link: '', asked_by: 'sample.person', decided_by: 'dev.one', steps: [{ ...step(20, 'manual', 'Step for a person', '', 'Look at the pool'), undo: '' }] }), run(3, { state: 'done', decided_by: 'dev.one', steps: [{ ...step(30, 'open_incident', 'Open an incident', 'medium', 'Open an incident', 'done', 'Opened INC0000004.'), can_undo: true }] })],
+    };
+  }
+  if (path === '/api/devops/service-map') {
+    const service = (name, more) => ({ project_id: 1, project: project.name, service: name, team: 'Payments', environments: ['prod'], repo: 'sample/checkout', needs: ['search'], release: { id: 7, number: 'CHG0000007', state: 'monitoring', at: ago(90) }, open_incidents: 1, open_problems: 3, resources: [resource(1, 'checkout-db', 'database')], runbook: true, goal: true, risks: ['It is not known when a backup was last restored as a test.'], ...more });
+    const resource = (id, name, kind) => ({ id, name, kind, region: 'eu-west-1', state: 'available', environment: 'prod', owner: '', service: '', confirmed: false });
+    return { manager: true, services: [service('checkout'), service('search', { team: '', repo: '', needs: [], release: null, open_incidents: 0, open_problems: 0, resources: [], risks: ['No owner. Nobody is told when it breaks.', 'No runbook.', 'No service level goal, so nobody knows when it is too slow.'] })], loose: [resource(2, 'vol-0002', 'disk')] };
+  }
+  if (path === '/api/devops/role-home') {
+    const row = (label, value, before, link, more) => ({ label, value, before, link, bad: true, money: false, unit: '', ...more });
+    const numbers = [row('New incidents this week', 3, 5, '/incidents'), row('Failed releases this week', 2, 1, '/changes'), row('Cloud bill, last 30 days', null, null, '/cost/cut', { money: true, unit: 'USD' }), row('Savings proven on the bill, a month', 61, null, '/cost/cut', { bad: false, money: true, unit: 'USD' })];
+    return { roles: [{ id: 'management', label: 'Management', numbers, next: [{ text: 'Find out why 2 releases failed.', link: '/changes' }] }, { id: 'sre', label: 'Reliability', numbers: numbers.slice(0, 2), next: [] }] };
+  }
+  if (path === '/api/devops/incidents/4/why') return { causes: [{ kind: 'release', title: 'CHG0000007 Show new prices', why: 'This change went to the same service 10 min before.', link: '/changes/7', minutes_before: 10, fit: 'strong', check: 'Compare the errors before and after this change.' }, { kind: 'provider', title: 'Sample Cloud: Slow network', why: 'A provider reported a problem at that time.', link: '/external-status', minutes_before: null, fit: 'weak', check: 'Read the page of the provider.' }], not_checked: ['cloud resources'] };
+  return null;
+}
+
+/** Made-up answers for "Check my app". Check 8 is still running. */
+function sampleCheckAnswer(path, body) {
+  const check = (id, more) => ({ id, project_id: 1, target_id: 3, repo_id: 9, kind: 'web', level: 'read', place: 'shop.example.com', state: 'done', percent: 100, step: '', error: '', checked: ['14 pages and 6 scripts', 'Certificate and cookies'], not_checked: ['/account needs a sign-in'], commit: '', package_scan_id: 0, pr_number: 0, stop_asked: false, trigger: 'manual', created_at: ago(30), started_at: ago(30), finished_at: ago(27), open_problems: 4, serious_problems: 2, service: 'checkout', ...more });
+  const problem = (id, title, severity, part, file, more) => ({
+    id, project_id: 1, place: 'shop.example.com', service: 'checkout', kind: 'web', part, rule: 'web.sample', title, severity, state: 'proven', status: 'open', file, line: 0, proof: 'Access-Control-Allow-Origin: https://other.example', why: 'Another site can read answers of a signed-in person.', fix: 'Allow only your own sites.', cwe: 'CWE-942', tool: 'OpsTrellis 1.0', owner: '', due_at: null, first_seen_at: ago(4000), last_seen_at: ago(27), source_url: '', used_in_attacks: false, internet: 'yes', live: 'yes', has_fix: 'yes', overdue: false, rank: id, reasons: ['It can be reached from the internet', 'High severity'], ai: null, helpful: 0, wrong: 0, last_check_id: 7, target_id: 3, ...more,
+  });
+  const problems = [
+    problem(1, 'A Stripe key is in a public script', 'critical', 'secret', '/app.js', { proof: 'sk_live_…Q3', line: 12 }),
+    problem(2, 'Any site may read answers of a signed-in person', 'high', 'web', '/', { ai: { explanation: 'The server trusts every site.', impact: 'Another site could read orders.', fix: 'List your own sites.', code_change: "origin: ['https://shop.example.com']", likely_false_alarm: false, false_alarm_reason: '' } }),
+    problem(3, 'lodash has a known weakness', 'medium', 'packages', 'package-lock.json', { state: 'review', owner: 'Payments', internet: 'unknown' }),
+    problem(4, 'The page can be shown inside another site', 'low', 'web', '/about', { status: 'fixed' }),
+    problem(5, 'sample/crypto 0.31.0: Sign-in can be passed', 'critical', 'packages', 'backend/go.mod', { place: 'sample/orders', service: '', rule: 'CVE-1', package: 'sample/crypto', fixed_version: '0.35.0', internet: 'unknown', kind: 'package' }),
+    problem(6, 'sample/crypto 0.31.0: The server can stop', 'medium', 'packages', 'backend/go.mod', { place: 'sample/orders', service: '', rule: 'CVE-2', package: 'sample/crypto', fixed_version: '0.40.1', internet: 'unknown', kind: 'package' }),
+    problem(7, 'Other sites can read the orders', 'high', 'web', '/orders', { rule: 'web.orders', incident: { id: 4, number: 'INC0000004', open: true } }),
+  ];
+  const target = { id: 3, project_id: 1, environment: 'production', address: 'https://shop.example.com/', host: 'shop.example.com', owner: 'Payments', token: 'opstrellis-sample', proof: 'dns', proof_repo_id: 0, proof_at: ago(3000), proof_until: ago(-90000), hosts: [], paths: [], blocked_paths: ['/admin'], speed: 2, window_from: 0, window_to: 0 };
+  if (path === '/api/devops/checks' && body?.confirmed) return { id: 8 };
+  if (path === '/api/devops/checks') return { checks: [check(8, { state: 'running', percent: 40, step: 'Reading page 6 of 14' }), check(7), check(6, { kind: 'code', place: 'sample/checkout', service: 'checkout', state: 'failed', error: 'GitHub did not answer.', open_problems: 0 })] };
+  if (path === '/api/devops/checks/options') return { manager: true, github_app: true, ai_on: true, secrets_ready: true, projects: [{ id: 1, name: project.name }], targets: [target], repositories: [{ id: 9, project_id: 1, name: 'sample/checkout', provider: 'github', owner_team: '', service_id: 0, service: '', facts: { languages: ['TypeScript'], frameworks: ['React'] }, pr_checks: true, pr_block: false, with_app: true, suggested_service_id: 4, suggested_service: 'checkout', suggested_owner: 'Payments' }] };
+  if (path === '/api/devops/checks/problems') return { problems };
+  if (path.startsWith('/api/devops/checks/problems/')) return { problem: problems[Number(path.split('/')[5]) - 1] || problems[0], events: [{ kind: 'detected', detail: 'First found', created_at: ago(4000) }], exceptions: [] };
+  if (path === '/api/devops/checks/schedules') return { schedules: [{ id: 1, place: 'shop.example.com', kind: 'web', every_days: 7, next_at: ago(-4000), last_problem: '' }] };
+  if (path === '/api/devops/checks/8') return { check: check(8, { state: 'running', percent: 40, step: 'Reading page 6 of 14', checked: [], not_checked: [] }), problems: [], pull_request_problems: [] };
+  if (path.startsWith('/api/devops/checks/')) return { check: check(7), problems, pull_request_problems: [] };
+  if (path === '/api/devops/check-targets/3/api-file') return { file: { base: target.address, first_secret_id: 1, second_secret_id: 0, samples: {}, operations: [{ method: 'GET', path: '/orders/{id}', needs: ['id'] }, { method: 'DELETE', path: '/orders/{id}', needs: [] }] } };
+  if (path.startsWith('/api/devops/check-targets/')) return { target, proven: true, file_path: '/.well-known/opstrellis-check.txt', approvals: [{ id: 2, requested_by: 2, requester: 'dev.one', reason: 'Yearly test', state: 'open', approvals: 1, expires_at: ago(-5000) }], events: [{ person: 'dev.one', action: 'prove by dns', outcome: 'allowed', reason: '', at: ago(3000) }] };
+  if (path === '/api/devops/github-app') return { ready: true, connections: [{ id: 1, account: 'sample', state: 'connected', detail: '', can_comment: true, repositories: 1, checked_at: ago(60), manage_url: 'https://github.com/settings/installations/1' }] };
+  if (path === '/api/devops/secrets') return { ready: true, secrets: [{ id: 1, project_id: 1, name: 'Test user 1', purpose: 'API check', owner_id: 1, owner: 'sample.person', created_at: ago(9000), last_used_at: ago(300), ends_at: null, ended: false }] };
+  return {};
+}
+
 function sampleHandover() {
   return {
     id: 5, team_name: 'Payments', timezone: 'UTC', shift_date: '2026-12-24', outgoing_name: 'sample.person', incoming_name: 'dev.one', incoming_user_id: 2, state: 'draft', revision: 1, notes: '',
@@ -229,6 +307,13 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
     const merge = (pr_number, title, risk_level, minutes) => ({ id: pr_number, repo_owner: 'sample', repo_name: 'checkout', pr_number, title, author: 'dev.one', merged_at: ago(minutes), risk_level, score: 40, commit_count: 3, pr_url: `https://github.com/sample/checkout/pull/${pr_number}` });
     return ok({ events: [merge(61, 'Change payment retry rules', 'high', 400), merge(60, 'Show the order number on the receipt', 'low', 3000)] });
   }
+  if (path === '/api/cost/cut') return ok(sampleCutCost());
+  const platform = samplePlatform(path);
+  if (platform) return ok(platform);
+  if (path.startsWith('/api/devops/checks') || path.startsWith('/api/devops/check-targets') || path === '/api/devops/github-app' || path === '/api/devops/secrets') return ok(sampleCheckAnswer(path, body));
+  if (path === '/api/devops/ai/settings') return ok({ connected: true, provider: 'openai', model: 'sample-model', all_on: true, areas: [
+    { id: 'assistant', label: 'Assistant', hint: 'Answers questions.', uses_code: false, enabled: true, allow_source_code: false, monthly_limit: 2000, used_this_month: 40, tokens_this_month: 90000, cost_this_month: 0.42 },
+    { id: 'security', label: 'Security checks', hint: 'Explains a problem and suggests a fix.', uses_code: true, enabled: true, allow_source_code: false, monthly_limit: 500, used_this_month: 12, tokens_this_month: 9000, cost_this_month: null }] });
   if (path === '/api/devops/security/overview') {
     return ok({ critical_findings: 2, high_findings: 5, affected_services: 2, registered_services: 24, scanned_repositories: 6, unscanned_repositories: 3, kev_matches: 1, overdue: 1, intelligence_synced_at: ago(90), intel_new_matches: 1, intel_repos_assessed: 6, intel_open_matches: 4, github_token_configured: true });
   }

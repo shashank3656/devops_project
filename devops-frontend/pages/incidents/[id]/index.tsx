@@ -8,6 +8,7 @@ import IncidentRecentChanges, { isProdLikeEnvironment } from '../../../component
 import IncidentSimilar from '../../../components/IncidentSimilar';
 import ITSMClock from '../../../components/ITSMClock';
 import LinkedJiraWork from '../../../components/LinkedJiraWork';
+import WhyDidItBreak from '../../../components/WhyDidItBreak';
 import RecordBrief from '../../../components/RecordBrief';
 import RecordDocuments from '../../../components/RecordDocuments';
 import IncidentField from '../../../components/incident/IncidentField';
@@ -831,6 +832,7 @@ export default function IncidentPage() {
                   onCopy={canUpdate ? (sections) => setSuggestion((current) => ({ turn: current.turn + 1, text: briefAsUpdate(sections) })) : undefined}
                   onRuleOut={canUpdate ? ruleOut : undefined}
                 />
+                <WhyDidItBreak key={`why-${item.id}-${causeTurn}`} incidentId={item.id} canRunbook={canUpdate} />
 
                 {newLook ? <>{timelineCard}{recentCard}{summaryCard}</> : <>{summaryCard}{similarCard}{recentCard}{timelineCard}</>}
 

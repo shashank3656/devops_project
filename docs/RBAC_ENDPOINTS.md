@@ -124,12 +124,22 @@ These checks are the ones the live screens use. Detail is in [FLOWS.md](./FLOWS.
 | GET | `/api/me/incidents` | Team + project visibility |
 | GET | `/api/me/scorecards` | Visible services |
 
+## Checks, savings and workflows
+
+| Path | Who |
+| --- | --- |
+| `/api/devops/checks*`, `/api/devops/check-targets*` | DevOps user, only projects that the person may see. An active test on production needs two other managers |
+| `/api/devops/secrets*`, `/api/devops/ai/settings` (change) | Managers |
+| `/api/cost/cut*` | Cost access. A saving is never approved by the person who asked |
+| `/api/devops/builds*`, `/api/devops/service-map`, `/api/devops/incidents/:id/why` | DevOps user, only projects that the person may see |
+| `/api/devops/flows*` | DevOps user reads and asks. Managers save, approve and refuse, never their own request. A step without approval is refused and recorded |
+
 ## Admin / break-glass
 
 | Method | Path | Guard |
 | --- | --- | --- |
 | `/api/admin/*` | Bearer admin JWT via `requireAdmin` |
-| Break-glass | `X-Admin-Secret` | Rejected when `Origin` header present (browser) |
+| Break-glass | `X-Admin-Secret` | Off in production. Rejected when `Origin` header present (browser), or without a fresh one-time code |
 
 ## URL bypass audit (sample)
 

@@ -14,6 +14,13 @@ This document covers where the assistant appears, the request flow, what is sent
 | Alert suggestion | **See past alerts** on Alert suggestions | The counts of one alert. Rules choose the change; the AI only words it, and a number that is not in the counts is dropped |
 | Cost analysis assistant | **Ask AI**, **Explain this increase**, and **Explain this recommendation** on Cost analysis pages. The panel title becomes **Cost analysis assistant**. | Stored Cost calculations identified by `CALC-COST` IDs, plus the same Change, Incident, and runbook records when they match the question |
 
+| App check | **Explain with AI** on a problem | The rule, the place and, when allowed, the lines of code. Keys are taken out |
+| Cloud savings | **Ask about your bill** and the list on Cut my cloud cost | Only numbers from the stored bill. An answer with another number is dropped |
+| Builds | **Ask the AI for a fix** | The end of the build log, only when a manager allowed code for builds |
+| Incident causes | **Ask the AI what to check first** | The causes that fixed rules found. It can't name another one |
+
+Each area has its own switch, code permission and monthly number of uses on `/assistant-settings`. When an area is off, used up or fails, the fixed rules still answer.
+
 ### Cost analysis entry points
 
 | Control | Page | Question sent |

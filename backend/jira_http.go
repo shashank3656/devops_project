@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -240,6 +241,9 @@ func jiraCreateConnectionHandler(w http.ResponseWriter, r *http.Request, userID 
 func startJiraAuthorization(connectionID, userID int) (string, error) {
 	if !jiraOAuthConfigured() {
 		return "", fmt.Errorf("Jira OAuth is not configured. Onboard the Jira app with a client ID and secret first.")
+	}
+	if problem := liveAddressProblem(); problem != "" {
+		return "", errors.New(problem)
 	}
 	conn, err := getJiraConnection(connectionID)
 	if err != nil {
@@ -1089,5 +1093,5 @@ func atoiSafe(s string) int {
 func jiraJSONHasSecret(v any) bool {
 	raw, _ := json.Marshal(v)
 	lower := strings.ToLower(string(raw))
-	return strings.Contains(lower, "access_token") || strings.Contains(lower, "refresh_token") || strings.Contains(lower, jiraSecretEncPrefix)
+	return strings.Contains(lower, "access_token") || strings.Contains(lower, "refresh_token") || strings.Contains(lower, jiraSecretEncPrefix) || strings.Contains(lower, secretStorePrefix)
 }
