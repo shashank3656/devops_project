@@ -34,6 +34,17 @@ var (
 	secretSamplePattern = regexp.MustCompile(`(?i)(example|sample|placeholder|change[-_]?me|your[-_]|xxxx|\*\*\*|dummy|fake|test[-_]?only|redacted|<[^>]+>|\$\{|\{\{|process\.env|os\.environ|getenv|^\$|^env[.:(])`)
 )
 
+var (
+	settingNamePattern = regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$`)
+	plainWordPattern   = regexp.MustCompile(`^[A-Za-z_\-]+$`)
+)
+
+// onlyAName is true for the name of a setting, and for a choice in code such as: kind ? "API_KEY" : "prometheus".
+func onlyAName(text string, nameAt int, value string) bool {
+	before := strings.TrimRight(text[max(0, nameAt-8):nameAt], " \"'")
+	return settingNamePattern.MatchString(value) || (strings.HasSuffix(before, "?") && plainWordPattern.MatchString(value))
+}
+
 type foundSecret struct {
 	Rule, Name string
 	Start, End int
@@ -63,7 +74,7 @@ func findSecrets(text string) []foundSecret {
 	}
 	for _, at := range secretAssignPattern.FindAllStringSubmatchIndex(text, -1) {
 		value := text[at[4]:at[5]]
-		if overlaps(at[4], at[5]) || secretSamplePattern.MatchString(value) || randomness(value) < 3 {
+		if overlaps(at[4], at[5]) || secretSamplePattern.MatchString(value) || randomness(value) < 3 || onlyAName(text, at[2], value) {
 			continue
 		}
 		out = append(out, foundSecret{"saved-password", "Password or key in the code", at[4], at[5], value, false})
