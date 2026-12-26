@@ -262,7 +262,7 @@ func problemsHandler(w http.ResponseWriter, r *http.Request, userID int, parts [
 		_ = writeJSONResponse(w, http.StatusOK, map[string]any{"status": "ok"})
 	case step == "check-again" && r.Method == http.MethodPost:
 		ask := checkRequest{Kind: problem.Kind, RepoID: problem.RepoID, TargetID: problem.TargetID, Confirmed: true}
-		if problem.Kind == "package" {
+		if problem.Kind == "package" || problem.Kind == "imported" {
 			ask.Kind = "code"
 		}
 		if problem.Kind == "api" {

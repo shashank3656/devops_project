@@ -11304,3 +11304,36 @@ html[data-theme] :is(.describe-request li, .portal-surface__subtitle) a {
   border: 1px solid var(--ig-border);
   border-radius: 4px;
 }
+
+/* Check my app: start, result and problem pages */
+.app-check .portal-surface > * + *, .app-check .portal-surface > form > * + * { margin-top: 12px; }
+.app-check h3 { font-size: var(--ig-text-lg); font-weight: 600; }
+.app-check .ig-status { white-space: normal; }
+.app-check__form, .app-check__cell, .app-check__first, .app-check__plan { display: grid; gap: 12px; }
+.app-check__cell { gap: 2px; min-width: 0; }
+.app-check__cell small, .app-check__why, .ai-areas small { color: var(--ig-muted); font-size: var(--ig-text-sm); overflow-wrap: anywhere; }
+.app-check__line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.app-check__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.app-check__project { max-width: 320px; }
+.app-check__first { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); margin: 12px 0 0; padding: 0; list-style: none; }
+.app-check__first li { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--ig-border); border-radius: 8px; }
+.app-check__first h3, .app-check__first p, .app-check__two h3 { margin: 0; }
+.app-check .app-check__first h3 { font-size: var(--ig-text-xl); overflow-wrap: anywhere; }
+.app-check__first code, .app-check__plan code { overflow-wrap: anywhere; }
+.app-check__plan { margin: 12px 0; padding-left: 20px; gap: 8px; }
+.app-check__two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px 32px; margin: 12px 0; }
+.app-check__two ul { margin: 8px 0 0; padding-left: 20px; }
+.app-check__kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; margin: 0; padding: 0; border: 0; }
+.app-check__kinds legend { padding: 0 0 8px; font-weight: 600; }
+.app-check__kinds label { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--ig-border); border-radius: 8px; cursor: pointer; }
+.app-check__kinds label.is-on { border-color: var(--ig-accent); background: var(--ig-accent-soft); }
+.app-check__kinds label:focus-within { box-shadow: var(--ig-focus-ring); }
+.app-check__kinds span { display: grid; gap: 4px; }
+.app-check__kinds small { color: var(--ig-muted); font-size: var(--ig-text-md); }
+.app-check__bar { display: block; width: 100%; height: 8px; margin: 16px 0 8px; accent-color: var(--ig-accent); }
+.app-check__code { max-height: 360px; overflow: auto; margin: 8px 0; padding: 12px; border: 1px solid var(--ig-border); border-radius: 8px; background: var(--ig-surface-2); color: var(--ig-text); font-family: var(--ig-mono); font-size: var(--ig-text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-areas { display: grid; margin: 12px 0 0; padding: 0; list-style: none; }
+.ai-areas li { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding: 16px 0; border-top: 1px solid var(--ig-border); }
+.ai-areas h3, .ai-areas p { margin: 0 0 4px; }
+.ai-areas__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.ai-areas__form input[type='number'] { width: 120px; }

@@ -15,7 +15,7 @@ const routes = readdirSync(PAGES, { recursive: true })
 const ELSEWHERE = {
   '/': 'sends to the overview', '/notifications': 'sends to requests', '/change-risk': 'sends to changes', '/project-dependencies': 'sends to projects',
   '/cost/anomalies': 'sends to budgets', '/security/code-scan': 'sends to vulnerabilities', '/external-status/providers': 'sends to external status',
-  '/login': 'sign-in', '/forgot-password': 'sign-in', '/reset-password': 'sign-in', '/verify-required': 'sign-in',
+  '/security/connect-github': 'GitHub sends people here', '/login': 'sign-in', '/forgot-password': 'sign-in', '/reset-password': 'sign-in', '/verify-required': 'sign-in',
   '/ui-parts': 'for people who build pages', '/workload': 'no group can open it', '/team': 'no group can open it', '/service-heatmap': 'no group can open it',
 };
 const tabs = WORK_MENU.flatMap((group) => group.entries.flatMap((entry) => entry.tabs));

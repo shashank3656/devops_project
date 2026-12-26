@@ -146,6 +146,8 @@ export const KNOWN_PAGES: ReadonlySet<string> = new Set([
   '/runbooks/new',
   '/scorecards',
   '/slos',
+  '/security/check',
+  '/security/check/setup',
   '/security/cloud-scan',
   '/security/findings',
   '/security/vulnerabilities',

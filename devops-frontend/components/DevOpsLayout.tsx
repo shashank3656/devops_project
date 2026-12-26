@@ -995,11 +995,13 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   const securityNavItems: NavItem[] = isManager
     ? [
         { href: '/credential-audit', label: 'Secrets', Icon: IconShield },
+        { href: '/security/check', label: 'Check my app', Icon: IconShield },
         { href: '/security/vulnerabilities', label: 'Vulnerabilities', Icon: IconShield },
         { href: '/security/cloud-scan', label: 'Cloud scan', Icon: IconShield },
         { href: '/security/findings', label: 'Findings', Icon: IconShield },
       ]
     : [
+        { href: '/security/check', label: 'Check my app', Icon: IconShield },
         { href: '/security/vulnerabilities', label: 'Vulnerabilities', Icon: IconShield },
         { href: '/security/cloud-scan', label: 'Cloud scan', Icon: IconShield },
         { href: '/security/findings', label: 'Findings', Icon: IconShield },

@@ -70,9 +70,10 @@ export const WORK_MENU: MenuGroup[] = [
       {
         label: 'Security',
         tabs: [
-          tab('/security/findings', 'Findings'), tab('/security/vulnerabilities', 'Vulnerabilities'), tab('/security/cloud-scan', 'Cloud scan'), tab('/credential-audit', 'Secrets'),
+          tab('/security/check', 'Check my app'), tab('/security/findings', 'Findings'), tab('/security/vulnerabilities', 'Vulnerabilities'), tab('/security/cloud-scan', 'Cloud scan'), tab('/credential-audit', 'Secrets'),
           tab('/evidence', 'Evidence'), tab('/scorecards', 'Scorecards'),
         ],
+        also: ['/security/connect-github'],
       },
       { label: 'Knowledge', tabs: [tab('/knowledge', 'Knowledge'), tab('/runbooks', 'Runbooks')] },
     ],

@@ -116,6 +116,8 @@ const PAGE_PATHS: { prefix: string; key: string }[] = [
   { prefix: '/maintenance', key: 'maintenance' },
   { prefix: '/reports-automation', key: 'reports' },
   { prefix: '/security/vulnerabilities', key: 'vulnerabilities' },
+  { prefix: '/security/check', key: 'vulnerabilities' },
+  { prefix: '/security/connect-github', key: 'vulnerabilities' },
   { prefix: '/security/cloud-scan', key: 'cloud-scan' },
   { prefix: '/security/code-scan', key: 'vulnerabilities' },
   { prefix: '/security/findings', key: 'findings' },

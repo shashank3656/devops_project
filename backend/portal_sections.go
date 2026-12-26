@@ -121,7 +121,7 @@ func pageForPath(path string) string {
 		return "cloud-accounts"
 	case strings.HasPrefix(path, "/api/devops/cloud/"):
 		return "cloud-inventory"
-	case strings.HasPrefix(path, "/api/devops/security"), strings.HasPrefix(path, "/api/security/advisories"), strings.HasPrefix(path, "/api/security/vulnerabilities"):
+	case strings.HasPrefix(path, "/api/devops/security"), strings.HasPrefix(path, "/api/devops/checks"), strings.HasPrefix(path, "/api/devops/check-targets"), strings.HasPrefix(path, "/api/devops/github-app"), strings.HasPrefix(path, "/api/devops/secrets"), strings.HasPrefix(path, "/api/security/advisories"), strings.HasPrefix(path, "/api/security/vulnerabilities"):
 		return "vulnerabilities"
 	case strings.HasPrefix(path, "/api/expiry/"):
 		return "certificates"
@@ -256,6 +256,10 @@ func sectionForPath(path string) string {
 		strings.HasPrefix(path, "/api/deployments/"):
 		return "infrastructure"
 	case strings.HasPrefix(path, "/api/devops/credential-audit"),
+		strings.HasPrefix(path, "/api/devops/checks"),
+		strings.HasPrefix(path, "/api/devops/check-targets"),
+		strings.HasPrefix(path, "/api/devops/github-app"),
+		strings.HasPrefix(path, "/api/devops/secrets"),
 		strings.HasPrefix(path, "/api/devops/expiry-tracker/"),
 		strings.HasPrefix(path, "/api/devops/security"),
 		strings.HasPrefix(path, "/api/devops/monitor-findings"),
