@@ -109,6 +109,9 @@ const (
 )
 
 func findSavings(f cloudFacts, now time.Time) []foundSaving {
+	if f.Cloud != "" {
+		return otherCloudSavings(f, now)
+	}
 	bill, out := readBill(f.Bill, now), []foundSaving{}
 	add := func(s foundSaving, tags map[string]string) {
 		s.Name, s.Environment, s.Owner = firstNonEmpty(s.Name, tags["Name"]), environmentOf(tags), ownerOf(tags)

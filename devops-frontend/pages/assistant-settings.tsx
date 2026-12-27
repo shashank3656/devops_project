@@ -2,6 +2,7 @@ import Head from 'next/head';
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState, buildPortalApiUrl, formatCalendarDate, LoadState, portalFetch, type LoadFailure } from '@infragate/ui';
 import AIAreas from '../components/AIAreas';
+import HelperCounts from '../components/HelperCounts';
 import DevOpsLayout from '../components/DevOpsLayout';
 import { useApiUrl } from '../context/ApiUrlContext';
 import { answerTime, featureName, usefulShare, type AssistantWeek } from '../lib/assistantUsage';
@@ -184,6 +185,7 @@ export default function AssistantSettingsPage() {
           </>
         ) : null}
         <AIAreas />
+        <HelperCounts />
       </div>
     </DevOpsLayout>
   );

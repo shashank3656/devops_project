@@ -592,11 +592,15 @@ Step-by-step use is in [HOW_TO_USE.md](./HOW_TO_USE.md).
 | Feature | What it does | What it does not do |
 | --- | --- | --- |
 | Check my app | Checks a web address, code or an API; ranks problems with proof and a fix; repeats; comments on pull requests | Its own rules find common weaknesses. For deeper checks, add the results of another tool as SARIF |
-| Cut my cloud cost | Reads AWS and the bill, finds savings, proves them on the next bills | Changes nothing. Azure and Google Cloud are not read |
-| Builds | Slow and unreliable GitHub builds, why one failed, the risk of a pull request | Starts no build or release. GitLab is not read |
+| Cut my cloud cost | Reads AWS and the bill, finds savings, proves them on the next bills | Changes nothing in the cloud. For Azure and Google Cloud it finds only disks, addresses and servers that nobody uses, without an amount |
+| Builds | Slow and unreliable GitHub and GitLab builds, why one failed, the risk of a pull request, and starting a build | Merges nothing. A release needs an approved change |
 | Why did it break? | At most three possible causes with proof on each incident | Does not read logs or traces of other tools |
 | Workflows | Five ready ones, a builder with a test, approval, undo, and runbooks step by step | Runs no commands, and creates no tickets in other tools |
-| Service map | Owner, health, resources, gaps, and resources without a service | Does not compare Terraform with the cloud |
+| Service map | Owner, health, resources, gaps, and resources without a service | Compares Terraform with AWS, but never runs Terraform |
+| Joined alerts | Alerts about the same problem become one incident, with the most likely start | Never proves a cause. A person can move an alert out |
+| Runbook drafts | A finished incident becomes a draft with a source for each step | Saves nothing before a person presses Save |
+| Access requests | Facts, a suggestion and a reply for the person who decides | Never approves. High risk and live access always need a full review |
+| Suggested fixes | A draft pull request for a crash, a Terraform difference or an npm package, after a person confirmed the exact lines | Never merges, never changes a cluster or a cloud, and gives up when a file is not plain enough |
 | Team overview | Next steps and numbers for six roles, and a weekly message to managers | |
 | Activity record | Can only grow. The database refuses changes | |
 

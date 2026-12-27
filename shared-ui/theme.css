@@ -6795,12 +6795,6 @@ html[data-theme] .devops-layout .devops-sidebar-new--collapsed .devops-sidebar-n
   width: 100%;
 }
 
-.iam-actions {
-  display: flex;
-  gap: 8px;
-  white-space: nowrap;
-}
-
 .iam-choices {
   display: flex;
   flex-direction: column;

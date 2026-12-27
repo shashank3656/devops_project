@@ -47,6 +47,9 @@ func k8sFailureRecorderHandler(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(rest, "failures/") && strings.HasSuffix(rest, "/create-incident"):
 		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "failures/"), "/create-incident"))
 		serveK8sFailureCreateIncident(w, r, userID, id)
+	case strings.HasPrefix(rest, "failures/") && strings.HasSuffix(rest, "/fix"):
+		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "failures/"), "/fix"))
+		serveCrashFix(w, r, userID, id)
 	case strings.HasPrefix(rest, "failures/") && strings.HasSuffix(rest, "/investigation"):
 		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rest, "failures/"), "/investigation"))
 		serveK8sFailureInvestigation(w, r, userID, id)

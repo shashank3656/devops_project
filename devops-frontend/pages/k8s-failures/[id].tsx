@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import CrashFix from '../../components/CrashFix';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import {
@@ -186,6 +187,8 @@ export default function K8sFailureDetailPage() {
               ) : null}
             </div>
 
+            <div className="app-check__form">
+            <CrashFix key={failure.id} failureId={failure.id} />
             <nav className="kfr-tabs" aria-label="Failure detail tabs">
               {([
                 ['overview', 'Overview'],
@@ -204,6 +207,7 @@ export default function K8sFailureDetailPage() {
                 </button>
               ))}
             </nav>
+            </div>
 
             {tab === 'overview' ? (
               <section className="kfr-panel">

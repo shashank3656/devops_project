@@ -709,22 +709,36 @@ func findOpenAlertIncident(source, fingerprint string) (*requestIncident, error)
 
 // upsertAlertIncident saves one alert. The same alert arriving twice at the same moment waits, so it opens one incident.
 func upsertAlertIncident(event parsedAlertEvent) (item *requestIncident, action string, err error) {
-	name := "alert:" + strings.ToLower(strings.TrimSpace(event.Source)) + ":" + strings.TrimSpace(event.Fingerprint)
-	err = withDatabaseLock(name, func() error {
+	if DB == nil {
+		return nil, "", fmt.Errorf("database not available")
+	}
+	locks := []string{"alert:" + strings.ToLower(strings.TrimSpace(event.Source)) + ":" + strings.TrimSpace(event.Fingerprint)}
+	event, project := placeAlert(event)
+	if project != nil {
+		// Alerts that may join one incident are saved one after the other, also with two servers.
+		locks = append(locks, alertGroupLock(*project, event.Environment))
+	}
+	err = withDatabaseLocks(locks, func() error {
 		var saveErr error
-		item, action, saveErr = saveAlertIncident(event)
+		item, action, saveErr = saveAlertIncident(event, project)
 		return saveErr
 	})
 	return item, action, err
 }
 
-func saveAlertIncident(event parsedAlertEvent) (*requestIncident, string, error) {
-	if DB == nil {
-		return nil, "", fmt.Errorf("database not available")
-	}
-	existing, err := findOpenAlertIncident(event.Source, event.Fingerprint)
+func saveAlertIncident(event parsedAlertEvent, projectID *int) (*requestIncident, string, error) {
+	existing, err := findAlertIncident(event)
 	if err != nil {
 		return nil, "", err
+	}
+	othersFiring := 0
+	if existing != nil {
+		if othersFiring, err = noteIncidentAlert(existing.ID, event, ""); err != nil {
+			return nil, "", err
+		}
+	}
+	if existing == nil && alertRecovered(event.Status) {
+		return nil, "nothing_open", nil // It recovered, and no incident waits for it.
 	}
 	if existing != nil && existing.SilencedUntil != nil && time.Now().Before(*existing.SilencedUntil) {
 		_, err := execContext(`
@@ -737,6 +751,15 @@ func saveAlertIncident(event parsedAlertEvent) (*requestIncident, string, error)
 		}
 		item, getErr := getRequestIncidentByID(existing.ID)
 		return item, "silenced", getErr
+	}
+	if existing != nil && alertRecovered(event.Status) && othersFiring > 0 {
+		// The incident goes on until every alert has recovered.
+		if _, err := execContext(`UPDATE request_incidents SET last_seen_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, existing.ID); err != nil {
+			return nil, "", err
+		}
+		recordIncidentTimelineEvent(existing.ID, "alert", "Alert recovered: "+cutText(event.Title, 200), countOf(othersFiring, "other alert still fires.", "other alerts still fire."), "")
+		item, getErr := getRequestIncidentByID(existing.ID)
+		return item, "updated", getErr
 	}
 	if existing != nil && shouldAutoResolveAlert(existing.Severity, event.Status) {
 		_, err := execContext(`
@@ -763,6 +786,10 @@ func saveAlertIncident(event parsedAlertEvent) (*requestIncident, string, error)
 		return item, "resolve_skipped", getErr
 	}
 	if existing != nil {
+		title, message, dashboard := event.Title, event.Message, event.DashboardURL
+		if strings.TrimSpace(existing.Fingerprint) != strings.TrimSpace(event.Fingerprint) {
+			title, message, dashboard = "", "", "" // A joined alert does not rename the incident.
+		}
 		var suspectedAny any
 		if existing.SuspectedChangeID == nil {
 			if suspected := findSuspectedChange(event.Service, event.Environment, existing.ProjectID); suspected != nil {
@@ -779,7 +806,7 @@ func saveAlertIncident(event parsedAlertEvent) (*requestIncident, string, error)
 			    suspected_change_id = COALESCE(suspected_change_id, $5),
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = $1
-		`, existing.ID, event.Title, event.Message, event.DashboardURL, suspectedAny)
+		`, existing.ID, title, message, dashboard, suspectedAny)
 		if err == nil {
 			go FireOutboundWebhooks("incident.updated", map[string]interface{}{
 				"id": existing.ID, "fingerprint": event.Fingerprint, "severity": existing.Severity,
@@ -803,23 +830,13 @@ func saveAlertIncident(event parsedAlertEvent) (*requestIncident, string, error)
 			return nil, "silenced", nil
 		}
 	}
-	var projectID *int
-	if event.BoundProject > 0 {
-		value := event.BoundProject
-		projectID = &value
-	} else {
-		projectID = lookupProjectID(event.ProjectID, event.ProjectCode)
+	home, err := findAlertHome(event, projectID, time.Now())
+	if err != nil {
+		return nil, "", err
 	}
-	if projectID == nil && event.BoundProject <= 0 {
-		if mapped := lookupServiceMap(event.Service, "", event.Environment); mapped != nil {
-			projectID = mapped.ProjectID
-			if event.Service == "" {
-				event.Service = mapped.Service
-			}
-			if event.DashboardURL == "" {
-				event.DashboardURL = mapped.DashboardURL
-			}
-		}
+	if home != nil {
+		item, err := joinAlert(event, home)
+		return item, "joined", err
 	}
 	var projectAny any
 	if projectID != nil {
@@ -865,6 +882,9 @@ func saveAlertIncident(event parsedAlertEvent) (*requestIncident, string, error)
 		SET incident_number = $2
 		WHERE id = $1 AND COALESCE(incident_number, '') = ''
 	`, incidentID, formatIncidentNumber(incidentID)); err != nil {
+		return nil, "", err
+	}
+	if _, err := noteIncidentAlert(incidentID, event, ""); err != nil {
 		return nil, "", err
 	}
 	item, getErr := getRequestIncidentByID(incidentID)
@@ -2114,6 +2134,14 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"incident": item, "status": "ok"})
 			return
 		}
+	}
+	if len(parts) >= 2 && parts[1] == "alerts" {
+		handleIncidentAlerts(w, r, managerID, *current, parts[2:])
+		return
+	}
+	if len(parts) == 2 && parts[1] == "runbook-draft" {
+		handleRunbookDraft(w, r, managerID, *current)
+		return
 	}
 	if len(parts) == 2 && parts[1] == "why" {
 		handleIncidentWhy(w, r, managerID, *current)

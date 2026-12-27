@@ -106,6 +106,19 @@ If you can't fix it now, open **Accept it for now** and give a reason and a date
 
 One comment lists only the problems that the pull request adds. More pushes update the same comment.
 
+### Turn a suggested fix into a pull request
+
+OpsTrellis can open a draft pull request for three kinds of fixes: an npm package, a Kubernetes crash and a Terraform difference. It is off until a manager turns it on.
+
+1. On GitHub, allow the app to write **Contents** and **Pull requests**.
+2. Open **Check my app → Places and settings**. Under **Pull requests from suggestions**, tick the repository.
+3. On the problem, crash or difference, press **Show the change**. You see the exact lines.
+4. Press **Open the pull request**. A person reviews and merges it on GitHub.
+
+OpsTrellis never merges, never writes to the main branch, and never touches build files. If the file changed since you looked, you see the new lines first. When a file is a template, or a value is set by a variable, nothing is changed and the page says why. In a public repository the pull request does not say the reason, only the link to the page.
+
+An npm package is updated only when the new version needs the same other packages as the old one. Otherwise run npm yourself.
+
 ### Test the running site
 
 Active tests send requests to the site, so they need proof that it is yours.
@@ -175,8 +188,12 @@ The owner of the server puts a key there first. Nobody types a key into OpsTrell
 2. Save its key as a setting of the server, for example `AZURE_READ_KEY` or `GOOGLE_READ_KEY`:
    - Azure: `{"tenant_id":"…","client_id":"…","client_secret":"…"}`
    - Google Cloud: the JSON key file of the service account.
+   - For savings, Google Cloud also needs the role **Compute Viewer**, and the Compute Engine API turned on.
+   - For the bill of Google Cloud, turn on **Cloud Billing export to BigQuery** (standard usage cost). Give the service account **BigQuery Data Viewer** on that data set and **BigQuery Job User** on its project. Then add one line to the key: `"billing_table":"project.dataset.gcp_billing_export_v1_…"`. Google may ask money for each read. One read never covers more than 20 GB.
 3. Add the account under **Cloud → Cloud accounts**. Choose **Server secret reference** and enter the name of the setting, not the key.
 4. Open **Cost → Cut my cloud cost** and press **Read the bill now**.
+
+For Azure and Google Cloud, the savings are disks and addresses that nothing uses, and Azure servers that are off but still paid for. Their amount is **Unknown**, because the bill does not show a price for one resource.
 
 ### Make a saving
 
@@ -244,6 +261,39 @@ For good results, each service needs its owner and **Depends on**. Set them on t
 
 OpsTrellis does not read the logs itself.
 
+### Many alerts, one incident
+
+Alerts of the same project and environment that start within 10 minutes join one incident, when they are about the same service or about services that need each other.
+
+- The card **Alerts** on the incident lists all of them in order. **Most likely start** is a guess with its reason, not a proof.
+- Press **Move out** when an alert does not belong there. It gets its own incident and never joins again.
+- A serious alert of another service still calls its people.
+- The incident goes on until every alert has recovered.
+- A manager changes the minutes under **When alerts join**. 0 turns it off for the project.
+
+An alert without a service or an environment always gets its own incident.
+
+### Write a runbook from an incident
+
+1. Finish the incident. A manager then sees **Write a runbook from this**.
+2. Press **Make a draft**. The steps come from the notes and actions of the incident. Open **Where each step comes from** to see the record behind each one.
+3. Change the text, and press **Save the runbook**. If the service already has a runbook, the new steps are added to its end.
+
+Nothing is saved before that. Names, email addresses and passwords are taken out. Without an AI model you get the recorded steps in their order.
+
+### Fix a Kubernetes crash
+
+Open **Kubernetes → Kubernetes failures** and choose one. **What may help** knows four reasons: out of memory, image not found, health check failed, and a missing setting. For anything else it says **Unknown**.
+
+Copy the text, or [open a pull request](#turn-a-suggested-fix-into-a-pull-request). OpsTrellis never changes the cluster. After the merge, the card says whether the same crash came back.
+
+### Decide about an access request
+
+Open **Cloud → IAM → Approvals** and choose a request. You see the facts, a suggestion with its reasons, and a reply that you can change. Fixed rules make the suggestion. For a high risk or a live environment it always says that a full review is needed.
+
+- **Approve** or **Reject** sends the reply with your decision.
+- **Send as a question** asks the person first. They answer under **My requests**.
+
 ## 5. Workflows
 
 A workflow waits for an event and then does a few steps. It asks a person first.
@@ -303,7 +353,10 @@ Open **Services → Service map** and choose a service. You see its owner, code,
 
 1. Get the state, for example with `terraform show -json > state.json`.
 2. Choose the AWS account and the file, and press **Compare**.
-3. Each difference says what to do.
+3. Each difference says what to do. **Fix it** shows the two ways out:
+   - **Keep the version of the cloud** writes the value into the code, as a [pull request](#turn-a-suggested-fix-into-a-pull-request).
+   - **Go back to the code** lists the steps and says whether the server restarts. You run Terraform yourself.
+   - For a resource that is not in Terraform, you get the text to import it.
 
 Your browser reads the file. Only the name, number, type and size of each resource are sent, and nothing is saved. Servers, disks, databases, load balancers, addresses and NAT gateways are compared.
 
@@ -332,6 +385,8 @@ Open **Settings and access → Assistant**. Under **Where AI may be used** set f
 
 Keys and personal data are taken out before anything is sent. The page shows the uses, and the price if the owner set it.
 
+**Are the suggestions useful?** on the same page counts what people did with them in the last 90 days. Only managers see it.
+
 ## 10. When somebody leaves
 
 Open **Settings and access → People**, choose the person and set **Last day**. After that day they can't sign in and their API keys stop. The page says how many open incidents they still own, so you can give those to somebody else first. Leave the date empty while the person stays.
@@ -358,6 +413,7 @@ The command refuses every database that it did not fill itself, so it can't empt
 | **The server has no master key yet** | The owner sets `SECRET_MASTER_KEY` and starts the server again |
 | **AI is off** or no AI text | Check **Assistant**: is the area on, and are there uses left? Is `COPILOT_API_KEY` set? |
 | **The GitHub App may not read builds yet** | Give the app reading rights for **Actions**, **Checks** and **Pull requests**, then accept them on GitHub |
+| **The GitHub App may not open pull requests yet** | Allow writing of **Contents** and **Pull requests** in the settings of the app, then accept it on GitHub |
 | **Not everything could be read** on an account | Open it. It names the missing AWS permission |
 | **Not proven** after the DNS record | Wait some minutes and press **I did this, look now** again |
 | A workflow did not start | Is it on, and do the project, service and environment fit? Use **Test on past events** |

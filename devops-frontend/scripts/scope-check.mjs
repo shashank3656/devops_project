@@ -66,7 +66,7 @@ const steps = PAGES.map((path) => [`${path} twice with a remembered scope`, asyn
 steps.push(['the server page already has the remembered scope', async ({ page, load }) => {
   await load('/dashboard');
   const served = await (await page.request.get(`${SITE}/dashboard`)).text();
-  assert.match(served, /Work that needs you in this project · prod/);
+  assert.match(served, /href="\/my-work\?project_id=1&amp;environment=prod"/);
   await load('/dashboard');
   assert.equal(await page.getByRole('link', { name: 'Open my work' }).getAttribute('href'), '/my-work?project_id=1&environment=prod');
 }]);

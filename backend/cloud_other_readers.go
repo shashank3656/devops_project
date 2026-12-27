@@ -93,26 +93,28 @@ func azureClient(ctx context.Context, creds *cloudAccountCredentials) (*http.Cli
 	return client, nil
 }
 
-func googleClient(ctx context.Context, creds *cloudAccountCredentials) (*http.Client, error) {
+// googleClient also gives the billing table, which the owner may add to the key as "billing_table".
+func googleClient(ctx context.Context, creds *cloudAccountCredentials) (*http.Client, string, error) {
 	if creds == nil || creds.AuthMode != "static_ref" {
-		return nil, errNoFederatedRead
+		return nil, "", errNoFederatedRead
 	}
 	raw, err := resolveSecretRef(creds.SecretRef)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var key struct {
 		Email   string `json:"client_email"`
 		Private string `json:"private_key"`
 		ID      string `json:"private_key_id"`
+		Bill    string `json:"billing_table"`
 	}
 	if json.Unmarshal([]byte(raw), &key) != nil || key.Email == "" || key.Private == "" {
-		return nil, errors.New("the server secret must be the JSON key file of a service account")
+		return nil, "", errors.New("the server secret must be the JSON key file of a service account")
 	}
 	config := jwt.Config{Email: key.Email, PrivateKey: []byte(key.Private), PrivateKeyID: key.ID, Scopes: []string{"https://www.googleapis.com/auth/cloud-platform.read-only"}, TokenURL: googleSignIn}
 	client := config.Client(context.WithValue(ctx, oauth2.HTTPClient, awsReadClient))
 	client.Timeout = 60 * time.Second
-	return client, nil
+	return client, strings.TrimSpace(key.Bill), nil
 }
 
 // kindOfResource gives the same names as AWS, so every page shows all clouds the same way.
@@ -143,7 +145,7 @@ func kindOfResource(kind string) string {
 }
 
 func readAzure(ctx context.Context, client *http.Client, subscription string) (cloudFacts, error) {
-	facts := cloudFacts{Account: subscription, Currency: "USD"}
+	facts := cloudFacts{Cloud: "azure", Account: subscription, Currency: "USD"}
 	if !azureSubscriptionID.MatchString(subscription) {
 		return facts, errors.New("the subscription ID is not valid")
 	}
@@ -190,6 +192,7 @@ func readAzure(ctx context.Context, client *http.Client, subscription string) (c
 		}
 	}
 	facts.Regions = addOnce(facts.Regions, "global", 200) // An empty subscription was still read.
+	readAzureUse(ctx, client, base, &facts)
 	bill, currency, err := readAzureBill(ctx, client, base)
 	if err != nil {
 		facts.Problems = append(facts.Problems, "The bill could not be read: "+err.Error()+".")
@@ -259,9 +262,9 @@ func readAzureBill(ctx context.Context, client *http.Client, base string) ([]bil
 	return days, currency, nil
 }
 
-// readGoogle reads the resources. The bill of Google Cloud needs an export to BigQuery, which is not read yet.
-func readGoogle(ctx context.Context, client *http.Client, project string) (cloudFacts, error) {
-	facts := cloudFacts{Account: project, Currency: "USD"}
+// readGoogle reads the resources, and the bill when the owner exports it to BigQuery.
+func readGoogle(ctx context.Context, client *http.Client, project, table string) (cloudFacts, error) {
+	facts := cloudFacts{Cloud: "gcp", Account: project, Currency: "USD"}
 	if !gcpProjectID.MatchString(project) {
 		return facts, errors.New("the project ID is not valid")
 	}
@@ -307,6 +310,16 @@ func readGoogle(ctx context.Context, client *http.Client, project string) (cloud
 		}
 	}
 	facts.Regions = addOnce(facts.Regions, "global", 200)
+	readGoogleUse(ctx, client, project, &facts)
+	if table == "" {
+		return facts, nil
+	}
+	bill, currency, err := readGoogleBill(ctx, client, project, table)
+	if err != nil {
+		facts.Problems = append(facts.Problems, "The bill could not be read: "+err.Error()+".")
+		return facts, nil
+	}
+	facts.Bill, facts.Currency = bill, firstNonEmpty(currency, facts.Currency)
 	return facts, nil
 }
 
@@ -326,7 +339,7 @@ func testOtherCloud(provider, account string, creds *cloudAccountCredentials) er
 		var out map[string]any
 		return cloudJSON(ctx, client, http.MethodGet, azureAPI+"/subscriptions/"+account+"/resources?api-version=2021-04-01&$top=1", nil, "", &out)
 	}
-	client, err := googleClient(ctx, creds)
+	client, _, err := googleClient(ctx, creds)
 	if err != nil {
 		return err
 	}

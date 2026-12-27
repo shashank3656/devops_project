@@ -60,6 +60,8 @@ type cloudPlainResource struct {
 	ID, Name, Kind, Region, State string
 	Tags                          map[string]string
 	Idle                          *bool // empty means unknown
+	DiskGB                        int
+	Since                         time.Time // since when it is not used, as far as we know
 }
 
 type billDay struct {
@@ -69,6 +71,7 @@ type billDay struct {
 }
 
 type cloudFacts struct {
+	Cloud     string // empty means AWS
 	Account   string
 	Currency  string
 	Instances []cloudInstance
@@ -132,11 +135,11 @@ var readCloudAccount = func(ctx context.Context, accountID int) (cloudFacts, err
 		}
 		return readAzure(ctx, client, account.AccountID)
 	case "gcp":
-		client, err := googleClient(ctx, creds)
+		client, table, err := googleClient(ctx, creds)
 		if err != nil {
 			return cloudFacts{}, err
 		}
-		return readGoogle(ctx, client, account.AccountID)
+		return readGoogle(ctx, client, account.AccountID, table)
 	case "aws":
 	default:
 		return cloudFacts{}, errors.New("this cloud can't be read")
