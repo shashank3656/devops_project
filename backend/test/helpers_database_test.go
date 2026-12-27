@@ -94,7 +94,7 @@ func TestCodeChangesAgainstPostgres(t *testing.T) {
 	project := readOne[int](t, `INSERT INTO projects (name, code) VALUES ('Code shop', 'CODESHOP') RETURNING id`)
 	repo := readOne[int](t, `INSERT INTO vuln_repositories (project_id, provider, owner, name, branch) VALUES ($1, 'github', 'o', 'shop', 'main') RETURNING id`, project)
 	crash := func(at time.Time) int {
-		one, err := upsertK8sFailureRecord(k8sFailureRecord{ProjectID: project, Environment: "production", ClusterUID: "c", Namespace: "shop", PodUID: "p", PodName: "p", ContainerName: "app", ExecutionKey: at.String(), Workload: "checkout", OwnerRef: "Deployment/checkout",
+		one, err := upsertK8sFailureRecord(k8sFailureRecord{ProjectID: project, Environment: "production", ClusterUID: "c", Namespace: "shop", PodUID: "3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90", PodName: "p", ContainerName: "app", ExecutionKey: at.String(), Workload: "checkout", OwnerRef: "Deployment/checkout",
 			ExitReason: "OOMKilled", ResourcesJSON: `{"limits":{"memory":"256Mi"}}`, StatusJSON: "{}", OccurredAt: at.Format(time.RFC3339)})
 		if err != nil {
 			t.Fatal(err)
