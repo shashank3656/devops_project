@@ -30,6 +30,8 @@ async function step(name, run) {
     asked.push({ pathname, project: searchParams.get('project_id'), environment: searchParams.get('environment') });
   });
   const load = async (path) => {
+    // Leave the old page first. On a slow machine it can still ask while the next page is on its way.
+    await page.goto(`${SITE}/api/config`);
     asked.length = 0;
     await page.goto(`${SITE}${path}`);
     await page.waitForLoadState('networkidle');

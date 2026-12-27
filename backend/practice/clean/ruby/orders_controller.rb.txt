@@ -1,0 +1,17 @@
+class OrdersController < ApplicationController
+  before_action :authenticate_user!
+
+  def index
+    @orders = current_user.orders.where("total > ?", params[:minimum].to_i)
+    render json: @orders
+  end
+
+  def create
+    order = current_user.orders.create!(params.require(:order).permit(:product_id, :count))
+    redirect_to order_path(order)
+  end
+
+  def version
+    render plain: IO.popen(["git", "rev-parse", "HEAD"]).read
+  end
+end

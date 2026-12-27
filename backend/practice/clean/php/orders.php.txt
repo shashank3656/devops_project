@@ -1,0 +1,11 @@
+<?php
+$db = new PDO(getenv('DB_ADDRESS'), getenv('DB_USER'), getenv('DB_PASSWORD'));
+$find = $db->prepare('SELECT id, total FROM orders WHERE customer = :customer');
+$find->execute(['customer' => $_GET['customer'] ?? '']);
+$rows = $find->fetchAll(PDO::FETCH_ASSOC);
+?>
+<h1>Orders of <?= htmlspecialchars($_GET['customer'] ?? '', ENT_QUOTES) ?></h1>
+<?php foreach ($rows as $row): ?>
+<p><?= (int) $row['id'] ?></p>
+<?php endforeach;
+header('Location: /orders');

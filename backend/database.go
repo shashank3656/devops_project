@@ -632,8 +632,8 @@ func InitDB() error {
 
 	log.Printf("Database connection established (%s)", redactedDSN)
 
-	// Create tables
-	if err := createTables(); err != nil {
+	// Two copies that start together on an empty database would create the same table at once.
+	if err := withSchemaLock(createTables); err != nil {
 		_ = DB.Close()
 		DB = nil
 		return fmt.Errorf("failed to create tables: %w", err)

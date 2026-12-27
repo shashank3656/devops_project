@@ -263,12 +263,49 @@ func checkCodeText(name, text string, out *checkOut) {
 			continue
 		}
 		for i, line := range lines {
-			if len(line) > 5000 || commentOnly(line) || !rule.Match.MatchString(line) || (rule.Unless != nil && rule.Unless.MatchString(line)) || strings.Contains(line, "opstrellis:ignore "+rule.ID) {
+			if len(line) > 5000 || commentOnly(line) || !rule.Match.MatchString(line) || (rule.Unless != nil && rule.Unless.MatchString(line)) || strings.Contains(line, "opstrellis:ignore "+rule.ID) || (strings.HasSuffix(rule.ID, ".sql-text") && joinsOnlyFixedText(text, line, isPython(name))) {
 				continue
 			}
 			add(rule, i+1, line)
 		}
 	}
+}
+
+var (
+	joinedPattern     = rx("\\$\\{([^}]*)\\}|\\+\\s*([A-Za-z_][\\w.]*[(\\[]?)")
+	joinedInPython    = rx("\\$\\{([^}]*)\\}|\\{([^}]*)\\}|\\+\\s*([A-Za-z_][\\w.]*[(\\[]?)")
+	plainNamePattern  = rx(`^[A-Za-z_]\w*$`)
+	formatTextPattern = rx(`Sprintf|\.format\(|["']\s*%\s*[\w(]`)
+)
+
+const fixedText = "(?:'[^'\\\\\n]*'|\"[^\"\\\\\n]*\"|`[^`$\\n]*`)"
+
+// joinsOnlyFixedText is true when each name joined into the text only ever holds text written in this file, such as
+// a list of columns. Every other use of the name (a parameter, a second value) keeps the finding, so in doubt it stays.
+func joinsOnlyFixedText(text, line string, python bool) bool {
+	if formatTextPattern.MatchString(line) || strings.Count(line, "(") != strings.Count(line, ")") || strings.Count(line, "`")%2 != 0 {
+		return false
+	}
+	pattern := joinedPattern
+	if python {
+		pattern = joinedInPython
+	}
+	joined := pattern.FindAllStringSubmatch(line, -1)
+	for _, found := range joined {
+		name := strings.TrimSpace(strings.Join(found[1:], ""))
+		if !plainNamePattern.MatchString(name) || !alwaysFixed(text, name) {
+			return false
+		}
+	}
+	return len(joined) > 0
+}
+
+func alwaysFixed(text, name string) bool {
+	fixed := rx(`(?m)^\s*(?:(?:const|let|var|final|static|private)\s+)*` + name + `\s*:?=\s*(?:` + fixedText + `|[^?\n]*\?\s*` + fixedText + `\s*:\s*` + fixedText + `)\s*;?\s*$`)
+	given := len(fixed.FindAllStringIndex(text, -1))
+	used := len(rx(`(?:\$\{|\{|\+\s*)`+name+`\s*(?:\}|\+|\)|,\s*[^\s=])`).FindAllStringIndex(text, -1))
+	unpacked := rx(`\{[^{}\n]*\b` + name + `\b[^{}\n]*\}\s*[=:)]`).MatchString(text) // const { name } = request.query
+	return given > 0 && !unpacked && given+used == len(rx(`\b`+name+`\b`).FindAllStringIndex(text, -1))
 }
 
 func reportCodeSecrets(name, text string, quiet bool, out *checkOut) {
