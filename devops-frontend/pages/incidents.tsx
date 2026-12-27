@@ -6,7 +6,6 @@ import {
   Button,
   ButtonLink,
   Card,
-  Field,
   buttonClass,
   ColumnChooser,
   FilterBar,
@@ -16,7 +15,6 @@ import {
   levelOf,
   options,
   plural,
-  useNewLook,
   CopyButton,
   DataTable,
   EmptyState,
@@ -24,7 +22,6 @@ import {
   LoadState,
   PORTAL_LOAD_TIMEOUT_MS,
   InspectorDrawer,
-  PageFilters,
   RelativeTime,
   SavedViews,
   StatusBadge,
@@ -37,7 +34,6 @@ import {
   type DataTableColumn,
   type LoadFailure,
   type SavedView,
-  type StatusBadgeTone,
 } from '@infragate/ui';
 import Link from 'next/link';
 import DevOpsLayout from '../components/DevOpsLayout';
@@ -47,13 +43,11 @@ import { INCIDENT_STATES, ITSM_PRIORITIES, IncidentSLA, incidentCanFinish, incid
 import { asRecord, getString } from '../lib/payload';
 import { expireSession } from '../lib/sessionExpiry';
 import { catalogueListHref } from '../lib/scopeHref';
-import { statTileValue } from '../lib/statDisplay';
 import { incidentMatches, sortIncidents } from '../lib/incidentFilters';
 import BlockedAction from '../components/BlockedAction';
 import {
   OPERATIONS_SCOPE,
   OPERATIONS_STORAGE_KEY,
-  environmentMatches,
   resolveEnvironmentOptions,
   shortEnvironmentName,
 } from '../lib/operationalViews';
@@ -89,14 +83,6 @@ const INCIDENT_COLUMN_OPTIONS: ColumnChooserOption[] = [
   { id: 'updated', label: 'Updated' },
 ];
 
-function incidentStateTone(status: string): StatusBadgeTone {
-  const value = status.toLowerCase();
-  if (value.includes('fail')) return 'danger';
-  if (value.includes('cancel')) return 'neutral';
-  if (value.includes('resolv') || value.includes('close')) return 'ok';
-  if (value.includes('progress') || value.includes('watch') || value.includes('hold') || value.includes('acknowledg') || value.includes('investigat')) return 'medium';
-  return 'info';
-}
 
 function currentUsername(): string {
   try {
@@ -283,43 +269,30 @@ function getIncidentReference(incident: Pick<Incident, 'id' | 'incident_number'>
   return incident.incident_number || `INC${String(incident.id).padStart(7, '0')}`;
 }
 
-function resolveIncidentReferenceInput(value: string, incidents: Incident[]): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (/^\d+$/.test(trimmed)) {
-    const parsed = Number(trimmed);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-  }
-  const normalized = trimmed.toUpperCase();
-  if (!/^INC\d+$/.test(normalized)) return null;
-  const matched = incidents.find((incident) => getIncidentReference(incident).toUpperCase() === normalized);
-  return matched && matched.request_id > 0 ? matched.request_id : null;
-}
 
 export default function DevOpsIncidentsPage() {
-  const newLook = useNewLook();
   const router = useRouter();
   const apiUrl = useApiUrl();
   const { scope, updateScope } = useWorkspaceScope();
-  const [activePanel, setActivePanel] = useState<'editor' | null>(null);
+  const [] = useState<'editor' | null>(null);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [membersByTeam, setMembersByTeam] = useState<Record<number, TeamMemberOption[]>>({});
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [closedShown, setClosedShown] = useState(CLOSED_STEP);
   const [closedTotal, setClosedTotal] = useState(0);
-  const [requestId, setRequestId] = useState('');
-  const [teamId, setTeamId] = useState('');
-  const [severity, setSeverity] = useState('medium');
-  const [status, setStatus] = useState('open');
-  const [escalationLevel, setEscalationLevel] = useState('monitoring');
+  const [] = useState('');
+  const [teamId] = useState('');
+  const [] = useState('medium');
+  const [] = useState('open');
+  const [] = useState('monitoring');
   const [ownerUserId, setOwnerUserId] = useState('');
-  const [summary, setSummary] = useState('');
-  const [notes, setNotes] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [] = useState('');
+  const [] = useState('');
+  const [] = useState<number | null>(null);
   const [finishingId, setFinishingId] = useState<number | null>(null);
-  const [currentIncidentNumber, setCurrentIncidentNumber] = useState('');
+  const [] = useState('');
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [] = useState(false);
   const [error, setError] = useState('');
   const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -329,8 +302,6 @@ export default function DevOpsIncidentsPage() {
   const [catalogEnvironments, setCatalogEnvironments] = useState<string[]>([]);
   const hasLoadedIncidents = useRef(false);
 
-  const displayedIncidentNumber =
-    currentIncidentNumber || (editingId ? `INC${String(editingId).padStart(7, '0')}` : '');
 
   const selectedTeamMembers = useMemo(() => {
     const parsedTeamID = Number(teamId);
@@ -459,29 +430,7 @@ export default function DevOpsIncidentsPage() {
   const hasActiveFilters = Boolean(
     activeRequestID || activeSeverityFilter || activeStatusFilter || activeEnvironmentFilter || activeTeamFilter || activeMine || activeUnassigned || activeWords,
   );
-  const incidentFilterChips = [
-    activeRequestID ? { key: 'request', label: 'Request', value: String(activeRequestID) } : null,
-    activeSeverityFilter ? { key: 'severity', label: 'Priority', value: activeSeverityFilter.split(',').join(', ').toUpperCase() } : null,
-    activeStatusFilter ? { key: 'status', label: 'State', value: activeStatusFilter.split(',').map(incidentStateLabel).join(', ') } : null,
-    activeEnvironmentFilter ? { key: 'environment', label: 'Environment', value: activeEnvironmentFilter } : null,
-    activeTeamFilter ? { key: 'team', label: 'Team', value: activeTeamFilter === 'mine' ? 'My team' : activeTeamFilter } : null,
-    activeMine ? { key: 'mine', label: 'Owner', value: 'Mine' } : null,
-    activeUnassigned ? { key: 'unassigned', label: 'Owner', value: 'Unassigned' } : null,
-    activeWords ? { key: 'q', label: 'Search', value: activeWords } : null,
-  ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip));
-  const resolvedIncidentRequestId = useMemo(() => resolveIncidentReferenceInput(requestId, incidents), [incidents, requestId]);
 
-  const visibleIncidentSummary = useMemo(() => {
-    const active = filteredIncidents.filter((incident) => ['new', 'in_progress', 'on_hold'].includes(incidentStateValue(incident.status))).length;
-    const urgent = filteredIncidents.filter((incident) => ['p1', 'p2'].includes(severityToPriority(incident.severity))).length;
-    const assigned = filteredIncidents.filter((incident) => Boolean(incident.owner_user_id || incident.owner_username)).length;
-    return {
-      total: filteredIncidents.length,
-      active,
-      urgent,
-      assigned,
-    };
-  }, [filteredIncidents]);
 
   const queueIncidentAction = async (incident: Incident, action: 'acknowledge' | 'page' | 'close' | 'cancel') => {
     const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
@@ -556,11 +505,7 @@ export default function DevOpsIncidentsPage() {
           const context = [incident.project_name, incident.team_name || incident.request_team].filter(Boolean).join(' · ');
           return (
             <div className="ig-cell-stack">
-              {newLook ? (
-                <Link className="ig-cell-link ig-cell-title" href={`/incidents/${incident.id}`} onClick={(event) => event.stopPropagation()}>{incident.summary || getIncidentReference(incident)}</Link>
-              ) : (
-                <span className="ig-cell-title">{incident.summary || getIncidentReference(incident)}</span>
-              )}
+              <Link className="ig-cell-link ig-cell-title" href={`/incidents/${incident.id}`} onClick={(event) => event.stopPropagation()}>{incident.summary || getIncidentReference(incident)}</Link>
               <span className="ig-cell-meta">
                 <span className="record-number">{getIncidentReference(incident)}</span>
                 <CopyButton value={getIncidentReference(incident)} label="incident number" />
@@ -595,7 +540,7 @@ export default function DevOpsIncidentsPage() {
         header: 'Owner',
         cell: (incident) => {
           const owner = (incident.owner_username || '').trim();
-          if (!owner && newLook) return <Status level="unknown">No owner</Status>;
+          if (!owner) return <Status level="unknown">No owner</Status>;
           if (!owner) {
             return <span style={{ color: 'var(--ig-warning)', fontWeight: 650 }}>Unassigned</span>;
           }
@@ -613,23 +558,12 @@ export default function DevOpsIncidentsPage() {
       {
         id: 'priority',
         header: 'Priority',
-        cell: (incident) => newLook ? (
-          <Status level={levelOf('severity', incident.severity)}>{priorityLabel(incident.severity).replace(' — ', ' ')}</Status>
-        ) : (
-          <StatusBadge kind="severity" value={severityToPriority(incident.severity)} label={priorityLabel(incident.severity)} />
-        ),
+        cell: (incident) => <Status level={levelOf('severity', incident.severity)}>{priorityLabel(incident.severity).replace(' — ', ' ')}</Status>,
       },
       {
         id: 'state',
         header: 'State',
-        cell: (incident) => newLook ? incidentStateLabel(incident.status) : (
-          <StatusBadge
-            kind="status"
-            value={incidentStateValue(incident.status)}
-            label={incidentStateLabel(incident.status)}
-            tone={incidentStateTone(incident.status)}
-          />
-        ),
+        cell: (incident) => incidentStateLabel(incident.status),
       },
       {
         id: 'response_sla',
@@ -670,7 +604,7 @@ export default function DevOpsIncidentsPage() {
           <div className="ig-cell-actions incident-queue-actions">
             {incidentNeedsAck(incident.status) ? (
               <Button
-                look={newLook ? 'secondary' : 'primary'} small
+                look="secondary" small
                 disabled={finishingId === incident.id}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -680,19 +614,12 @@ export default function DevOpsIncidentsPage() {
                 {finishingId === incident.id ? 'Acknowledging…' : 'Acknowledge'}
               </Button>
             ) : null}
-            {newLook ? null : pageButton(incident)}
-            {newLook ? null : <ButtonLink
-              small
-              href={`/incidents/${incident.id}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              Open
-            </ButtonLink>}
+
             {incidentCanFinish(incident.status) ? (
               <details className="incident-queue-more" onClick={(event) => event.stopPropagation()}>
                 <summary className={buttonClass('secondary', true)}>More</summary>
                 <div className="incident-queue-more__panel">
-                  {newLook ? pageButton(incident) : null}
+                  {pageButton(incident)}
                   <Button
                     small
                     disabled={finishingId === incident.id || !incident.owner_user_id}
@@ -732,7 +659,7 @@ export default function DevOpsIncidentsPage() {
         ),
       },
     ],
-    [router.query.project_id, finishingId, apiUrl, newLook],
+    [router.query.project_id, finishingId, apiUrl],
   );
   const visibleIncidentColumns = useMemo(
     () => incidentQueueColumns.filter((column) => !hiddenColumns.includes(column.id)),
@@ -858,63 +785,8 @@ export default function DevOpsIncidentsPage() {
     return () => window.clearInterval(id);
   }, [apiUrl, closedShown]);
 
-  const resetForm = () => {
-    setEditingId(null);
-    setCurrentIncidentNumber('');
-    setRequestId('');
-    setTeamId('');
-    setSeverity('medium');
-    setStatus('open');
-    setEscalationLevel('monitoring');
-    setOwnerUserId('');
-    setSummary('');
-    setNotes('');
-    setActivePanel(null);
-  };
 
-  const loadPreviewIncidentNumber = async () => {
-    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-    if (!token) {
-      clearSessionAndRedirect();
-      return;
-    }
-    try {
-      const response = await fetch(`${apiUrl}/api/devops/incidents?mode=preview`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (response.status === 401) {
-        clearSessionAndRedirect();
-        return;
-      }
-      const data = asRecord(await response.json().catch(() => ({})));
-      if (!response.ok) {
-        return;
-      }
-      const nextNumber = getString(data.incident_number);
-      if (nextNumber) {
-        setCurrentIncidentNumber(nextNumber);
-      }
-    } catch {
-      // Keep the editor usable even if preview generation is temporarily unavailable.
-    }
-  };
 
-  const openCreatePanel = () => {
-    setEditingId(null);
-    setCurrentIncidentNumber('');
-    setRequestId(activeRequestID ? String(activeRequestID) : '');
-    setTeamId('');
-    setSeverity('medium');
-    setStatus('open');
-    setEscalationLevel('monitoring');
-    setOwnerUserId('');
-    setSummary('');
-    setNotes('');
-    setError('');
-    setNotice('');
-    setActivePanel('editor');
-    void loadPreviewIncidentNumber();
-  };
 
   const updateQueueFilters = (next: Partial<IncidentView> & { q?: string; sort?: string; request?: string }, replace = false) => {
     const query: Record<string, string> = {};
@@ -956,80 +828,6 @@ export default function DevOpsIncidentsPage() {
     }
   }, [ownerUserId, selectedTeamMembers, teamId]);
 
-  const submit = async (mode: 'draft' | 'submit') => {
-    const token = localStorage.getItem(DEVOPS_TOKEN_KEY);
-    if (!token) {
-      clearSessionAndRedirect();
-      return;
-    }
-    setSaving(true);
-    setError('');
-    setNotice('');
-    try {
-      const linkedRequestID = resolveIncidentReferenceInput(requestId, incidents);
-      if (!linkedRequestID) {
-        throw new Error('Enter a valid incident reference');
-      }
-      const normalizedStatus = mode === 'draft'
-        ? 'draft'
-        : status === 'draft'
-          ? 'open'
-          : status;
-      const response = await fetch(
-        editingId ? `${apiUrl}/api/devops/incidents/${editingId}` : `${apiUrl}/api/devops/incidents`,
-        {
-          method: editingId ? 'PATCH' : 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            request_id: linkedRequestID,
-            team_id: teamId ? Number(teamId) : null,
-            severity,
-            status: normalizedStatus,
-            escalation_level: escalationLevel,
-            owner_user_id: ownerUserId ? Number(ownerUserId) : null,
-            summary,
-            notes,
-          }),
-        },
-      );
-      if (response.status === 401) {
-        clearSessionAndRedirect();
-        return;
-      }
-      const data = asRecord(await response.json().catch(() => ({})));
-      if (!response.ok) {
-        throw new Error(getString(data.error, 'Failed to save incident'));
-      }
-      const savedIncident = normalizeIncident(data.incident);
-      setEditingId(savedIncident.id || editingId);
-      setCurrentIncidentNumber(savedIncident.incident_number || `INC${String(savedIncident.id).padStart(7, '0')}`);
-      setRequestId(savedIncident.id ? getIncidentReference(savedIncident) : requestId);
-      setTeamId(savedIncident.team_id ? String(savedIncident.team_id) : teamId);
-      setSeverity(savedIncident.severity || severity);
-      setStatus(savedIncident.status || normalizedStatus);
-      setEscalationLevel(savedIncident.escalation_level || escalationLevel);
-      setOwnerUserId(savedIncident.owner_user_id ? String(savedIncident.owner_user_id) : ownerUserId);
-      setSummary(savedIncident.summary || summary);
-      setNotes(savedIncident.notes || notes);
-      if (mode === 'draft') {
-        setNotice(
-          `${editingId ? 'Incident draft saved' : 'Incident draft created'}: ${savedIncident.incident_number || `INC${String(savedIncident.id).padStart(7, '0')}`}.`,
-        );
-      } else {
-        setNotice(
-          `${editingId ? 'Incident updated' : 'Incident submitted'}: ${savedIncident.incident_number || `INC${String(savedIncident.id).padStart(7, '0')}`}.`,
-        );
-      }
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save incident');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const search = { value: activeWords, onChange: (value: string) => updateQueueFilters({ q: value }, true), label: 'Search incidents', placeholder: 'Search by words or number' };
   const filterFields: FilterField[] = [
@@ -1079,7 +877,7 @@ export default function DevOpsIncidentsPage() {
       </Head>
       <div className="portal-page">
         <PageHead
-          title={newLook && !loading && !loadFailure ? plural(openNow, 'open incident') : 'Incidents'}
+          title={!loading && !loadFailure ? plural(openNow, 'open incident') : 'Incidents'}
           actions={
             <>
                 <BlockedAction
@@ -1114,24 +912,6 @@ export default function DevOpsIncidentsPage() {
         {error ? <div className="alert alert-error">{error}</div> : null}
         {notice ? <div className="alert alert-success">{notice}</div> : null}
         {/* Summary counts stay above filters and the table (SHA-52). The new look counts them on the views. */}
-        {newLook ? null : <section className="devops-incident-strip" aria-busy={loading}>
-          <div className="devops-incident-pill">
-            <span className="devops-incident-pill__label">Visible incidents</span>
-            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.total)}</strong>
-          </div>
-          <div className="devops-incident-pill">
-            <span className="devops-incident-pill__label">Active response</span>
-            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.active)}</strong>
-          </div>
-          <div className="devops-incident-pill">
-            <span className="devops-incident-pill__label">High priority</span>
-            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.urgent)}</strong>
-          </div>
-          <div className="devops-incident-pill">
-            <span className="devops-incident-pill__label">Assigned owner</span>
-            <strong className="devops-incident-pill__value">{statTileValue(loading, visibleIncidentSummary.assigned)}</strong>
-          </div>
-        </section>}
 
         <SavedViews<IncidentView>
           storageKey={OPERATIONS_STORAGE_KEY}
@@ -1154,98 +934,11 @@ export default function DevOpsIncidentsPage() {
           sort={{ value: activeSort, options: Object.entries(INCIDENT_SORTS).map(([value, label]) => ({ value, label })), onChange: (sort) => updateQueueFilters({ sort }) }}
           onClear={clearQueueFilters}
           actions={columnMenu}
-          old={
-        <section className="devops-incident-filter-surface">
-          <div className="devops-incident-filter-row">
-            <Field label="Priority" look="chip">
-              <select
-                className="devops-incident-filter-chip__control"
-                value={activeSeverityFilter}
-                onChange={(event) => updateQueueFilters({ severity: event.target.value })}
-              >
-                <option value="">All priorities</option>
-                {activeSeverityFilter.includes(',') ? <option value={activeSeverityFilter}>Several</option> : null}
-                {ITSM_PRIORITIES.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="State" look="chip">
-              <select
-                className="devops-incident-filter-chip__control"
-                value={activeStatusFilter}
-                onChange={(event) => updateQueueFilters({ status: event.target.value })}
-              >
-                <option value="">All states</option>
-                {activeStatusFilter.includes(',') ? <option value={activeStatusFilter}>Several</option> : null}
-                {INCIDENT_STATES.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Team" look="chip">
-              <select
-                className="devops-incident-filter-chip__control"
-                value={activeTeamFilter}
-                onChange={(event) => updateQueueFilters({ team: event.target.value })}
-              >
-                <option value="">All teams</option>
-                <option value="mine">My team</option>
-                {teamOptions.map((team) => (
-                  <option key={team} value={team}>{team}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Environment" look="chip">
-              <select
-                className="devops-incident-filter-chip__control"
-                value={activeEnvironmentFilter}
-                onChange={(event) => updateQueueFilters({ environment: event.target.value })}
-              >
-                <option value="">All envs</option>
-                {environmentOptions.map((environment) => (
-                  <option key={environment} value={environment}>
-                    {environment}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div className="devops-incident-filter-row__actions">
-              {activeFilterCount > 0 ? <span className="devops-incident-filter-row__badge">{activeFilterCount} active</span> : null}
-              {hasActiveFilters ? (
-                <Button small onClick={clearQueueFilters}>
-                  Clear
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          <PageFilters
-            chips={incidentFilterChips}
-            onRemoveChip={(key) => {
-              updateQueueFilters({ [key]: '' } as Partial<IncidentView>);
-            }}
-          />
-        </section>
-          }
+
         />
 
-        <Card className={newLook ? 'look-list' : undefined}>
-          {newLook ? null : <div className="portal-surface__header">
-            <div>
-              <span className="portal-surface__eyebrow">Incident Queue</span>
-              <h2 className="portal-surface__title">Open and recent incidents</h2>
-              <p className="portal-surface__subtitle">
-                Open an incident to update status, ownership, and response.
-              </p>
-            </div>
-          </div>}
-          {newLook ? null : <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
-            <span className="ig-table-toolbar__count" role="status">
-              {loading ? 'Loading…' : `Showing ${filteredIncidents.length} of ${incidents.length} incident${incidents.length === 1 ? '' : 's'}`}
-            </span>
-            {columnMenu}
-            {freshness}
-          </div>}
+        <Card className="look-list">
+
           {loadFailure && !loading ? null : (
           <DataTable
             columns={visibleIncidentColumns}
@@ -1254,8 +947,7 @@ export default function DevOpsIncidentsPage() {
             label="Incident queue"
             loading={loading}
             rowVersion={(incident) => `${incident.status}:${incident.escalation_level}:${incident.owner_user_id || ''}`}
-            empty={
-              hasActiveFilters && newLook ? (
+            empty={hasActiveFilters ? (
                 <NothingFound nouns="incidents" search={search} fields={filterFields} back={(key) => countWith(withoutFilter[key] || {})} onClear={clearQueueFilters} />
               ) : hasActiveFilters ? (
                 <EmptyState
@@ -1273,8 +965,7 @@ export default function DevOpsIncidentsPage() {
                   learnMoreHref="/getting-started"
                   learnMoreLabel="Platform setup"
                 />
-              )
-            }
+              )}
             onRowOpen={(incident) => setPreview(incident)}
           />
           )}
@@ -1285,7 +976,7 @@ export default function DevOpsIncidentsPage() {
             </div>
           ) : null}
         </Card>
-        {newLook ? freshness : null}
+        {freshness}
         <InspectorDrawer
           open={Boolean(preview)}
           onClose={() => setPreview(null)}

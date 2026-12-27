@@ -1240,12 +1240,14 @@ func startSSOSyncScheduler() {
 			if !shouldRunScheduledSync(settings) {
 				continue
 			}
-			summary, err := runSSOSyncWithLock(settings, nil, "scheduler")
-			if err != nil {
-				log.Printf("sso scheduler: sync failed: %v", err)
-				continue
-			}
-			log.Printf("sso scheduler: processed=%d created=%d updated=%d skipped=%d deprovisioned=%d", summary.Processed, summary.Created, summary.Updated, summary.Skipped, summary.Deprovisioned)
+			onOneInstance("sign-in directory", func() {
+				summary, err := runSSOSyncWithLock(settings, nil, "scheduler")
+				if err != nil {
+					log.Printf("sso scheduler: sync failed: %v", err)
+					return
+				}
+				log.Printf("sso scheduler: processed=%d created=%d updated=%d skipped=%d deprovisioned=%d", summary.Processed, summary.Created, summary.Updated, summary.Skipped, summary.Deprovisioned)
+			})
 		}
 	}()
 }

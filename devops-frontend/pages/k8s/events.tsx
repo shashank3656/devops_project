@@ -128,11 +128,9 @@ export default function DevOpsK8sEventsPage() {
           title="Events"
           subtitle="Use the event stream to spot rollout warnings, readiness failures, and noisy resources without leaving the K8s workspace."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

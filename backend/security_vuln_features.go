@@ -15,6 +15,7 @@ type vulnScanDiffView struct {
 	PreviousID int               `json:"previous_id,omitempty"`
 	Repository string            `json:"repository"`
 	Note       string            `json:"note"`
+	Ready      bool              `json:"ready"` // false while the scan runs, or when it did not finish
 	Added      []vulnScanFinding `json:"added"`
 	StillOpen  []vulnScanFinding `json:"still_open"`
 	Gone       []vulnScanFinding `json:"gone"`
@@ -98,15 +99,26 @@ func diffVulnScan(scanID int) vulnScanDiffView {
 		return out
 	}
 	var repoID int
-	var repo string
+	var repo, state string
 	var started time.Time
 	if queryRowContext(`
-		SELECT j.repo_id, COALESCE(r.owner,'') || '/' || COALESCE(r.name,''), COALESCE(j.started_at, j.created_at)
+		SELECT j.state, j.repo_id, COALESCE(r.owner,'') || '/' || COALESCE(r.name,''), COALESCE(j.started_at, j.created_at)
 		FROM vuln_scan_jobs j JOIN vuln_repositories r ON r.id = j.repo_id WHERE j.id=$1
-	`, scanID).Scan(&repoID, &repo, &started) != nil {
+	`, scanID).Scan(&state, &repoID, &repo, &started) != nil {
 		return out
 	}
 	out.Repository = repo
+	// A scan that is not finished has not looked at everything. What it did not see yet is not gone.
+	switch state {
+	case "succeeded", "partial":
+		out.Ready = true
+	case "queued", "running":
+		out.Note = "The comparison appears when the scan is done. Until then nothing counts as gone."
+		return out
+	default:
+		out.Note = "This scan did not finish, so nothing was compared. All open problems stay open."
+		return out
+	}
 	var previousID int
 	_ = queryRowContext(`
 		SELECT id FROM vuln_scan_jobs

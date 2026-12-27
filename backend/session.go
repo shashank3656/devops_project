@@ -469,5 +469,6 @@ func validateToken(token string) (int, error) {
 	if claims.Iat < state.ValidFrom {
 		return 0, fmt.Errorf("session expired, please sign in again")
 	}
+	noteSeen(claims.UserID)
 	return claims.UserID, nil
 }

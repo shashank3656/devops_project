@@ -215,7 +215,7 @@ export default function CertificateAssetDetailPage() {
         );
         setNote(observed
           ? 'Check stored. Expiry is taken from the observed evidence.'
-          : 'Check stored. Expiry stays Unknown until a date is observed.');
+          : 'Check stored. Expiry is not known until a date is observed.');
         return;
       }
       setNote(success);
@@ -365,7 +365,7 @@ export default function CertificateAssetDetailPage() {
                     </p>
                   ) : null}
                   <p className="access-hint">{known(item.coverage)}</p>
-                  {item.collector === 'private' ? <p className="access-hint">Private collector target. Check now does not probe from hosted. Coverage stays Unknown until the collector posts an observation.</p> : null}
+                  {item.collector === 'private' ? <p className="access-hint">Private collector target. Check now does not probe from hosted.</p> : null}
                 </section>
                 <section className="portal-surface expiry-panel">
                   <h2 className="portal-surface__title">Owner</h2>
@@ -569,7 +569,7 @@ export default function CertificateAssetDetailPage() {
                       </tbody>
                     </table>
                   </div>
-                ) : <p className="access-hint">No observations yet. Coverage stays Unknown until a check stores evidence.</p>}
+                ) : <p className="access-hint">No observations yet.</p>}
               </section>
             ) : null}
           </>

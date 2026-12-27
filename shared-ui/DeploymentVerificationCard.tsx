@@ -49,7 +49,7 @@ export default function DeploymentVerificationCard({ verification }: { verificat
         </span>
       </div>
       <p className="release-readiness__note">
-        {verification.note || 'Deployment verification compares recorded before and after telemetry. Missing samples stay Inconclusive, never Healthy.'}
+        {verification.note || 'Deployment verification compares recorded before and after telemetry.'}
       </p>
       <p className="release-readiness__evidence">
         Environment {verification.environment || 'Unknown'} · Commit {shortSHA(verification.sha)}

@@ -28,6 +28,8 @@ import (
 // uses calls that read. Every resource goes on the shared map, and the savings finder works on the same facts.
 
 type cloudInstance struct {
+	Network                 string
+	Reach                   *cloudReach // nil means that it is not known
 	ID, Type, Region, State string
 	Started, Stopped        time.Time
 	Disks                   []string
@@ -52,6 +54,9 @@ type cloudSnapshot struct {
 }
 
 type cloudPlainResource struct {
+	Network                       string
+	Reach                         *cloudReach // nil means that it is not known
+	UsedGB, SizeGB                float64     // 0 when it is not known
 	ID, Name, Kind, Region, State string
 	Tags                          map[string]string
 	Idle                          *bool // empty means unknown
@@ -119,8 +124,22 @@ var readCloudAccount = func(ctx context.Context, accountID int) (cloudFacts, err
 	if err != nil || account == nil {
 		return cloudFacts{}, errors.New("the access details of this account could not be opened")
 	}
-	if account.Provider != "aws" {
-		return cloudFacts{}, errors.New("only AWS accounts can be read today")
+	switch account.Provider {
+	case "azure":
+		client, err := azureClient(ctx, creds)
+		if err != nil {
+			return cloudFacts{}, err
+		}
+		return readAzure(ctx, client, account.AccountID)
+	case "gcp":
+		client, err := googleClient(ctx, creds)
+		if err != nil {
+			return cloudFacts{}, err
+		}
+		return readGoogle(ctx, client, account.AccountID)
+	case "aws":
+	default:
+		return cloudFacts{}, errors.New("this cloud can't be read")
 	}
 	cfg, err := awsReadConfig(ctx, creds)
 	if err != nil {
@@ -190,6 +209,10 @@ func awsTags(tags []ec2types.Tag) map[string]string {
 
 func readAWSRegion(ctx context.Context, cfg aws.Config, facts *cloudFacts, missed func(string, error)) {
 	api, region := ec2.NewFromConfig(cfg), cfg.Region
+	doors, err := readAWSDoors(ctx, api)
+	if err != nil {
+		missed("Network rules in "+region, err)
+	}
 	for pages := ec2.NewDescribeInstancesPaginator(api, &ec2.DescribeInstancesInput{}); pages.HasMorePages(); {
 		page, err := pages.NextPage(ctx)
 		if err != nil {
@@ -203,6 +226,11 @@ func readAWSRegion(ctx context.Context, cfg aws.Config, facts *cloudFacts, misse
 				}
 				one := cloudInstance{ID: aws.ToString(item.InstanceId), Type: string(item.InstanceType), Region: region, State: string(item.State.Name), Started: aws.ToTime(item.LaunchTime), Tags: awsTags(item.Tags)}
 				one.Stopped = stoppedAt(aws.ToString(item.StateTransitionReason))
+				groups := []string{}
+				for _, group := range item.SecurityGroups {
+					groups = append(groups, aws.ToString(group.GroupId))
+				}
+				one.Network, one.Reach = aws.ToString(item.VpcId), reachOf(item.PublicIpAddress != nil, groups, doors)
 				for _, disk := range item.BlockDeviceMappings {
 					if disk.Ebs != nil {
 						one.Disks = append(one.Disks, aws.ToString(disk.Ebs.VolumeId))
@@ -250,7 +278,7 @@ func readAWSRegion(ctx context.Context, cfg aws.Config, facts *cloudFacts, misse
 			facts.Others = append(facts.Others, one)
 		}
 	}
-	if items, err := readAWSDatabases(ctx, cfg); err != nil {
+	if items, err := readAWSDatabases(ctx, cfg, doors); err != nil {
 		missed("Databases in "+region, err)
 	} else {
 		facts.Others = append(facts.Others, items...)
@@ -390,18 +418,22 @@ func awsMetric(ctx context.Context, cfg aws.Config, space, name, dimension, id s
 	return &use, nil
 }
 
-func readAWSDatabases(ctx context.Context, cfg aws.Config) ([]cloudPlainResource, error) {
+func readAWSDatabases(ctx context.Context, cfg aws.Config, doors map[string][]string) ([]cloudPlainResource, error) {
 	items := []cloudPlainResource{}
 	for marker := ""; ; {
 		var out struct {
 			Marker string `xml:"DescribeDBInstancesResult>Marker"`
 			Rows   []struct {
-				ID     string `xml:"DBInstanceIdentifier"`
-				ARN    string `xml:"DBInstanceArn"`
-				Class  string `xml:"DBInstanceClass"`
-				Engine string `xml:"Engine"`
-				Status string `xml:"DBInstanceStatus"`
-				Backup int    `xml:"BackupRetentionPeriod"`
+				ID     string   `xml:"DBInstanceIdentifier"`
+				ARN    string   `xml:"DBInstanceArn"`
+				Class  string   `xml:"DBInstanceClass"`
+				Engine string   `xml:"Engine"`
+				Status string   `xml:"DBInstanceStatus"`
+				Backup int      `xml:"BackupRetentionPeriod"`
+				SizeGB int      `xml:"AllocatedStorage"`
+				Public bool     `xml:"PubliclyAccessible"`
+				VPC    string   `xml:"DBSubnetGroup>VpcId"`
+				Groups []string `xml:"VpcSecurityGroups>VpcSecurityGroupMembership>VpcSecurityGroupId"`
 				Tags   []struct {
 					Key   string `xml:"Key"`
 					Value string `xml:"Value"`
@@ -420,7 +452,16 @@ func readAWSDatabases(ctx context.Context, cfg aws.Config) ([]cloudPlainResource
 			for _, tag := range row.Tags {
 				tags[tag.Key] = tag.Value
 			}
-			items = append(items, cloudPlainResource{ID: row.ARN, Name: row.ID, Kind: "database", Region: cfg.Region, State: row.Status, Tags: tags})
+			one := cloudPlainResource{ID: row.ARN, Name: row.ID, Kind: "database", Region: cfg.Region, State: row.Status, Tags: tags, Network: row.VPC, Reach: reachOf(row.Public, row.Groups, doors)}
+			// Aurora grows by itself and reports no free space, so it gets no forecast.
+			if row.SizeGB > 1 && !strings.HasPrefix(row.Engine, "aurora") {
+				if free, err := awsFreeSpace(ctx, cfg, row.ID); err != nil {
+					log.Printf("[Cloud] free space of a database: %v", err)
+				} else if free != nil {
+					one.SizeGB, one.UsedGB = float64(row.SizeGB), max(0, float64(row.SizeGB)-*free)
+				}
+			}
+			items = append(items, one)
 		}
 		if marker = out.Marker; marker == "" || len(items) > 5000 {
 			return items, nil
@@ -431,9 +472,11 @@ func readAWSDatabases(ctx context.Context, cfg aws.Config) ([]cloudPlainResource
 func readAWSLoadBalancers(ctx context.Context, cfg aws.Config) ([]cloudPlainResource, error) {
 	var out struct {
 		Rows []struct {
-			ARN   string `xml:"LoadBalancerArn"`
-			Name  string `xml:"LoadBalancerName"`
-			State string `xml:"State>Code"`
+			ARN    string `xml:"LoadBalancerArn"`
+			Name   string `xml:"LoadBalancerName"`
+			State  string `xml:"State>Code"`
+			Scheme string `xml:"Scheme"`
+			VPC    string `xml:"VpcId"`
 		} `xml:"DescribeLoadBalancersResult>LoadBalancers>member"`
 	}
 	if err := awsQuery(ctx, cfg, "elasticloadbalancing", url.Values{"Action": {"DescribeLoadBalancers"}, "Version": {"2015-12-01"}}, &out); err != nil {
@@ -441,7 +484,7 @@ func readAWSLoadBalancers(ctx context.Context, cfg aws.Config) ([]cloudPlainReso
 	}
 	items := []cloudPlainResource{}
 	for _, row := range out.Rows {
-		items = append(items, cloudPlainResource{ID: row.ARN, Name: row.Name, Kind: "load balancer", Region: cfg.Region, State: row.State, Tags: map[string]string{}})
+		items = append(items, cloudPlainResource{ID: row.ARN, Name: row.Name, Kind: "load balancer", Region: cfg.Region, State: row.State, Tags: map[string]string{}, Network: row.VPC, Reach: &cloudReach{Open: row.Scheme == "internet-facing", Ports: []string{}}})
 	}
 	return items, nil
 }
@@ -568,6 +611,7 @@ func (f cloudFacts) resources() []mapResource {
 	out := []mapResource{}
 	for _, i := range f.Instances {
 		facts := map[string]any{"type": i.Type}
+		addNetwork(facts, i.Network, i.Reach)
 		if i.AverageCPU != nil {
 			facts["average_cpu"], facts["highest_cpu"] = round2(*i.AverageCPU), round2(*i.HighestCPU)
 		}
@@ -580,9 +624,20 @@ func (f cloudFacts) resources() []mapResource {
 		out = append(out, mapResource{s.ID, s.Tags["Name"], "snapshot", s.Region, "saved", s.Tags, map[string]any{"disk": s.Volume, "size_gb": s.SizeGB, "made_at": s.Started}})
 	}
 	for _, o := range f.Others {
-		out = append(out, mapResource{o.ID, o.Name, o.Kind, o.Region, o.State, o.Tags, map[string]any{"type": o.Tags["opstrellis:type"], "backup_days": o.Tags["opstrellis:backup-days"]}})
+		facts := map[string]any{"type": o.Tags["opstrellis:type"], "backup_days": o.Tags["opstrellis:backup-days"]}
+		addNetwork(facts, o.Network, o.Reach)
+		out = append(out, mapResource{o.ID, o.Name, o.Kind, o.Region, o.State, o.Tags, facts})
 	}
 	return out
+}
+
+func addNetwork(facts map[string]any, network string, reach *cloudReach) {
+	if network != "" {
+		facts["network"] = network
+	}
+	if reach != nil {
+		facts["reach"] = reach
+	}
 }
 
 func tagOf(tags map[string]string, names ...string) string {
@@ -633,10 +688,19 @@ func saveCloudFacts(account int, facts cloudFacts, now time.Time) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO cloud_resources (cloud_account_ref, team_slug, cloud, account_id, account_name, environment, region, service_type, resource_id, display_name, status, owner_name, service_name, tags_json, facts_json, seen_at, updated_at)
-			VALUES ($1,$2,'aws',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CURRENT_TIMESTAMP)
+			VALUES ($1,$2,$16,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,CURRENT_TIMESTAMP)
 			ON CONFLICT (cloud_account_ref, resource_id) WHERE cloud_account_ref IS NOT NULL DO UPDATE SET environment=$5, service_type=$7, display_name=$9, status=$10,
 				owner_name = CASE WHEN $11 <> '' THEN $11 ELSE cloud_resources.owner_name END, service_name = CASE WHEN cloud_resources.service_confirmed THEN cloud_resources.service_name ELSE $12 END, tags_json=$13, facts_json=$14, seen_at=$15, updated_at=CURRENT_TIMESTAMP, gone_at=NULL`,
-			account, record.TeamSlug, record.AccountID, record.DisplayName, cutText(environmentOf(r.Tags), 30), r.Region, r.Kind, cutText(r.ID, 250), cutText(firstNonEmpty(r.Name, r.ID), 250), cutText(r.State, 60), cutText(ownerOf(r.Tags), 200), cutText(serviceOf(r.Tags), 200), string(tags), string(details), now); err != nil {
+			account, record.TeamSlug, record.AccountID, record.DisplayName, cutText(environmentOf(r.Tags), 30), r.Region, r.Kind, cutText(r.ID, 250), cutText(firstNonEmpty(r.Name, r.ID), 250), cutText(r.State, 60), cutText(ownerOf(r.Tags), 200), cutText(serviceOf(r.Tags), 200), string(tags), string(details), now, record.Provider); err != nil {
+			return err
+		}
+	}
+	for _, o := range facts.Others {
+		if o.SizeGB <= 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO capacity_points (cloud_account_id, resource_id, day, used_gb, size_gb) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (cloud_account_id, resource_id, day) DO UPDATE SET used_gb = $4, size_gb = $5`,
+			account, cutText(o.ID, 250), now.Format(time.DateOnly), o.UsedGB, o.SizeGB); err != nil {
 			return err
 		}
 	}

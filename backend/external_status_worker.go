@@ -13,9 +13,9 @@ func startExternalStatusWorker() {
 		// Spec: poll about every 2–5 minutes; do not promise instantaneous detection.
 		ticker := time.NewTicker(3 * time.Minute)
 		defer ticker.Stop()
-		runExternalStatusSweep()
+		onOneInstance("outside status", runExternalStatusSweep)
 		for range ticker.C {
-			runExternalStatusSweep()
+			onOneInstance("outside status", runExternalStatusSweep)
 		}
 	}()
 }

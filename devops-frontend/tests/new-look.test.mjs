@@ -10,8 +10,8 @@ const block = (selector) => {
   assert.notEqual(start, -1, selector);
   return Object.fromEntries([...tokens.slice(start, tokens.indexOf('\n}', start)).matchAll(/(--[\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value]));
 };
-const light = block("html[data-look='new']");
-const looks = { light, dark: { ...light, ...block("html[data-look='new'][data-theme='dark']") } };
+const light = block("html[data-theme]");
+const looks = { light, dark: { ...light, ...block("html[data-theme='dark']") } };
 
 const lightness = (hex) => {
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((part) => (part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
@@ -31,18 +31,10 @@ test('text in the new look can be read on every background, in light and dark', 
   }
 });
 
-test('the new look applies only when it is chosen, and dark replaces every light surface', () => {
+test('dark replaces every light surface', () => {
   const theme = read('../shared-ui/theme.css');
   assert.doesNotMatch(theme, /html\[data-theme='(light|dark)'\] \.devops-layout \{\s*--ig-bg/);
   for (const name of Object.keys(light)) if (/^--ig-(bg|surface|border|text|muted|faint|accent|success|warning|danger|info|overlay|shadow|focus)/.test(name) && !/^--ig-text-(xs|sm|md|lg|xl|2xl|3xl)$/.test(name)) assert.notEqual(looks.dark[name], light[name], name);
-});
-
-test('the page start and the switch agree on the look people get first', () => {
-  const [, chosen] = read('lib/lookChoice.ts').match(/DEFAULT_LOOK: LookChoice = '(\w+)'/);
-  const [, boot] = read('public/theme-boot.js').match(/getItem\('opstrellis-look'\) \|\| '(\w+)'/);
-  assert.equal(boot, chosen);
-  const [, server] = read('../shared-ui/useNewLook.ts').match(/=== 'new', \(\) => (\w+)\)/);
-  assert.equal(server === 'true' ? 'new' : 'today', chosen);
 });
 
 test('fonts come from our own files', () => {

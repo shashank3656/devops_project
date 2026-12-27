@@ -9,14 +9,12 @@ import {
   FilterBar,
   NothingFound,
   options,
-  useNewLook,
   CopyButton,
   EmptyState,
   FreshnessIndicator,
   LoadState,
   PORTAL_LOAD_TIMEOUT_MS,
   InspectorDrawer,
-  PageFilters,
   SavedViews,
   buildPortalApiUrl,
   portalFetch,
@@ -141,7 +139,6 @@ interface ChangeRow {
 }
 
 export default function ChangesCatalogPage() {
-  const newLook = useNewLook();
   const apiUrl = useApiUrl();
   const router = useRouter();
   const { scope, updateScope } = useWorkspaceScope();
@@ -432,15 +429,6 @@ export default function ChangesCatalogPage() {
     setUnassigned(false);
   };
 
-  const removeChip = (key: string) => {
-    if (key === 'query') setQuery('');
-    if (key === 'status') setStatusFilter('');
-    if (key === 'type') setTypeFilter('');
-    if (key === 'environment') setEnvironmentFilter('');
-    if (key === 'mine') setMine(false);
-    if (key === 'awaiting') setAwaiting(false);
-    if (key === 'unassigned') setUnassigned(false);
-  };
 
   const search = { value: query, onChange: setQuery, label: 'Search changes', placeholder: 'Search repo, PR, SHA, title, summary' };
   const filterFields: FilterField[] = [
@@ -574,48 +562,10 @@ export default function ChangesCatalogPage() {
           fields={filterFields}
           onClear={clearChangeFilters}
           actions={columnMenu}
-          old={null}
+
         />
-        <section className={`portal-surface${newLook ? ' look-list' : ''}`}>
-          {newLook ? null : <>
-          <div className="portal-surface__header">
-            <div>
-              <span className="portal-surface__eyebrow">Catalog</span>
-              <h2 className="portal-surface__title">Recorded changes</h2>
-            </div>
-            <div className="ig-filter-bar devops-incident-filter-row">
-              <input aria-label="Search changes"
-                className="input"
-                placeholder="Search repo, PR, SHA, title, summary"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              <select aria-label="Filter by status" className="input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                <option value="">All status</option>
-                {CHANGE_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-              <select aria-label="Filter by type" className="input" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-                <option value="">All types</option>
-                {CHANGE_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-              <select aria-label="Filter by environment" className="input" value={environmentFilter} onChange={(event) => setEnvironmentFilter(event.target.value)}>
-                <option value="">All envs</option>
-                {environmentOptions.map((environment) => (
-                  <option key={environment} value={environment}>{environment}</option>
-                ))}
-              </select>
-              <button type="button" className="btn btn-sm btn-secondary" aria-pressed={awaiting} onClick={() => setAwaiting((value) => !value)} title="New, scheduled, implementing, or monitoring">Awaiting action</button>
-            </div>
-          </div>
-          <PageFilters chips={filterChips} onRemoveChip={removeChip} onClear={hasFilters ? clearChangeFilters : undefined} />
-          <div className="ig-table-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '8px 0' }}>
-            <span className="ig-table-toolbar__count" role="status">
-              {loading ? 'Loading…' : `Showing ${visible.length} of ${items.length} change${items.length === 1 ? '' : 's'}`}
-            </span>
-            {columnMenu}
-            {freshness}
-          </div>
-          </>}
+        <section className="portal-surface look-list">
+
           {loadFailure && !loading ? null : (
           <ChangeCatalogTable
             rows={visible}
@@ -626,8 +576,7 @@ export default function ChangesCatalogPage() {
             onSelectionChange={setSelectedKeys}
             hiddenColumns={hiddenColumns}
             rowVersion={(item) => `${item.status || ''}:${item.cab_status || ''}`}
-            empty={
-              hasFilters && newLook ? (
+            empty={hasFilters ? (
                 <NothingFound nouns="changes" search={search} fields={filterFields} onClear={clearChangeFilters} />
               ) : hasFilters ? (
                 <EmptyState
@@ -645,13 +594,12 @@ export default function ChangesCatalogPage() {
                   learnMoreHref="/getting-started"
                   learnMoreLabel="Getting started"
                 />
-              )
-            }
+              )}
             onOpen={(item) => setPreview(item)}
           />
           )}
         </section>
-        {newLook ? freshness : null}
+        {freshness}
 
         <section className="portal-surface" aria-label="Webhook setup">
           <div className="portal-surface__header">

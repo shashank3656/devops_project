@@ -88,11 +88,12 @@ export default function CutCostPage() {
         <LoadState failure={failure} onRetry={() => void load()} />
         {!data && !failure ? <Card aria-label="Cloud cost" loading /> : null}
         {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
-        {data && !data.accounts.length ? <EmptyState title="No cloud account yet" body="Connect an AWS account with a role that can only read." action={<ButtonLink look="primary" href="/cloud-accounts/new">Connect an account</ButtonLink>} /> : null}
+        {data && !data.accounts.length ? <EmptyState title="No cloud account yet" body="Connect an account with access that can only read." action={<ButtonLink look="primary" href="/cloud-accounts/new">Connect an account</ButtonLink>} /> : null}
         {data?.accounts.length ? (
           <>
             <section className="portal-surface" aria-labelledby="bill">
               <h2 className="portal-surface__title" id="bill">Your bill</h2>
+              {data.other_currencies?.length ? <p className="alert alert-warning">Amounts in {data.other_currencies.join(', ')} are not in these numbers, because two currencies can't be added.</p> : null}
               {bill?.known ? (
                 <>
                   <dl className="cut-cost__numbers">
@@ -131,7 +132,7 @@ export default function CutCostPage() {
             <section className="portal-surface" aria-labelledby="accounts">
               <h2 className="portal-surface__title" id="accounts">Accounts</h2>
               <ul className="ai-areas">{data.accounts.map((account) => <AccountRow key={account.id} account={account} busy={busy !== ''} onSave={async (daily, weekly) => { if (await send('save', '/api/cost/cut/read', { account_id: account.id, daily, weekly_message: weekly, now: false })) await load(); }} />)}</ul>
-              <p className="alert-hint">OpsTrellis only reads your account. AWS asks 0.01 USD for each page of the bill, which is a few cents a day.</p>
+              <p className="alert-hint">OpsTrellis only reads your account. It looks for savings in AWS only. AWS asks 0.01 USD for each page of the bill, which is a few cents a day.</p>
             </section>
           </>
         ) : null}
@@ -147,7 +148,7 @@ function AccountRow({ account, busy, onSave }: { account: CutAccount; busy: bool
       <div>
         <h3>{account.name}</h3>
         <p><Status level={account.state === 'failed' ? 'critical' : account.missed?.length ? 'warning' : account.read_at ? 'healthy' : 'unknown'}>{state}</Status> {account.read_at ? <When value={account.read_at} /> : null}</p>
-        {account.provider !== 'aws' ? <p>Only AWS accounts can be read today.</p> : null}
+        {account.provider === 'gcp' ? <p>The bill of Google Cloud can't be read yet. Its resources can.</p> : null}
         {account.problem ? <p>{account.problem}</p> : null}
         {account.missed?.length ? <MoreDetails title="Not everything could be read" note={`${account.missed.length}`}><ul>{account.missed.map((item) => <li key={item}>{item}</li>)}</ul></MoreDetails> : null}
       </div>

@@ -178,42 +178,7 @@ export default function OnCallHandoversPage() {
             ]}
             onSubmit={generate}
             actions={<button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>}
-            old={
-              <form className="oncall-filters" onSubmit={generate}>
-                <label>
-                  Team
-                  <select className="input" value={teamId} onChange={(event) => setTeamId(event.target.value)}>
-                    <option value="">All visible teams</option>
-                    {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-                  </select>
-                </label>
-                <label>
-                  State
-                  <select className="input" value={state} onChange={(event) => setState(event.target.value)}>
-                    <option value="">All states</option>
-                    <option value="draft">Draft</option>
-                    <option value="submitted">Submitted</option>
-                    <option value="acknowledged">Acknowledged</option>
-                  </select>
-                </label>
-                <label>
-                  Waiting for me
-                  <select className="input" value={waiting ? 'me' : ''} onChange={(event) => setWaiting(event.target.value === 'me')}>
-                    <option value="">Everyone</option>
-                    <option value="me">Waiting for me</option>
-                  </select>
-                </label>
-                <label>
-                  Timezone
-                  <select className="input" value={timezone} onChange={(event) => setTimezone(event.target.value)}>
-                    {TIMEZONES.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
-                  </select>
-                </label>
-                <div className="oncall-filters__actions">
-                  <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate draft'}</button>
-                </div>
-              </form>
-            }
+
           />
           <p className="access-hint">A shift ends at 00:00 in the selected timezone. Generate uses the roster and approved covers.</p>
           {loading ? <div className="empty-state">Loading handovers…</div> : null}

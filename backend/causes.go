@@ -173,6 +173,11 @@ func handleIncidentWhy(w http.ResponseWriter, r *http.Request, userID int, incid
 	}
 	causes, missed := findCauses(incident)
 	answer := map[string]any{"status": "ok", "causes": causes, "not_checked": missed, "confirmed": incident.CausedBy}
+	if incident.ProjectID != nil {
+		answer["logs"] = logsAddress(logPattern(*incident.ProjectID), incidentServiceKey(incident), incident.CreatedAt)
+		answer["project_id"] = *incident.ProjectID
+		answer["may_set_logs"] = devopsUserIsManager(userID)
+	}
 	if r.URL.Query().Get("ai") == "true" && len(causes) > 0 {
 		var words causeWords
 		outcome := askModelForm(aiReliability, userID, "likely causes", `An incident is open. "facts" lists things that happened shortly before it. Say in two or three sentences what stands out, and which one check to do first. Nothing is proven, so use words like "may" and never say what the cause is. Form: {"summary":"","first_check":""}.`,

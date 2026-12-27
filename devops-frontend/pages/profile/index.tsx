@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import LookChoice from '../../components/LookChoice';
 import MenuChoice from '../../components/MenuChoice';
 import ProfileGate from '../../components/ProfileGate';
 import { PortalProfileSettings } from '@infragate/ui';
@@ -63,7 +62,6 @@ export default function DevOpsProfilePage() {
               </Link>
             </div>
 
-            <LookChoice />
             <MenuChoice />
 
             <section className="portal-grid">

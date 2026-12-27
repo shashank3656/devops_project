@@ -216,10 +216,10 @@ func startExpiryAssetWorker() {
 	go func() {
 		ticker := time.NewTicker(2 * time.Minute)
 		defer ticker.Stop()
-		scheduleExpiryChecks(time.Now().UTC())
+		onOneInstance("expiry checks", func() { scheduleExpiryChecks(time.Now().UTC()) })
 		drainExpiryCheckJobs()
 		for range ticker.C {
-			scheduleExpiryChecks(time.Now().UTC())
+			onOneInstance("expiry checks", func() { scheduleExpiryChecks(time.Now().UTC()) })
 			drainExpiryCheckJobs()
 		}
 	}()

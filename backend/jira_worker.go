@@ -8,7 +8,7 @@ import (
 func startJiraWorkerScheduler() {
 	go func() {
 		time.Sleep(12 * time.Second)
-		runJiraWorkerCycle()
+		onOneInstance("jira", runJiraWorkerCycle)
 		ops := time.NewTicker(15 * time.Second)
 		refresh := time.NewTicker(5 * time.Minute)
 		remediate := time.NewTicker(10 * time.Minute)
@@ -18,12 +18,14 @@ func startJiraWorkerScheduler() {
 		for {
 			select {
 			case <-ops.C:
-				runJiraWorkerCycle()
+				onOneInstance("jira", runJiraWorkerCycle)
 			case <-refresh.C:
-				runJiraLinkedRefresh()
-				runJiraWebhookRenewal()
+				onOneInstance("jira refresh", func() {
+					runJiraLinkedRefresh()
+					runJiraWebhookRenewal()
+				})
 			case <-remediate.C:
-				runJiraRemediationCycle()
+				onOneInstance("jira tickets", runJiraRemediationCycle)
 			}
 		}
 	}()

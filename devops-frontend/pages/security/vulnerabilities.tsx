@@ -7,7 +7,7 @@ import CollectionStatus, { collectionStateFromSync } from '../../components/Coll
 import DevOpsLayout from '../../components/DevOpsLayout';
 import { useApiUrl } from '../../context/ApiUrlContext';
 import { downloadCSV } from '../../lib/csv';
-import { accessLabel, asRows, canManageVulnWorkspace, collectionModeLabel, downloadJSONFile, epssLabel, findingIsClosed, isInternetAdvisoryMatch, lifecycleLabel, matchSourceLabel, patchFirst, patchLabel, queryText, reachabilityLabel, scanJobIds, sessionCanManageVulnWorkspace, severityBadge, severityLabel, usageLabel, vulnRequest, vulnTab, VULN_GROUPS, type VulnTab } from '../../lib/securityVuln';
+import { accessLabel, asRows, canManageVulnWorkspace, collectionModeLabel, downloadJSONFile, findingIsClosed, isInternetAdvisoryMatch, lifecycleLabel, patchFirst, patchLabel, queryText, scanJobIds, sessionCanManageVulnWorkspace, severityBadge, severityLabel, usageLabel, vulnRequest, vulnTab, VULN_GROUPS, type VulnTab } from '../../lib/securityVuln';
 import { useWorkspaceScope } from '../../shared-ui/useWorkspaceScope';
 
 type Overview = {
@@ -110,7 +110,7 @@ type ScanEvent = { stage: string; detail: string; created_at: string };
 type ScanFinding = { id: number; canonical_id: string; severity: string; package_name: string; installed_version: string; lifecycle: string; confidence: string };
 type ScanDiff = {
   current_id?: number;
-  previous_id?: number;
+  previous_id?: number; ready?: boolean;
   repository?: string;
   note?: string;
   added?: ScanFinding[];
@@ -739,7 +739,7 @@ export default function GlobalVulnerabilitiesPage() {
     const result = await vulnRequest(apiUrl, `/api/devops/security/scans/${scanId}/inventory`);
     setBusy(false);
     if (result.status !== 200) {
-      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that scan. Coverage is Unknown.');
+      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that scan.');
       return;
     }
     downloadJSONFile(inventoryFilename(repo, `scan-${scanId}-sbom`), result.body.inventory ?? result.body);
@@ -751,7 +751,7 @@ export default function GlobalVulnerabilitiesPage() {
     const result = await vulnRequest(apiUrl, `/api/devops/security/repositories/${repoId}/inventory`);
     setBusy(false);
     if (result.status !== 200) {
-      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that repository. Coverage is Unknown.');
+      setError(typeof result.body.error === 'string' ? result.body.error : 'No stored inventory for that repository.');
       return;
     }
     downloadJSONFile(inventoryFilename(repo, 'inventory-sbom'), result.body.inventory ?? result.body);
@@ -1181,89 +1181,7 @@ export default function GlobalVulnerabilitiesPage() {
               { key: 'overdue', label: 'Overdue', value: overdueOnly ? '1' : '', kind: 'yes', onChange: (value) => setOverdueOnly(value === '1') },
             ]}
             onClear={clearVulnFilters}
-            old={
-              <form className="sec-vuln-filters" onSubmit={(event) => event.preventDefault()}>
-                <div className="sec-vuln-filters__fields">
-                  <label className="sec-vuln-filters__search">
-                    Search
-                    <input className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Service, repository, package, or advisory" />
-                  </label>
-                  <label>
-                    Severity
-                    <select className="input" value={severity} onChange={(event) => setSeverity(event.target.value)}>
-                      <option value="">All displayed</option>
-                      <option value="critical">Critical</option>
-                      <option value="high">High</option>
-                      <option value="medium">Medium</option>
-                    </select>
-                  </label>
-                  <label>
-                    Fix availability
-                    <select className="input" value={patchFilter} onChange={(event) => setPatchFilter(event.target.value)}>
-                      <option value="">All patch states</option>
-                      <option value="fix_available">Fix available</option>
-                      <option value="no_known_fix">No known fix</option>
-                      <option value="pr_linked">PR linked</option>
-                    </select>
-                  </label>
-                  <label>
-                    Lifecycle
-                    <select className="input" value={lifecycleFilter} onChange={(event) => setLifecycleFilter(event.target.value)}>
-                      <option value="">Open findings</option>
-                      <option value="open">Open</option>
-                      <option value="acknowledged">Acknowledged</option>
-                      <option value="in_remediation">In remediation</option>
-                      <option value="pending_verification">Pending verification</option>
-                      <option value="risk_accepted">Risk accepted</option>
-                      <option value="fixed">Fixed</option>
-                      <option value="false_positive">False positive</option>
-                      <option value="withdrawn">Withdrawn</option>
-                    </select>
-                  </label>
-                  <label>
-                    Repository
-                    <select className="input" value={repoFilter} onChange={(event) => setRepoFilter(event.target.value)}>
-                      <option value="">All repositories</option>
-                      {findingRepos.map((item) => <option key={item} value={item}>{item}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    Reachability
-                    <select className="input" value={reachFilter} onChange={(event) => setReachFilter(event.target.value)}>
-                      <option value="">All evidence</option>
-                      <option value="imported">Imported</option>
-                      <option value="not_imported">Not imported</option>
-                      <option value="unknown">Unknown</option>
-                    </select>
-                  </label>
-                </div>
-                <div className="sec-vuln-filters__options">
-                  <div className="sec-vuln-filters__toggles">
-                    <label className={`sec-vuln-filters__chip${unassignedOnly ? ' is-on' : ''}`}>
-                      <input type="checkbox" checked={unassignedOnly} onChange={(event) => setUnassignedOnly(event.target.checked)} />
-                      Unassigned
-                    </label>
-                    <label className={`sec-vuln-filters__chip${intelOnly ? ' is-on' : ''}`}>
-                      <input type="checkbox" checked={intelOnly} onChange={(event) => setIntelOnly(event.target.checked)} />
-                      Internet matches
-                    </label>
-                    <label className={`sec-vuln-filters__chip${latestScanOnly ? ' is-on' : ''}`}>
-                      <input type="checkbox" checked={latestScanOnly} onChange={(event) => setLatestScanOnly(event.target.checked)} />
-                      This scan
-                    </label>
-                    <label className={`sec-vuln-filters__chip${hideDevDeps ? ' is-on' : ''}`}>
-                      <input type="checkbox" checked={hideDevDeps} onChange={(event) => setHideDevDeps(event.target.checked)} />
-                      Hide devDependencies
-                    </label>
-                    <label className={`sec-vuln-filters__chip${overdueOnly ? ' is-on' : ''}`}>
-                      <input type="checkbox" checked={overdueOnly} onChange={(event) => setOverdueOnly(event.target.checked)} />
-                      Overdue
-                    </label>
-                  </div>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={clearVulnFilters}>Clear</button>
-                </div>
-              </form>
-            }
+
           />
         ) : null}
         {tab === 'services' || tab === 'advisories' ? (
@@ -1280,52 +1198,7 @@ export default function GlobalVulnerabilitiesPage() {
               ...(tab === 'advisories' ? [{ key: 'kev', label: 'KEV only', value: kevOnly ? '1' : '', kind: 'yes', onChange: (value: string) => setKevOnly(value === '1') }] as FilterField[] : []),
             ]}
             onClear={clearVulnFilters}
-            old={
-              <form className="svc-filters svc-filters--inventory" onSubmit={(event) => event.preventDefault()}>
-                <label>
-                  Search
-                  <input className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Service, repository, package, or advisory" />
-                </label>
-                <label>
-                  Severity
-                  <select className="input" value={severity} onChange={(event) => setSeverity(event.target.value)}>
-                    <option value="">All displayed</option>
-                    <option value="critical">Critical</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                  </select>
-                </label>
-                {tab === 'services' ? (
-                  <label>
-                    Team
-                    <select className="input" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}>
-                      <option value="">All teams</option>
-                      {teams.map((item) => <option key={item} value={item}>{item}</option>)}
-                    </select>
-                  </label>
-                ) : null}
-                {tab === 'services' ? (
-                  <label>
-                    Technology
-                    <select className="input" value={techFilter} onChange={(event) => setTechFilter(event.target.value)}>
-                      <option value="">All technologies</option>
-                      {technologies.map((item) => <option key={item} value={item}>{item}</option>)}
-                    </select>
-                  </label>
-                ) : null}
-                <label>
-                  Fix availability
-                  <select className="input" value={patchFilter} onChange={(event) => setPatchFilter(event.target.value)}>
-                    <option value="">All patch states</option>
-                    <option value="fix_available">Fix available</option>
-                    <option value="no_known_fix">No known fix</option>
-                    <option value="pr_linked">PR linked</option>
-                  </select>
-                </label>
-                <button type="button" className="btn btn-secondary" onClick={clearVulnFilters}>Clear</button>
-                {tab === 'advisories' ? <label className="label"><input type="checkbox" checked={kevOnly} onChange={(event) => setKevOnly(event.target.checked)} /> KEV only</label> : null}
-              </form>
-            }
+
           />
         ) : null}
 
@@ -1573,7 +1446,7 @@ export default function GlobalVulnerabilitiesPage() {
                   <div className="portal-surface__header">
                     <div>
                       <h2 className="portal-surface__title">Scan results</h2>
-                      <p className="portal-surface__subtitle">{scanDetail.repository} · job #{scanDetail.id}. Empty coverage is not a secure label.</p>
+                      <p className="portal-surface__subtitle">{scanDetail.repository} · job #{scanDetail.id}</p>
                     </div>
                     <span className="sec-vuln-row-actions">
                       {scanDetail.state === 'queued' ? <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void cancelScan(scanDetail.id)}>Cancel queued scan</button> : null}
@@ -1618,11 +1491,11 @@ export default function GlobalVulnerabilitiesPage() {
                     ]}
                     rows={scanFindings}
                     rowKey={(item) => String(item.id)}
-                    empty={<EmptyState title={scanDetail.state === 'queued' || scanDetail.state === 'running' ? 'Scan in progress' : (scanDetail.state === 'cancelled' ? 'Scan cancelled' : 'No matches from this scan')} body="This is not a secure label. Unscanned modules stay Unknown." />}
+                    empty={<EmptyState title={scanDetail.state === 'queued' || scanDetail.state === 'running' ? 'Scan in progress' : (scanDetail.state === 'cancelled' ? 'Scan cancelled' : 'No matches from this scan')} body="Only the scanned modules were checked." />}
                   />
                   <div className="sec-vuln-diff">
                     <h3 className="portal-surface__title">Changes since the last scan</h3>
-                    <p className="form-section__copy">{scanDiff?.note || 'A finding closes when the scan sees that the package was updated or removed. A file that could not be read closes nothing.'}{scanDiff?.previous_id ? ` Compared with job #${scanDiff.previous_id}.` : ' No previous succeeded scan to compare.'}</p>
+                    <p className="form-section__copy">{scanDiff?.note || 'A finding closes when the scan sees that the package was updated or removed. A file that could not be read closes nothing.'}{scanDiff?.ready === false ? '' : scanDiff?.previous_id ? ` Compared with job #${scanDiff.previous_id}.` : ' No previous succeeded scan to compare.'}</p>
                     <DataTable
                       label="Scan-to-scan diff"
                       columns={[
@@ -1635,10 +1508,10 @@ export default function GlobalVulnerabilitiesPage() {
                       rows={[
                         ...(scanDiff?.added || []).map((item) => ({ ...item, bucket: 'Added' })),
                         ...(scanDiff?.still_open || []).map((item) => ({ ...item, bucket: 'Still open' })),
-                        ...(scanDiff?.gone || []).map((item) => ({ ...item, bucket: 'Gone' })),
+                        ...(scanDiff?.gone || []).map((item) => ({ ...item, bucket: 'Not seen' })),
                       ]}
                       rowKey={(item) => `${item.bucket}-${item.id}`}
-                      empty={<EmptyState title="No scan-to-scan changes" body="Added, still-open, and gone rows appear after a succeeded or partial scan." />}
+                      empty={<EmptyState title={scanDiff?.ready === false ? 'Not compared' : 'No changes since the last scan'} body="New, still open and not seen problems appear when a scan is done." />}
                     />
                   </div>
                 </section>
@@ -1733,7 +1606,7 @@ export default function GlobalVulnerabilitiesPage() {
             <div className="portal-surface__header">
               <div>
                 <h2 className="portal-surface__title">New dependencies</h2>
-                <p className="portal-surface__subtitle">Packages that appeared between the last two inventories. Missing metadata is Unknown, not malicious.</p>
+                <p className="portal-surface__subtitle">Packages that appeared between the last two inventories.</p>
               </div>
             </div>
             <DataTable

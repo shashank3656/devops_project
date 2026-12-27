@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonLink, Card, Field, LoadState, MoreDetails, PageHead, Status, type LoadFailure } from '@infragate/ui';
 import { CheckPage, IncidentOf, When } from '../../../components/appCheck';
 import { useApiUrl } from '../../../context/ApiUrlContext';
-import { answerError, fixesOf, incidentHref, openProblem, partName, proofName, severityLevel, severityName, whereIs, type Problem } from '../../../lib/appCheck';
+import { answerError, fixesOf, incidentHref, openProblem, partName, proofName, severityLevel, severityName, updateCommand, whereIs, type Problem } from '../../../lib/appCheck';
 import { asRows, lifecycleLabel, queryText, vulnRequest } from '../../../lib/securityVuln';
 
+interface DraftTest { test: string; runs: string; note: string }
 interface ProblemEvent { kind: string; detail: string; created_at: string }
 interface ExceptionRow { id: number; kind: string; status: string; reason: string; expires_at: string }
 
@@ -25,6 +26,7 @@ export default function CheckProblemPage() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [draft, setDraft] = useState<DraftTest | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -70,6 +72,12 @@ export default function CheckProblemPage() {
     if (typeof answer?.note === 'string' && answer.note) setNotice(answer.note);
   };
 
+  const draftTest = async () => {
+    const answer = await send('test', `/api/devops/checks/problems/${id}/draft-test`, 'POST', {}, '');
+    setDraft((answer?.draft as DraftTest | undefined) || null);
+    if (typeof answer?.note === 'string' && answer.note) setNotice(answer.note);
+  };
+
   const ai = problem?.ai;
   const open = problem ? openProblem(problem) : false;
   const fix = problem ? { ...fixesOf([problem])[0], title: problem.title } : null;
@@ -108,6 +116,7 @@ export default function CheckProblemPage() {
           <section className="portal-surface" aria-labelledby="fix">
             <h2 className="portal-surface__title" id="fix">How to fix it</h2>
             <p>{ai?.fix || problem.fix || 'Unknown'}</p>
+            {open && updateCommand(problem) ? <><h3>Command</h3><pre className="app-check__code" tabIndex={0} aria-label="Command">{updateCommand(problem)}</pre><p className="alert-hint">{problem.direct ? 'Run' : 'Another package brings this one in. Run'} this on a new branch, run your tests, then check the app again.</p></> : null}
             {ai?.code_change ? <><h3>Suggested change</h3><pre className="app-check__code" tabIndex={0} aria-label="Suggested change">{ai.code_change}</pre><p className="alert-hint">Test this before you use it.</p></> : null}
             {ai?.likely_false_alarm ? <p>AI thinks this may be a false alarm: {ai.false_alarm_reason} Only a person can close it.</p> : null}
             {ai ? (
@@ -117,6 +126,14 @@ export default function CheckProblemPage() {
                 <Button small disabled={busy !== ''} onClick={() => void send('rate', `/api/devops/checks/problems/${id}/feedback`, 'POST', { helpful: false }, 'Thank you. This helps us to find wrong texts.')}>No</Button>
               </div>
             ) : <Button busy={busy === 'explain'} disabled={busy !== ''} onClick={() => void explain()}>{busy === 'explain' ? 'Asking…' : 'Explain with AI'}</Button>}
+            {draft ? (
+              <>
+                <h3>Test written by AI</h3>
+                <pre className="app-check__code" tabIndex={0} aria-label="Drafted test">{draft.test}</pre>
+                <p>Run it with <code>{draft.runs}</code>. {draft.note}</p>
+                <p className="alert-hint">Read it before you run it. It must fail now, and pass after the fix.</p>
+              </>
+            ) : open && problem.kind === 'code' && problem.part !== 'secret' ? <Button busy={busy === 'test'} disabled={busy !== ''} onClick={() => void draftTest()}>{busy === 'test' ? 'Writing…' : 'Draft a test with AI'}</Button> : null}
           </section>
           <section className="portal-surface" aria-labelledby="who">
             <h2 className="portal-surface__title" id="who">Who fixes it</h2>

@@ -75,6 +75,23 @@ const cloudCostTables = `
 		UNIQUE (cloud_account_id, kind, resource_id)
 	)`
 
+// ticketTables is schema step 15.
+const ticketTables = `
+	CREATE TABLE IF NOT EXISTS flow_tickets (
+		id SERIAL PRIMARY KEY,
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		source TEXT NOT NULL,
+		system TEXT NOT NULL,
+		title TEXT NOT NULL,
+		ticket_key TEXT NOT NULL DEFAULT '',
+		url TEXT NOT NULL DEFAULT '',
+		outside_id TEXT NOT NULL DEFAULT '',
+		created_by INTEGER NOT NULL,
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		UNIQUE (project_id, source)
+	);
+	ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ`
+
 // flowTables is schema step 14.
 const flowTables = `
 	CREATE TABLE IF NOT EXISTS platform_events (

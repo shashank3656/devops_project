@@ -13,11 +13,11 @@ import (
 func startChangeWatcherScheduler() {
 	go func() {
 		time.Sleep(15 * time.Second)
-		runChangeWatchCycle()
+		onOneInstance("change watch", runChangeWatchCycle)
 		ticker := time.NewTicker(2 * time.Minute)
 		defer ticker.Stop()
 		for range ticker.C {
-			runChangeWatchCycle()
+			onOneInstance("change watch", runChangeWatchCycle)
 		}
 	}()
 }

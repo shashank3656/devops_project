@@ -47,7 +47,6 @@ New and rebuilt pages use the parts in `shared-ui/parts.tsx`. Import them from `
 Every list uses `FilterBar` for its filters (SHA-91, SHA-93). Give it the search words, a `FilterField` for each filter and a way to clear them. It shows the filters in use, the count, **Add filter**, and one sheet on a phone. When nothing is found, show `NothingFound` with the same fields: it says which filter to remove.
 
 - The page keeps the filters in its address, under the same names as before, so old links and saved views still work.
-- `old` holds today's filters. They show while the new look is off, and go away with it (SHA-97).
 - A form is not a filter. Use `Field`.
 - `tests/filter-bars.test.mjs` fails when a page brings in the old filter styles without a `FilterBar`.
 
@@ -63,16 +62,13 @@ The Approvals and incident pages use only these parts, and a test keeps it so.
 node scripts/style-values.mjs --lower
 ```
 
-## The new look
+## The look
 
-The new colours, fonts and spacing (SHA-88) are at the end of `shared-ui/tokens.css`. They apply only when `<html>` has `data-look="new"`. Everybody gets them by default. Each person can go back to the old look under **Settings**, **Use the new look**. The choice stays in that browser.
+The colours, fonts and spacing (SHA-88) are in `shared-ui/tokens.css`. The old look and its switch were removed in December 2026 (SHA-97).
 
-- Red, orange, green and blue mean status only. Use `--ig-accent` for actions.
-- Text is Geist and record numbers are Geist Mono. Both are in `shared-ui/fonts` with their licence, and are not downloaded by people who chose the old look.
-- `tests/new-look.test.mjs` checks that every text colour can be read on every background.
-- In `theme.css`, use a `--ig-*` value and not a fixed colour, so a page follows both looks.
-
-The default is `DEFAULT_LOOK` in `devops-frontend/lib/lookChoice.ts`. The same choice is in `devops-frontend/public/theme-boot.js` and `shared-ui/useNewLook.ts`. A test checks that all three match. To undo it, change all three.
+- Text is Geist and record numbers are Geist Mono. Both are in `shared-ui/fonts` with their licence.
+- `tests/new-look.test.mjs` checks that every text colour can be read on every background, in light and dark.
+- In `theme.css`, use a `--ig-*` value and not a fixed colour.
 
 ## The menu grouped by work
 

@@ -14,7 +14,7 @@ func startMonitorEvaluationWorker() {
 		defer ticker.Stop()
 		for range ticker.C {
 			drainQueuedMonitorBatches()
-			runDueScheduledMonitors()
+			onOneInstance("monitors", runDueScheduledMonitors)
 		}
 	}()
 }

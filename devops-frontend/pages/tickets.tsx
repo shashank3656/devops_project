@@ -10,12 +10,10 @@ import {
   FilterBar,
   InspectorDrawer,
   NothingFound,
-  PageFilters,
   SavedViews,
   Status,
   UndoToaster,
   options,
-  useNewLook,
   useSavedFilterViews,
   CopyButton,
   RelativeTime,
@@ -35,13 +33,12 @@ import { getRecentRequestIds, addRecentRequestId } from '../lib/recentRequests';
 import { asRecord, getString } from '../lib/payload';
 import { expireSession } from '../lib/sessionExpiry';
 import { recordReference, requestIdFromQuery } from '../lib/recordRef';
-import { priorityTone, requestPriorityName } from '../lib/requestPriority';
+import { requestPriorityName } from '../lib/requestPriority';
 import {
   filterText,
   formatDateOnly,
   formatStatus,
   getRequestBundleCount,
-  getStatusBadgeClass,
   isAccessRequest,
   type TicketRow,
 } from '../lib/requestReview';
@@ -106,7 +103,6 @@ interface ProjectSummary {
 
 export default function DevOpsTickets() {
   const router = useRouter();
-  const newLook = useNewLook();
   const apiUrl = useApiUrl();
   const [requests, setRequests] = useState<TicketRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -127,9 +123,9 @@ export default function DevOpsTickets() {
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
   const [shareReady, setShareReady] = useState(false);
-  const [filterExpanded, setFilterExpanded] = useState(false);
+  const [, setFilterExpanded] = useState(false);
   const [recentIds, setRecentIds] = useState<number[]>([]);
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [, setProjects] = useState<ProjectSummary[]>([]);
   const listSeq = useRef(0);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [pageSize, setPageSize] = useState(10);
@@ -400,10 +396,8 @@ export default function DevOpsTickets() {
       header: 'Priority',
       sortable: true,
       cell: (req) => {
-        if (newLook) return requestPriorityName(typeof req.priority === 'string' && req.priority.trim() ? req.priority.trim().toLowerCase() : 'medium');
-        const priority = typeof req.priority === 'string' && req.priority.trim() ? req.priority.trim().toLowerCase() : 'medium';
-        return <span className={`ig-priority ig-priority--${priorityTone(priority)}`}>{requestPriorityName(priority)}</span>;
-      },
+        return requestPriorityName(typeof req.priority === 'string' && req.priority.trim() ? req.priority.trim().toLowerCase() : 'medium');
+},
     },
     {
       id: 'due_date',
@@ -429,7 +423,7 @@ export default function DevOpsTickets() {
         pendingDecisions[req.id] ? (
           <span className="ig-badge ig-badge--info">{pendingDecisions[req.id]}…</span>
         ) : (
-          newLook ? <Status level={STATUS_LEVELS[req.status] || (req.status.startsWith('pending') ? 'warning' : 'unknown')}>{formatStatus(req.status)}</Status> : <span className={`ticket-status ${getStatusBadgeClass(req.status)}`}>{formatStatus(req.status)}</span>
+          <Status level={STATUS_LEVELS[req.status] || (req.status.startsWith('pending') ? 'warning' : 'unknown')}>{formatStatus(req.status)}</Status>
         ),
     },
     {
@@ -642,7 +636,7 @@ export default function DevOpsTickets() {
             </div>
           </div>
 
-          {newLook ? savedViews : null}
+          {savedViews}
           <FilterBar
             noun="request"
             count={loading || listError ? null : total}
@@ -651,147 +645,7 @@ export default function DevOpsTickets() {
             sort={{ value: `${sortBy}:${sortOrder}`, options: SORTS, onChange: (value) => { const [key, order] = value.split(':'); setSortBy(key); setSortOrder(order); setOffset(0); } }}
             onClear={() => applyFilterSet({ ...DEFAULT_TICKET_FILTERS, sortBy, sortOrder })}
             actions={<ColumnChooser storageKey="opstrellis-ticket-columns" options={[{ id: 'updated_at', label: 'Updated' }, { id: 'pr', label: 'Pull request' }]} hidden={hiddenColumns} onChange={setHiddenColumns} />}
-            old={
-          <div className="devops-filter-ribbon card">
-            <PageFilters
-              chips={[
-                idQuery ? { key: 'id', label: 'Request', value: idQuery } : null,
-                statusFilter ? { key: 'status', label: 'Status', value: formatStatus(statusFilter) } : null,
-                searchFilter ? { key: 'q', label: 'Search', value: searchFilter } : null,
-                teamFilter ? { key: 'team', label: 'Team', value: teamFilter } : null,
-                requesterFilter ? { key: 'requester', label: 'Requester', value: requesterFilter } : null,
-                cloudFilter ? { key: 'cloud', label: 'Cloud', value: cloudFilter } : null,
-                atRisk ? { key: 'at_risk', label: 'Risk', value: 'At risk' } : null,
-                mine ? { key: 'mine', label: 'Assigned', value: 'Me' } : null,
-              ].filter((chip): chip is { key: string; label: string; value: string } => Boolean(chip))}
-              onRemoveChip={(key) => {
-                if (key === 'id') setIdFilter('');
-                if (key === 'status') setStatus('');
-                if (key === 'q') setSearch('');
-                if (key === 'team') setTeam('');
-                if (key === 'requester') setRequester('');
-                if (key === 'cloud') setCloud('');
-                if (key === 'at_risk') setAtRisk(false);
-                if (key === 'mine') setMine(false);
-              }}
-              onClear={hasActiveFilters ? clearFilters : undefined}
-            />
-            <div className="devops-filter-ribbon__bar">
-              <label className="devops-filter-ribbon__pill">
-                <span className="devops-filter-ribbon__key">Request #</span>
-                <input
-                  type="text"
-                  placeholder="REQ0000013"
-                  value={idFilter}
-                  onChange={(e) => setIdFilter(e.target.value)}
-                  className="devops-filter-ribbon__control"
-                />
-              </label>
-              <label className="devops-filter-ribbon__pill devops-filter-ribbon__pill--search">
-                <span className="devops-filter-ribbon__key">Search</span>
-                <input
-                  type="text"
-                  placeholder="Project, team, service, or requester"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="devops-filter-ribbon__control"
-                />
-              </label>
-              <label className="devops-filter-ribbon__pill devops-filter-ribbon__pill--status">
-                <span className="devops-filter-ribbon__key">Status</span>
-                <select value={status} onChange={(e) => setStatus(e.target.value)} className="devops-filter-ribbon__control">
-                  {STATUS_OPTIONS.map((entry) => (
-                    <option key={entry.value || 'all'} value={entry.value}>{entry.label}</option>
-                  ))}
-                </select>
-              </label>
-              <div className="devops-filter-ribbon__actions">
-                {activeFilterCount > 0 && <span className="devops-filter-ribbon__badge">{activeFilterCount} active</span>}
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setFilterExpanded(!filterExpanded)}
-                  aria-expanded={filterExpanded}
-                >
-                  {filterExpanded ? 'Less' : 'More'}
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters} disabled={!activeFilterCount}>
-                  Clear
-                </button>
-              </div>
-            </div>
 
-            <div className="devops-filter-ribbon__footer">
-              {savedViews}
-            </div>
-
-            {filterExpanded && (
-              <div className="devops-filter-ribbon__panel">
-                <div className="devops-filter-ribbon__panel-grid">
-                  <label className="devops-tickets-filter-group">
-                    <span className="devops-tickets-filter-label">Team</span>
-                    <input
-                      type="text"
-                      placeholder="Team name"
-                      value={team}
-                      onChange={(e) => setTeam(e.target.value)}
-                      className="input devops-tickets-filter-input"
-                    />
-                  </label>
-                  <label className="devops-tickets-filter-group">
-                    <span className="devops-tickets-filter-label">Cloud</span>
-                    <select value={cloud} onChange={(e) => setCloud(e.target.value)} className="input devops-tickets-filter-input">
-                      <option value="">All clouds</option>
-                      {CLOUDS.map((entry) => (
-                        <option key={entry} value={entry}>{entry}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="devops-tickets-filter-group">
-                    <span className="devops-tickets-filter-label">Requester</span>
-                    <input
-                      type="text"
-                      placeholder="Username or user ID"
-                      value={requester}
-                      onChange={(e) => setRequester(e.target.value)}
-                      className="input devops-tickets-filter-input"
-                    />
-                  </label>
-                  <label className="devops-tickets-filter-group">
-                    <span className="devops-tickets-filter-label">Sort by</span>
-                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="input devops-tickets-filter-input">
-                      <option value="created_at">Created</option>
-                      <option value="updated_at">Updated</option>
-                      <option value="priority">Priority</option>
-                      <option value="due_date">Due date</option>
-                    </select>
-                  </label>
-                  <label className="devops-tickets-filter-group">
-                    <span className="devops-tickets-filter-label">Order</span>
-                    <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="input devops-tickets-filter-input">
-                      <option value="desc">Newest first</option>
-                      <option value="asc">Oldest first</option>
-                    </select>
-                  </label>
-                  <div className="devops-tickets-filter-group devops-tickets-filter-group--checkbox">
-                    <label className="devops-tickets-filter-checkbox">
-                      <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-                      <span>Assigned to me</span>
-                    </label>
-                    <p className="access-hint">Includes requests assigned to you and requests you raised.</p>
-                  </div>
-                  <div className="devops-tickets-filter-group devops-tickets-filter-group--checkbox">
-                    <label className="devops-tickets-filter-checkbox">
-                      <input type="checkbox" checked={atRisk} onChange={(e) => setAtRisk(e.target.checked)} />
-                      <span>Breaching SLA</span>
-                    </label>
-                    <p className="access-hint">Requests that are overdue or due soon.</p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-            }
           />
 
           {actionError ? (
@@ -814,39 +668,7 @@ export default function DevOpsTickets() {
             </div>
           ) : (
             <>
-              {newLook ? null : <div className="devops-tickets-summary">
-                <span>{loading ? '—' : `Showing ${requests.length} of ${total} requests`}</span>
-                <div className="devops-tickets-summary__columns">
-                  <label className="devops-tickets-filter-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={!hiddenColumns.includes('updated_at')}
-                      onChange={() => {
-                        setHiddenColumns((current) => {
-                          const next = current.includes('updated_at') ? current.filter((id) => id !== 'updated_at') : [...current, 'updated_at'];
-                          window.localStorage.setItem('opstrellis-ticket-columns', next.join(','));
-                          return next;
-                        });
-                      }}
-                    />
-                    <span>Updated</span>
-                  </label>
-                  <label className="devops-tickets-filter-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={!hiddenColumns.includes('pr')}
-                      onChange={() => {
-                        setHiddenColumns((current) => {
-                          const next = current.includes('pr') ? current.filter((id) => id !== 'pr') : [...current, 'pr'];
-                          window.localStorage.setItem('opstrellis-ticket-columns', next.join(','));
-                          return next;
-                        });
-                      }}
-                    />
-                    <span>Pull request</span>
-                  </label>
-                </div>
-              </div>}
+
               <div className="devops-tickets-table-card card ig-table-card">
                 <DataTable<TicketRow>
                   label="DevOps request queue"
@@ -864,7 +686,7 @@ export default function DevOpsTickets() {
                   onSortChange={handleSortChange}
                   rowClassName={(req) => (pendingDecisions[req.id] ? 'is-pending' : undefined)}
                   rowVersion={(req) => req.status}
-                  empty={newLook && hasActiveFilters ? <NothingFound nouns="requests" search={searchBox} fields={filterFields} onClear={clearFilters} /> : !hasActiveFilters ? (
+                  empty={hasActiveFilters ? <NothingFound nouns="requests" search={searchBox} fields={filterFields} onClear={clearFilters} /> : !hasActiveFilters ? (
                     <EmptyState
                       title="No requests yet"
                       body="A request for access, a resource or a release appears here after someone raises it."
@@ -877,8 +699,7 @@ export default function DevOpsTickets() {
                       <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
                         Clear filters
                       </button>
-                    </div>
-                  }
+                    </div>}
                 />
               </div>
               <p className="ig-table-hint">

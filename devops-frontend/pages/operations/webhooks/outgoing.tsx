@@ -148,7 +148,7 @@ export default function OutgoingWebhooksPage() {
               onChange={(events) => setForm({ ...form, events })}
             />
             <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8 }}>
-              <button type="submit" className="btn btn-primary" disabled={busy === 'save' || form.events.length === 0}>{busy === 'save' ? 'Saving...' : 'Save webhook'}</button>
+              <button type="submit" className="btn btn-primary" disabled={busy === 'save' || form.events.length === 0}>{busy === 'save' ? 'Saving…' : 'Save webhook'}</button>
               <button type="button" className="btn btn-secondary" onClick={() => setForm(null)}>Cancel</button>
             </div>
           </form>
@@ -156,7 +156,7 @@ export default function OutgoingWebhooksPage() {
 
         {form && webhooks.length === 0 ? null : (
           <section className="portal-surface portal-surface--table">
-            {loading ? <div className="empty-state">Loading webhooks...</div> : failed ? (
+            {loading ? <div className="empty-state">Loading webhooks…</div> : failed ? (
               <EmptyState title="Webhooks could not be loaded" body="Try again in a moment." action={<button type="button" className="btn btn-secondary" onClick={() => void run('load', load)}>Try again</button>} />
             ) : webhooks.length === 0 ? (
               <EmptyState title="No outgoing webhooks yet" body="Add one to tell another tool about approvals, changes or incidents." action={<button type="button" className="btn btn-primary" onClick={add}>Add webhook</button>} />
@@ -173,7 +173,7 @@ export default function OutgoingWebhooksPage() {
                         <td>{webhook.enabled ? 'On' : 'Off'}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                            <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void sendTest(webhook)}>{busy === `test ${webhook.id}` ? 'Sending...' : 'Send a test'}</button>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void sendTest(webhook)}>{busy === `test ${webhook.id}` ? 'Sending…' : 'Send a test'}</button>
                             <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => setForm({ id: webhook.id, url: webhook.url, secret: '', events: splitEvents(webhook.events) })}>Edit</button>
                             <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => void turn(webhook)}>{webhook.enabled ? 'Turn off' : 'Turn on'}</button>
                             <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => remove(webhook)}>Remove</button>

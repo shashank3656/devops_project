@@ -320,7 +320,7 @@ export default function PortalProfileSettings({
           </div>
           <div className="portal-form-actions profile-page__verify-actions">
             <button type="button" onClick={handleResendVerification} disabled={resending} className="btn btn-secondary">
-              {resending ? 'Sending...' : 'Resend verification email'}
+              {resending ? 'Sending…' : 'Resend verification email'}
             </button>
           </div>
         </section>
@@ -373,7 +373,7 @@ export default function PortalProfileSettings({
           </div>
           <div className="portal-form-actions">
             <button type="submit" className="btn btn-primary" disabled={changing}>
-              {changing ? 'Updating...' : 'Update password'}
+              {changing ? 'Updating…' : 'Update password'}
             </button>
           </div>
         </form>
@@ -387,7 +387,7 @@ export default function PortalProfileSettings({
                 Notification preferences are not available for this account.{' '}
                 <a href="/notification-settings">Open notification settings</a>
               </>
-            ) : 'Loading notification preferences...'}
+            ) : 'Loading notification preferences…'}
           </div>
         </section>
       ) : null}
@@ -423,7 +423,7 @@ export default function PortalProfileSettings({
           </div>
           <div className="portal-form-actions">
             <button type="button" className="btn btn-primary" disabled={notifPrefsSaving} onClick={handleSaveNotifPrefs}>
-              {notifPrefsSaving ? 'Saving...' : 'Save preferences'}
+              {notifPrefsSaving ? 'Saving…' : 'Save preferences'}
             </button>
           </div>
         </section>
@@ -459,7 +459,7 @@ export default function PortalProfileSettings({
             />
             <div className="portal-form-actions">
               <button type="submit" className="btn btn-danger" disabled={totpToggling || !totpPassword}>
-                {totpToggling ? 'Updating...' : 'Turn off'}
+                {totpToggling ? 'Updating…' : 'Turn off'}
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => { setAskTotpPassword(false); setTotpPassword(''); }}>
                 Cancel
@@ -474,7 +474,7 @@ export default function PortalProfileSettings({
               disabled={totpToggling}
               className="btn btn-secondary"
             >
-              {totpToggling ? 'Updating...' : totpEnabled ? 'Disable 2FA' : 'Enable 2FA'}
+              {totpToggling ? 'Updating…' : totpEnabled ? 'Disable 2FA' : 'Enable 2FA'}
             </button>
           </div>
         )}
@@ -525,13 +525,13 @@ export default function PortalProfileSettings({
           </div>
           <div className="portal-form-actions">
             <button type="submit" className="btn btn-primary" disabled={creatingKey || !newKeyName.trim() || newKeyScopes.length === 0}>
-              {creatingKey ? 'Creating...' : 'Create API key'}
+              {creatingKey ? 'Creating…' : 'Create API key'}
             </button>
           </div>
         </form>
 
         {apiKeysLoading ? (
-          <div className="empty-state profile-page__api-state">Loading keys...</div>
+          <div className="empty-state profile-page__api-state">Loading keys…</div>
         ) : apiKeysFailed && apiKeys.length === 0 ? (
           <EmptyState title="Your keys did not load" body="Keys you already have still work." action={<Button onClick={() => setApiKeysTry((count) => count + 1)}>Try again</Button>} />
         ) : apiKeys.length === 0 ? (
@@ -560,7 +560,7 @@ export default function PortalProfileSettings({
                         disabled={revokingId === key.id}
                         onClick={() => handleRevokeAPIKey(key.id)}
                       >
-                        {revokingId === key.id ? 'Revoking...' : 'Revoke'}
+                        {revokingId === key.id ? 'Revoking…' : 'Revoke'}
                       </button>
                     </td>
                   </tr>

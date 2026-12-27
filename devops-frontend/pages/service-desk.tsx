@@ -58,14 +58,6 @@ function IconClock() {
   );
 }
 
-function IconCalendar() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <rect x="4" y="5.5" width="16" height="14" rx="2" />
-      <path d="M8 3.5v4M16 3.5v4M4 10h16" />
-    </svg>
-  );
-}
 
 function IconLink() {
   return (
@@ -673,7 +665,6 @@ export default function ServiceDeskPage() {
   const someOnPageChecked = checkedOnPage.length > 0 && !allOnPageChecked;
   const checkedTickets = pageRows.filter((item) => checkedKeys.includes(item.key));
   const closableIncidents = checkedTickets.filter((item) => item.kind === 'incident' && incidentCanFinish(item.status));
-  const filtersActive = Boolean(query.trim() || typeFilter || priorityFilter || ownerFilter || tab !== 'all');
 
   useEffect(() => {
     if (selectAllRef.current) selectAllRef.current.indeterminate = someOnPageChecked;
@@ -907,66 +898,7 @@ export default function ServiceDeskPage() {
               ]}
               sort={{ value: `${sortKey}:${sortDir}`, onChange: (value) => { const [key, dir] = value.split(':') as [SortKey, SortDir]; changeView(() => { setSortKey(key); setSortDir(dir); }); }, options: [{ value: 'created:desc', label: 'Newest first' }, { value: 'created:asc', label: 'Oldest first' }, { value: 'priority:desc', label: 'Highest priority' }, { value: 'status:asc', label: 'Status A–Z' }, { value: 'owner:asc', label: 'Owner A–Z' }, { value: 'type:asc', label: 'Type A–Z' }] }}
               onClear={clearFilters}
-              old={
-                <div className="sd-filters" ref={filtersRef}>
-                  <input
-                    className="input sd-search"
-                    type="search"
-                    placeholder="Search tickets…"
-                    aria-label="Search tickets"
-                    value={query}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      changeView(() => setQuery(value));
-                    }}
-                  />
-                  <select className="input" value={typeFilter} onChange={(event) => { const value = event.target.value; changeView(() => setTypeFilter(value)); }} aria-label="Type">
-                    <option value="">All types</option>
-                    <option value="incident">Incident</option>
-                    <option value="change">Change</option>
-                    <option value="problem">Problem</option>
-                    <option value="request">Request</option>
-                    <option value="access">Access request</option>
-                  </select>
-                  <select className="input" value={priorityFilter} onChange={(event) => { const value = event.target.value; changeView(() => setPriorityFilter(value)); }} aria-label="Priority">
-                    <option value="">All priorities</option>
-                    <option value="critical">Critical</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low</option>
-                  </select>
-                  <select className="input" value={ownerFilter} onChange={(event) => { const value = event.target.value; changeView(() => setOwnerFilter(value)); }} aria-label="Owner">
-                    <option value="">All owners</option>
-                    {owners.map((owner) => (
-                      <option key={owner} value={owner}>{owner}</option>
-                    ))}
-                  </select>
-                  <select
-                    className="input sd-sort"
-                    value={`${sortKey}:${sortDir}`}
-                    onChange={(event) => {
-                      const [key, dir] = event.target.value.split(':') as [SortKey, SortDir];
-                      changeView(() => {
-                        setSortKey(key);
-                        setSortDir(dir);
-                      });
-                    }}
-                    aria-label="Sort"
-                  >
-                    <option value="created:desc">Newest first</option>
-                    <option value="created:asc">Oldest first</option>
-                    <option value="priority:desc">Highest priority</option>
-                    <option value="status:asc">Status A–Z</option>
-                    <option value="owner:asc">Owner A–Z</option>
-                    <option value="type:asc">Type A–Z</option>
-                  </select>
-                  {filtersActive ? (
-                    <button type="button" className="btn btn-secondary btn-sm sd-clear" onClick={clearFilters}>
-                      Clear filters
-                    </button>
-                  ) : null}
-                </div>
-              }
+
             />
 
             {checkedTickets.length > 0 || bulkNotice ? (

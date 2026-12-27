@@ -205,34 +205,7 @@ export default function PipelinesPage() {
             fields={[
               { key: 'state', label: 'State', value: stateFilter, none: 'all', options: filters.map((filter) => ({ value: filter.id, label: filter.label, count: loading ? undefined : filter.count })), onChange: (value) => setStateFilter(value as typeof stateFilter) },
             ]}
-            old={
-              <div className="delivery-toolbar delivery-toolbar--pipe">
-                <label className="delivery-search">
-                  <input
-                    className="delivery-search__input"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Find run"
-                    aria-label="Find run"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </label>
-                <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Pipeline state">
-                  {filters.map((filter) => (
-                    <button
-                      key={filter.id}
-                      type="button"
-                      className={`delivery-filter delivery-filter--${filter.id}${stateFilter === filter.id ? ' is-active' : ''}`}
-                      onClick={() => setStateFilter(filter.id)}
-                    >
-                      {filter.label}
-                      <strong>{loading ? '—' : filter.count}</strong>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            }
+
           />
         ) : null}
 
@@ -339,7 +312,7 @@ export default function PipelinesPage() {
             <section>
               <h3>Recorded run</h3>
               <p>{selected.pipeline_label || 'Unknown'} · {selected.environment || 'Unknown'} · {formatWhen(selected.last_checked || selected.updated_at)}</p>
-              <p className="delivery-table__hint">Environment comes from the recorded change, not the run title. Missing telemetry stays Inconclusive, never Healthy.</p>
+              <p className="delivery-table__hint">Environment comes from the recorded change, not the run title.</p>
             </section>
             <DeploymentVerificationCard verification={detailVerification || selected.verification} />
           </div>

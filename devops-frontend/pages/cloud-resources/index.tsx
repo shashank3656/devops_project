@@ -19,13 +19,10 @@ import CloudStatePanel, { CloudEmptyCatalogAction } from '../../components/Cloud
 import {
   FilterBar,
   DataTable,
-  PageFilters,
   PageHeader,
   formatOperationalTime,
   portalFetch,
   type DataTableColumn,
-  type PageFilterChip,
-  useNewLook,
 } from '@infragate/ui';
 
 interface CloudResource {
@@ -58,7 +55,6 @@ const DEMO_RESOURCE_IDS = new Set([
 const PAGE_SIZE = 25;
 
 export default function CloudResourcesPage() {
-  const newLook = useNewLook();
   const router = useRouter();
   const apiUrl = useApiUrl();
   const [rows, setRows] = useState<CloudResource[]>([]);
@@ -223,21 +219,7 @@ export default function CloudResourcesPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const filterChips: PageFilterChip[] = useMemo(
-    () =>
-      [
-        { key: 'cloud', label: 'Cloud', value: providerLabel(cloud) },
-        projectId ? { key: 'project', label: 'Project scope', value: `#${projectId}` } : null,
-        env.trim() || scopeEnv ? { key: 'environment', label: 'Environment', value: env.trim() || scopeEnv || '' } : null,
-        team.trim() ? { key: 'team', label: 'Team', value: team.trim() } : null,
-        account.trim() ? { key: 'account', label: 'Account', value: account.trim() } : null,
-        region.trim() ? { key: 'region', label: 'Region', value: region.trim() } : null,
-        q.trim() ? { key: 'q', label: 'Search', value: q.trim() } : null,
-      ].filter((chip): chip is PageFilterChip => Boolean(chip)),
-    [cloud, projectId, env, scopeEnv, team, account, region, q],
-  );
 
-  const hasLocalFilters = Boolean(team.trim() || account.trim() || env.trim() || region.trim() || q.trim());
 
   const onCloudChange = (next: string) => {
     const value = normalizeCloudProvider(next);
@@ -247,29 +229,6 @@ export default function CloudResourcesPage() {
     });
   };
 
-  const removeChip = (key: string) => {
-    switch (key) {
-      case 'cloud':
-        break;
-      case 'environment':
-        setEnv('');
-        break;
-      case 'team':
-        setTeam('');
-        break;
-      case 'account':
-        setAccount('');
-        break;
-      case 'region':
-        setRegion('');
-        break;
-      case 'q':
-        setQ('');
-        break;
-      default:
-        break;
-    }
-  };
 
   const clearLocalFilters = () => {
     setTeam('');
@@ -407,9 +366,6 @@ export default function CloudResourcesPage() {
               />
             ) : (
               <>
-                {filterChips.length > 0 && !newLook ? (
-                  <PageFilters chips={filterChips} onRemoveChip={removeChip} onClear={clearLocalFilters} />
-                ) : null}
 
                 <FilterBar
                   noun="resource"
@@ -422,73 +378,7 @@ export default function CloudResourcesPage() {
                     { key: 'region', label: 'Region', value: region, kind: 'text', placeholder: 'us-east-1', onChange: setRegion },
                   ]}
                   onClear={clearLocalFilters}
-                  old={
-                    <section className="devops-incident-filter-surface cloud-inventory-filters">
-                      <div className="devops-incident-filter-row">
-                        <input
-                          className="input"
-                          type="search"
-                          placeholder="Search name or resource ID"
-                          value={q}
-                          onChange={(e) => setQ(e.target.value)}
-                          aria-label="Search resources"
-                        />
-                        <label className="devops-incident-filter-chip">
-                          <span className="devops-incident-filter-chip__label">Team</span>
-                          <input
-                            className="devops-incident-filter-chip__control"
-                            placeholder="slug"
-                            value={team}
-                            onChange={(e) => setTeam(e.target.value)}
-                            aria-label="Team slug"
-                          />
-                        </label>
-                        <label className="devops-incident-filter-chip">
-                          <span className="devops-incident-filter-chip__label">Account</span>
-                          <input
-                            className="devops-incident-filter-chip__control"
-                            placeholder={inventoryAccountPlaceholder(cloud)}
-                            value={account}
-                            onChange={(e) => setAccount(e.target.value)}
-                            aria-label="Account id"
-                          />
-                        </label>
-                        <label className="devops-incident-filter-chip">
-                          <span className="devops-incident-filter-chip__label">Env</span>
-                          <input
-                            className="devops-incident-filter-chip__control"
-                            placeholder="dev, prod…"
-                            value={env}
-                            onChange={(e) => setEnv(e.target.value)}
-                            aria-label="Environment"
-                          />
-                        </label>
-                        <label className="devops-incident-filter-chip">
-                          <span className="devops-incident-filter-chip__label">Region</span>
-                          <input
-                            className="devops-incident-filter-chip__control"
-                            placeholder="us-east-1"
-                            value={region}
-                            onChange={(e) => setRegion(e.target.value)}
-                            aria-label="Region"
-                          />
-                        </label>
-                        <div className="devops-incident-filter-row__actions">
-                          {hasLocalFilters ? (
-                            <span className="devops-incident-filter-row__badge">{filterChips.length} active</span>
-                          ) : null}
-                          {hasLocalFilters ? (
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={clearLocalFilters}>
-                              Clear
-                            </button>
-                          ) : null}
-                          <span className="ig-table-toolbar__count">
-                            {loading ? 'Loading…' : `${rows.length} on page · ${total} total`}
-                          </span>
-                        </div>
-                      </div>
-                    </section>
-                  }
+
                 />
 
                 <DataTable

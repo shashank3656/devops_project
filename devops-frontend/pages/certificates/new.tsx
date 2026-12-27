@@ -333,7 +333,7 @@ export default function NewCertificateAssetPage() {
               {teamId && !membersLoading && !members.length ? <p className="access-hint">This team has no members.</p> : null}
               <p className="access-hint">
                 {collector === 'private'
-                  ? `Private collector: ${input || 'hostname'}:${port}. Hosted checks will not reach this target. Coverage stays Unknown until the collector posts an observation. Private keys are not accepted.`
+                  ? `Private collector: ${input || 'hostname'}:${port}. Hosted checks will not reach this target. Private keys are not accepted.`
                   : assetType === 'domain'
                     ? `Hosted collector: public ${input || 'domain'}. RDAP/WHOIS captures registration expiry. DNS is resolved separately. Private ranges are rejected.`
                     : `Hosted collector: public ${input || 'hostname'}:${port}. DNS is resolved, the endpoint is connected, and expiry is stored on this record. Private ranges are rejected.`}

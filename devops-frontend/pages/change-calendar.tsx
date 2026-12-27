@@ -92,7 +92,7 @@ export default function ChangeCalendarPage() {
           </div>
         </section>
         <section className="portal-surface">
-          {loading ? <div className="empty-state">Loading calendar...</div> : null}
+          {loading ? <div className="empty-state">Loading calendar…</div> : null}
           {!loading && !error && !payload?.items?.length ? (
             <EmptyState
               title="Nothing is planned for the next three weeks"

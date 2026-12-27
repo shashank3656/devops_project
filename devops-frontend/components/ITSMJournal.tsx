@@ -90,7 +90,7 @@ export default function ITSMJournal({
       </div>
       <div className="request-actions">
         <button type="button" className="btn btn-secondary" disabled={saving || !body.trim()} onClick={() => void submit()}>
-          {saving ? 'Posting...' : 'Post note'}
+          {saving ? 'Posting…' : 'Post note'}
         </button>
       </div>
     </div>

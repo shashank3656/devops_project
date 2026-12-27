@@ -531,11 +531,9 @@ export default function DevOpsK8sServicesPage() {
           title="Services"
           subtitle="Inspect service exposure in the same cluster-first pattern: choose a cluster, narrow the namespace, then work through the service list."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

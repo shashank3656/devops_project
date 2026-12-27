@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ButtonLink, Card, EmptyState, FilterBar, LoadState, MoreDetails, NothingFound, PageHead, SegmentedControl, type FilterField, type LoadFailure } from '@infragate/ui';
 import { AppCards, CheckPage, CheckTable, FixList } from '../../../components/appCheck';
 import { useApiUrl } from '../../../context/ApiUrlContext';
-import { appFinder, appsOf, fixesOf, inView, isOpenCheck, partName, PARTS, problemMatches, type AppCheck, type FixView, type Problem } from '../../../lib/appCheck';
+import { appFinder, appsOf, fixesOf, inView, isOpenCheck, partName, PARTS, problemMatches, type AppCheck, type AttackRoute, type FixView, type Problem } from '../../../lib/appCheck';
 import { asRows, queryText, vulnRequest } from '../../../lib/securityVuln';
 import { useWorkspaceScope } from '../../../shared-ui/useWorkspaceScope';
 
@@ -23,6 +23,7 @@ export default function CheckMyAppPage() {
   const projectId = scope.projectId;
   const [checks, setChecks] = useState<AppCheck[] | null>(null);
   const [problems, setProblems] = useState<Problem[] | null>(null);
+  const [routes, setRoutes] = useState<AttackRoute[]>([]);
   const [failure, setFailure] = useState<LoadFailure | null>(null);
 
   const load = useCallback(async () => {
@@ -34,7 +35,10 @@ export default function CheckMyAppPage() {
     const wrong = [checkAnswer, problemAnswer].find((answer) => answer.status !== 200);
     setFailure(wrong ? { label: 'the checks', status: wrong.status || undefined, message: 'request failed' } : null);
     if (checkAnswer.status === 200) setChecks(asRows<AppCheck>(checkAnswer.body.checks));
-    if (problemAnswer.status === 200) setProblems(asRows<Problem>(problemAnswer.body.problems));
+    if (problemAnswer.status === 200) {
+      setProblems(asRows<Problem>(problemAnswer.body.problems));
+      setRoutes(asRows<AttackRoute>(problemAnswer.body.routes));
+    }
   }, [apiUrl, projectId]);
 
   useEffect(() => {
@@ -66,6 +70,7 @@ export default function CheckMyAppPage() {
   // Without a choice, open the first part that has something in it.
   const view = VIEWS.find((one) => one.value === get('view'))?.value || (counts.now || !counts.later ? 'now' : 'later');
   const shown = fixes.filter((fix) => inView(fix, view));
+  const ways = routes.filter((route) => !app || route.steps.some((step) => inApp.some((problem) => problem.id === step.id)));
   const toDo = apps.reduce((sum, one) => sum + one.now, 0);
 
   const field = (key: string, label: string, value: string, options: { value: string; label: string }[]): FilterField => ({ key, label, value, options, multiple: true, onChange: (next) => set({ [key]: next }) });
@@ -107,11 +112,26 @@ export default function CheckMyAppPage() {
             </div>
             <SegmentedControl label="Show" value={view} onChange={(next) => set({ view: next })} options={VIEWS.map((one) => ({ value: one.value, label: `${one.label} (${counts[one.value]})` }))} />
             <p className="alert-hint">{VIEWS.find((one) => one.value === view)?.hint}</p>
-            <FilterBar noun="thing to do" nouns="things to do" count={shown.length} search={search} fields={fields} onClear={clear} old={null} />
+            <FilterBar noun="thing to do" nouns="things to do" count={shown.length} search={search} fields={fields} onClear={clear}  />
             {shown.length ? <FixList key={`${app?.key || ''} ${view}`} fixes={shown} back={hrefOf(app?.key || '')} appName={app || apps.length < 2 ? undefined : (problem) => find(problem).name} />
               : filtered ? <NothingFound nouns="problems" search={search} fields={fields} onClear={clear} />
                 : <p>{VIEWS.find((one) => one.value === view)?.empty}</p>}
           </section>
+          {ways.length ? (
+            <MoreDetails title="Possible attack routes" note={`${ways.length} in the list`}>
+              <ul className="ai-areas">
+                {ways.map((route) => (
+                  <li key={route.steps.map((step) => step.id).join('-')}>
+                    <div>
+                      <h3>{route.app}</h3>
+                      <p>{route.words}</p>
+                      <ol className="app-check__plan">{route.steps.map((step) => <li key={step.id}><Link href={`/security/check/problem?id=${step.id}`}>{step.title}</Link> <span>{step.place}. {step.why}</span></li>)}</ol>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </MoreDetails>
+          ) : null}
           {checks.length ? <MoreDetails title="Last checks" note={`${checks.length} in the list`}><CheckTable rows={checks} /></MoreDetails> : null}
         </>
       ) : null}

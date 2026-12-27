@@ -3,7 +3,7 @@
  * Dark sidebar and login on Midnight, light dashboard on Cool white, violet actions,
  * restrained teal accents. Gradients stay in the logo and login artwork only.
  * Text uses the computer's own font. Sidebar 208px. Header 76px. Service Status screens stay on their own layout.
- * The new look (SHA-88) is at the end of this file. It applies only when html has data-look="new".
+ * The colours, sizes and fonts of the signed-in pages are at the end of this file (SHA-88).
  */
 @font-face {
   font-family: Geist;
@@ -18,81 +18,19 @@
   font-display: swap;
 }
 
-html:root {
-  --ot-midnight: #101525;
-  --ot-panel-dark: #192238;
-  --ot-violet: #6d4aff;
-  --ot-violet-deep: #5835db;
-  --ot-teal: #2dd4bf;
-  --ot-lavender: #c4b5fd;
-  --ot-ink: #17233b;
-  --ot-slate: #58677f;
-  --ot-tint-violet: #f0ebff;
-  --ot-tint-mint: #e7f7f1;
-  --ot-tint-blue: #eaf2ff;
-  --ot-tint-peach: #fff1e6;
-}
-
 html:root,
 html[data-theme='light'] {
-  --ig-bg: #f5f7fc;
-  --ig-bg-subtle: #f5f7fc;
-  --ig-surface: #ffffff;
-  --ig-surface-2: #f8f9fd;
-  --ig-surface-3: #eef1f8;
-  --ig-overlay: rgba(16, 21, 37, 0.36);
-  --ig-border: #e2e7f0;
-  --ig-border-strong: #cdd5e3;
-
-  --ig-text: #17233b;
-  --ig-text-2: #17233b;
-  /* WCAG AA vs white surface: keep muted ≥ 4.5:1 for helper text */
-  --ig-muted: #4a5870;
-  --ig-faint: #5c6a82;
-
-  --ig-accent: #6d4aff;
-  --ig-accent-hover: #5835db;
   --ig-accent-on: #ffffff;
-  --ig-accent-text: #5835db;
-  --ig-accent-soft: #f0ebff;
-  --ig-accent-border: #cfc2ff;
 
-  --ig-success: #17683f;
-  --ig-success-soft: rgba(27, 122, 74, 0.1);
-  --ig-warning: #974407;
-  --ig-warning-soft: rgba(217, 119, 6, 0.12);
-  --ig-danger: #b13030;
-  --ig-danger-soft: rgba(196, 60, 60, 0.1);
-  --ig-info: #1f5ac4;
-  --ig-info-soft: rgba(47, 111, 237, 0.1);
-
-  --ig-shadow-pop: 0 12px 32px rgba(20, 32, 24, 0.08), 0 0 0 1px var(--ig-border);
-  --ig-focus-ring: 0 0 0 3px rgba(109, 74, 255, 0.28);
-
-  --font-text: 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --ig-font: var(--font-text), sans-serif;
   --ig-mono: var(--font-mono);
 
-  --ig-text-xs: 11px;
-  --ig-text-sm: 12px;
-  --ig-text-md: 13px;
-  --ig-text-lg: 14px;
-  --ig-text-xl: 16px;
-  --ig-text-2xl: 20px;
-  --ig-text-3xl: 24px;
-
   --ig-space-1: 4px;
   --ig-space-2: 8px;
   --ig-space-3: 12px;
-  --ig-space-4: 16px;
   --ig-space-5: 20px;
-  --ig-space-6: 24px;
-  --ig-space-8: 32px;
-  --ig-space-10: 40px;
 
-  --ig-radius-sm: 4px;
-  --ig-radius: 6px;
   --ig-radius-lg: 12px;
   --ig-radius-xl: 12px;
 
@@ -107,48 +45,6 @@ html[data-theme='light'] {
   color-scheme: light;
 }
 
-html[data-theme='dark'] {
-  --ig-bg: #0d0f13;
-  --ig-bg-subtle: #0a0c0f;
-  --ig-surface: #14171c;
-  --ig-surface-2: #1a1e24;
-  --ig-surface-3: #232830;
-  --ig-overlay: rgba(5, 7, 10, 0.64);
-  --ig-border: rgba(255, 255, 255, 0.07);
-  --ig-border-strong: rgba(255, 255, 255, 0.13);
-
-  --ig-text: #eceff3;
-  --ig-text-2: #c3cad4;
-  --ig-muted: #8a94a2;
-  --ig-faint: #5d6673;
-
-  --ig-accent: #6d4aff;
-  --ig-accent-hover: #7c5cff;
-  --ig-accent-on: #ffffff;
-  --ig-accent-text: #c4b5fd;
-  --ig-accent-soft: rgba(124, 92, 255, 0.18);
-  --ig-accent-border: rgba(196, 181, 253, 0.45);
-
-  --ig-success: #34d399;
-  --ig-success-soft: rgba(52, 211, 153, 0.12);
-  --ig-warning: #fbbf24;
-  --ig-warning-soft: rgba(251, 191, 36, 0.12);
-  --ig-danger: #f87171;
-  --ig-danger-soft: rgba(248, 113, 113, 0.12);
-  --ig-info: #60a5fa;
-  --ig-info-soft: rgba(96, 165, 250, 0.12);
-
-  --ig-shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ig-border);
-  --ig-focus-ring: 0 0 0 3px rgba(196, 181, 253, 0.4);
-
-  --font-text: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --ig-font: var(--font-text), sans-serif;
-  --ig-mono: var(--font-mono);
-
-  color-scheme: dark;
-}
-
 .ot-fonts {
   display: contents;
   --ig-font: var(--font-text), 'Segoe UI', sans-serif;
@@ -156,11 +52,11 @@ html[data-theme='dark'] {
 }
 
 /*
- * The new look (SHA-88). Off by default; each person can turn it on in Settings (lib/lookChoice.ts).
+ * The look of the signed-in pages (SHA-88).
  * Panels share the page colour in light mode and are told apart by a line.
  * Red, orange, green and blue mean status only.
  */
-html[data-look='new'] {
+html[data-theme] {
   --ot-midnight: #17122b;
   --ot-panel-dark: #352b5c;
   --ot-violet: #5a3ff0;
@@ -209,7 +105,6 @@ html[data-look='new'] {
   --ig-focus-ring: 0 0 0 3px rgba(90, 63, 240, 0.35);
 
   --font-text: Geist, 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --ig-text-xs: 12px;
   --ig-text-sm: 13px;
@@ -228,7 +123,8 @@ html[data-look='new'] {
   --ig-radius: 8px;
 }
 
-html[data-look='new'][data-theme='dark'] {
+html[data-theme='dark'] {
+  color-scheme: dark;
   --ot-midnight: #0b0914;
 
   --ig-bg: #120f1e;

@@ -58,8 +58,13 @@ def gql(token: str, query: str, variables: dict) -> dict:
         ) from exc
 
     if payload.get("errors"):
+        # GitHub shows only the first line of an error, so the reason goes there.
+        reasons = "; ".join(
+            str((e or {}).get("message") or "no reason given")
+            for e in payload["errors"]
+        )
         raise RuntimeError(
-            "Railway GraphQL errors:\n"
+            f"Railway refused the request: {reasons}\n"
             + json.dumps(payload["errors"], indent=2)
         )
 
@@ -218,33 +223,34 @@ def main() -> int:
         # Replace only its tag; don't accidentally change registry paths.
         new_image = f"{repository}:{tag}"
 
+        # The image can be saved while the start was refused. So a service that
+        # already has this image is still started again, never reported as done.
         if image == new_image:
-            print(f"Skip {service_name}: already on {new_image}")
-            continue
+            print(f"{service_name} is already set to {new_image}. Starting it again.")
+        else:
+            print(f"Updating {service_name}: {image} -> {new_image}")
 
-        print(f"Updating {service_name}: {image} -> {new_image}")
-
-        gql(
-            token,
-            """
-            mutation ServiceInstanceUpdate(
-              $serviceId: String!
-              $environmentId: String!
-              $input: ServiceInstanceUpdateInput!
-            ) {
-              serviceInstanceUpdate(
-                serviceId: $serviceId
-                environmentId: $environmentId
-                input: $input
-              )
-            }
-            """,
-            {
-                "serviceId": service_id,
-                "environmentId": environment_id,
-                "input": {"source": {"image": new_image}},
-            },
-        )
+            gql(
+                token,
+                """
+                mutation ServiceInstanceUpdate(
+                  $serviceId: String!
+                  $environmentId: String!
+                  $input: ServiceInstanceUpdateInput!
+                ) {
+                  serviceInstanceUpdate(
+                    serviceId: $serviceId
+                    environmentId: $environmentId
+                    input: $input
+                  )
+                }
+                """,
+                {
+                    "serviceId": service_id,
+                    "environmentId": environment_id,
+                    "input": {"source": {"image": new_image}},
+                },
+            )
 
         gql(
             token,
@@ -275,13 +281,10 @@ def main() -> int:
         )
         return 2
 
-    if updated:
-        print(
-            f"Successfully updated {len(updated)} service(s): "
-            + ", ".join(updated)
-        )
-    else:
-        print("All matching services already use the requested tag.")
+    print(
+        f"Submitted a deployment for {len(updated)} service(s): "
+        + ", ".join(updated)
+    )
 
     return 0
 

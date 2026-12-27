@@ -138,11 +138,9 @@ export default function DevOpsK8sSecretsPage() {
           title="Secrets"
           subtitle="Track opaque and TLS-backed secrets by cluster and namespace so certificate-backed objects are visible alongside the normal secret inventory."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

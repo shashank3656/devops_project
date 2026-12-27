@@ -246,7 +246,7 @@ export default function NewRunbookPage() {
           </div>
 
           {loading ? (
-            <div className="empty-state">Loading runbook options...</div>
+            <div className="empty-state">Loading runbook options…</div>
           ) : (
             <div className="catalog-editor__form">
               <div className="portal-form-grid catalog-editor__field-grid">
@@ -293,7 +293,7 @@ export default function NewRunbookPage() {
               </div>
               <label className="label catalog-editor__field-block">
                 Runbook content
-                <textarea className="input" rows={8} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Step-by-step runbook notes..." />
+                <textarea className="input" rows={8} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Step-by-step runbook notes…" />
               </label>
               <div className="portal-form-actions">
                 <button
@@ -302,7 +302,7 @@ export default function NewRunbookPage() {
                   disabled={saving || !projectId || !service.trim() || !title.trim()}
                   onClick={() => void submit()}
                 >
-                  {saving ? 'Saving...' : 'Create runbook'}
+                  {saving ? 'Saving…' : 'Create runbook'}
                 </button>
               </div>
             </div>

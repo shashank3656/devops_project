@@ -136,11 +136,9 @@ export default function DevOpsK8sStoragePage() {
           title="Storage"
           subtitle="Inspect persistent storage from the same cluster workspace, with cluster and namespace filters kept compact and easy to scan."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

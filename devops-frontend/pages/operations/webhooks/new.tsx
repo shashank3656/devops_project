@@ -233,7 +233,7 @@ export default function NewWebhookPage() {
             </label>
             <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8 }}>
               <button type="submit" className="btn btn-primary" disabled={saving || uses.length === 0 || (!secret.trim() && hidden)}>
-                {saving ? 'Saving...' : 'Create webhook'}
+                {saving ? 'Saving…' : 'Create webhook'}
               </button>
               <Link href="/operations/webhooks" className="btn btn-secondary">Cancel</Link>
             </div>

@@ -390,7 +390,7 @@ export default function NewProblemPage() {
           </div>
 
           {loading ? (
-            <div className="empty-state">Loading problem form...</div>
+            <div className="empty-state">Loading problem form…</div>
           ) : (
             <form onSubmit={(event) => void submit(event)}>
               <p className="form-req-note"><span aria-hidden="true">*</span> Required</p>
@@ -664,7 +664,7 @@ export default function NewProblemPage() {
               </fieldset>
               <div className="portal-form-actions">
                 <button type="submit" className="btn btn-primary" disabled={saving || !title.trim() || !projectId}>
-                  {saving ? 'Creating...' : 'Create problem'}
+                  {saving ? 'Creating…' : 'Create problem'}
                 </button>
                 <Link href="/problems" className="btn btn-secondary">Cancel</Link>
               </div>

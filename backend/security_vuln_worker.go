@@ -22,17 +22,19 @@ func startVulnSecurityWorker() {
 			case <-jobTicker.C:
 				drainVulnScanJobs()
 			case <-intelTicker.C:
-				if _, err := runVulnIntelligenceSync(0); err != nil {
-					log.Printf("vuln intelligence sync: %v", err)
-				}
+				onOneInstance("known weaknesses", func() {
+					if _, err := runVulnIntelligenceSync(0); err != nil {
+						log.Printf("vuln intelligence sync: %v", err)
+					}
+				})
 			case <-expireTicker.C:
 				expireVulnExceptions()
 				markStaleVulnAgents()
-				notifyDueVulnFindings()
+				onOneInstance("late problems", notifyDueVulnFindings)
 			case <-scheduleTicker.C:
-				enqueueDueVulnSchedules()
+				onOneInstance("scan schedules", enqueueDueVulnSchedules)
 			case <-digestTicker.C:
-				sendVulnWeeklyDigests()
+				onOneInstance("problem digest", sendVulnWeeklyDigests)
 			}
 		}
 	}()

@@ -213,7 +213,7 @@ export default function IntegrationHealthPage() {
             <details className="onboard-advanced">
               <summary>How connector status is counted</summary>
               <p className="form-section__copy">
-                Counts are individual connectors, not integration categories. Current is a successful collection. No findings is a successful empty load, never Healthy. Partially connected means some sources in a family are current and others are not. Not connected is missing. Stale has stopped collecting. Collection failed has failed jobs. Secrets are never shown. Refreshing this page does not pull newer provider billing data.
+                Counts are individual connectors, not integration categories. Current is a successful collection. No findings is a successful empty load. Partially connected means some sources in a family are current and others are not. Not connected is missing. Stale has stopped collecting. Collection failed has failed jobs. Secrets are never shown. Refreshing this page does not pull newer provider billing data.
               </p>
             </details>
           </div>
@@ -247,7 +247,7 @@ export default function IntegrationHealthPage() {
           </div>
         </section>
 
-        {loading ? <div className="empty-state">Loading integration health...</div> : null}
+        {loading ? <div className="empty-state">Loading integration health…</div> : null}
         {!loading && !families.length && !error ? (
           <EmptyState
             title="No connectors to show"

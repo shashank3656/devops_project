@@ -123,12 +123,12 @@ function ServiceCostStrip({
       .then((data) => {
         if (!data) return;
         setDisplay(data.operating_cost?.display || 'Unknown');
-        setNote(data.note || 'Operating cost for allocated billed lines. No match stays Unknown, never $0.');
+        setNote(data.note || 'Operating cost for allocated billed lines.');
         setWindowLabel(data.window_start ? `${data.window_start} to ${data.window_end}` : '');
       })
       .catch(() => {
         setDisplay('Unknown');
-        setNote('Operating cost could not be loaded. Missing coverage stays Unknown, never $0.');
+        setNote('Operating cost could not be loaded.');
       });
   }, [apiUrl, serviceName, token]);
   if (hidden) return null;
@@ -517,7 +517,7 @@ export default function ServiceDetailPage() {
                     <div className="portal-surface__header">
                       <div>
                         <h2 className="portal-surface__title">General and ownership</h2>
-                        <p className="portal-surface__subtitle">Class, support, escalation, and runbook are identity. They are not a health signal.</p>
+                        <p className="portal-surface__subtitle">Class, support, escalation, and runbook.</p>
                       </div>
                       {isManager && !editing ? <button type="button" className="btn btn-secondary" onClick={() => startEdit()}>Edit identity</button> : null}
                     </div>
@@ -567,7 +567,7 @@ export default function ServiceDetailPage() {
                         </fieldset>
                         <fieldset className="form-section">
                           <legend className="form-section__title">Monitoring</legend>
-                          <p className="form-section__copy">Required to finish setup. A dashboard URL is evidence, not an executable query. Health stays Unknown until a monitor is evaluated.</p>
+                          <p className="form-section__copy">Required to finish setup. A dashboard URL is evidence, not an executable query. Health is not known until a monitor is evaluated.</p>
                           <div className="portal-form-grid">
                             <label className="label">Grafana UID<input className="input" value={grafanaUID} onChange={(event) => setGrafanaUID(event.target.value)} /></label>
                             <label className="label">Dashboard URL<input id="service-dashboard" className="input" value={dashboardURL} onChange={(event) => setDashboardURL(event.target.value)} /></label>
@@ -577,7 +577,7 @@ export default function ServiceDetailPage() {
                         </fieldset>
                         <details className="onboard-advanced" open={editFocus === 'support' || editFocus === 'runbook' || Boolean(supportTeam || escalationRoute || runbookURL || dependsOn || autoRollback) || undefined}>
                           <summary>Optional integrations</summary>
-                          <p className="form-section__copy">Support, escalation, runbook, dependencies, and rollback policy stay on the service. They are not required to finish setup and are not a health signal.</p>
+                          <p className="form-section__copy">Support, escalation, runbook, dependencies, and rollback policy stay on the service. They are not required to finish setup.</p>
                           <div className="portal-form-grid">
                             <label className="label">Support team<input id="service-support" className="input" value={supportTeam} onChange={(event) => setSupportTeam(event.target.value)} /></label>
                             <label className="label">Escalation route<input id="service-escalation" className="input" value={escalationRoute} onChange={(event) => setEscalationRoute(event.target.value)} /></label>
@@ -603,7 +603,7 @@ export default function ServiceDetailPage() {
                           </div>
                         </details>
                         <div className="portal-form-actions">
-                          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save changes'}</button>
+                          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
                           <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setEditing(false)}>Cancel</button>
                         </div>
                       </form>
@@ -657,7 +657,7 @@ export default function ServiceDetailPage() {
                       <div className="portal-surface__header">
                         <div>
                           <h2 className="portal-surface__title">Dashboard evidence</h2>
-                          <p className="portal-surface__subtitle">A dashboard URL is evidence, not an executable query. Health stays Unknown until a monitor is evaluated.</p>
+                          <p className="portal-surface__subtitle">A dashboard URL is evidence, not an executable query. Health is not known until a monitor is evaluated.</p>
                         </div>
                         {isManager ? (
                           <button type="button" className="btn btn-secondary" onClick={() => startEdit('monitoring')}>{item.dashboard_url || item.grafana_uid || item.metrics_url || item.promql ? 'Edit dashboard' : 'Link dashboard'}</button>

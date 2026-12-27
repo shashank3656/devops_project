@@ -62,7 +62,7 @@ export default function ReleaseNotesPage() {
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
-          {loading ? <div className="empty-state">Loading release notes...</div> : null}
+          {loading ? <div className="empty-state">Loading release notes…</div> : null}
           {!loading && !error && !payload?.items?.length ? (
             <EmptyState
               title="No finished changes in the last seven days"

@@ -238,7 +238,7 @@ export default function Service360({
   const repoLabel = repoDisplay(repo);
 
   const source = loadedAt
-    ? `Source: service catalogue, changes, incidents, cloud resources, and access requests. Loaded ${formatOperationalTime(loadedAt)}. Missing telemetry stays Unknown.`
+    ? `Source: service catalogue, changes, incidents, cloud resources, and access requests. Loaded ${formatOperationalTime(loadedAt)}.`
     : 'Source is still loading.';
 
   return (
@@ -418,7 +418,7 @@ export default function Service360({
               ))}
             </tbody>
           </table>
-          <p className="access-hint">Latest change status is the change record. Approval readiness stays Unknown until an approval decision is stored. A value that starts with a manual reference is not a commit SHA. Configuration values are not compared here.</p>
+          <p className="access-hint">Latest change status is the change record. Approval readiness is not known until an approval decision is stored. A value that starts with a manual reference is not a commit SHA. Configuration values are not compared here.</p>
         </div>
         )
       ) : null}

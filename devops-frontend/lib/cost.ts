@@ -1311,14 +1311,14 @@ export function costBillingSetup(cloud: string): CostBillingSetup {
         ingestReady: false,
         headline: 'Connect GCP billing to see costs',
         connectLabel: 'Open GCP billing setup',
-        emptyCopy: 'This project uses GCP. Cost will use Cloud Billing export to BigQuery. That export is not ingested yet, so spend stays Unknown. This product does not store billing credentials.',
+        emptyCopy: 'This project uses GCP. Cost will use Cloud Billing export to BigQuery. That export is not ingested yet, so there is no spend to show. This product does not store billing credentials.',
         emptyList: 'No GCP accounts assigned yet. Open Cloud accounts to add one.',
-        shortNote: 'GCP Cloud Billing export is not ingested yet. Spend stays Unknown.',
-        note: 'GCP Cloud Billing export to BigQuery is not ingested yet. Spend stays Unknown. This product does not store billing credentials and does not pull BigQuery automatically.',
+        shortNote: 'GCP Cloud Billing export is not ingested yet. There is no spend to show yet.',
+        note: 'GCP Cloud Billing export to BigQuery is not ingested yet. There is no spend to show yet. This product does not store billing credentials and does not pull BigQuery automatically.',
         stages: [
           { title: 'Choose a GCP project', copy: 'Pick a GCP project already assigned in OpsTrellis. Demo inventory stays out.' },
           { title: 'Export Cloud Billing to BigQuery', copy: 'In GCP, enable Cloud Billing export for the billing account that owns this project. Cost does not store service-account keys or pull BigQuery automatically in this pilot.' },
-          { title: 'Review costs', copy: 'Spend stays Unknown until GCP billing export is ingested. Incomplete stays Unknown, never $0.' },
+          { title: 'Review costs', copy: 'Spend is not known until GCP billing export is ingested.' },
         ],
       };
     case 'azure':
@@ -1329,14 +1329,14 @@ export function costBillingSetup(cloud: string): CostBillingSetup {
         ingestReady: false,
         headline: 'Connect Azure billing to see costs',
         connectLabel: 'Open Azure billing setup',
-        emptyCopy: 'This project uses Azure. Cost will use a Cost Management export to a storage account. That export is not ingested yet, so spend stays Unknown. This product does not store billing credentials.',
+        emptyCopy: 'This project uses Azure. Cost will use a Cost Management export to a storage account. That export is not ingested yet, so there is no spend to show. This product does not store billing credentials.',
         emptyList: 'No Azure subscriptions assigned yet. Open Cloud accounts to add one.',
-        shortNote: 'Azure Cost Management export is not ingested yet. Spend stays Unknown.',
-        note: 'Azure Cost Management export to a storage account is not ingested yet. Spend stays Unknown. This product does not store billing credentials and does not pull Azure billing automatically.',
+        shortNote: 'Azure Cost Management export is not ingested yet. There is no spend to show yet.',
+        note: 'Azure Cost Management export to a storage account is not ingested yet. There is no spend to show yet. This product does not store billing credentials and does not pull Azure billing automatically.',
         stages: [
           { title: 'Choose a subscription', copy: 'Pick an Azure subscription already assigned in OpsTrellis. Demo inventory stays out.' },
           { title: 'Export Cost Management to storage', copy: 'In Azure, create a Cost Management export of actual cost for that subscription to a storage account. Cost does not store tenant secrets or pull Azure billing automatically in this pilot.' },
-          { title: 'Review costs', copy: 'Spend stays Unknown until the Azure export is ingested. Incomplete stays Unknown, never $0.' },
+          { title: 'Review costs', copy: 'Spend is not known until the Azure export is ingested.' },
         ],
       };
     default:
@@ -1349,11 +1349,11 @@ export function costBillingSetup(cloud: string): CostBillingSetup {
         connectLabel: 'Connect billing source',
         emptyCopy: 'Add a billing source to see project and account spend. The sample dashboard is optional.',
         emptyList: 'No AWS accounts assigned yet. Open Cloud accounts to add one.',
-        shortNote: 'Enable Cost, then import labelled CUR 2.0. Incomplete stays Unknown.',
-        note: 'Enable Cost, then import a labelled CUR 2.0 export. Collection is manual. Incomplete stays Unknown, never $0. This product does not store billing credentials.',
+        shortNote: 'Enable Cost, then import labelled CUR 2.0.',
+        note: 'Enable Cost, then import a labelled CUR 2.0 export. Collection is manual. This product does not store billing credentials.',
         stages: [
           { title: 'Choose account', copy: 'Pick a cloud account already assigned to a project you can see. Demo inventory accounts stay out.' },
-          { title: 'Connect billing data', copy: 'Enable Cost and import a labelled CUR 2.0 export. Collection is manual in this pilot. Incomplete stays Unknown, never $0.' },
+          { title: 'Connect billing data', copy: 'Enable Cost and import a labelled CUR 2.0 export. Collection is manual in this pilot.' },
           { title: 'Review costs', copy: 'The operating bill appears after a complete revision exists.' },
         ],
       };
@@ -1408,21 +1408,21 @@ export function costUnknownReason(input: {
     return {
       code: 'not_imported',
       title: 'Not imported',
-      detail: 'Cost is not imported for this account. Connect this cloud billing export, then import billed lines when that source exists. Spend stays Unknown until a complete revision exists.',
+      detail: 'Cost is not imported for this account. Connect this cloud billing export, then import billed lines when that source exists. Spend is not known until a complete revision exists.',
     };
   }
   if (coverage === 'none' || (input.lineCount === 0 && coverage !== 'complete' && coverage !== 'incomplete')) {
     return {
       code: 'none',
       title: 'No billed revision',
-      detail: 'No complete billed revision exists for this window. Coverage stays Unknown, never $0.',
+      detail: 'No complete billed revision exists for this window.',
     };
   }
   if (coverage === 'incomplete') {
     return {
       code: 'incomplete',
       title: 'Incomplete coverage',
-      detail: 'This window is incomplete. Incomplete stays Unknown, never $0. Import a complete revision to show the billed amount.',
+      detail: 'This window is incomplete. Import a complete revision to show the billed amount.',
     };
   }
   if (freshness === 'stale' || input.stale) {
@@ -1435,7 +1435,7 @@ export function costUnknownReason(input: {
   return {
     code: 'empty',
     title: 'No billed lines',
-    detail: 'No billed lines for this slice. Widen the filters or import billed lines. Coverage stays Unknown until a complete revision exists.',
+    detail: 'No billed lines for this slice. Widen the filters or import billed lines.',
   };
 }
 

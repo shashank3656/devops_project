@@ -12,7 +12,7 @@ const LAPTOP = { width: 1440, height: 900 };
 let failed = 0;
 
 async function step(name, options, run) {
-  const { page, state, close } = await openPortal(browser, { look: 'new', ...options });
+  const { page, state, close } = await openPortal(browser, options);
   try {
     await run(page, state);
     assert.deepEqual(state.errors, []);

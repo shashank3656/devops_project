@@ -826,7 +826,7 @@ export default function GitOpsControlPage() {
           {loading ? (
             <section className="portal-surface">
               <div className="portal-empty">
-                <p>Loading project structure controls...</p>
+                <p>Loading project structure controls…</p>
               </div>
             </section>
           ) : !data ? (
@@ -1007,7 +1007,7 @@ export default function GitOpsControlPage() {
 
                       <div className="portal-form-actions">
                         <button type="submit" className="btn btn-primary" disabled={saving || !normalizedCreateName}>
-                          {saving ? 'Saving...' : editingProjectId ? 'Update project structure' : 'Create project structure'}
+                          {saving ? 'Saving…' : editingProjectId ? 'Update project structure' : 'Create project structure'}
                         </button>
                       </div>
                     </form>
@@ -1161,7 +1161,7 @@ export default function GitOpsControlPage() {
                                 </div>
                                 <div className="portal-form-actions">
                                   <button type="submit" className="btn btn-secondary btn-sm" disabled={saving}>
-                                    {saving ? 'Saving...' : 'Save access'}
+                                    {saving ? 'Saving…' : 'Save access'}
                                   </button>
                                 </div>
                               </form>
@@ -1241,7 +1241,7 @@ export default function GitOpsControlPage() {
                               </div>
                               <div className="portal-form-actions">
                                 <button type="submit" className="btn btn-secondary btn-sm" disabled={saving || !normalizedCreateName || (editingProjectId !== null && !selectedPanelProject?.can_manage)}>
-                                  {saving ? 'Saving...' : editingProjectId ? 'Update project' : 'Create project'}
+                                  {saving ? 'Saving…' : editingProjectId ? 'Update project' : 'Create project'}
                                 </button>
                                 {editingProjectId && (
                                   <button type="button" className="btn btn-secondary btn-sm" onClick={resetProjectForm}>
@@ -1278,7 +1278,7 @@ export default function GitOpsControlPage() {
                             <div className="gitops-editor-tree">
                               {treeLoading ? (
                                 <div className="portal-empty">
-                                  <p>Loading repository tree...</p>
+                                  <p>Loading repository tree…</p>
                                 </div>
                               ) : treeNodes.map((node) => (
                                 <button
@@ -1358,7 +1358,7 @@ export default function GitOpsControlPage() {
                                   )}
                                   {openDocument && selectedPanelProject.can_write && (
                                     <button type="button" className="btn btn-secondary btn-sm" disabled={fileSaving} onClick={() => void handleSaveDocument()}>
-                                      {fileSaving ? 'Saving...' : 'Save JSON'}
+                                      {fileSaving ? 'Saving…' : 'Save JSON'}
                                     </button>
                                   )}
                                 </div>
@@ -1366,7 +1366,7 @@ export default function GitOpsControlPage() {
                               <div className="gitops-editor-code__body">
                                 {fileLoading ? (
                                   <div className="portal-empty">
-                                    <p>Loading file...</p>
+                                    <p>Loading file…</p>
                                   </div>
                                 ) : openDocument ? (
                                   <textarea aria-label="Document contents"

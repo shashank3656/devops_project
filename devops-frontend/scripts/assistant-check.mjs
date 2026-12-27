@@ -92,7 +92,8 @@ try {
 
   await step('questions about the portal are answered from the guides', {}, async (page, state) => {
     await page.goto(`${SITE}/dashboard`);
-    await page.getByRole('button', { name: 'Help & guides' }).first().click();
+    await page.getByRole('button', { name: /account menu/ }).click();
+    await page.getByRole('menuitem', { name: 'Help & guides' }).click();
     await page.getByRole('tab', { name: 'Ask' }).click();
     await page.getByRole('button', { name: 'How do promotions and gate approvals work?' }).click();
     await page.getByText('From the help guides, not from your records.').waitFor();
@@ -164,12 +165,13 @@ try {
   await step('the approval brief comes after the evidence and marks an old plan', {}, async (page, state) => {
     state.briefDown = true;
     await page.goto(`${SITE}/approval-center?id=41`);
-    const brief = page.getByRole('region', { name: 'Review brief' });
+    const brief = page.getByRole('region', { name: 'Worth asking first' });
     await brief.getByText('Everything else on this page still works').waitFor({ timeout: 20000 });
-    await page.getByRole('heading', { name: 'Policy', exact: true }).first().waitFor();
+    await page.getByRole('region', { name: 'Evidence' }).getByText('12 checks passed.').waitFor();
     state.briefDown = false;
     await brief.getByRole('button', { name: 'Try again' }).click();
-    await brief.getByText('The plan deletes 1 resource').waitFor();
+    await brief.locator('summary').first().click();
+    await brief.getByText('The plan deletes 1 resource').first().waitFor();
     assert.equal(await brief.getByText('No link, so never shown.').count(), 0);
     assert.ok(!/approve|reject/i.test(await brief.innerText()), 'the brief gave a decision');
     await brief.getByRole('link', { name: 'Plan' }).first().click();

@@ -71,7 +71,7 @@ export default function ScorecardsPage() {
           <div>
             <span className="portal-page__eyebrow">Service inventory</span>
             <h1 className="portal-page__title">Scorecards</h1>
-            <p className="portal-page__subtitle">Readiness is the share of known checks: owner, SLO, open incidents, runbook, last change, live drift, and 30-day change-failure rate. A missing sample is Unknown and is left out of the percentage. It is never counted as healthy.</p>
+            <p className="portal-page__subtitle">Readiness is the share of known checks: owner, SLO, open incidents, runbook, last change, live drift, and 30-day change-failure rate. Checks without data are left out.</p>
             {!loading ? (
               <CollectionStatus
                 source="Service scorecards"
@@ -82,7 +82,7 @@ export default function ScorecardsPage() {
                   lastSuccess: items.map((item) => item.last_change || '').filter(Boolean).sort().at(-1),
                   empty: items.length === 0,
                 })}
-                detail="A missing sample is Unknown and is left out of the percentage. It is never counted as healthy."
+                detail="Checks without data are left out of the percentage."
               />
             ) : null}
           </div>

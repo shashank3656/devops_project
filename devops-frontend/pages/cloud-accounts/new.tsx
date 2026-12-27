@@ -228,7 +228,7 @@ export default function CloudAccountOnboardPage() {
           <label className="label">
             Team<span className="form-req" aria-hidden="true"> *</span>
             <select className="input" value={teamSlug} onChange={(e) => setTeamSlug(e.target.value)} required disabled={!projectId || envsLoading}>
-              <option value="">{!projectId ? 'Select a project first' : envsLoading ? 'Loading teams...' : teams.length === 0 ? 'No teams' : 'Select team'}</option>
+              <option value="">{!projectId ? 'Select a project first' : envsLoading ? 'Loading teams…' : teams.length === 0 ? 'No teams' : 'Select team'}</option>
               {teams.map((t) => (
                 <option key={t.id || t.slug} value={t.slug}>
                   {t.name && t.name !== t.slug ? `${t.name} (${t.slug})` : t.slug}
@@ -255,7 +255,7 @@ export default function CloudAccountOnboardPage() {
                 {!projectId
                   ? 'Select a project first'
                   : envsLoading
-                    ? 'Loading environments...'
+                    ? 'Loading environments…'
                     : envOptions.length === 0
                       ? 'No environments'
                       : 'Select environment'}

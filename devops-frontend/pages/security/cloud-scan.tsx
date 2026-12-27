@@ -171,7 +171,7 @@ export default function CloudScanPage() {
                 failed: sources === 'error' || Boolean(error),
                 empty: !job,
               })}
-              detail="Coverage stays Unknown until a scan finishes."
+              detail="Coverage is not known until a scan finishes."
             />
           </div>
         </header>

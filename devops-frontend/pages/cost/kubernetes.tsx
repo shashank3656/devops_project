@@ -145,7 +145,7 @@ export default function CostKubernetesPage() {
           cost_connection_id: costConnectionId ? Number(costConnectionId) : 0,
         }),
       });
-      setNotice('Cluster bound for Cost. Inventory, metrics, allocation, and billing reconciled stay Unknown until each source exists. This product does not install OpenCost.');
+      setNotice('Cluster bound for Cost. Inventory, metrics, allocation, and billing billing match appear after each source is connected. This product does not install OpenCost.');
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cluster could not be bound.');
@@ -230,7 +230,7 @@ export default function CostKubernetesPage() {
             lastSuccess: health?.last_ingested_at,
             empty: !(data?.clusters || []).length,
           })}
-          detail="Mapped cluster cost is a breakdown of the cloud bill, never an extra line. Collector failure stays Unknown, never Healthy."
+          detail="Mapped cluster cost is a breakdown of the cloud bill, never an extra line."
         />
         <section className="cost-first-run" aria-label="Kubernetes Cost pilot">
           <h2>One nonproduction cluster</h2>
@@ -241,7 +241,7 @@ export default function CostKubernetesPage() {
             </li>
             <li>
               <strong>Collector current</strong>
-              <span>Private collector or labelled snapshot. Collector failure stays Unknown, never Healthy.</span>
+              <span>Private collector or labelled snapshot.</span>
             </li>
             <li>
               <strong>Billing reconciled</strong>
@@ -418,7 +418,7 @@ export default function CostKubernetesPage() {
                   {
                     label: 'Allocation coverage',
                     value: workloads?.coverage === 'complete' ? 'Complete' : workloads?.coverage === 'incomplete' ? 'Incomplete' : 'Unknown',
-                    hint: 'Missing stays Unknown',
+                    hint: 'No data yet',
                     tone: workloads?.coverage === 'complete' ? 'billed' : 'unknown',
                   },
                   {
@@ -674,7 +674,7 @@ export default function CostKubernetesPage() {
           <>
             <section className="portal-surface">
               <h2 className="portal-surface__title">Collection health</h2>
-              <p className="portal-surface__subtitle">{health?.note || 'Collector failure is Unknown, never Healthy.'}</p>
+              <p className="portal-surface__subtitle">{health?.note || 'Shows whether the collector sends data.'}</p>
               <div className="portal-pill-row">
                 <span className="portal-pill">Collector {collectorLabel(health?.collector_health || selected?.collector_health)}</span>
                 <span className="portal-pill">Inventory {readinessLabel(health?.inventory_readiness || selected?.inventory_readiness)}</span>
@@ -696,7 +696,7 @@ export default function CostKubernetesPage() {
             </section>
             <section className="portal-surface">
               <h2 className="portal-surface__title">Nonprod pilot checks</h2>
-              <p className="portal-surface__subtitle">{health?.pilot?.note || data?.pilot?.note || 'One nonproduction cluster, read-only. Collector failure is Unknown, never Healthy. The worker cannot edit workloads.'}</p>
+              <p className="portal-surface__subtitle">{health?.pilot?.note || data?.pilot?.note || 'One nonproduction cluster, read-only. The worker cannot edit workloads.'}</p>
               <div className="portal-pill-row">
                 <span className="portal-pill">Scope {health?.pilot?.scope || data?.pilot?.scope || 'nonproduction'}</span>
                 <span className="portal-pill">Max clusters {health?.pilot?.max_clusters ?? data?.pilot?.max_clusters ?? 1}</span>
@@ -718,7 +718,7 @@ export default function CostKubernetesPage() {
                   <span className="portal-surface__eyebrow">OpenCost snapshot</span>
                   <h2 className="portal-surface__title">Private collector or labelled upload</h2>
                   <p className="portal-surface__subtitle">
-                    Replay keeps one identity set. An older snapshot cannot overwrite a newer one. Include HPA, VPA, PDB, and managed-by when the inventory has them; missing stays Unknown.
+                    Replay keeps one identity set. An older snapshot cannot overwrite a newer one. Include HPA, VPA, PDB, and managed-by when the inventory has them.
                   </p>
                 </div>
               </div>

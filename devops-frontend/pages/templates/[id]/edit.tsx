@@ -191,7 +191,7 @@ export default function EditDevOpsTemplate() {
 
             {fetchLoading ? (
               <div className="portal-empty">
-                <p>Loading template...</p>
+                <p>Loading template…</p>
               </div>
             ) : (
               <>
@@ -303,7 +303,7 @@ export default function EditDevOpsTemplate() {
 
                   <div className="portal-form-actions">
                     <button type="submit" className="btn btn-primary" disabled={loading}>
-                      {loading ? 'Saving...' : 'Save changes'}
+                      {loading ? 'Saving…' : 'Save changes'}
                     </button>
                     <Link href={routeTemplateId ? `/templates/${routeTemplateId}` : '/templates'} className="btn btn-secondary">
                       Cancel

@@ -72,7 +72,7 @@ export default function ServiceSLOPage() {
             <span className="portal-page__eyebrow">Service inventory</span>
             <h1 className="portal-page__title">Service SLOs</h1>
             <p className="portal-page__subtitle">
-              Error, latency, and saturation budgets stored on the service. Missing samples stay Unknown, never healthy. A freeze is recorded here; it does not patch production.
+              Error, latency, and saturation budgets stored on the service. A freeze is recorded here; it does not patch production.
             </p>
             {!loading ? (
               <CollectionStatus
@@ -83,7 +83,7 @@ export default function ServiceSLOPage() {
                   failed: Boolean(error),
                   empty: items.length === 0,
                 })}
-                detail="Missing samples stay Unknown, never Healthy. A freeze does not patch production."
+                detail="A freeze does not patch production."
               />
             ) : null}
           </div>
@@ -91,11 +91,11 @@ export default function ServiceSLOPage() {
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         <section className="portal-surface">
-          {loading ? <div className="empty-state">Loading SLOs...</div> : null}
+          {loading ? <div className="empty-state">Loading SLOs…</div> : null}
           {!loading && !rows.length ? (
             <EmptyState
               title="No SLO objects yet"
-              body="Define an SLO on a service. Until samples exist, budget remaining stays Unknown."
+              body="Define an SLO on a service. The budget that is left appears after the first samples."
               action={<Link href="/services" className="btn btn-primary btn-sm">Open service inventory</Link>}
             />
           ) : null}

@@ -4,7 +4,6 @@ import type { ComponentType, ReactNode, SyntheticEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApiUrl } from '../context/ApiUrlContext';
 import {
-  IconLogout,
   IconBell,
   IconTickets,
   IconTemplates,
@@ -57,7 +56,6 @@ import {
   ShortcutSheet,
   ThemeToggle,
   toggleTheme,
-  useNewLook,
   buildPortalApiUrl,
   normalizeScopeProjects,
   portalFetch,
@@ -225,7 +223,6 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   // The first render must match the server's, which has no remembered account. The effect below fills it in
   // before the browser paints, so the page never sticks on "Confirming session".
   const hydrated = useHydrated();
-  const newLook = useNewLook();
   const [user, setUser] = useState<DevopsUser | null>(() => (hydrated ? readStoredUser() : null));
   const [sessionReady, setSessionReady] = useState(() => (hydrated ? Boolean(readStoredUser()) : false));
   const [sessionError, setSessionError] = useState('');
@@ -671,7 +668,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
   }, [refreshPendingCount]);
 
   // The open incidents beside the menu entry. A count that did not load shows nothing, never zero.
-  const countsIncidents = newLook && menuChoice === 'work' && Boolean(user) && pathAllowed('/incidents', portalGrants(user));
+  const countsIncidents = menuChoice === 'work' && Boolean(user) && pathAllowed('/incidents', portalGrants(user));
   useEffect(() => {
     if (!countsIncidents || !apiUrl) return;
     let current = true;
@@ -1244,8 +1241,8 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               setMobileMenuOpen(false);
             }}
             aria-current={!hasChildren && onThisPage ? 'page' : undefined}
-            aria-label={sidebarCollapsed ? (newLook && badge ? `${label}, ${badge} ${badgeWord}` : label) : undefined}
-            data-tooltip={sidebarCollapsed ? (newLook && badge ? `${label}: ${badge} ${badgeWord}` : label) : undefined}
+            aria-label={sidebarCollapsed ? (badge ? `${label}, ${badge} ${badgeWord}` : label) : undefined}
+            data-tooltip={sidebarCollapsed ? (badge ? `${label}: ${badge} ${badgeWord}` : label) : undefined}
           >
             <Icon className="devops-sidebar-new__icon" />
             {!sidebarCollapsed && <span className="devops-sidebar-new__label">{label}</span>}
@@ -1325,7 +1322,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                   const active = section.items.some((item) => itemIsActive(item));
                   const defaultOpen = section.title === 'Daily' || section.title === 'Requests' || section.title === 'Portal Access' || Boolean(workMenu) || active;
                   // The menu grouped by work fits on the screen, so its groups have names and do not close.
-                  const plainGroup = newLook && Boolean(workMenu);
+                  const plainGroup = Boolean(workMenu);
                   const open = plainGroup || sidebarCollapsed || !section.title || (openSections[section.title] === undefined ? defaultOpen : openSections[section.title]);
                   return (
                     <div key={section.title}>
@@ -1348,47 +1345,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
               : null}
           </nav>
           {/* The new look has these three in the account menu at the top right only. */}
-          {newLook ? null : <div className="devops-sidebar-new__footer">
-            <Link
-              href={scopedHref('/profile')}
-              className={`devops-sidebar-new__link ${leafIsActive('/profile') ? 'devops-sidebar-new__link--active' : ''}`}
-              onClick={() => setMobileMenuOpen(false)}
-              aria-current={leafIsActive('/profile') ? 'page' : undefined}
-              aria-label={sidebarCollapsed ? 'Settings' : undefined}
-              data-tooltip={sidebarCollapsed ? 'Settings' : undefined}
-            >
-              <IconUser className="devops-sidebar-new__icon" />
-              {!sidebarCollapsed && <span className="devops-sidebar-new__label">Settings</span>}
-            </Link>
-            <button
-              type="button"
-              className="devops-sidebar-new__link"
-              onClick={() => {
-                setNotifyOpen(false);
-                setProfileOpen(false);
-                setSupportMode('help');
-                setSupportCostContext('');
-                setSupportTab('docs');
-                setSupportOpen(true);
-                setMobileMenuOpen(false);
-              }}
-              aria-label={sidebarCollapsed ? 'Help & guides' : undefined}
-              data-tooltip={sidebarCollapsed ? 'Help & guides' : undefined}
-            >
-              <IconHelpCircle className="devops-sidebar-new__icon" />
-              {!sidebarCollapsed && <span className="devops-sidebar-new__label">Help & guides</span>}
-            </button>
-            <button
-              type="button"
-              className="devops-sidebar-new__link"
-              onClick={handleLogout}
-              aria-label={sidebarCollapsed ? 'Log out' : undefined}
-              data-tooltip={sidebarCollapsed ? 'Log out' : undefined}
-            >
-              <IconLogout className="devops-sidebar-new__icon" />
-              {!sidebarCollapsed && <span className="devops-sidebar-new__label">Log out</span>}
-            </button>
-          </div>}
+
         </div>
       </aside>
 
@@ -1432,12 +1389,12 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
             </span>
           </div>
           <div className="devops-navbar__right">
-            <SearchTrigger placeholder={newLook ? 'Search or jump to…' : 'Search tickets, services, infrastructure, people…'} />
+            <SearchTrigger placeholder="Search or jump to…" />
             <div className="devops-navbar__actions">
               <div className="ig-new-menu" ref={newMenuRef}>
                 <button
                   type="button"
-                  className={`btn btn-sm ${newLook ? 'btn-secondary' : 'btn-primary'}`}
+                  className="btn btn-sm btn-secondary"
                   aria-haspopup="menu"
                   aria-expanded={newMenuOpen}
                   aria-label="Create new"
@@ -1447,7 +1404,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                     setProfileOpen(false);
                   }}
                 >
-                  {newLook ? <><span className="ig-new-menu__plus" aria-hidden>+</span><span className="ig-new-menu__word"> New</span></> : '+ New'}
+                  <span className="ig-new-menu__plus" aria-hidden>+</span><span className="ig-new-menu__word"> New</span>
                 </button>
                 {newMenuOpen ? (
                   <div className="ig-new-menu__panel" role="menu" aria-label="Create new">
@@ -1687,16 +1644,14 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                   <Link href={scopedHref('/profile')} role="menuitem" className="devops-navbar__profile-item" onClick={() => setProfileOpen(false)}>
                     Profile settings
                   </Link>
-                  {newLook ? (
-                    <>
+
                       <button type="button" role="menuitemcheckbox" aria-checked={compactRows} className="devops-navbar__profile-item" onClick={toggleDensity}>
                         Compact rows: {compactRows ? 'on' : 'off'}
                       </button>
                       <button type="button" role="menuitem" className="devops-navbar__profile-item look-theme" onClick={() => toggleTheme()}>
                         Change light or dark
                       </button>
-                    </>
-                  ) : null}
+
                   <button
                     type="button"
                     role="menuitem"
@@ -1708,7 +1663,7 @@ export default function DevOpsLayout({ children }: { children: ReactNode }) {
                       setSupportOpen(true);
                     }}
                   >
-                    {newLook ? 'Help & guides' : 'Help and support'}
+                    Help &amp; guides
                   </button>
                   <button
                     type="button"

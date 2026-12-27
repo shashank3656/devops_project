@@ -391,7 +391,7 @@ export default function OnCallScheduleForm({ scheduleId }: { scheduleId: number 
         </div>
         {error ? <div className="alert alert-error">{error}</div> : null}
         {existingId ? <p><Link href={`/on-call/${existingId}`}>Open the existing rotation</Link></p> : null}
-        {loading ? <div className="empty-state">Loading rotation...</div> : (
+        {loading ? <div className="empty-state">Loading rotation…</div> : (
           <section className="portal-surface">
             {needsPeople ? (
               <div className="empty-state" role="status">
@@ -589,10 +589,10 @@ export default function OnCallScheduleForm({ scheduleId }: { scheduleId: number 
                     <button type="button" className="btn btn-secondary" onClick={() => setPreviewing(false)}>Edit assignments</button>
                   ) : null}
                   <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => void persist(false)}>
-                    {saving ? 'Saving...' : 'Save draft'}
+                    {saving ? 'Saving…' : 'Save draft'}
                   </button>
                   <button type="submit" className="btn btn-primary" disabled={saving || (previewing && !canPublish)}>
-                    {saving ? 'Publishing...' : previewing ? 'Publish rotation' : 'Preview next 30 days'}
+                    {saving ? 'Publishing…' : previewing ? 'Publish rotation' : 'Preview next 30 days'}
                   </button>
                 </div>
               ) : null}

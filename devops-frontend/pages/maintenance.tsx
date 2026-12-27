@@ -97,26 +97,9 @@ export default function MaintenancePage() {
             fields={[
               { key: 'status', label: 'Status', value: status, options: STATUS_OPTIONS, onChange: setStatus },
             ]}
-            old={
-              <form className="iam-filters" onSubmit={(event) => event.preventDefault()}>
-                <label>
-                  Search
-                  <input className="input" type="search" value={query} placeholder="Number, project, or service" onChange={(event) => setQuery(event.target.value)} />
-                </label>
-                <label>
-                  Status
-                  <select className="input" value={status} onChange={(event) => setStatus(event.target.value)}>
-                    <option value="">All statuses</option>
-                    {STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                  </select>
-                </label>
-                <div className="iam-filters__actions">
-                  {filtering ? <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setStatus(''); }}>Clear</button> : null}
-                </div>
-              </form>
-            }
+
           />
-          {loading ? <div className="empty-state">Loading maintenance...</div> : null}
+          {loading ? <div className="empty-state">Loading maintenance…</div> : null}
           {!loading && !visible.length && filtering ? <NothingFound nouns="windows" onClear={() => { setQuery(''); setStatus(''); }} /> : null}
           {noneYet ? (
             <EmptyState

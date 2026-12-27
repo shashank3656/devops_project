@@ -88,7 +88,7 @@ export default function AssistantSettingsPage() {
             {notice}
           </div>
         ) : null}
-        {!data && !failure ? <div className="empty-state">Loading assistant settings...</div> : null}
+        {!data && !failure ? <div className="empty-state">Loading assistant settings…</div> : null}
         {data ? (
           <>
             <section className="portal-surface" aria-labelledby="assistant-controls">
@@ -126,7 +126,7 @@ export default function AssistantSettingsPage() {
                 </label>
                 <div className="assistant-settings__save">
                   <button type="submit" className="btn btn-primary" disabled={saving || !validLimit || (enabled === data.settings.enabled && briefs === (data.settings.written_briefs === true) && Number(limit) === data.settings.hourly_limit)}>
-                    {saving ? 'Saving...' : 'Save'}
+                    {saving ? 'Saving…' : 'Save'}
                   </button>
                 </div>
               </form>

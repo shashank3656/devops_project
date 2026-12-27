@@ -137,6 +137,7 @@ const (
 	gitHubReadCode     = "code"
 	gitHubReadBuilds   = "builds"
 	gitHubWriteComment = "comment"
+	gitHubRunBuilds    = "run builds"
 )
 
 func gitHubRightsFor(use string) map[string]string {
@@ -144,6 +145,8 @@ func gitHubRightsFor(use string) map[string]string {
 	switch use {
 	case gitHubReadBuilds:
 		rights["actions"], rights["checks"], rights["pull_requests"] = "read", "read", "read"
+	case gitHubRunBuilds:
+		rights["actions"] = "write"
 	case gitHubWriteComment:
 		rights["pull_requests"], rights["statuses"] = "write", "write"
 	}
@@ -224,6 +227,9 @@ func gitHubClientWith(owner, name, use string) (*github.Client, error) {
 	if err != nil {
 		if status == http.StatusUnprocessableEntity && use == gitHubWriteComment {
 			return nil, errors.New("The GitHub App may not write comments yet. Allow it in the settings of the app on GitHub.")
+		}
+		if status == http.StatusUnprocessableEntity && use == gitHubRunBuilds {
+			return nil, errors.New("The GitHub App may not start builds yet. Allow writing of Actions in the settings of the app on GitHub.")
 		}
 		if status == http.StatusUnprocessableEntity && use == gitHubReadBuilds {
 			return nil, errors.New("The GitHub App may not read builds yet. Allow reading of Actions, Checks and Pull requests in the settings of the app on GitHub.")

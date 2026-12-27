@@ -536,6 +536,35 @@ func askOSV(components []vulnComponent) (out osvEnrichResult, lastErr string) {
 	return out, lastErr
 }
 
+type osvEvent struct {
+	Introduced   string `json:"introduced"`
+	Fixed        string `json:"fixed"`
+	LastAffected string `json:"last_affected"`
+}
+
+// osvRanges makes one range for each version line. One advisory can say "fixed in 5.7.3, and again in 6.3.2".
+func osvRanges(events []osvEvent) []vulnAffectedRange {
+	out := []vulnAffectedRange{}
+	open := false
+	for _, ev := range events {
+		if ev.Introduced != "" {
+			item := vulnAffectedRange{}
+			if ev.Introduced != "0" {
+				item.Introduced = ev.Introduced
+			}
+			out, open = append(out, item), true
+			continue
+		}
+		if !open {
+			out = append(out, vulnAffectedRange{})
+		}
+		last := &out[len(out)-1]
+		last.Fixed, last.LastAffected = ev.Fixed, ev.LastAffected
+		open = false
+	}
+	return out
+}
+
 func osvRecordToMatch(component vulnComponent, rec vulnAdvisoryRecord) vulnMatch {
 	match := vulnMatch{
 		Component:     component,
@@ -543,7 +572,7 @@ func osvRecordToMatch(component vulnComponent, rec vulnAdvisoryRecord) vulnMatch
 		Title:         rec.Title,
 		Severity:      severityFromScore(rec.CVSSScore, rec.Severity),
 		KEV:           rec.KEV,
-		FirstFixed:    rec.FirstFixed,
+		FirstFixed:    fixedVersionFor(component, rec),
 		ParentPackage: component.ParentPackage,
 		Confidence:    vulnConfidenceConfirmed,
 	}
@@ -595,10 +624,8 @@ func parseOSVQuery(body []byte, eco, pkg string) []vulnAdvisoryRecord {
 				} `json:"package"`
 				Versions []string `json:"versions"`
 				Ranges   []struct {
-					Events []struct {
-						Introduced string `json:"introduced"`
-						Fixed      string `json:"fixed"`
-					} `json:"events"`
+					Type   string     `json:"type"`
+					Events []osvEvent `json:"events"`
 				} `json:"ranges"`
 			} `json:"affected"`
 		} `json:"vulns"`
@@ -615,19 +642,14 @@ func parseOSVQuery(body []byte, eco, pkg string) []vulnAdvisoryRecord {
 			ecoName := firstNonEmpty(aff.Package.Ecosystem, eco)
 			pkgName := firstNonEmpty(aff.Package.Name, pkg)
 			for _, rng := range aff.Ranges {
-				item := vulnAffectedRange{Ecosystem: normalizeEcosystem(ecoName), Package: normalizePackageName(ecoName, pkgName)}
-				for _, ev := range rng.Events {
-					if ev.Introduced != "" && ev.Introduced != "0" {
-						item.Introduced = ev.Introduced
-					}
-					if ev.Fixed != "" {
-						item.Fixed = ev.Fixed
-						if firstFixed == "" {
-							firstFixed = ev.Fixed
-						}
-					}
+				if strings.EqualFold(rng.Type, "GIT") {
+					continue // These are commits, not versions.
 				}
-				ranges = append(ranges, item)
+				for _, item := range osvRanges(rng.Events) {
+					item.Ecosystem, item.Package = normalizeEcosystem(ecoName), normalizePackageName(ecoName, pkgName)
+					firstFixed = firstNonEmpty(firstFixed, item.Fixed)
+					ranges = append(ranges, item)
+				}
 			}
 			if len(aff.Ranges) == 0 && len(aff.Versions) > 0 {
 				ranges = append(ranges, vulnAffectedRange{Ecosystem: normalizeEcosystem(ecoName), Package: normalizePackageName(ecoName, pkgName)})

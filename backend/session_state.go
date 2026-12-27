@@ -36,7 +36,7 @@ func forgetPersonState(userID int) {
 
 func readPersonState(userID int) (personState, error) {
 	state := personState{Exists: true}
-	err := DB.QueryRow(`SELECT COALESCE(sso_active, TRUE), sessions_valid_from FROM users WHERE id = $1`, userID).Scan(&state.Active, &state.ValidFrom)
+	err := DB.QueryRow(`SELECT COALESCE(sso_active, TRUE) AND (leaves_on IS NULL OR leaves_on >= CURRENT_DATE), sessions_valid_from FROM users WHERE id = $1`, userID).Scan(&state.Active, &state.ValidFrom)
 	if errors.Is(err, sql.ErrNoRows) {
 		return personState{}, nil
 	}
@@ -71,7 +71,7 @@ func currentPersonState(userID int) (personState, error) {
 	return state, nil
 }
 
-// personMayAct refuses a removed or turned-off person.
+// personMayAct refuses a removed or turned-off person, and one whose last day is over.
 func personMayAct(userID int) (personState, error) {
 	if DB == nil {
 		return personState{Exists: true, Active: true}, nil

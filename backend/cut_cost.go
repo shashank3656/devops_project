@@ -219,7 +219,7 @@ func loadSavings(accounts []cloudAccountRecord, id int) ([]savingView, error) {
 func loadCutAccounts(userID int, accounts []cloudAccountRecord) ([]cutAccount, error) {
 	out := []cutAccount{}
 	for _, a := range accounts {
-		item := cutAccount{ID: a.ID, Name: firstNonEmpty(a.DisplayName, a.AccountID), Number: a.AccountID, Provider: a.Provider, CanRead: a.Provider == "aws" && userCanOperateCost(userID, a.ProjectID), State: "never", Missed: []string{}}
+		item := cutAccount{ID: a.ID, Name: firstNonEmpty(a.DisplayName, a.AccountID), Number: a.AccountID, Provider: a.Provider, CanRead: cloudCanBeRead(a.Provider) && userCanOperateCost(userID, a.ProjectID), State: "never", Missed: []string{}}
 		out = append(out, item)
 	}
 	rows, cancel, err := queryRowsWithTimeout(`SELECT a.id, COALESCE(s.daily, FALSE), COALESCE(s.weekly_message, FALSE), COALESCE(r.state, 'never'), COALESCE(r.error, ''), COALESCE(r.problems_json, '[]'),
@@ -283,11 +283,21 @@ func serveCutOverview(w http.ResponseWriter, r *http.Request, userID int, accoun
 		writeAPIError(w, r, http.StatusInternalServerError, "The savings could not be loaded.", err)
 		return
 	}
+	others := []string{}
+	if err := eachRow(`SELECT DISTINCT currency FROM cloud_bill_days WHERE cloud_account_id = ANY(string_to_array($1, ',')::int[]) AND day >= $2::date AND currency <> $3 ORDER BY 1`, []any{joinNumbers(accountIDs(accounts)), now.AddDate(0, 0, -40).Format(time.DateOnly), currency}, func(scan func(...any) error) error {
+		one := ""
+		err := scan(&one)
+		others = append(others, one)
+		return err
+	}); err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "The bill could not be loaded.", err)
+		return
+	}
 	for i := range savings {
 		savings[i].CanApprove = savings[i].PlannedBy != userID && userCanOperateCost(userID, savings[i].projectID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"accounts": views, "bill": summarizeBill(lines, currency, now), "savings": savings,
+		"accounts": views, "bill": summarizeBill(lines, currency, now), "other_currencies": others, "savings": savings,
 		"possible_monthly": bestSavings(savings, possibleSaving), "proven_monthly": bestSavings(savings, func(s savingView) *float64 { return s.Proven }),
 		"can_operate": userHasCostOperateAnywhere(userID),
 	})
@@ -312,8 +322,8 @@ func startCutRead(w http.ResponseWriter, r *http.Request, userID int, accounts [
 	if !requireCostOperateOnProject(w, r, userID, accounts[at].ProjectID) {
 		return
 	}
-	if accounts[at].Provider != "aws" {
-		writeAPIError(w, r, http.StatusConflict, "Only AWS accounts can be read today.", nil)
+	if !cloudCanBeRead(accounts[at].Provider) {
+		writeAPIError(w, r, http.StatusConflict, "This cloud can't be read.", nil)
 		return
 	}
 	_, err := execContext(`INSERT INTO cloud_read_settings (cloud_account_id, daily, weekly_message, updated_by) VALUES ($1,$2,$3,$4) ON CONFLICT (cloud_account_id) DO UPDATE SET daily=$2, weekly_message=$3, updated_by=$4`, body.AccountID, body.Daily, body.Weekly, userID)

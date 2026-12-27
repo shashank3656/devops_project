@@ -1,5 +1,7 @@
 # Trying the new look with five people
 
+> This try-out was not held. The owner made the new look the default on 25 December 2026, and the old look was removed after one release. The tasks below still help to test the portal with people, without the comparison.
+
 Five people do the same four tasks in the old look and in the new look. Write down the time and the mistakes. The owner made the new look the default on 25 December 2026, before the try-out. The results now decide what to fix, and when to remove the old look. (Linear: SHA-97)
 
 ## Who
@@ -52,4 +54,4 @@ The old look can be removed when:
 
 Five people show clear problems. They do not prove a small difference in time.
 
-The old look stays under **Settings**, **Use the new look**, for one release. After that, remove it and the switch.
+The old look and the switch are gone.

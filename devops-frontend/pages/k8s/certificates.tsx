@@ -161,11 +161,9 @@ export default function DevOpsK8sCertificatesPage() {
           title="TLS & Certificates"
           subtitle="Treat certificate posture as an operator surface: scan expiry risk, issuers, and cluster spread without leaving the K8s workspace."
           queryState={{ project_id: projectId, cluster_name: clusterName, namespace, environment }}
-          actions={
-            <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
+          actions={<button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>
               {loading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          }
+            </button>}
         >
           {error ? (
             <div className="alert alert-error" role="alert">

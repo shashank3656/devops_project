@@ -149,7 +149,7 @@ export default function DevOpsTemplatesList() {
           {loading ? (
             <div className="portal-surface">
               <div className="portal-empty">
-                <p>Loading templates...</p>
+                <p>Loading templates…</p>
               </div>
             </div>
           ) : templates.length === 0 ? (
@@ -176,19 +176,7 @@ export default function DevOpsTemplatesList() {
                 noun="cloud"
                 count={loading ? null : filteredCloudGroups.length}
                 search={{ value: search, onChange: setSearch, placeholder: 'Search cloud, service, or template' }}
-                old={
-                  <div className="template-browser-filter">
-                    <label className="template-browser-filter__search">
-                      <span className="template-browser-filter__label">Search</span>
-                      <input
-                        className="input template-browser-filter__input"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search cloud, service, or template"
-                      />
-                    </label>
-                  </div>
-                }
+
               />
 
               <div className="ig-legacy-table">

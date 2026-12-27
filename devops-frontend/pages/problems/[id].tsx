@@ -151,7 +151,7 @@ export default function ProblemDetailPage() {
                     .finally(() => setPublishing(false));
                 }}
               >
-                {publishing ? 'Publishing...' : 'Publish knowledge article'}
+                {publishing ? 'Publishing…' : 'Publish knowledge article'}
               </button>
             )}
             <Link href="/problems" className="btn btn-secondary">Back to problems</Link>

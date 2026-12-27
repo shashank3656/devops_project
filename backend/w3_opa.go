@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -94,7 +95,7 @@ func applyChangePolicies(id int, payload parsedChangeWebhook) {
 	repo := payload.Repo
 	impact := payload.Impact
 	summary := payload.Summary
-	cabApproved := false
+	cabApproved, risk := false, "unknown"
 	var projectID *int
 	if existing, err := getChangeRequestByID(id); err == nil && existing != nil {
 		projectID = existing.ProjectID
@@ -102,6 +103,7 @@ func applyChangePolicies(id int, payload parsedChangeWebhook) {
 		changeType = firstNonEmpty(changeType, existing.ChangeType)
 		service = firstNonEmpty(service, existing.Service)
 		repo = firstNonEmpty(repo, existing.Repo)
+		risk = firstNonEmpty(existing.RiskLevel, risk)
 		impact = firstNonEmpty(impact, existing.Impact)
 		summary = firstNonEmpty(summary, existing.Summary)
 		cabApproved = strings.EqualFold(existing.CABStatus, "approved") || existing.CABApprovedAt != nil
@@ -112,6 +114,8 @@ func applyChangePolicies(id int, payload parsedChangeWebhook) {
 		"service":       service,
 		"repo":          repo,
 		"weekday":       time.Now().Weekday().String(),
+		"hour":          strconv.Itoa(time.Now().UTC().Hour()),
+		"risk":          strings.ToLower(risk),
 		"cab_approved":  cabApproved,
 		"public":        strings.Contains(strings.ToLower(impact+summary), "public"),
 		"freeze_reason": "",
@@ -214,7 +218,7 @@ func evaluateRegoDeny(rego string, input map[string]any) []string {
 					}
 				}
 			}
-			if strings.Contains(trimmed, "input.") && strings.Contains(trimmed, "==") {
+			if strings.HasPrefix(trimmed, "input.") && policyCompare.MatchString(trimmed) {
 				conditions = append(conditions, trimmed)
 			}
 		}
@@ -223,18 +227,7 @@ func evaluateRegoDeny(rego string, input map[string]any) []string {
 		}
 		matched := true
 		for _, cond := range conditions {
-			parts := strings.SplitN(cond, "==", 2)
-			if len(parts) != 2 {
-				matched = false
-				break
-			}
-			key := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(parts[0]), "input."))
-			want := strings.Trim(strings.TrimSpace(parts[1]), `"`)
-			got := stringFromAny(input[key])
-			if boolVal, ok := input[key].(bool); ok {
-				got = strconv.FormatBool(boolVal)
-			}
-			if !strings.EqualFold(got, want) {
+			if !policyConditionHolds(cond, input) {
 				matched = false
 				break
 			}
@@ -244,6 +237,41 @@ func evaluateRegoDeny(rego string, input map[string]any) []string {
 		}
 	}
 	return out
+}
+
+var policyCompare = regexp.MustCompile(`^input\.(\w+)\s*(==|!=|>=|<=|>|<)\s*(.+)$`)
+
+// policyConditionHolds compares one value, such as input.hour >= 18. Larger and smaller work for numbers only.
+func policyConditionHolds(condition string, input map[string]any) bool {
+	parts := policyCompare.FindStringSubmatch(condition)
+	if parts == nil {
+		return false
+	}
+	want := strings.Trim(strings.TrimSpace(parts[3]), `"`)
+	got := stringFromAny(input[parts[1]])
+	if value, ok := input[parts[1]].(bool); ok {
+		got = strconv.FormatBool(value)
+	}
+	switch parts[2] {
+	case "==":
+		return strings.EqualFold(got, want)
+	case "!=":
+		return !strings.EqualFold(got, want)
+	}
+	left, errLeft := strconv.ParseFloat(got, 64)
+	right, errRight := strconv.ParseFloat(want, 64)
+	if errLeft != nil || errRight != nil {
+		return false
+	}
+	switch parts[2] {
+	case ">=":
+		return left >= right
+	case "<=":
+		return left <= right
+	case ">":
+		return left > right
+	}
+	return left < right
 }
 
 func listPolicyRules(target string, enabledOnly bool) []policyRule {
@@ -351,6 +379,7 @@ func evaluateAndPublishRequestPolicy(req *PRRequest) {
 		"service":     req.Service,
 		"team":        req.Team,
 		"weekday":     time.Now().Weekday().String(),
+		"hour":        strconv.Itoa(time.Now().UTC().Hour()),
 		"public":      strings.Contains(strings.ToLower(req.Service+req.Cloud), "public"),
 	}
 	denied := evaluatePolicyRules("request", input)

@@ -194,7 +194,7 @@ export default function DevOpsProjectOperationsPage() {
           <Link href="/approval-sla">Approval timing</Link>
         </nav>
 
-        {loading ? <div className="portal-surface"><div className="empty-state">Loading project operations...</div></div> : null}
+        {loading ? <div className="portal-surface"><div className="empty-state">Loading project operations…</div></div> : null}
         {error ? <div className="alert alert-error">{error}</div> : null}
 
         {!loading && !error && analytics && summary ? (

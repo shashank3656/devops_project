@@ -199,42 +199,7 @@ export default function DeployIntelligenceIndexPage() {
           fields={[
             { key: 'state', label: 'State', value: stateFilter, none: 'all', options: [{ value: 'connected', label: 'Connected', count: loading ? undefined : connectedCount }, { value: 'failed', label: 'GitHub failed', count: loading ? undefined : failedCount }, { value: 'setup', label: 'Needs setup', count: loading ? undefined : setupCount }, { value: 'open-prs', label: 'Open PRs', count: loading ? undefined : reviewCount }], onChange: (value) => setStateFilter(value as typeof stateFilter) },
           ]}
-          old={
-            <div className="delivery-toolbar delivery-toolbar--pipe">
-              <label className="delivery-search">
-                <input
-                  className="delivery-search__input"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Find repository"
-                  aria-label="Find repository"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
-              <div className="delivery-filters delivery-filters--pipe" role="group" aria-label="Repository state">
-                {(
-                  [
-                    ['all', 'All', repos.length, 'all'],
-                    ['connected', 'Connected', connectedCount, 'succeeded'],
-                    ['failed', 'GitHub failed', failedCount, 'failed'],
-                    ['setup', 'Needs setup', setupCount, 'stale'],
-                    ['open-prs', 'Open PRs', reviewCount, 'running'],
-                  ] as const
-                ).map(([value, label, count, tone]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`delivery-filter delivery-filter--${tone}${stateFilter === value ? ' is-active' : ''}`}
-                    onClick={() => setStateFilter(value)}
-                  >
-                    {label}
-                    <strong>{loading ? '—' : count}</strong>
-                  </button>
-                ))}
-              </div>
-            </div>
-          }
+
         />
 
         <section className="delivery-panel">

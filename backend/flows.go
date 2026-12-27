@@ -85,6 +85,10 @@ func flowActions() []flowActionKind {
 			preview: func(e platformEvent) string {
 				return "No release to " + firstNonEmpty(e.Environment, "prod") + " in this project for 4 hours"
 			}, run: pauseReleases, takeBack: endPause},
+		{ID: "make_ticket", Label: "Make a ticket", Risk: "medium", Undo: "A Linear ticket is archived. A Jira ticket must be closed in Jira.",
+			preview: func(e platformEvent) string {
+				return "Make a ticket in Jira or Linear, unless there is one: " + maskSecrets(e.Title)
+			}, run: makeFlowTicket, takeBack: takeBackTicket},
 	}
 }
 

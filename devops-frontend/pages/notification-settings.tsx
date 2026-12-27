@@ -174,7 +174,7 @@ export default function NotificationSettingsPage() {
           <div className="portal-page__actions">
             <Link href="/approval-notification-analytics" className="btn btn-secondary">Analytics</Link>
             <button type="button" className="btn btn-primary" onClick={() => void saveSettings()} disabled={saving || loading}>
-              {saving ? 'Saving...' : 'Save settings'}
+              {saving ? 'Saving…' : 'Save settings'}
             </button>
           </div>
         </header>
@@ -191,7 +191,7 @@ export default function NotificationSettingsPage() {
           <div><span>Updated</span><strong>{formatDateTime(settings.updated_at)}</strong></div>
         </div>
 
-        {loading ? <div className="portal-surface"><div className="empty-state">Loading alert settings...</div></div> : (
+        {loading ? <div className="portal-surface"><div className="empty-state">Loading alert settings…</div></div> : (
           <div className="alert-board">
             <section className="portal-surface">
               <div className="portal-surface__header">

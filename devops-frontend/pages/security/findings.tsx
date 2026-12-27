@@ -286,47 +286,7 @@ export default function FindingsPage() {
 <button type="submit" className="btn btn-secondary" disabled={!findingId.trim()}>Open finding</button>
 </>
 )}
-            old={
-              <form
-                className="iam-filters"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const id = findingId.trim();
-                  if (id) void loadFindingFor(id);
-                }}
-              >
-                <label>
-                  Search or finding id
-                  <input
-                    className="input"
-                    value={findingId}
-                    onChange={(event) => setFindingId(event.target.value.replace(/[^\d]/g, ''))}
-                    inputMode="numeric"
-                    placeholder="Finding id"
-                    aria-label="Search or finding id"
-                  />
-                </label>
-                <label>
-                  Lifecycle
-                  <select className="input" value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
-                    <option value="open">Open</option>
-                    <option value="acknowledged">Acknowledged</option>
-                    <option value="">All</option>
-                  </select>
-                </label>
-                <label>
-                  Severity
-                  <select className="input" value={severity} onChange={(event) => setSeverity(event.target.value)}>
-                    <option value="">All severities</option>
-                    <option value="critical">Critical</option>
-                    <option value="warning">Warning</option>
-                  </select>
-                </label>
-                <div className="portal-page__actions" style={{ alignSelf: 'end' }}>
-                  <button className="btn btn-secondary" type="submit" disabled={!findingId.trim()}>Open finding</button>
-                </div>
-              </form>
-            }
+
           />
           {listLoading ? <div className="empty-state">Loading findings…</div> : null}
           {!listLoading && !visibleMonitor.length && !cloudFindings.length ? (

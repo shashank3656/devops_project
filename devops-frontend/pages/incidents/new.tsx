@@ -1065,14 +1065,14 @@ export default function NewIncidentPage() {
                   disabled={saving}
                   onClick={() => void submit('draft')}
                 >
-                  {saving ? 'Saving...' : 'Save Draft'}
+                  {saving ? 'Saving…' : 'Save Draft'}
                 </Button>
                 <Button
                   look="primary"
                   disabled={saving || !summary.trim() || (recoveryRequired && !notes.trim())}
                   onClick={() => void submit('submit')}
                 >
-                  {saving ? 'Saving...' : 'Submit Incident'}
+                  {saving ? 'Saving…' : 'Submit Incident'}
                 </Button>
               </div>
             </>

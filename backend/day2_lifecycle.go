@@ -454,11 +454,11 @@ func startLifecycleScheduler() {
 	}
 	go func() {
 		time.Sleep(2 * time.Minute)
-		runLifetimeSweep(time.Now())
+		onOneInstance("lifetimes", func() { runLifetimeSweep(time.Now()) })
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for range ticker.C {
-			runLifetimeSweep(time.Now())
+			onOneInstance("lifetimes", func() { runLifetimeSweep(time.Now()) })
 		}
 	}()
 }

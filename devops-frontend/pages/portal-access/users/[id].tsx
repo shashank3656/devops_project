@@ -23,6 +23,9 @@ export default function EditPersonPage() {
   const [position, setPosition] = useState('');
   const [onboardDate, setOnboardDate] = useState('');
   const [level, setLevel] = useState('L1');
+  const [leavesOn, setLeavesOn] = useState('');
+  const [savedLeaves, setSavedLeaves] = useState('');
+  const [openIncidents, setOpenIncidents] = useState(0);
   const [groups, setGroups] = useState<Group[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,6 +71,9 @@ export default function EditPersonPage() {
       setManagerId(account.manager_id ? String(account.manager_id) : '');
       setPosition(typeof profile.position === 'string' ? profile.position : '');
       setOnboardDate(typeof profile.onboard_date === 'string' ? profile.onboard_date.slice(0, 10) : '');
+      setLeavesOn(typeof account.leaves_on === 'string' ? account.leaves_on : '');
+      setSavedLeaves(typeof account.leaves_on === 'string' ? account.leaves_on : '');
+      setOpenIncidents(Number(account.open_incidents) || 0);
       setLevel(typeof profile.level === 'string' && profile.level ? profile.level : 'L1');
       const memberships = Array.isArray(account.teams) ? account.teams : [];
       setGroups(memberships.map((group: Group) => ({ id: group.id, name: group.name })));
@@ -116,6 +122,7 @@ export default function EditPersonPage() {
           position: userType === 'devops_user' ? position.trim() : '',
           onboard_date: userType === 'devops_user' ? onboardDate : '',
           level: userType === 'devops_user' ? level : 'L1',
+          leaves_on: leavesOn === savedLeaves ? undefined : leavesOn,
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -125,6 +132,7 @@ export default function EditPersonPage() {
       }
       setNotice('Saved. Approval level is used the next time a request is assigned.');
       setSavedDraft(draftKey);
+      setSavedLeaves(leavesOn);
     } catch {
       setError('Changes could not be saved.');
     } finally {
@@ -153,7 +161,7 @@ export default function EditPersonPage() {
           {loading ? <p className="work-empty">Loading person…</p> : null}
           {!loading && username ? (
             <>
-            {activation === 'pending' ? <p className="access-hint">Waiting to set a password. They can sign in after they open the set-password email.</p> : <p className="access-hint">Can sign in.</p>}
+            {activation === 'pending' ? <p className="access-hint">Waiting to set a password. They can sign in after they open the set-password email.</p> : <p className="access-hint">{savedLeaves && savedLeaves < new Date().toISOString().slice(0, 10) ? 'The last day is over. This person can no longer sign in.' : 'Can sign in.'}</p>}
             <form className="portal-surface access-form" onSubmit={save}>
               <label className="label" htmlFor="edit-username">Username</label>
               <input id="edit-username" className="input" value={username} onChange={(event) => setUsername(event.target.value)} required />
@@ -210,7 +218,10 @@ export default function EditPersonPage() {
                   ))}
                 </p>
               ) : <p className="access-hint">This person is not in a group yet.</p>}
-              <button type="submit" className="btn btn-primary" disabled={!savedDraft || draftKey === savedDraft || saving} title={draftKey === savedDraft ? 'No changes to save' : 'Save'}>{saving ? 'Saving…' : 'Save'}</button>
+              <label className="label" htmlFor="edit-leaves">Last day</label>
+              <input id="edit-leaves" className="input" type="date" value={leavesOn} aria-describedby="edit-leaves-hint" onChange={(event) => setLeavesOn(event.target.value)} />
+              <p className="access-hint" id="edit-leaves-hint">Leave it empty while the person stays. After this day they can&apos;t sign in, and their API keys stop.{leavesOn && openIncidents ? ` Give their ${openIncidents === 1 ? 'open incident' : `${openIncidents} open incidents`} to somebody else first.` : ''}</p>
+              <button type="submit" className="btn btn-primary" disabled={!savedDraft || (draftKey === savedDraft && leavesOn === savedLeaves) || saving} title={draftKey === savedDraft && leavesOn === savedLeaves ? 'No changes to save' : 'Save'}>{saving ? 'Saving…' : 'Save'}</button>
             </form>
             </>
           ) : null}

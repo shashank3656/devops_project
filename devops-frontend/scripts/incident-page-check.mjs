@@ -33,7 +33,7 @@ try {
     await page.getByRole('button', { name: 'Edit owner' }).click();
     await page.getByLabel('Owner', { exact: true }).first().selectOption({ label: 'dev.one (member)' });
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByText('Owner: dev.one').waitFor();
+    await page.locator('.incident-field').filter({ hasText: 'Owner' }).first().getByText('dev.one').waitFor();
     assert.equal(await page.getByText('dev.one@example.com').count(), 0, 'an address was shown');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Edit owner', 'focus should return to the edit button');
 

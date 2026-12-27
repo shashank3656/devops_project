@@ -382,6 +382,12 @@ func adminUserDetailHandler(w http.ResponseWriter, r *http.Request) {
 		userResp["auth_source"] = strings.TrimSpace(strings.ToLower(authSource))
 		userResp["sso_provider"] = strings.TrimSpace(strings.ToLower(ssoProvider))
 		userResp["sso_active"] = ssoActive
+		leaves, open := "", 0
+		if err := DB.QueryRow(`SELECT COALESCE(to_char(leaves_on, 'YYYY-MM-DD'), ''), (SELECT COUNT(*) FROM request_incidents i WHERE i.owner_user_id = u.id AND i.status NOT IN ('resolved','closed','cancelled')) FROM users u WHERE id = $1`, id).Scan(&leaves, &open); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "The last day could not be loaded.", err)
+			return
+		}
+		userResp["leaves_on"], userResp["open_incidents"] = leaves, open
 		if lastSyncAt.Valid {
 			userResp["last_sso_sync_at"] = lastSyncAt.Time
 		}
@@ -404,20 +410,24 @@ func adminUserDetailHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	case "PATCH", "PUT":
 		var req struct {
-			Username        string `json:"username"`
-			Email           string `json:"email"`
-			Role            string `json:"role"`
-			Verified        *bool  `json:"verified"`
-			UserType        string `json:"user_type"`
-			ManagerID       *int   `json:"manager_id"`        // portal user's manager (for two-step approval)
-			IsPortalManager *bool  `json:"is_portal_manager"` // portal user as group manager (same as DevOps manager checkbox)
-			IsManager       *bool  `json:"is_manager"`
-			Position        string `json:"position"`
-			OnboardDate     string `json:"onboard_date"`
-			Level           string `json:"level"`
+			Username        string  `json:"username"`
+			Email           string  `json:"email"`
+			Role            string  `json:"role"`
+			Verified        *bool   `json:"verified"`
+			UserType        string  `json:"user_type"`
+			ManagerID       *int    `json:"manager_id"`        // portal user's manager (for two-step approval)
+			IsPortalManager *bool   `json:"is_portal_manager"` // portal user as group manager (same as DevOps manager checkbox)
+			IsManager       *bool   `json:"is_manager"`
+			Position        string  `json:"position"`
+			OnboardDate     string  `json:"onboard_date"`
+			Level           string  `json:"level"`
+			LeavesOn        *string `json:"leaves_on"` // the last day; an empty text removes it
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeAPIError(w, r, http.StatusBadRequest, "invalid json", err)
+			return
+		}
+		if req.LeavesOn != nil && !setLastDay(w, r, adminID, id, strings.TrimSpace(*req.LeavesOn)) {
 			return
 		}
 		username := strings.TrimSpace(req.Username)
@@ -950,4 +960,33 @@ func adminTeamsRouter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.NotFound(w, r)
+}
+
+// setLastDay saves when a person leaves. After that day the account can't sign in and its keys stop.
+func setLastDay(w http.ResponseWriter, r *http.Request, adminID, userID int, day string) bool {
+	var value any
+	if day != "" {
+		if _, err := time.Parse(time.DateOnly, day); err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "The last day is not a date.", nil)
+			return false
+		}
+		if adminID == userID {
+			writeAPIError(w, r, http.StatusConflict, "Another administrator must set your last day.", nil)
+			return false
+		}
+		value = day
+	}
+	var admin *int
+	if adminID > 0 {
+		admin = &adminID
+	}
+	if err := recordedAccessChange(admin, "user_last_day", "user", strconv.Itoa(userID), firstNonEmpty(day, "removed"), func() error {
+		_, err := DB.Exec(`UPDATE users SET leaves_on = $2 WHERE id = $1`, userID, value)
+		return err
+	}); err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "The last day could not be saved.", err)
+		return false
+	}
+	forgetPersonState(userID)
+	return true
 }

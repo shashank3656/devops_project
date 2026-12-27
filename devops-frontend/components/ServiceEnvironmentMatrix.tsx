@@ -72,7 +72,7 @@ export default function ServiceEnvironmentMatrix({
     <div className="table-wrap">
       {error ? <div className="alert alert-error">{error}</div> : null}
       {loading ? <p className="work-empty">Loading environment versions…</p> : null}
-      {!loading && !rows.length ? <p className="work-empty">No environment versions are recorded. Missing stays Unknown.</p> : null}
+      {!loading && !rows.length ? <p className="work-empty">No environment versions are recorded.</p> : null}
       {!loading && rows.length ? (
         <table>
           <thead>
@@ -108,7 +108,7 @@ export default function ServiceEnvironmentMatrix({
         </table>
       ) : null}
       <p className="access-hint">
-        {matrix?.note || 'Environment is taken from the stored field, not the title. A recorded change is not a runtime observation. Missing stays Unknown.'}
+        {matrix?.note || 'Environment is taken from the stored field, not the title. A recorded change is not a runtime observation.'}
         {matrix?.evaluated_at ? ` Loaded ${formatOperationalTime(matrix.evaluated_at)}.` : ''}
       </p>
     </div>
