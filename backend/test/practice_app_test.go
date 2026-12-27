@@ -24,6 +24,11 @@ var practiceKeys = strings.NewReplacer("{{password}}", "Tr0ub4dor-"+"9xQvLm", "{
 
 func practiceArchive(t *testing.T, change func(name, text string) string) string {
 	t.Helper()
+	return practiceFolder(t, "practice/code", change)
+}
+
+func practiceFolder(t *testing.T, folder string, change func(name, text string) string) string {
+	t.Helper()
 	raw := &bytes.Buffer{}
 	zipped := gzip.NewWriter(raw)
 	out := tar.NewWriter(zipped)
@@ -35,7 +40,7 @@ func practiceArchive(t *testing.T, change func(name, text string) string) string
 			t.Fatal(err)
 		}
 	}
-	err := filepath.WalkDir("practice/code", func(path string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -43,7 +48,7 @@ func practiceArchive(t *testing.T, change func(name, text string) string) string
 		if err != nil {
 			return err
 		}
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(path), "practice/code/"), ".txt")
+		name := strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(path), folder+"/"), ".txt")
 		content := practiceKeys.Replace(string(text))
 		if change != nil {
 			content = change(name, content)
@@ -183,6 +188,21 @@ func TestPracticeCode(t *testing.T) {
 	noKeyShown(t, result.raw)
 	if result.facts == nil || !slices.Contains(result.facts.Frameworks, "Express") || !slices.Contains(result.facts.Languages, "Go") {
 		t.Errorf("languages and frameworks: %+v", result.facts)
+	}
+}
+
+// The clean folder holds everyday safe code of each kind. It was written before anybody looked at which rules
+// it would trip, so what is reported there is a false alarm. The goal is fewer than 1 in 10 of all results.
+func TestPracticeFalseAlarms(t *testing.T) {
+	planted := runPractice(t, checkJob{Kind: "code", Archive: practiceArchive(t, nil)})
+	clean := runPractice(t, checkJob{Kind: "code", Archive: practiceFolder(t, "practice/clean", nil)})
+	for _, f := range clean.findings {
+		t.Logf("false alarm: %s %s:%d (%s, %s) %s", f.Rule, f.File, f.Line, f.Severity, f.State, f.Proof)
+	}
+	wrong, all := len(clean.findings), len(clean.findings)+len(planted.findings)
+	t.Logf("false alarms: %d of %d results", wrong, all)
+	if wrong*10 >= all {
+		t.Errorf("%d of %d results are false alarms, the goal is fewer than 1 in 10", wrong, all)
 	}
 }
 

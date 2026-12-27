@@ -29,6 +29,7 @@ import {
   type ReleaseReadiness,
 } from '@infragate/ui';
 import { useApiUrl } from '../../context/ApiUrlContext';
+import AppLogs from '../../components/AppLogs';
 import LinkedJiraWork from '../../components/LinkedJiraWork';
 import { changeIsFrozen, type DeploymentFreeze } from '../../lib/deploymentFreezes';
 
@@ -585,6 +586,7 @@ export default function ChangeDetailPage() {
                 <ReleaseEvidencePanel evidence={item.release_evidence} currentSHA={item.sha} />
                 <DeploymentVerificationCard verification={verification} />
               </div>
+              <AppLogs key={`logs-${item.id}`} path={`/api/devops/changes/${item.id}/logs`} title="Logs of this release" />
               {isManager && !finished ? (
                 <section className="work-board" id="window" aria-label="Deployment window">
                   <h2 className="chg-detail__section-title">Deployment window</h2>

@@ -35,6 +35,10 @@ type checkJob struct {
 	History string      `json:"history,omitempty"` // added lines from earlier commits
 	API     *apiCheck   `json:"api,omitempty"`
 	Look    []string    `json:"look,omitempty"`    // files with an open problem, read again even when no page links to them now
+	Browser string      `json:"browser,omitempty"` // the program of a real browser, when this site may be opened in one
+	NoCage  bool        `json:"no_cage,omitempty"` // the host gives the browser no sandbox of its own
+	Typing  bool        `json:"typing,omitempty"`  // harmless test text may be typed into the page
+	NoLook  string      `json:"no_look,omitempty"` // why there is no real browser in this check
 	Private bool        `json:"private,omitempty"` // tests only: allow a local address
 }
 

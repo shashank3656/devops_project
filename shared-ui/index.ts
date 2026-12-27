@@ -56,6 +56,7 @@ export {
   readScopeFromLocation,
   readWorkspaceScope,
   resolveActiveScope,
+  serverScope,
   scopeToQuery,
   useShownScope,
   useWorkspaceScope,

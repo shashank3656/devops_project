@@ -83,7 +83,7 @@ func compareTerraform(code []codeResource, live []liveResource) []terraformDiffe
 		if r.Gone || r.Group || !slices.Contains(comparedKinds, r.Kind) || inCode[strings.ToLower(r.ID)] {
 			continue
 		}
-		extra = append(extra, terraformDifference{State: "not_in_code", Kind: r.Kind, Name: firstNonEmpty(r.Name, r.ID), ID: r.ID, Number: r.Number, Words: "It is in the cloud, but not in this Terraform file.", Suggest: "Find out who made it. Import it into Terraform, or remove it when nobody needs it."})
+		extra = append(extra, terraformDifference{State: "not_in_code", Kind: r.Kind, Name: firstNonEmpty(r.Name, r.ID), ID: r.ID, Number: r.Number, Words: "It is in the cloud, but not in this Terraform file.", Suggest: "Find out who made it. Take it into Terraform, or ask its owner whether it is still needed."})
 	}
 	return append(append(missing, changed...), extra...)
 }

@@ -1078,6 +1078,14 @@ func devopsChangeDetailHandler(w http.ResponseWriter, r *http.Request) {
 		serveRecordDocuments(w, r, "change", id, userID, parts[2:])
 		return
 	}
+	if len(parts) == 2 && parts[1] == "logs" {
+		place := logPlace{Kind: "change", ID: id, Service: strings.TrimSpace(record.Service), Environment: strings.TrimSpace(record.Environment), At: changeDeployedAt(*record)}
+		if record.ProjectID != nil {
+			place.ProjectID = *record.ProjectID
+		}
+		serveLogs(w, r, userID, place)
+		return
+	}
 	if len(parts) == 2 {
 		action := strings.ToLower(strings.TrimSpace(parts[1]))
 		if action == "rollback" {

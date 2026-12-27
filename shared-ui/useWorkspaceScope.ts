@@ -9,9 +9,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { parseScope, scopeCookie, scopeFromCookies, WORKSPACE_SCOPE_KEY } from './scopeCookie';
 import useHydrated from './useHydrated';
 
-export const WORKSPACE_SCOPE_KEY = 'opstrellis-workspace-scope';
+export { WORKSPACE_SCOPE_KEY };
 export const WORKSPACE_SCOPE_EVENT = 'opstrellis-scope';
 
 export type WorkspaceScope = {
@@ -42,21 +43,24 @@ function asQueryValue(raw: string | string[] | undefined): string | undefined {
 export function readWorkspaceScope(): WorkspaceScope {
   if (typeof window === 'undefined') return EMPTY_SCOPE;
   try {
-    const raw = localStorage.getItem(WORKSPACE_SCOPE_KEY);
-    if (!raw) return EMPTY_SCOPE;
-    const data = asRecord(JSON.parse(raw));
-    return {
-      projectId: typeof data.projectId === 'string' ? data.projectId : '',
-      environment: typeof data.environment === 'string' ? data.environment : '',
-    };
+    return parseScope(localStorage.getItem(WORKSPACE_SCOPE_KEY));
   } catch {
     return EMPTY_SCOPE;
   }
 }
 
+/** The scope the server draws a page in. As in the browser, the address wins over the remembered scope. */
+export function serverScope(
+  cookieHeader: string | undefined,
+  query: Record<string, string | string[] | undefined>,
+): WorkspaceScope {
+  return { ...scopeFromCookies(cookieHeader), ...queryToScope(query) };
+}
+
 export function writeWorkspaceScope(scope: WorkspaceScope) {
   if (typeof window === 'undefined') return;
   localStorage.setItem(WORKSPACE_SCOPE_KEY, JSON.stringify(scope));
+  document.cookie = scopeCookie(scope, window.location.protocol === 'https:');
   window.dispatchEvent(new CustomEvent(WORKSPACE_SCOPE_EVENT, { detail: scope }));
 }
 
@@ -117,23 +121,18 @@ export function defaultEnvironmentForProject(projects: ScopeProject[], projectId
   return environments[0] || current || '';
 }
 
-function initialScope(ssrScope?: Partial<WorkspaceScope> | null): WorkspaceScope {
-  if (typeof window !== 'undefined') {
-    return resolveActiveScope();
-  }
-  return {
-    projectId: typeof ssrScope?.projectId === 'string' ? ssrScope.projectId : '',
-    environment: typeof ssrScope?.environment === 'string' ? ssrScope.environment : '',
-  };
-}
-
-function useWorkspaceScopeState(ssrScope?: Partial<WorkspaceScope> | null): WorkspaceScopeContextValue {
-  const [scope, setScope] = useState<WorkspaceScope>(() => initialScope(ssrScope));
+function useWorkspaceScopeState(ssrScope?: WorkspaceScope | null): WorkspaceScopeContextValue {
+  // The first render must match the server's, so it uses the server's scope and never reads browser storage.
+  // The effect below then applies the remembered scope before the browser paints. The two differ only when
+  // the cookie is missing or old, such as the first visit after it was introduced.
+  const [scope, setScope] = useState<WorkspaceScope>(ssrScope || EMPTY_SCOPE);
 
   useLayoutEffect(() => {
     const active = resolveActiveScope();
     writeWorkspaceScope(active);
-    setScope(active);
+    setScope((current) => (
+      current.projectId === active.projectId && current.environment === active.environment ? current : active
+    ));
   }, []);
 
   useEffect(() => {
@@ -170,7 +169,7 @@ export function WorkspaceScopeProvider({
   ssrScope = null,
 }: {
   children: ReactNode;
-  ssrScope?: Partial<WorkspaceScope> | null;
+  ssrScope?: WorkspaceScope | null;
 }) {
   const value = useWorkspaceScopeState(ssrScope);
   return createElement(WorkspaceScopeContext.Provider, { value }, children);
@@ -184,7 +183,7 @@ export function useWorkspaceScope() {
   return ctx;
 }
 
-/** The scope to show on screen: empty until hydration, because the server cannot read the remembered scope. */
+/** The scope for the page frame: empty until hydration, then the active scope. */
 export function useShownScope(): WorkspaceScope {
   const { scope } = useWorkspaceScope();
   return useHydrated() ? scope : EMPTY_SCOPE;

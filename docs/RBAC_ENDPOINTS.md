@@ -133,6 +133,12 @@ These checks are the ones the live screens use. Detail is in [FLOWS.md](./FLOWS.
 | `/api/cost/cut*` | Cost access. A saving is never approved by the person who asked |
 | `POST /api/devops/builds/:repo/runs/:run`, `POST /api/devops/builds/:repo/start`, `POST /api/devops/service-map/restore-tests`, `POST /api/devops/log-address` | DevOps manager, only projects that the person may see |
 | `/api/devops/evidence/controls` | DevOps manager who sees every project |
+| `PUT /api/devops/alert-groups`, `/api/devops/incidents/:id/runbook-draft`, `PUT /api/devops/code-changes/repositories`, `/api/devops/helper-counts` | DevOps manager, only projects that the person may see |
+| `POST /api/devops/code-changes/preview`, `POST /api/devops/code-changes/open` | DevOps user who may change the project, only for a repository that a manager turned on |
+| `/api/devops/iam/approvals/:id/advice`, `/api/devops/iam/approvals/:id/question` | A person who decides about access, never for their own request |
+| `POST /api/devops/iam/access-requests/:id/answer` | The person who made the request |
+| `POST /api/devops/incidents/:id/alerts/:alert/move-out` | DevOps user who may change the incident |
+| `GET /api/devops/code-changes`, `POST /api/devops/code-changes/terraform`, `/api/devops/k8s-failures/failures/:id/fix`, `GET /api/devops/incidents/:id/alerts` | DevOps user, only projects that the person may see |
 | `/api/devops/builds*`, `/api/devops/service-map`, `/api/devops/terraform-compare`, `/api/devops/incidents/:id/why` | DevOps user, only projects that the person may see |
 | `/api/devops/flows*` | DevOps user reads and asks. Managers save, approve and refuse, never their own request. A step without approval is refused and recorded |
 

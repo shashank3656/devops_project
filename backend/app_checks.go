@@ -397,6 +397,7 @@ func prepareCheckJob(check *appCheck) (checkJob, func(), error) {
 		}
 	}
 	if check.Kind == "web" {
+		planBrowser(&job, target)
 		if err := eachRow(`SELECT DISTINCT d.file FROM vuln_findings f JOIN check_finding_details d ON d.finding_id = f.id WHERE f.repo_id = $1 AND d.kind = 'web' AND d.file LIKE '/%.js' AND f.lifecycle NOT IN ('fixed','withdrawn','false_positive') LIMIT 50`, []any{check.RepoID}, func(scan func(...any) error) error {
 			file := ""
 			err := scan(&file)

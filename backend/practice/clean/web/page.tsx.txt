@@ -1,0 +1,31 @@
+import DOMPurify from 'dompurify';
+import { useEffect, useRef, useState } from 'react';
+
+const TOKEN_KEY = 'shop_token';
+const API_KEY_LABEL = 'API key';
+const structured = { '@context': 'https://schema.org', '@type': 'Product', name: 'Mug' };
+
+export default function Product({ description }: { description: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [password, setPassword] = useState('');
+  useEffect(() => {
+    if (box.current) box.current.innerHTML = '';
+  }, []);
+  return (
+    <main>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structured).replace(/</g, '\\u003c') }} />
+      <article dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(description) }} />
+      <div ref={box} />
+      <label>
+        {API_KEY_LABEL}
+        <input placeholder="sk_live_..." />
+      </label>
+      <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+      <button onClick={() => (window.location.href = '/cart')}>Open the cart</button>
+      <img src={`data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==`} alt="" />
+    </main>
+  );
+}
+
+export const colour = (index: number) => ['red', 'blue'][Math.floor(Math.random() * 2) + index * 0];
+export const readToken = () => sessionStorage.getItem(TOKEN_KEY);

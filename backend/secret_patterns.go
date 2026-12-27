@@ -45,6 +45,9 @@ func onlyAName(text string, nameAt int, value string) bool {
 	return settingNamePattern.MatchString(value) || (strings.HasSuffix(before, "?") && plainWordPattern.MatchString(value))
 }
 
+// A database on the reader's own computer with an obvious password is a sample, as in most setup guides.
+var localSamplePattern = regexp.MustCompile(`(?i)://[^:/@]+:(?:pass(?:word)?|postgres|root|admin|secret|user|mysql|guest)@(?:localhost|127\.0\.0\.1|\[::1\]|db|postgres|mysql|redis|database)(?:[:/?]|$)`)
+
 type foundSecret struct {
 	Rule, Name string
 	Start, End int
@@ -66,7 +69,7 @@ func findSecrets(text string) []foundSecret {
 	for _, p := range secretPatterns {
 		for _, at := range p.Pattern.FindAllStringIndex(text, -1) {
 			value := text[at[0]:at[1]]
-			if overlaps(at[0], at[1]) || secretSamplePattern.MatchString(value) {
+			if overlaps(at[0], at[1]) || secretSamplePattern.MatchString(value) || localSamplePattern.MatchString(value) {
 				continue
 			}
 			out = append(out, foundSecret{p.ID, p.Name, at[0], at[1], value, !p.Public})

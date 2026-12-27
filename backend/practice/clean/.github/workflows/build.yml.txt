@@ -1,0 +1,24 @@
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm test
+      - name: Say what is built
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "Building $TITLE for ${{ github.ref_name == 'main' && 'live' || 'test' }}"
+      - if: github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: ./deploy.sh

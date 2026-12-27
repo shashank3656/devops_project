@@ -259,8 +259,8 @@ export default function ChangesCatalogPage() {
       return;
     }
     const params = new URLSearchParams();
-    const projectId = queryValue(router.query.project_id);
-    const environment = queryValue(router.query.environment);
+    const projectId = queryValue(router.query.project_id) || scope.projectId;
+    const environment = queryValue(router.query.environment) || scope.environment;
     if (projectId) params.set('project_id', projectId);
     if (environment) params.set('environment', environment);
     const query = params.toString();
@@ -280,7 +280,7 @@ export default function ChangesCatalogPage() {
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, router.query.environment, router.query.project_id]);
+  }, [apiUrl, router.query.environment, router.query.project_id, scope.environment, scope.projectId]);
 
   useEffect(() => {
     try {

@@ -1,0 +1,11 @@
+FROM golang:1.27-alpine AS builder
+WORKDIR /src
+COPY . .
+RUN go build -o /shop .
+
+FROM alpine:3.23
+RUN adduser -S shop
+COPY --from=builder /shop /shop
+USER shop
+HEALTHCHECK CMD wget -q --spider http://localhost:8080/health
+CMD ["/shop"]

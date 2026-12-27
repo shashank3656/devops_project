@@ -1,0 +1,63 @@
+package orders
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	mathrand "math/rand"
+	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+const orderColumns = `id, customer_id, total`
+
+// List builds the list of places from a count, never from what a person typed.
+func List(ctx context.Context, db *sql.DB, ids []int) (*sql.Rows, error) {
+	places, args := make([]string, len(ids)), make([]any, len(ids))
+	for i, id := range ids {
+		places[i], args[i] = fmt.Sprintf("$%d", i+1), id
+	}
+	return db.QueryContext(ctx, "SELECT "+orderColumns+" FROM orders WHERE id IN ("+strings.Join(places, ",")+")", args...)
+}
+
+func ByCustomer(ctx context.Context, db *sql.DB, name string) (*sql.Rows, error) {
+	return db.QueryContext(ctx, `SELECT `+orderColumns+` FROM orders WHERE customer = $1`, name)
+}
+
+func Version(ctx context.Context) ([]byte, error) {
+	return exec.CommandContext(ctx, "git", "rev-parse", "HEAD").Output()
+}
+
+func Backup(ctx context.Context) error {
+	return exec.CommandContext(ctx, "sh", "-c", "pg_dump shop | gzip > /backups/shop.gz").Run()
+}
+
+// Wait adds a random pause, so not every copy tries again at the same moment.
+func Wait(try int) time.Duration {
+	jitter := mathrand.Int63n(int64(time.Second))
+	return time.Duration(1<<try)*time.Second + time.Duration(jitter)
+}
+
+func NewToken() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw), nil
+}
+
+func Client() *http.Client {
+	return &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: false}}}
+}
+
+func databaseAddress() string {
+	return fmt.Sprintf("postgres://%s:%s@%s/shop", os.Getenv("DB_USER"), os.Getenv("DB_PASSWORD"), os.Getenv("DB_HOST"))
+}
+
+func sessionKey(user int) string { return fmt.Sprintf("session:%d", user) }

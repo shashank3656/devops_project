@@ -155,7 +155,7 @@ Admin capabilities below map to Portal Access and related routes inside `devops-
 | Approval center | `/approval-center` | Admin view of pending requests. Can approve / reject / reassign / bulk-status. Approving as admin can create the GitOps PR when that is the configured path. Nobody can approve their own production request. Elsewhere it is allowed and noted in the audit log. Approving several at once makes the same checks as approving one. |
 | Requests catalog | `/requests` | `GET /api/admin/requests`. Full list, not scoped to one user. |
 | SLA | `/sla` | `GET /api/admin/analytics/requests`, `GET /api/admin/sla-breach-check`. Marks at-risk tickets and notifies. |
-| Project catalog | `/projects`, `/projects/[id]` | Create/edit projects, attach teams. |
+| Project catalog | `/projects`, `/projects/[id]`, `/projects/[id]/edit` | A short list. A project opens in a side panel to read or change its name, description, status, owner team, services, team access and approval rules. The full form (`/edit`) also changes environments and the code, and deletes the project. The full page shows budget, health and releases. |
 | Project setup | `/project-governance` | Bundle normalization and project defaults. |
 | Templates | `/templates`, `/templates/new`, `/templates/[id]/edit` | Admin authors the catalog users pick from. |
 | Maintenance | `/maintenance` in the one portal | Planned window with a three-step approval. See [FLOWS.md](./FLOWS.md#maintenance). This is not bundle normalization. |
@@ -592,11 +592,18 @@ Step-by-step use is in [HOW_TO_USE.md](./HOW_TO_USE.md).
 | Feature | What it does | What it does not do |
 | --- | --- | --- |
 | Check my app | Checks a web address, code or an API; ranks problems with proof and a fix; repeats; comments on pull requests | Its own rules find common weaknesses. For deeper checks, add the results of another tool as SARIF |
-| Cut my cloud cost | Reads AWS and the bill, finds savings, proves them on the next bills | Changes nothing. Azure and Google Cloud are not read |
-| Builds | Slow and unreliable GitHub builds, why one failed, the risk of a pull request | Starts no build or release. GitLab is not read |
-| Why did it break? | At most three possible causes with proof on each incident | Does not read logs or traces of other tools |
+| Cut my cloud cost | Reads AWS and the bill, finds savings, proves them on the next bills | Changes nothing in the cloud. For Azure and Google Cloud it finds only disks, addresses and servers that nobody uses, without an amount |
+| Builds | Slow and unreliable GitHub and GitLab builds, why one failed, the risk of a pull request, and starting a build | Merges nothing. A release needs an approved change |
+| Why did it break? | At most three possible causes with proof on each incident | Never proves a cause |
+| Logs and failed requests | Lines from Loki and requests from Tempo around an incident or a release, with keys, emails and phone numbers hidden | Keeps no lines. Does not recognise names of people |
+| Restarts | Restarts a deployment after a preview and the approval of a second person, with a limit for each hour and one off switch | Off until an administrator turns it on. A restart has no undo |
+| Real browser test | Opens the pages of a proven site in Chromium and finds text that runs as a script and keys kept in the browser | Needs an image with a browser. Never opens another address |
 | Workflows | Five ready ones, a builder with a test, approval, undo, and runbooks step by step | Runs no commands, and creates no tickets in other tools |
-| Service map | Owner, health, resources, gaps, and resources without a service | Does not compare Terraform with the cloud |
+| Service map | Owner, health, resources, gaps, and resources without a service | Compares Terraform with AWS, but never runs Terraform |
+| Joined alerts | Alerts about the same problem become one incident, with the most likely start | Never proves a cause. A person can move an alert out |
+| Runbook drafts | A finished incident becomes a draft with a source for each step | Saves nothing before a person presses Save |
+| Access requests | Facts, a suggestion and a reply for the person who decides | Never approves. High risk and live access always need a full review |
+| Suggested fixes | A draft pull request for a crash, a Terraform difference or an npm package, after a person confirmed the exact lines | Never merges, never changes a cluster or a cloud by itself, and gives up when a file is not plain enough |
 | Team overview | Next steps and numbers for six roles, and a weekly message to managers | |
 | Activity record | Can only grow. The database refuses changes | |
 

@@ -2,6 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@infragate/ui';
+import AccessMessages, { messagesOf, type AccessMessage } from '../../components/AccessMessages';
 import DevOpsLayout from '../../components/DevOpsLayout';
 import IamFrame from '../../components/IamFrame';
 import { useApiUrl } from '../../context/ApiUrlContext';
@@ -14,6 +15,7 @@ type AccessRequest = {
   provisionFile?: string;
   provisionUrl?: string;
   createdAt?: string;
+  timeline?: AccessMessage[];
   evaluation?: { roleName?: string; risk?: string; normalizedScope?: string };
 };
 
@@ -57,6 +59,7 @@ export default function IamRequestsPage() {
             action={<Link href="/iam/request" className="btn btn-primary">Request access</Link>}
           />
         ) : null) : (
+          <>
           <div className="portal-surface table-wrap">
             <table>
               <thead>
@@ -82,6 +85,8 @@ export default function IamRequestsPage() {
               </tbody>
             </table>
           </div>
+          {items.filter((item) => messagesOf(item.timeline).length).map((item) => <AccessMessages key={item.id} id={item.id} title={item.accessNumber || item.evaluation?.roleName || 'your request'} waiting={item.status === 'PENDING_DEVOPS_APPROVAL'} messages={messagesOf(item.timeline)} onSent={() => void load()} />)}
+          </>
         )}
       </IamFrame>
     </DevOpsLayout>

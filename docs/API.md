@@ -799,6 +799,19 @@ All routes need a DevOps sign-in and show only projects that the person may see.
 | DELETE | `/api/devops/flows/:id` | Delete a workflow. |
 | POST | `/api/devops/flows/runs/:id/approve`, `/refuse`, `/step`, `/undo` | Decide on a run, finish a runbook step, take a step back. |
 | GET, POST | `/api/devops/service-map` | The map, and match a resource to a service. |
+| GET | `/api/devops/incidents/:id/alerts` | The alerts that joined an incident, and the one that most likely started it. |
+| POST | `/api/devops/incidents/:id/alerts/:alert/move-out` | Give one alert its own incident. |
+| PUT | `/api/devops/alert-groups` | How many minutes apart alerts may join: `project_id`, `minutes` (0 to 60, 0 is off). |
+| GET, POST | `/api/devops/incidents/:id/runbook-draft` | A runbook draft from a finished incident, and save it or throw it away. |
+| GET | `/api/devops/iam/approvals/:id/advice` | Facts, a suggestion and a reply. `?ai=true` asks the model to word the reply. |
+| POST | `/api/devops/iam/approvals/:id/question`, `/api/devops/iam/access-requests/:id/answer` | Ask the person, and answer: `text`. |
+| GET | `/api/devops/k8s-failures/failures/:id/fix` | Why a container stopped, and one small change that may help. |
+| GET | `/api/devops/code-changes` | Repositories, and the pull requests that were opened. Filter with `source` and `source_id`. |
+| PUT | `/api/devops/code-changes/repositories` | Allow pull requests for a repository: `repo_id`, `on`. |
+| POST | `/api/devops/code-changes/preview`, `/api/devops/code-changes/open` | Show the exact lines, and open a draft pull request with the `check` of the preview. |
+| POST | `/api/devops/code-changes/terraform` | Both ways to end a Terraform difference, or the import text. |
+| POST | `/api/devops/code-changes/choice` | Count a choice that happens in the browser. |
+| GET | `/api/devops/helper-counts` | What people did with the suggestions in 90 days. |
 | POST | `/api/devops/service-map/restore-tests` | Write down a restore test: `resource_id`, `tested_on`, `worked`, `minutes`. |
 | POST | `/api/devops/log-address` | Where the logs of a project open: `project_id`, `address`. An empty address removes it. |
 | POST | `/api/devops/checks/problems/:id/draft-test` | A test for a code problem, written by the model and not run. |

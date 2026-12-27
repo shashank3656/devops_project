@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonLink, Card, DataTable, Dialog, EmptyState, Field, LoadState, PageHead, Status, type LoadFailure } from '@infragate/ui';
 import { CheckPage, When } from '../../../components/appCheck';
+import CodeRepositories from '../../../components/CodeRepositories';
 import { useApiUrl } from '../../../context/ApiUrlContext';
 import { answerError, kindName, type CheckOptions, type CheckRepository } from '../../../lib/appCheck';
 import { navigateTo } from '../../../lib/navigate';
@@ -135,6 +136,8 @@ export default function CheckSetupPage() {
               />
             ) : <EmptyState title="No repositories yet" body="Connect GitHub and choose which repositories may be read, or add one when you start a check." blockedHint={only} action={manager ? <Link className="btn btn-secondary" href="/security/check/new?kind=code">Check a repository</Link> : undefined} />}
           </section>
+
+          <CodeRepositories projectId={Number(project)} />
 
           <section className="portal-surface" aria-labelledby="repeats">
             <h2 className="portal-surface__title" id="repeats">Checks that repeat</h2>

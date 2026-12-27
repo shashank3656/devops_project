@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"log"
 	"net/http"
@@ -182,6 +183,11 @@ var databaseLockSlots = make(chan struct{}, 4)
 
 // withDatabaseLock runs one caller at a time for this name, over every copy of the API.
 func withDatabaseLock(name string, run func() error) error {
+	return withDatabaseLocks([]string{name}, run)
+}
+
+// withDatabaseLocks takes the locks in the given order. Every caller must use the same order.
+func withDatabaseLocks(names []string, run func() error) error {
 	if DB == nil {
 		return run()
 	}
@@ -194,15 +200,22 @@ func withDatabaseLock(name string, run func() error) error {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, name); err != nil {
-		return err
-	}
-	defer func() {
-		if _, err := conn.ExecContext(context.Background(), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, name); err != nil {
-			log.Printf("release the lock %q: %v", name, err)
-			// A connection that may still hold the lock must not go back to the pool.
-			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	for _, name := range names {
+		if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, name); err != nil {
+			dropConnection(conn) // It may hold an earlier lock.
+			return err
 		}
-	}()
+		defer func() {
+			if _, err := conn.ExecContext(context.Background(), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, name); err != nil {
+				log.Printf("release the lock %q: %v", name, err)
+				dropConnection(conn)
+			}
+		}()
+	}
 	return run()
+}
+
+// dropConnection keeps a connection that may still hold a lock out of the pool.
+func dropConnection(conn *sql.Conn) {
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 }

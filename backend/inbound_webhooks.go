@@ -828,6 +828,7 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 	results := make([]alertResult, len(events))
 	failed, refused := 0, 0
 	created := 0
+	joined := 0
 	updated := 0
 	resolved := 0
 	skippedResolve := 0
@@ -878,6 +879,9 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 				"title":           item.Summary,
 			})
 			pageIncidentOwners(*item)
+		case "joined":
+			joined++
+			callForJoinedAlert(*item, event)
 		case "updated":
 			updated++
 		case "resolved":
@@ -888,7 +892,7 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 			silenced++
 		}
 	}
-	log.Printf("[Alert Webhook] events=%d created=%d updated=%d resolved=%d skipped_sev1=%d silenced=%d refused=%d failed=%d", len(events), created, updated, resolved, skippedResolve, silenced, refused, failed)
+	log.Printf("[Alert Webhook] events=%d created=%d joined=%d updated=%d resolved=%d skipped_sev1=%d silenced=%d refused=%d failed=%d", len(events), created, joined, updated, resolved, skippedResolve, silenced, refused, failed)
 	status, code := "ok", http.StatusOK
 	switch {
 	case failed > 0:
@@ -905,6 +909,7 @@ func alertWebhookHandler(w http.ResponseWriter, r *http.Request) {
 		"refused":              refused,
 		"failed":               failed,
 		"created":              created,
+		"joined":               joined,
 		"updated":              updated,
 		"resolved":             resolved,
 		"resolve_skipped":      skippedResolve,

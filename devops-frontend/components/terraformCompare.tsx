@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Button, DataTable, Field, LoadState, Status, type DataTableColumn, type StatusLevel } from '@infragate/ui';
 import { When } from './appCheck';
+import TerraformFix from './TerraformFix';
 import { type Named } from '../lib/platform';
 import { readTerraform, type CodeResource, type TerraformDifference } from '../lib/terraform';
 import { usePlatform } from '../lib/usePlatform';
@@ -16,9 +17,11 @@ export function TerraformCompare() {
   const [items, setItems] = useState<CodeResource[] | null>(null);
   const [problem, setProblem] = useState('');
   const [result, setResult] = useState<Result | null>(null);
+  const [fixing, setFixing] = useState<TerraformDifference | null>(null);
   const chosen = account || data?.accounts[0]?.id || 0;
 
   const read = async (file?: File) => {
+    setFixing(null);
     setItems(null);
     setResult(null);
     setProblem('');
@@ -34,6 +37,7 @@ export function TerraformCompare() {
     { id: 'state', header: 'Difference', cell: (row) => <Status level={STATES[row.state]?.level || 'unknown'}>{STATES[row.state]?.text || 'Unknown'}</Status> },
     { id: 'words', header: 'What we see', cell: (row) => row.words },
     { id: 'suggest', header: 'What to do', cell: (row) => row.suggest },
+    { id: 'fix', header: '', cell: (row) => (row.resource && row.state !== 'missing' ? <Button small aria-label={`Fix it: ${row.name}`} onClick={() => setFixing(row)}>Fix it</Button> : null) },
   ];
 
   return (
@@ -43,7 +47,7 @@ export function TerraformCompare() {
       <LoadState failure={failure} onRetry={() => void load()} />
       {data && !data.accounts.length ? <p>Connect an AWS account first. <Link href="/cost/cut">Open Cut my cloud cost</Link></p> : null}
       {data?.accounts.length ? (
-        <form className="app-check__form" onSubmit={(event) => { event.preventDefault(); void send('compare', '/api/devops/terraform-compare', { account_id: chosen, items }).then((got) => setResult(got as unknown as Result | null)); }}>
+        <form className="app-check__form" onSubmit={(event) => { event.preventDefault(); setFixing(null); void send('compare', '/api/devops/terraform-compare', { account_id: chosen, items }).then((got) => setResult(got as unknown as Result | null)); }}>
           <div className="portal-form-grid">
             <Field label="Cloud account"><select className="input" value={chosen} onChange={(event) => { setAccount(Number(event.target.value)); setResult(null); }}>{data.accounts.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}</select></Field>
             <Field label="Terraform state file"><input className="input" type="file" accept=".tfstate,.json,application/json" onChange={(event) => void read(event.target.files?.[0])} /></Field>
@@ -56,6 +60,7 @@ export function TerraformCompare() {
         <div role="status">
           <p>{result.total ? `${result.total} ${result.total === 1 ? 'difference' : 'differences'}${result.total > result.differences.length ? `, the first ${result.differences.length} are shown` : ''}.` : 'No difference in what we can compare.'} The cloud was last read <When value={result.read_at} />.</p>
           {result.differences.length ? <DataTable label="Differences" columns={columns} rows={result.differences} rowKey={(row) => `${row.state} ${row.id}`} /> : null}
+          {fixing ? <TerraformFix key={fixing.id} row={fixing} item={items?.find((one) => !one.part && one.id.toLowerCase() === fixing.id.toLowerCase())} onClose={() => setFixing(null)} /> : null}
         </div>
       ) : null}
     </section>

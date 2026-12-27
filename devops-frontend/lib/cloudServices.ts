@@ -568,6 +568,29 @@ export function servicesForCloud(cloud: string): CloudService[] {
   return CLOUD_SERVICES[cloud.toLowerCase()] || [];
 }
 
+/** The lists above are in order of area. Each area starts at the service named here. */
+const AREA_STARTS: Record<string, [start: string, area: string][]> = {
+  aws: [['account', 'Accounts and access'], ['control-tower', 'Rules and cost'], ['ec2', 'Compute'], ['vpc', 'Network'], ['s3', 'Storage'], ['rds', 'Databases'], ['backup', 'Monitoring and security'], ['glue', 'Data and messages'], ['cloudformation', 'Build and deploy']],
+  azure: [['subscription', 'Accounts and access'], ['resource-groups', 'Rules and cost'], ['virtual-machines', 'Compute'], ['virtual-network', 'Network'], ['storage-account', 'Storage'], ['sql', 'Databases'], ['backup', 'Monitoring and security'], ['data-factory', 'Data and messages'], ['arm-templates', 'Build and deploy']],
+  gcp: [['project', 'Accounts and access'], ['landing-zones', 'Rules and cost'], ['compute', 'Compute'], ['vpc', 'Network'], ['storage', 'Storage'], ['cloudsql', 'Databases'], ['backup-dr', 'Monitoring and security'], ['dataflow', 'Data and messages'], ['infrastructure-manager', 'Build and deploy']],
+};
+
+/** The services of one cloud by area, such as Network, in the order of the lists above. */
+export function servicesByArea(cloud: string, ids: string[]): { area: string; services: CloudService[] }[] {
+  const starts = new Map(AREA_STARTS[cloud.toLowerCase()] || []);
+  const groups: { area: string; services: CloudService[] }[] = [];
+  let area = 'Other';
+  const known = servicesForCloud(cloud);
+  for (const service of [...known, ...ids.filter((id) => !known.some((one) => one.id === id)).map((id) => ({ id, label: id }))]) {
+    area = known.includes(service) ? starts.get(service.id) || area : 'Other';
+    if (!ids.includes(service.id)) continue;
+    const last = groups.at(-1);
+    if (last?.area === area) last.services.push(service);
+    else groups.push({ area, services: [service] });
+  }
+  return groups;
+}
+
 export function serviceLabel(cloud: string, id: string): string {
   return servicesForCloud(cloud).find((item) => item.id === id)?.label || id;
 }

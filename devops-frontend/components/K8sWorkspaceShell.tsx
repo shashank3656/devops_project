@@ -147,6 +147,9 @@ export default function K8sWorkspaceShell({
         >
           Connections
         </Link>
+        <Link href="/k8s/restarts" className={router.pathname === '/k8s/restarts' ? 'k8s-workspace-rail__link is-active' : 'k8s-workspace-rail__link'}>
+          Restarts
+        </Link>
         {scoped ? (
           <>
             <span className="k8s-workspace-rail__sep" aria-hidden />

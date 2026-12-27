@@ -34,7 +34,7 @@ export function usePlatform<T>(path: string, label: string) {
     void load();
   }, [load]);
 
-  const send = useCallback(async (name: string, address: string, body?: unknown, method: 'GET' | 'POST' | 'DELETE' = 'POST'): Promise<Record<string, unknown> | null> => {
+  const send = useCallback(async (name: string, address: string, body?: unknown, method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'POST'): Promise<Record<string, unknown> | null> => {
     setBusy(name);
     setError('');
     const got = await (method === 'GET' ? vulnRequest(apiUrl, address) : vulnRequest(apiUrl, address, method, body)).catch(() => FAILED);

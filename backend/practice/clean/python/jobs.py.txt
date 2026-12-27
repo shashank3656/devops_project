@@ -1,0 +1,69 @@
+import ast
+import json
+import os
+import re
+import secrets
+import subprocess
+
+import requests
+import yaml
+from flask import Flask, abort, redirect, request, url_for
+from markupsafe import escape
+
+app = Flask(__name__)
+API_KEY = os.environ["PAYMENT_API_KEY"]
+PASSWORD_FIELD = "password"
+password_hint = "Use at least 12 characters"
+
+
+def load_settings(path):
+    with open(path) as file:
+        return yaml.safe_load(file)
+
+
+def resize(name):
+    if not re.fullmatch(r"[a-z0-9-]+\.png", name):
+        abort(400)
+    subprocess.run(["convert", name, "-resize", "200x200", f"small-{name}"], check=True, shell=False)
+
+
+def orders(cursor, customer):
+    cursor.execute("SELECT id, total FROM orders WHERE customer = %s ORDER BY id", (customer,))
+    return cursor.fetchall()
+
+
+def count(cursor):
+    table = "orders"
+    cursor.execute(f"SELECT COUNT(*) FROM {table}")
+    return cursor.fetchone()[0]
+
+
+def read_list(text):
+    return ast.literal_eval(text)
+
+
+def evaluate(model, rows):
+    model.eval()
+    return [model(row) for row in rows]
+
+
+def pay(total):
+    return requests.post("https://pay.example.com/v1/charge", json={"total": total}, headers={"Authorization": f"Bearer {API_KEY}"}, timeout=10, verify=True)
+
+
+@app.get("/hello")
+def hello():
+    return f"<p>Hello {escape(request.args.get('name', ''))}</p>"
+
+
+@app.get("/done")
+def done():
+    return redirect(url_for("hello"))
+
+
+def reset_link():
+    return "https://shop.example.com/reset?token=" + secrets.token_urlsafe(32)
+
+
+if __name__ == "__main__":
+    app.run(debug=os.environ.get("APP_ENV") == "local")

@@ -112,6 +112,20 @@ The app lets people choose which repositories are read, and writes the pull requ
 
 `backend test-site reset` empties and fills a test database. It needs `APP_ENV=test` and `TEST_SITE_PASSWORD` (at least 14 characters), and refuses a database that it did not fill itself. A hosted test database also needs `ALLOW_NONPROD_APP_ENV_WITH_REMOTE_DB=true`. See [HOW_TO_USE.md](./HOW_TO_USE.md#a-separate-test-site).
 
+Every answer of the API has the header `X-Server-Copy`, a random name that is new at each start. `devops-frontend/scripts/two-copies.mjs` uses it to check a test site with two copies.
+
+### Restarts, logs and the real browser
+
+All three are off without these values. Keys stay on the server: the pages hold only the name of the setting.
+
+| Variable | Purpose |
+| --- | --- |
+| `RESTART_KEY_<NAME>` | Token of a cluster account that may only `get` and `patch` deployments. Limit it to some namespaces in the cluster itself. |
+| `RESTART_KEY_<NAME>_CA` | Optional. The certificate of the cluster in PEM form, when it is not publicly trusted. |
+| `LOG_KEY_<NAME>` | Read-only key of Loki or Tempo. Use `user:password` for a login, or only the token. |
+| `CHECK_BROWSER_PATH` | Place of Chromium, `/usr/bin/chromium-browser` in the image built with `WITH_BROWSER=true`. This makes the image about 600 MB larger, and a test needs about 1 GB more memory. |
+| `CHECK_BROWSER_NO_SANDBOX` | `true` only on a host where Chromium can't make its own sandbox. The browser is then less protected from the page it opens. |
+
 ### Kubernetes cluster connections (DevOps)
 
 | Variable | Purpose |

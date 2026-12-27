@@ -1,0 +1,30 @@
+const { execFile } = require('node:child_process');
+const crypto = require('node:crypto');
+const cors = require('cors');
+const express = require('express');
+const helmet = require('helmet');
+
+const app = express();
+const PAGES = { orders: '/orders', profile: '/profile' };
+const config = { password: process.env.DB_PASSWORD, secret: process.env.SESSION_SECRET || '' };
+const pattern = /^[a-z]+$/;
+
+app.use(helmet());
+app.use(cors({ origin: ['https://shop.example.com'], credentials: true }));
+
+app.get('/go', (req, res) => res.redirect(PAGES[req.query.to] || '/'));
+app.get('/orders/:id', async (req, res) => {
+  const rows = await db.query('SELECT id, total FROM orders WHERE id = $1 AND person = $2', [req.params.id, req.user.id]);
+  res.json(rows);
+});
+app.get('/find', (req, res) => res.json({ found: Boolean(pattern.exec(String(req.query.text))) }));
+app.get('/zip', (req, res) => execFile('zip', ['out.zip', 'orders.csv'], () => res.end()));
+app.get('/list', async (req, res) => {
+  const column = req.query.sort === 'total' ? 'total' : 'id';
+  res.json(await db.query(`SELECT id, total FROM orders ORDER BY ${column}`));
+});
+
+const requestId = () => crypto.randomUUID();
+const retryAfter = (times) => 2 ** times * 100 + Math.random() * 100;
+app.listen(3000, () => console.log(`Open http://localhost:3000`));
+module.exports = { requestId, retryAfter, config };

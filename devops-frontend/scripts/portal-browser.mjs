@@ -19,6 +19,14 @@ const user = {
   grants: { requests: true, daily: true, operations: true, cost: true, infrastructure: true, security: true, records: true, portalAccess: true, manager: true },
 };
 const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'], team_access: [], approval_rules: [], ready_for_requests: true, onboarding_stage: 'ready' };
+/** A project as the projects page shows it: many services, one team and a rule for each environment. */
+export function sampleProject() {
+  const services = ['project', 'iam', 'service-accounts', 'compute', 'gke', 'cloud-run', 'vpc', 'dns', 'cdn', 'cloud-nat', 'storage', 'cloudsql', 'bigquery', 'monitoring', 'secret-manager', 'pubsub', 'cloud-build', 'a-new-service'];
+  return {
+    ...project, description: 'The web shop and its workers', environments: ['dev', 'uat', 'prod'], clouds: ['gcp'], owner_team_id: 5, owner_team: 'Platform', services: services.map((service) => ({ cloud: 'gcp', service })),
+    team_access: [{ team_id: 3, team_name: 'Payments', environments: ['dev', 'uat', 'prod'] }], approval_rules: ['dev', 'uat', 'prod'].map((environment) => ({ environment, require_manager_approval: environment !== 'dev', require_devops_approval: true })),
+  };
+}
 const request = {
   id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending_devops_approval',
   priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
@@ -75,6 +83,43 @@ function sampleCutCost() {
   };
 }
 
+const samplePlan = { copies: 2, ready: 1, images: ['shop/checkout:1.4'], will: ['Each of the 2 copies is replaced by a new one with the same image.'], warn: ['Only 1 of 2 copies work now. If the new copies do not start, a restart will not help.'], undo: 'A restart has no undo. The old copies are gone.' };
+
+function sampleRestarts() {
+  const run = (id, state, more) => ({ id, project_id: 1, cluster: 'main', environment: 'prod', namespace: 'shop', workload: 'checkout', reason: 'It hangs since the last release', preview: samplePlan, state, result: '', asked_by: 'dev.one', asked_at: ago(20), decided_by: '', finished_at: null, may_decide: false, mine: false, ...more });
+  const cluster = (id, name, more) => ({ connection_id: id, project_id: 1, project: 'Sample', cluster: name, environment: 'prod', on: true, key_name: 'RESTART_KEY_MAIN', key_ready: true, moved: false, most_per_hour: 2, ...more });
+  return { on: true, admin: true, may_stop: true, waiting: 1, may_ask: [1, 2], clusters: [cluster(1, 'main'), cluster(2, 'spare', { on: false, key_name: '', key_ready: false, most_per_hour: 0 })], runs: [run(3, 'waiting', { may_decide: true }), run(2, 'failed', { result: 'The restart did not finish in time. 1 of 2 new copies work.', decided_by: 'dev.two' }), run(1, 'done', { result: 'All 2 copies are new and work.', decided_by: 'dev.two' })] };
+}
+
+/** Made-up answers for the parts that draft, join and suggest. */
+function sampleHelpers(path, body, method) {
+  const alert = (id, title, service, minutes, more) => ({ id, source: 'grafana', service, environment: 'prod', severity: 'high', title, firing: true, why: 'checkout needs search', started_at: ago(minutes), last_at: ago(10), times: 3, ...more });
+  if (path === '/api/devops/incidents/4/alerts') return { alerts: [alert(1, 'Search answers slowly', 'search', 80, { why: '' }), alert(2, 'Checkout is slow', 'checkout', 78), alert(3, 'Checkout errors', 'checkout', 76, { firing: false, times: 1 })], firing: 2, start: { alert_id: 1, why: 'checkout needs search. It was the first alert.' }, may_move: true, project_id: 1, minutes: 10, may_set: true };
+  if (path.startsWith('/api/devops/incidents/4/alerts/')) return { alerts: [], firing: 0, start: null, may_move: true, project_id: 1, new_incident: { id: 5, number: 'INC0000005' } };
+  if (path === '/api/devops/incidents/4/runbook-draft') return method === 'POST' ? { id: 2 } : { service: 'checkout', existing: [{ id: 1, title: 'Checkout is slow', content: '1. Look at the pool' }], sources: [{ at: ago(60), kind: 'note', title: 'Note', text: 'Restarted the search workers' }, { at: ago(50), kind: 'rollback', title: 'Rolled back', text: 'to 4.1' }], draft: { title: 'Runbook: Checkout is slow', steps: [{ text: 'Restart the search workers', source: 0 }, { text: 'Roll back to 4.1', source: 1 }] }, note: 'No AI model is connected, so these are the recorded steps in their order.' };
+  if (path === '/api/devops/alert-groups') return { minutes: 10 };
+  if (path === '/api/devops/helper-counts') return { days: 90, helpers: [{ id: 'runbook_draft', label: 'Runbook drafts', choices: [{ id: 'saved', label: 'Saved as drafted', count: 3 }, { id: 'thrown_away', label: 'Thrown away', count: 1 }] }, { id: 'crash_fix', label: 'Kubernetes crashes', choices: [{ id: 'pull_request', label: 'Pull request opened', count: 0 }] }] };
+  const access = (id, roleName, justification, more) => ({ id, status: 'PENDING_DEVOPS_APPROVAL', versionHash: 'v1', accessNumber: `ACC000000${id.slice(1)}`, createdAt: ago(200), evaluation: { roleName, risk: 'LOW', normalizedScope: 'sample/dev', request: { justification, environment: 'dev' } }, timeline: [{ id: 'e1', at: ago(100), action: 'question', detail: 'Until when do you need it?' }], ...more });
+  if (path === '/api/devops/iam/approvals') return { approvals: [access('r1', 'Log reader', 'Find out why checkout is slow'), access('r2', 'Storage reader', 'Test data')] };
+  if (path === '/api/devops/iam/access-requests' && method === 'GET') return { requests: [access('r1', 'Log reader', 'Find out why checkout is slow')] };
+  if (/^\/api\/devops\/iam\/approvals\/r\d\/advice$/.test(path)) return { talk: [{ kind: 'question', text: 'Until when do you need it?', at: ago(100) }, { kind: 'answer', text: 'Until Friday', at: ago(90) }], advice: { kind: 'approve', reasons: ['The risk is low and it is not for a live environment.', 'It ends after 2 hours.'], reply: 'Approved: Log reader for 2 hours.', facts: [{ label: 'Risk', value: 'low' }, { label: 'Asked for', value: '2 hours' }, { label: 'Ticket', value: 'None' }] } };
+  if (path.startsWith('/api/devops/iam/') && method === 'POST') return { status: 'ACTIVE', told: true };
+  if (path === '/api/devops/k8s-failures/failures/3') return { failure: { id: 3, project_id: 1, environment: 'prod', cluster_uid: 'c', cluster_name: 'main', namespace: 'shop', pod_uid: 'p', pod_name: 'checkout-1', container_name: 'app', execution_key: 'x', workload: 'checkout', owner_ref: 'Deployment/checkout', exit_reason: 'OOMKilled', exit_code: 137, restart_count: 4, failure_kind: 'termination', completeness: 'complete', investigation_status: 'open', resources_json: '{"limits":{"memory":"256Mi"}}', status_json: '{}', occurred_at: ago(60), ingested_at: ago(59) }, note: '' };
+  if (path === '/api/devops/k8s-failures/failures/3/fix') return { place: 'prod/shop/checkout/app/memory', project_id: 1, advice: { kind: 'memory', title: 'It ran out of memory', why: ['Kubernetes stopped app because it used more memory than its limit.', 'The limit was 256Mi.'], do: 'Raise the memory limit from 256Mi to 384Mi.', warn: 'If the memory use grows all the time, more memory only delays the next crash. Then look for a leak.', text: 'containers:\n  - name: app\n    resources:\n      limits:\n        memory: 384Mi', can_edit: true } };
+  const made = { id: 1, source: 'terraform_fix', source_id: 'i-1', title: 'aws_instance.web: keep the version of the cloud', file: 'main.tf', before: 't3.small', after: 't3.large', address: 'https://github.com/sample/checkout/pull/70', state: 'merged', created_at: ago(5000), merged_at: ago(4000) };
+  if (path === '/api/devops/k8s-restarts' && method === 'GET') return sampleRestarts();
+  if (path === '/api/devops/k8s-restarts') return { id: 9, preview: samplePlan };
+  if (path.startsWith('/api/devops/k8s-restarts/')) return {};
+  if (path === '/api/devops/log-source') return { set: true, logs_key_ready: true, traces_key_ready: false, source: { project_id: 1, logs_address: 'https://grafana.example.com/api/datasources/proxy/uid/loki', logs_key: 'LOG_KEY_SHOP', logs_query: '{app="{service}"}', traces_address: '', traces_key: '' } };
+  if (path === '/api/devops/incidents/4/logs' || path === '/api/devops/changes/7/logs') return { at: ago(60), link: 'https://grafana.example.com/explore', has_logs: true, has_requests: true, project_id: 1, admin: true, why: '', lines: [{ at: ago(61), text: 'pool has 0 free connections', level: 'warning' }, { at: ago(59), text: 'ERROR checkout failed for [email hidden]', level: 'error' }], requests: [{ at: ago(59), name: 'POST /pay', service: 'checkout', ms: 812, id: 'abc1' }] };
+  if (path === '/api/devops/code-changes') return { manager: true, repositories: [{ id: 9, name: 'sample/checkout', project_id: 1, on: true }, { id: 10, name: 'sample/orders', project_id: 1, on: true }], changes: [made] };
+  if (path === '/api/devops/code-changes/preview') return { preview: { files: ['k8s/checkout.yaml'], lines: [{ file: 'k8s/checkout.yaml', line: 21, before: '            memory: 256Mi', after: '            memory: 384Mi' }], check: 'abc' } };
+  if (path === '/api/devops/code-changes/open') return { change: { ...made, id: 2, state: 'open' } };
+  if (path === '/api/devops/code-changes/terraform') return body?.address ? { project_id: 1, record: 'i-1', known_changes: [{ number: 'CHG0000007', title: 'More power', by: 'dev.one', at: ago(900), link: '/changes/7' }], changes: [{ key: 'instance_type', from: 't3.small', to: 't3.large' }], effect: 'Going back stops and starts the server.', steps: ['Run terraform plan, and check that only aws_instance.web changes.'], danger: false } : { project_id: 1, record: 'vol-0002', known_changes: [], import: 'import {\n  to = aws_ebs_volume.imported\n  id = "vol-0002"\n}\n' };
+  if (path.startsWith('/api/devops/code-changes/')) return {};
+  return null;
+}
+
 /** Made-up answers for builds, workflows, the service map and the team overview. */
 function samplePlatform(path) {
   if (path === '/api/devops/builds') return { repositories: [{ id: 9, name: 'sample/checkout' }] };
@@ -98,7 +143,7 @@ function samplePlatform(path) {
       runs: [run(1), run(2, { title: 'Runbook: Checkout is slow', state: 'approved', runbook: true, incident_id: 4, link: '', asked_by: 'sample.person', decided_by: 'dev.one', steps: [{ ...step(20, 'manual', 'Step for a person', '', 'Look at the pool'), undo: '' }] }), run(3, { state: 'done', decided_by: 'dev.one', steps: [{ ...step(30, 'open_incident', 'Open an incident', 'medium', 'Open an incident', 'done', 'Opened INC0000004.'), can_undo: true }] })],
     };
   }
-  if (path === '/api/devops/terraform-compare') return { accounts: [{ id: 3, name: 'Sample AWS' }], total: 2, read_at: ago(90), differences: [{ state: 'missing', kind: 'server', name: 'aws_instance.web', id: 'i-1', resource: 0, words: 'Terraform knows it, but it was not found in the cloud.', suggest: 'Somebody may have deleted it by hand.' }, { state: 'not_in_code', kind: 'disk', name: 'vol-0002', id: 'vol-0002', resource: 2, words: 'It is in the cloud, but not in this Terraform file.', suggest: 'Find out who made it.' }] };
+  if (path === '/api/devops/terraform-compare') return { accounts: [{ id: 3, name: 'Sample AWS' }], total: 3, read_at: ago(90), differences: [{ state: 'changed', kind: 'server', name: 'aws_instance.web', id: 'i-1', resource: 1, words: 'Type is t3.small in Terraform and t3.large in the cloud.', suggest: 'Put the value you want into the code.' }, { state: 'missing', kind: 'server', name: 'aws_instance.old', id: 'i-0', resource: 0, words: 'Terraform knows it, but it was not found in the cloud.', suggest: 'Somebody may have deleted it by hand.' }, { state: 'not_in_code', kind: 'disk', name: 'vol-0002', id: 'vol-0002', resource: 2, words: 'It is in the cloud, but not in this Terraform file.', suggest: 'Find out who made it.' }] };
   if (path === '/api/devops/evidence/controls') {
     const control = (id, title, state, proof) => ({ id, title, state, proof, link: '/changes', soc2: 'CC8.1', iso: 'A.8.32' });
     return { controls: [control('a', 'The activity record can only grow', 'proven', 'The database refuses to change or delete a record.'), control('b', 'Live changes are approved', 'gap', 'Only 3 of 5 live changes of the last 90 days have a recorded approval.'), control('c', 'Databases have backups', 'unknown', 'There is no record of this yet.')], unused_accounts: [{ id: 5, username: 'dev.old', last_seen_at: ago(200000) }], never_seen: 2 };
@@ -130,6 +175,7 @@ function sampleCheckAnswer(path, body) {
     problem(4, 'The page can be shown inside another site', 'low', 'web', '/about', { status: 'fixed' }),
     problem(5, 'sample/crypto 0.31.0: Sign-in can be passed', 'critical', 'packages', 'backend/go.mod', { place: 'sample/orders', service: '', rule: 'CVE-1', package: 'sample/crypto', fixed_version: '0.35.0', internet: 'unknown', kind: 'package' }),
     problem(6, 'sample/crypto 0.31.0: The server can stop', 'medium', 'packages', 'backend/go.mod', { place: 'sample/orders', service: '', rule: 'CVE-2', package: 'sample/crypto', fixed_version: '0.40.1', internet: 'unknown', kind: 'package' }),
+    problem(8, 'left-pad 1.2.0 has a known weakness', 'high', 'packages', 'web/package-lock.json', { place: 'sample/orders', service: '', rule: 'CVE-3', package: 'left-pad', fixed_version: '1.3.4', direct: true, internet: 'unknown', kind: 'package' }),
     problem(7, 'Other sites can read the orders', 'high', 'web', '/orders', { rule: 'web.orders', incident: { id: 4, number: 'INC0000004', open: true } }),
   ];
   const target = { id: 3, project_id: 1, environment: 'production', address: 'https://shop.example.com/', host: 'shop.example.com', owner: 'Payments', token: 'opstrellis-sample', proof: 'dns', proof_repo_id: 0, proof_at: ago(3000), proof_until: ago(-90000), hosts: [], paths: [], blocked_paths: ['/admin'], speed: 2, window_from: 0, window_to: 0 };
@@ -314,7 +360,7 @@ function answer(state, method, path, body, query = new URLSearchParams()) {
     return ok({ events: [merge(61, 'Change payment retry rules', 'high', 400), merge(60, 'Show the order number on the receipt', 'low', 3000)] });
   }
   if (path === '/api/cost/cut') return ok(sampleCutCost());
-  const platform = samplePlatform(path);
+  const platform = sampleHelpers(path, body, method) || samplePlatform(path);
   if (platform) return ok(platform);
   if (path.startsWith('/api/devops/checks') || path.startsWith('/api/devops/check-targets') || path === '/api/devops/github-app' || path === '/api/devops/secrets') return ok(sampleCheckAnswer(path, body));
   if (path === '/api/devops/ai/settings') return ok({ connected: true, provider: 'openai', model: 'sample-model', all_on: true, areas: [

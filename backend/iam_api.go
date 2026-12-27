@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -148,6 +150,11 @@ func iamHandler(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, r, http.StatusInternalServerError, "could not load audit events", err)
 			return
 		}
+		for i := range events {
+			if slices.Contains([]string{accessQuestion, accessAnswer, "reply"}, events[i].Action) {
+				events[i].Detail = "" // Only the two people of the request read what they wrote.
+			}
+		}
 		writeIAM(w, http.StatusOK, map[string]any{"events": events})
 	case len(parts) == 2 && parts[0] == "access-requests" && parts[1] == "evaluate" && r.Method == http.MethodPost:
 		iamEvaluate(w, r, userID)
@@ -161,6 +168,12 @@ func iamHandler(w http.ResponseWriter, r *http.Request) {
 		iamCancel(w, r, parts[1], userID)
 	case path == "approvals" && r.Method == http.MethodGet:
 		iamApprovals(w, r, userID)
+	case len(parts) == 3 && parts[0] == "access-requests" && parts[2] == "answer" && r.Method == http.MethodPost:
+		iamAnswer(w, r, parts[1], userID)
+	case len(parts) == 3 && parts[0] == "approvals" && parts[2] == "advice" && r.Method == http.MethodGet:
+		iamAdvice(w, r, parts[1], userID)
+	case len(parts) == 3 && parts[0] == "approvals" && parts[2] == "question" && r.Method == http.MethodPost:
+		iamAsk(w, r, parts[1], userID)
 	case len(parts) == 3 && parts[0] == "approvals" && parts[2] == "decision" && r.Method == http.MethodPost:
 		iamDecide(w, r, parts[1], userID)
 	case len(parts) == 3 && parts[0] == "access-grants" && parts[2] == "confirm-removed" && r.Method == http.MethodPost:
@@ -338,6 +351,17 @@ func iamDecide(w http.ResponseWriter, r *http.Request, id string, userID int) {
 		writeAPIError(w, r, http.StatusBadRequest, "comment must not include a secret value", nil)
 		return
 	}
+	if len(body.Comment) > accessReplyMost {
+		writeAPIError(w, r, http.StatusBadRequest, "The reply is too long.", nil)
+		return
+	}
+	suggested := ""
+	if waiting, err := iamFetchRequest(id); err == nil && waiting != nil && len(accessTalk(*waiting)) == 0 {
+		if advice, err := loadAccessAdvice(*waiting); err == nil {
+			suggested = advice.Kind
+		}
+	}
+	reply := strings.TrimSpace(body.Comment)
 	var dispatches []iamAccessDispatch
 	item, err := iamMutateRequest(id, func(item *iamRequest, m *iamMutation) error {
 		previous := item.Status
@@ -345,6 +369,9 @@ func iamDecide(w http.ResponseWriter, r *http.Request, id string, userID int) {
 			return newIAMHTTPError(code, msg)
 		}
 		item.UpdatedAt = time.Now().UTC()
+		if reply != "" {
+			item.Timeline = append(item.Timeline, newIAMAuditEvent(userID, "reply", item.ID, reply))
+		}
 		switch item.Status {
 		case "PROVISIONING":
 			built, prepErr := buildIAMAccessDispatches(item)
@@ -389,6 +416,12 @@ func iamDecide(w http.ResponseWriter, r *http.Request, id string, userID int) {
 		if err != nil {
 			writeIAMMutationError(w, r, err, "could not record the access file request")
 			return
+		}
+	}
+	countHelperChoice(helperAccess, followedAdvice(suggested, body.Decision), item.ID, 0, userID)
+	if reply != "" {
+		if err := InsertUserNotification(item.RequesterID, nil, nil, "access_reply", "Your access request "+item.AccessNumber+": "+reply); err != nil {
+			log.Printf("[Access] the reply to request %s was saved, but no notification was sent: %v", item.ID, err)
 		}
 	}
 	writeIAM(w, http.StatusOK, item)

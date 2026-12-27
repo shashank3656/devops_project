@@ -7,6 +7,8 @@ import DevOpsLayout from '../../../components/DevOpsLayout';
 import IncidentRecentChanges, { isProdLikeEnvironment } from '../../../components/IncidentRecentChanges';
 import IncidentSimilar from '../../../components/IncidentSimilar';
 import LinkedJiraWork from '../../../components/LinkedJiraWork';
+import IncidentHelpers from '../../../components/incident/IncidentHelpers';
+import AppLogs from '../../../components/AppLogs';
 import WhyDidItBreak from '../../../components/WhyDidItBreak';
 import RecordBrief from '../../../components/RecordBrief';
 import RecordDocuments from '../../../components/RecordDocuments';
@@ -821,6 +823,8 @@ export default function IncidentPage() {
                   onRuleOut={canUpdate ? ruleOut : undefined}
                 />
                 <WhyDidItBreak key={`why-${item.id}-${causeTurn}`} incidentId={item.id} canRunbook={canUpdate} />
+                <AppLogs key={`logs-${item.id}`} path={`/api/devops/incidents/${item.id}/logs`} title="Logs of that time" />
+                <IncidentHelpers key={`helpers-${item.id}-${item.status}`} incidentId={item.id} number={item.incident_number || `INC ${item.id}`} canUpdate={canUpdate} finished={finished} />
 
                 {timelineCard}{recentCard}{summaryCard}
 

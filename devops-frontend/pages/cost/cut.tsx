@@ -148,7 +148,7 @@ function AccountRow({ account, busy, onSave }: { account: CutAccount; busy: bool
       <div>
         <h3>{account.name}</h3>
         <p><Status level={account.state === 'failed' ? 'critical' : account.missed?.length ? 'warning' : account.read_at ? 'healthy' : 'unknown'}>{state}</Status> {account.read_at ? <When value={account.read_at} /> : null}</p>
-        {account.provider === 'gcp' ? <p>The bill of Google Cloud can't be read yet. Its resources can.</p> : null}
+        {account.provider === 'gcp' ? <p>The bill of Google Cloud is read only when it is exported to BigQuery. Help says how.</p> : null}
         {account.problem ? <p>{account.problem}</p> : null}
         {account.missed?.length ? <MoreDetails title="Not everything could be read" note={`${account.missed.length}`}><ul>{account.missed.map((item) => <li key={item}>{item}</li>)}</ul></MoreDetails> : null}
       </div>

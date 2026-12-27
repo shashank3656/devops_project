@@ -85,9 +85,11 @@ func fakeCloud(t *testing.T, answers map[string]string) *[]string {
 		_, _ = w.Write([]byte(strings.ReplaceAll(answer, "{{here}}", "http://"+r.Host)))
 	}))
 	t.Cleanup(server.Close)
-	was := []string{azureSignIn, azureAPI, googleSignIn, googleAssetAPI}
-	azureSignIn, azureAPI, googleSignIn, googleAssetAPI = server.URL, server.URL, server.URL+"/token", server.URL
-	t.Cleanup(func() { azureSignIn, azureAPI, googleSignIn, googleAssetAPI = was[0], was[1], was[2], was[3] })
+	was := []string{azureSignIn, azureAPI, googleSignIn, googleAssetAPI, googleComputeAPI}
+	azureSignIn, azureAPI, googleSignIn, googleAssetAPI, googleComputeAPI = server.URL, server.URL, server.URL+"/token", server.URL, server.URL
+	t.Cleanup(func() {
+		azureSignIn, azureAPI, googleSignIn, googleAssetAPI, googleComputeAPI = was[0], was[1], was[2], was[3], was[4]
+	})
 	t.Setenv("GITLAB_URL", server.URL)
 	return &asked
 }
@@ -99,8 +101,11 @@ func TestAzureUsesTheSameScreens(t *testing.T) {
 		"POST /" + practiceSubscription + "/oauth2/v2.0/token#": `{"access_token":"t"}`,
 		"GET /subscriptions/" + practiceSubscription + "/resources#": `{"value":[{"id":"/vm/1","name":"web","type":"Microsoft.Compute/virtualMachines","location":"westeurope","tags":{"owner":"shop","env":"prod"}},
 			{"id":"/x","name":"rule","type":"Microsoft.Network/networkSecurityGroups","location":"westeurope"}],"nextLink":"{{here}}/subscriptions/` + practiceSubscription + `/resources?page=2"}`,
-		"GET /subscriptions/" + practiceSubscription + "/resources#2":                                `{"value":[{"id":"/db/1","name":"main","type":"Microsoft.DBforPostgreSQL/flexibleServers","location":"northeurope"}]}`,
-		"POST /subscriptions/" + practiceSubscription + "/providers/Microsoft.CostManagement/query#": `{"properties":{"columns":[{"name":"Cost"},{"name":"UsageDate"},{"name":"ServiceName"},{"name":"Currency"}],"rows":[[12.5,20261220,"Virtual Machines","EUR"]]}}`,
+		"GET /subscriptions/" + practiceSubscription + "/resources#2":                                    `{"value":[{"id":"/db/1","name":"main","type":"Microsoft.DBforPostgreSQL/flexibleServers","location":"northeurope"}]}`,
+		"POST /subscriptions/" + practiceSubscription + "/providers/Microsoft.CostManagement/query#":     `{"properties":{"columns":[{"name":"Cost"},{"name":"UsageDate"},{"name":"ServiceName"},{"name":"Currency"}],"rows":[[12.5,20261220,"Virtual Machines","EUR"]]}}`,
+		"GET /subscriptions/" + practiceSubscription + "/providers/Microsoft.Compute/disks#":             `{"value":[]}`,
+		"GET /subscriptions/" + practiceSubscription + "/providers/Microsoft.Network/publicIPAddresses#": `{"value":[]}`,
+		"GET /subscriptions/" + practiceSubscription + "/providers/Microsoft.Compute/virtualMachines#":   `{"value":[{"id":"/VM/1","properties":{"instanceView":{"statuses":[{"code":"PowerState/stopped"}]}}}]}`,
 	})
 	t.Setenv("PRACTICE_AZURE", `{"tenant_id":"`+practiceSubscription+`","client_id":"a","client_secret":"b"}`)
 	creds := &cloudAccountCredentials{AuthMode: "static_ref", SecretRef: "PRACTICE_AZURE"}
@@ -115,6 +120,9 @@ func TestAzureUsesTheSameScreens(t *testing.T) {
 	items := facts.resources()
 	if len(items) != 2 || items[0].Kind != "server" || ownerOf(items[0].Tags) != "shop" || items[1].Kind != "database" || items[1].Facts["backup_days"] != "" {
 		t.Errorf("%+v", items)
+	}
+	if items[0].State != "stopped" || len(findSavings(facts, time.Now())) != 1 {
+		t.Errorf("a stopped server still costs money: %+v", items[0])
 	}
 	if len(facts.Bill) != 1 || facts.Bill[0].Day != "2026-12-20" || facts.Bill[0].Amount != 12.5 || facts.Currency != "EUR" {
 		t.Errorf("%+v %s", facts.Bill, facts.Currency)
@@ -136,7 +144,7 @@ func TestAzureNeverFollowsAnotherAddress(t *testing.T) {
 		"GET /subscriptions/" + practiceSubscription + "/resources#": `{"value":[],"nextLink":"https://attacker.example/steal"}`,
 	})
 	facts, err := readAzure(context.Background(), http.DefaultClient, practiceSubscription)
-	if err != nil || len(facts.Problems) != 2 || !strings.Contains(facts.Problems[0], "unknown address") {
+	if err != nil || len(facts.Problems) != 5 || !strings.Contains(facts.Problems[0], "unknown address") {
 		t.Errorf("%v %v", err, facts.Problems)
 	}
 }
@@ -144,8 +152,10 @@ func TestAzureNeverFollowsAnotherAddress(t *testing.T) {
 func TestGoogleUsesTheSameScreens(t *testing.T) {
 	fakeCloud(t, map[string]string{
 		"POST /token#": `{"access_token":"t","token_type":"Bearer","expires_in":3600}`,
-		"GET /v1/projects/shop-prod:searchAllResources#":     `{"results":[{"name":"//compute/web","assetType":"compute.googleapis.com/Instance","displayName":"web","location":"europe-west1","state":"RUNNING","labels":{"team":"shop"}}],"nextPageToken":"next"}`,
-		"GET /v1/projects/shop-prod:searchAllResources#next": `{"results":[{"name":"//sql/main","assetType":"sqladmin.googleapis.com/Instance","location":"europe-west1"},{"name":"//iam/x","assetType":"iam.googleapis.com/Role"}]}`,
+		"GET /v1/projects/shop-prod:searchAllResources#":           `{"results":[{"name":"//compute/web","assetType":"compute.googleapis.com/Instance","displayName":"web","location":"europe-west1","state":"RUNNING","labels":{"team":"shop"}}],"nextPageToken":"next"}`,
+		"GET /v1/projects/shop-prod:searchAllResources#next":       `{"results":[{"name":"//sql/main","assetType":"sqladmin.googleapis.com/Instance","location":"europe-west1"},{"name":"//iam/x","assetType":"iam.googleapis.com/Role"}]}`,
+		"GET /compute/v1/projects/shop-prod/aggregated/disks#":     `{"items":{"zones/a":{"disks":[]}}}`,
+		"GET /compute/v1/projects/shop-prod/aggregated/addresses#": `{"items":{"global":{"warning":{}}}}`,
 	})
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -156,11 +166,11 @@ func TestGoogleUsesTheSameScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PRACTICE_GOOGLE", string(raw))
-	client, err := googleClient(context.Background(), &cloudAccountCredentials{AuthMode: "static_ref", SecretRef: "PRACTICE_GOOGLE"})
+	client, _, err := googleClient(context.Background(), &cloudAccountCredentials{AuthMode: "static_ref", SecretRef: "PRACTICE_GOOGLE"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts, err := readGoogle(context.Background(), client, "shop-prod")
+	facts, err := readGoogle(context.Background(), client, "shop-prod", "")
 	if err != nil || len(facts.Problems) != 0 || len(facts.Others) != 2 || facts.Others[0].State != "running" || facts.Others[1].Name != "main" || facts.Others[1].Kind != "database" {
 		t.Errorf("%v %+v", err, facts)
 	}
