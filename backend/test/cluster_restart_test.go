@@ -176,7 +176,7 @@ func TestRestartAgainstPostgres(t *testing.T) {
 	if patches() != 1 || readOne[int](t, `SELECT COUNT(*) FROM restart_runs WHERE id = $1 AND asked_by = $2 AND decided_by = $3 AND result LIKE 'All 2%'`, id, admin, second) != 1 {
 		t.Error("the record is not complete")
 	}
-	if n := readOne[int](t, `SELECT COUNT(*) FROM admin_audit_log WHERE action LIKE 'cluster_restart_%' AND resource_id = $1`, fmt.Sprint(id)); n != 3 {
+	if n := readOne[int](t, `SELECT COUNT(*) FROM admin_audit_log WHERE resource_type = 'cluster_restart' AND resource_id = $1`, fmt.Sprint(id)); n != 3 {
 		t.Errorf("%d lines in the audit log", n)
 	}
 	code, problem = decideRestart(context.Background(), second, id, true)
