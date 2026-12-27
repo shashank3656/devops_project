@@ -29,6 +29,8 @@ export function usage(text) {
   const words = new Set(text.match(/[A-Za-z_][\w-]*/g));
   const starts = new Set();
   const ends = new Set();
+  // Keys, ids and file names are built the same way as class names, but they are none.
+  text = text.replace(/(?:\bkey|\bid|Id|aria-[a-z]+|\.download|Idempotency-Key')\s*[=:]\s*\{?[^`{}\n]{0,40}`[^`]*`/g, '').replace(/\$\{id\}-[\w-]+/g, '');
   // `name--${x}` and 'name--' + x: every class that starts this way may be used.
   for (const [, start] of text.matchAll(/([A-Za-z_][\w-]*[-_])(?:\$\{|['"`]\s*\+)/g)) starts.add(start);
   // `name${x}` where x may be '-open' or ' open'.
