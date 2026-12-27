@@ -2,7 +2,7 @@
 /** Uses the parts that draft, join and suggest in the built portal, and reads what they send (SHA-145 to SHA-150). */
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { openPortal, startPortal, SITE } from './portal-browser.mjs';
+import { openPortal, sampleProject, startPortal, SITE } from './portal-browser.mjs';
 
 const SHOTS = process.env.A11Y_SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -119,6 +119,68 @@ try {
     await page.goto(`${SITE}/assistant-settings`);
     await page.getByText('Saved as drafted: 3. Thrown away: 1').waitFor({ timeout: 20000 });
   });
+  for (const [name, options] of [['', {}], [' in the dark', { theme: 'dark' }], [' on a phone', { width: 390, height: 844 }]]) {
+    await step(`the project panel${name}`, options, async (page, last, sent) => {
+      let saved = { ...sampleProject(), services: [...sampleProject().services, { cloud: 'gcp', service: 'dataflow' }] }; // Somebody added a service after the list loaded.
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+      const teams = { portal_teams: [{ id: 3, name: 'Payments', slug: 'payments' }, { id: 4, name: 'Search', slug: 'search' }], owner_teams: [{ id: 5, name: 'Platform', slug: 'platform' }, { id: 6, name: 'Data', slug: 'data' }] };
+      await page.route(/\/api\/devops\/(projects(\/1)?|project-options)$/, async (route) => {
+        const [asked, path] = [route.request(), new URL(route.request().url()).pathname];
+        if (asked.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+        if (asked.method() === 'PUT') saved = { ...saved, ...asked.postDataJSON() };
+        return route.fulfill({ headers, json: path.endsWith('/1') ? { project: saved } : { projects: [sampleProject()], ...teams } });
+      });
+      const shot = async (what) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/projects-${what}${name.replace(/ /g, '-')}.png` }); };
+      await page.goto(`${SITE}/projects`);
+      await page.getByText('1 project, 1 ready, 0 still onboarding').waitFor({ timeout: 20000 });
+      await page.getByText('18 on Google Cloud').waitFor();
+      await page.getByText('Manager for 2 of 3').waitFor();
+      await shot('list');
+      await page.getByRole('row', { name: /Sample shop/ }).focus();
+      await page.keyboard.press('Enter');
+      const panel = page.getByRole('dialog', { name: 'Project', exact: true });
+      await panel.getByText('prod: Manager and DevOps').waitFor();
+      await panel.getByText('Network · 4').waitFor();
+      await shot('read');
+      await panel.getByLabel('18 services').fill('big');
+      assert.deepEqual(await panel.locator('.project-panel__group li').allTextContents(), ['BigQuery']);
+      await page.keyboard.press('Escape');
+      await panel.waitFor({ state: 'hidden' });
+      await page.getByText('Sample shop').last().click();
+      await press(panel, 'Edit');
+      await panel.getByLabel('Project name').fill('Shop two');
+      await page.keyboard.press('Escape');
+      await panel.getByText('Discard your changes?').waitFor();
+      await shot('discard');
+      await press(panel, 'Keep editing');
+      assert.equal(await panel.getByLabel('Project name').inputValue(), 'Shop two');
+      await press(panel, 'Cancel');
+      await press(panel, 'Discard changes');
+      await panel.getByRole('heading', { name: 'Sample shop' }).waitFor();
+      await press(panel, 'Edit');
+      await panel.getByLabel('Project name').fill('Shop two');
+      await panel.getByLabel('Owner team').selectOption({ label: 'Data' });
+      await panel.getByRole('group', { name: 'Search' }).getByLabel('dev').check();
+      await panel.getByRole('group', { name: 'dev', exact: true }).getByLabel('Manager').check();
+      await shot('edit');
+      assert.ok(!sent.some((one) => one.path.endsWith('/projects/1')), 'nothing is saved before Save');
+      await press(panel, 'Save');
+      await panel.getByText('Project saved.').waitFor();
+      const body = last('/projects/1');
+      assert.deepEqual([body.name, body.code, body.owner_team_id, body.services.length, body.clouds], ['Shop two', 'SHOP', 6, 19, ['gcp']]);
+      assert.deepEqual(body.team_access, [{ team_id: 3, environments: ['dev', 'uat', 'prod'] }, { team_id: 4, environments: ['dev'] }]);
+      assert.deepEqual(body.approval_rules.map((rule) => rule.require_manager_approval), [true, true, true]);
+      await page.keyboard.press('Escape');
+      await page.getByText('19 on Google Cloud').waitFor();
+      await page.getByText('Manager for all').waitFor();
+      await page.getByText('More', { exact: true }).and(page.locator('summary')).click();
+      await page.getByRole('button', { name: 'Export CSV' }).waitFor();
+      await shot('more');
+      await press(page, 'Bulk import');
+      await page.getByRole('heading', { name: 'Import multiple projects' }).waitFor();
+      assert.ok(!(await page.getByRole('button', { name: 'Export CSV' }).isVisible()), 'the menu closes after a choice');
+    });
+  }
 } finally {
   await stop();
 }

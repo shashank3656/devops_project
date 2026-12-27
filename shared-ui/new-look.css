@@ -716,8 +716,6 @@ html[data-theme] .devops-layout .oncall-controls { margin: 16px 0 0; align-items
 html[data-theme] .devops-layout .oncall-page .duty-now { margin-bottom: 8px; }
 html[data-theme] .devops-layout .portal-page > .access-hint { margin: 0; }
 html[data-theme] .devops-layout .delivery-shell { max-width: none; padding: 0; }
-html[data-theme] .devops-layout .devops-project-pill:nth-child(n) { border: 1px solid var(--ig-border); background: var(--ig-surface); color: var(--ig-text); }
-html[data-theme] .devops-layout .devops-project-pill:nth-child(n) .devops-project-pill__label { color: var(--ig-muted); font-size: var(--ig-text-sm); font-weight: 400; letter-spacing: 0; text-transform: none; }
 html[data-theme] .devops-layout .sd-workspace .sd-main { border: 0; border-radius: 0; background: transparent; }
 html[data-theme] .devops-layout .sd-main > .filter-bar { padding: 14px 16px 0; }
 html[data-theme] .devops-layout :is(.service-inventory__status, .sd-hero__subtitle) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

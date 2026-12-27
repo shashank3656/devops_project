@@ -49,6 +49,8 @@ The owner of the server does this. The product works without these values, but t
 
 **Give people access.** A person needs two kinds of team, set in the Admin portal: a DevOps team opens the pages, and a portal team with access to the project opens its records. Without the second one, the pages are empty. An administrator sees all projects on the new pages, but only the cloud accounts of their own teams.
 
+**Change a project.** Open **Projects** and click a project. A side panel shows the owner team, who can use it, who approves, and its services. Press **Edit** to change the name, description, status, owner team, team access or approval rules, then **Save**. To choose services, environments or clouds, press **Open full page**.
+
 ## 1. Check my app
 
 Checks a web address, a repository or an API for known weaknesses. A first check only reads, and takes about five minutes.

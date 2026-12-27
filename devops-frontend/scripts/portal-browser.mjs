@@ -19,6 +19,14 @@ const user = {
   grants: { requests: true, daily: true, operations: true, cost: true, infrastructure: true, security: true, records: true, portalAccess: true, manager: true },
 };
 const project = { id: 1, name: 'Sample shop', code: 'SHOP', status: 'active', environments: ['dev', 'prod'], services: [], clouds: ['aws'], team_access: [], approval_rules: [], ready_for_requests: true, onboarding_stage: 'ready' };
+/** A project as the projects page shows it: many services, one team and a rule for each environment. */
+export function sampleProject() {
+  const services = ['project', 'iam', 'service-accounts', 'compute', 'gke', 'cloud-run', 'vpc', 'dns', 'cdn', 'cloud-nat', 'storage', 'cloudsql', 'bigquery', 'monitoring', 'secret-manager', 'pubsub', 'cloud-build', 'a-new-service'];
+  return {
+    ...project, description: 'The web shop and its workers', environments: ['dev', 'uat', 'prod'], clouds: ['gcp'], owner_team_id: 5, owner_team: 'Platform', services: services.map((service) => ({ cloud: 'gcp', service })),
+    team_access: [{ team_id: 3, team_name: 'Payments', environments: ['dev', 'uat', 'prod'] }], approval_rules: ['dev', 'uat', 'prod'].map((environment) => ({ environment, require_manager_approval: environment !== 'dev', require_devops_approval: true })),
+  };
+}
 const request = {
   id: 41, project_id: 1, project_name: project.name, project_code: project.code, team: 'Payments', env: 'prod', cloud: 'aws', service: 'sample-queue', status: 'pending_devops_approval',
   priority: 'high', due_date: ago(60), due_status: 'overdue', pr_url: '', created_at: ago(3000), updated_at: ago(200), created_by_username: 'dev.one', config: '{}',
