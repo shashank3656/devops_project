@@ -982,6 +982,7 @@ export default function DevOpsProjectDetailPage() {
           </div>
           <div className="portal-page__actions">
             <Link href="/projects" className="btn btn-secondary">Back to Projects</Link>
+            {project ? <Link href={`/projects/${project.id}/edit`} className="btn btn-secondary">Edit project</Link> : null}
             <Link href={project ? buildPortalHref('/runbooks', { project_id: project.id }) : '/runbooks'} className="btn btn-secondary">Runbooks</Link>
             <Link href={project ? buildPortalHref('/promotions', { project_id: project.id }) : '/promotions'} className="btn btn-secondary">Releases</Link>
           </div>
@@ -1894,6 +1895,7 @@ export default function DevOpsProjectDetailPage() {
                   <h2 className="portal-surface__title">Cloud-Service Matrix</h2>
                   <p className="portal-surface__subtitle">Users only see these services after they select this project in the request flow.</p>
                 </div>
+                <Link href={`/projects/${project.id}/edit`} className="btn btn-secondary">Edit services</Link>
               </div>
               <div className="project-detail__catalog-grid">
                 {servicesByCloud.map((entry) => (

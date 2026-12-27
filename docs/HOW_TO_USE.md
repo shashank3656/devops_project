@@ -49,7 +49,9 @@ The owner of the server does this. The product works without these values, but t
 
 **Give people access.** A person needs two kinds of team, set in the Admin portal: a DevOps team opens the pages, and a portal team with access to the project opens its records. Without the second one, the pages are empty. An administrator sees all projects on the new pages, but only the cloud accounts of their own teams.
 
-**Change a project.** Open **Projects** and click a project. A side panel shows the owner team, who can use it, who approves, and its services. Press **Edit** to change the name, description, status, owner team, team access or approval rules, then **Save**. To choose services, environments or clouds, press **Open full page**.
+**Change a project.** Open **Projects** and click a project. A side panel shows the owner team, who can use it, who approves, and its services. Press **Edit** to change the name, description, status, owner team, services, team access or approval rules, then **Save**.
+
+**Add or remove a service.** In **Edit**, look under **Services this project can use**. Tick a service to add it, untick it to remove it, then **Save**. A cloud is added with its first service and removed with its last one. To change the environments or the code, or to delete the project, choose **open the full form**.
 
 ## 1. Check my app
 

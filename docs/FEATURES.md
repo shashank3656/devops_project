@@ -155,7 +155,7 @@ Admin capabilities below map to Portal Access and related routes inside `devops-
 | Approval center | `/approval-center` | Admin view of pending requests. Can approve / reject / reassign / bulk-status. Approving as admin can create the GitOps PR when that is the configured path. Nobody can approve their own production request. Elsewhere it is allowed and noted in the audit log. Approving several at once makes the same checks as approving one. |
 | Requests catalog | `/requests` | `GET /api/admin/requests`. Full list, not scoped to one user. |
 | SLA | `/sla` | `GET /api/admin/analytics/requests`, `GET /api/admin/sla-breach-check`. Marks at-risk tickets and notifies. |
-| Project catalog | `/projects`, `/projects/[id]`, `/projects/[id]/edit` | A short list. A project opens in a side panel to read or change its name, description, status, owner team, team access and approval rules. The full page keeps services, environments, clouds, budget, health and releases. |
+| Project catalog | `/projects`, `/projects/[id]`, `/projects/[id]/edit` | A short list. A project opens in a side panel to read or change its name, description, status, owner team, services, team access and approval rules. The full form (`/edit`) also changes environments and the code, and deletes the project. The full page shows budget, health and releases. |
 | Project setup | `/project-governance` | Bundle normalization and project defaults. |
 | Templates | `/templates`, `/templates/new`, `/templates/[id]/edit` | Admin authors the catalog users pick from. |
 | Maintenance | `/maintenance` in the one portal | Planned window with a three-step approval. See [FLOWS.md](./FLOWS.md#maintenance). This is not bundle normalization. |

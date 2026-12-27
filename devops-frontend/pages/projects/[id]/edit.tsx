@@ -279,6 +279,7 @@ export default function EditProjectPage() {
   };
 
   const toggleService = (cloud: string, service: string) => {
+    setDirty(true); // The Remove button is not a field, so the form does not notice it.
     setForm((current) => {
       const exists = current.services.some((entry) => entry.cloud === cloud && entry.service === service);
       return {

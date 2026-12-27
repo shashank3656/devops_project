@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, RefObject } from 'react';
+import Link from 'next/link';
 import { Button, ButtonLink, Field, InspectorDrawer } from '@infragate/ui';
-import { servicesByArea } from '../lib/cloudServices';
-import { approversOf, cloudName, editOf, plural, readProject, sameEdit, saveBody, stageOf } from '../lib/projectList';
-import type { ApprovalRule, Project, ProjectEdit, ProjectStatus, TeamOption } from '../lib/projectList';
+import { CLOUD_SERVICES, servicesByArea, servicesForCloud } from '../lib/cloudServices';
+import { approversOf, cloudName, editOf, flipService, plural, readProject, sameEdit, saveBody, stageOf } from '../lib/projectList';
+import type { ApprovalRule, Project, ProjectEdit, ProjectService, ProjectStatus, TeamOption } from '../lib/projectList';
 import { usePlatform } from '../lib/usePlatform';
 import { useUnsavedChanges } from '../lib/useUnsavedChanges';
 
@@ -18,6 +19,7 @@ export default function ProjectPanel({ project, ownerTeams, portalTeams, teamsEr
   const { send, busy, error } = usePlatform<never>('', 'project');
   const editButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
+  const servicesNote = useRef<HTMLParagraphElement>(null);
   const dirty = Boolean(form && opened && !sameEdit(form, opened));
   useUnsavedChanges(dirty);
 
@@ -58,6 +60,7 @@ export default function ProjectPanel({ project, ownerTeams, portalTeams, teamsEr
     event.preventDefault();
     if (!project || !form || !opened) return;
     if (!dirty) return leaveForm();
+    if (form.services.length === 0) return servicesNote.current?.focus();
     const path = `/api/devops/projects/${project.id}`;
     const latest = (await send('save', path, undefined, 'GET'))?.project as Project | undefined;
     if (!latest) return;
@@ -112,7 +115,7 @@ export default function ProjectPanel({ project, ownerTeams, portalTeams, teamsEr
       {error && form ? <div className="alert alert-error" role="alert">{error}</div> : null}
       {saved ? <div className="alert alert-success" role="status">Project saved.</div> : null}
       {project && form ? (
-        <EditForm project={project} form={form} setForm={setForm} ownerTeams={ownerTeams} portalTeams={portalTeams} teamsError={teamsError} onSubmit={save} />
+        <EditForm project={project} form={form} setForm={setForm} ownerTeams={ownerTeams} portalTeams={portalTeams} teamsError={teamsError} servicesNote={servicesNote} onSubmit={save} />
       ) : project ? (
         <Facts project={project} />
       ) : null}
@@ -151,7 +154,7 @@ function Services({ project }: { project: Project }) {
       .map(({ area, services }) => ({ name: clouds.length > 1 ? `${cloudName(cloud)}: ${area}` : area, services: services.filter((one) => `${one.label} ${one.id}`.toLowerCase().includes(words)) }))
       .filter((group) => group.services.length > 0),
   );
-  if (project.services.length === 0) return <p>No services yet. Add them on the full page.</p>;
+  if (project.services.length === 0) return <p>No services yet. Press Edit to add them.</p>;
   return (
     <section>
       <Field label={plural(project.services.length, 'service')}>
@@ -169,9 +172,9 @@ function Services({ project }: { project: Project }) {
   );
 }
 
-type FormProps = { project: Project; form: ProjectEdit; setForm: (form: ProjectEdit) => void; ownerTeams: TeamOption[]; portalTeams: TeamOption[]; teamsError: string; onSubmit: (event: FormEvent) => void };
+type FormProps = { project: Project; form: ProjectEdit; setForm: (form: ProjectEdit) => void; ownerTeams: TeamOption[]; portalTeams: TeamOption[]; teamsError: string; servicesNote: RefObject<HTMLParagraphElement | null>; onSubmit: (event: FormEvent) => void };
 
-function EditForm({ project, form, setForm, ownerTeams, portalTeams, teamsError, onSubmit }: FormProps) {
+function EditForm({ project, form, setForm, ownerTeams, portalTeams, teamsError, servicesNote, onSubmit }: FormProps) {
   const [search, setSearch] = useState('');
   const change = (part: Partial<ProjectEdit>) => setForm({ ...form, ...part });
   const setRule = (environment: string, part: Partial<ApprovalRule>) => change({ approval_rules: form.approval_rules.map((rule) => (rule.environment === environment ? { ...rule, ...part } : rule)) });
@@ -208,6 +211,7 @@ function EditForm({ project, form, setForm, ownerTeams, portalTeams, teamsError,
           {owners.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
         </select>
       </Field>
+      <ServiceChoice saved={project.services} chosen={form.services} setChosen={(services) => change({ services })} note={servicesNote} />
       <fieldset>
         <legend className="project-edit__label">Who can use it</legend>
         {teamsError ? <p role="alert">The list of teams could not load. You can still change the teams below.</p> : null}
@@ -253,7 +257,57 @@ function EditForm({ project, form, setForm, ownerTeams, portalTeams, teamsError,
           ))}
         </div>
       </fieldset>
-      <p className="project-edit__muted">To choose services, environments or clouds, open the full page.</p>
+      <p className="project-edit__muted">To change the environments or the code, or to delete the project, <Link href={`/projects/${project.id}/edit`}>open the full form</Link>.</p>
     </form>
+  );
+}
+
+type ChoiceProps = { saved: ProjectService[]; chosen: ProjectService[]; setChosen: (services: ProjectService[]) => void; note: RefObject<HTMLParagraphElement | null> };
+
+/** Tick to add, untick to remove. A saved service that is not in our lists can be ticked again too. */
+function ServiceChoice({ saved, chosen, setChosen, note }: ChoiceProps) {
+  const [search, setSearch] = useState('');
+  const words = search.trim().toLowerCase();
+  const of = (list: ProjectService[], cloud: string) => list.filter((one) => one.cloud === cloud).map((one) => one.service);
+  const clouds = [...new Set([...Object.keys(CLOUD_SERVICES), ...saved.map((one) => one.cloud)])]
+    .map((cloud) => ({
+      cloud,
+      inUse: of(saved, cloud).length > 0,
+      count: of(chosen, cloud).length,
+      areas: servicesByArea(cloud, [...servicesForCloud(cloud).map((one) => one.id), ...of(saved, cloud)])
+        .map(({ area, services }) => ({ area, count: services.filter((one) => of(chosen, cloud).includes(one.id)).length, services: services.filter((one) => `${one.label} ${one.id}`.toLowerCase().includes(words)) }))
+        .filter((group) => group.services.length > 0),
+    }))
+    .filter((one) => one.areas.length > 0)
+    .sort((a, b) => Number(b.inUse) - Number(a.inUse));
+  return (
+    <fieldset>
+      <legend className="project-edit__label">Services this project can use</legend>
+      <p ref={note} tabIndex={-1} role="status" className="project-edit__muted">
+        {chosen.length === 0 ? 'Choose at least one service. A project cannot be saved without one.' : `${plural(chosen.length, 'service')} chosen. Tick to add, untick to remove.`}
+      </p>
+      <Field label="Find a service to add or remove">
+        <input className="input" type="search" value={search} placeholder="For example: storage" onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} />
+      </Field>
+      {clouds.length === 0 ? <p>No service matches that search.</p> : clouds.map(({ cloud, inUse, count, areas }) => (
+        // A new key while searching opens every match, and closes them again afterwards.
+        <details key={`${cloud}-${Boolean(words)}`} className="project-panel__cloud" open={inUse || Boolean(words)}>
+          <summary>{cloudName(cloud)} · {count} chosen</summary>
+          {areas.map(({ area, count: areaCount, services }) => (
+            <details key={area} className="project-panel__area" open={Boolean(words)}>
+              <summary>{area} · {areaCount} chosen</summary>
+              <div role="group" aria-label={`${cloudName(cloud)}: ${area}`}>
+                {services.map((one) => (
+                  <label key={one.id}>
+                    <input type="checkbox" checked={of(chosen, cloud).includes(one.id)} onChange={() => setChosen(flipService(chosen, { cloud, service: one.id }))} />
+                    <span>{one.label}</span>
+                  </label>
+                ))}
+              </div>
+            </details>
+          ))}
+        </details>
+      ))}
+    </fieldset>
   );
 }

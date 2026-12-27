@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CLOUD_SERVICES, servicesByArea } from '../lib/cloudServices.ts';
-import { approvalText, approversOf, editOf, saveBody, servicesText, stageOf, summaryText } from '../lib/projectList.ts';
+import { approvalText, approversOf, editOf, flipService, sameEdit, saveBody, servicesText, stageOf, summaryText } from '../lib/projectList.ts';
 
 const rule = (environment, manager, devops = true) => ({ environment, require_manager_approval: manager, require_devops_approval: devops });
 const project = {
@@ -30,6 +30,22 @@ test('a save keeps what another person changed in the meantime', () => {
   assert.deepEqual([body.name, body.description, body.code, body.services.length], ['Shop two', 'New words', 'shop', 3]);
   assert.deepEqual(body.approval_rules, [rule('dev', true)]);
   assert.deepEqual(body.team_access, [{ team_id: 3, environments: ['dev'] }], 'an environment that is gone is not sent');
+});
+
+test('services can be added and removed, next to the changes of another person', () => {
+  const gcp = (service) => ({ cloud: 'gcp', service });
+  const ec2 = { cloud: 'aws', service: 'ec2' };
+  const opened = editOf(project);
+  const save = (services, latest = project) => {
+    const body = saveBody(opened, { ...opened, services }, latest);
+    return [body.services.map((one) => one.service), body.clouds];
+  };
+  assert.deepEqual(save(flipService(opened.services, ec2)), [['ec2', 'dns', 'vpc'], ['gcp', 'aws']], 'a new cloud joins with its first service');
+  assert.deepEqual(save(flipService(opened.services, gcp('dns'))), [['vpc'], ['gcp']]);
+  assert.deepEqual(save([ec2]), [['ec2'], ['aws']], 'a cloud leaves with its last service');
+  assert.deepEqual(save(flipService(opened.services, gcp('dns')), { ...project, clouds: ['gcp', 'azure'], services: [...project.services, gcp('gke')] }), [['gke', 'vpc'], ['gcp', 'azure']]);
+  assert.deepEqual(save(flipService(opened.services, gcp('gke')), { ...project, services: [gcp('vpc'), gcp('gke')] }), [['gke', 'vpc'], ['gcp']], 'nothing is there twice, and a removed one stays away');
+  assert.ok(sameEdit(opened, { ...opened, services: flipService(flipService(opened.services, gcp('dns')), gcp('dns')) }), 'out and in again is no change');
 });
 
 test('every service has an area, and none is lost', () => {

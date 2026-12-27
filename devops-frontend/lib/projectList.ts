@@ -23,7 +23,7 @@ export type Project = {
 };
 
 /** The part of a project that the side panel changes. */
-export type ProjectEdit = Pick<Project, 'name' | 'description' | 'status' | 'team_access' | 'approval_rules'> & { owner_team_id: number | null };
+export type ProjectEdit = Pick<Project, 'name' | 'description' | 'status' | 'services' | 'team_access' | 'approval_rules'> & { owner_team_id: number | null };
 
 /** An empty list can come as null. */
 export function readProject(project: Project): Project {
@@ -71,12 +71,23 @@ export function summaryText(projects: Pick<Project, 'onboarding_stage' | 'ready_
   return `${plural(projects.length, 'project')}, ${projects.filter((one) => one.ready_for_requests).length} ready, ${projects.filter(isOnboarding).length} still onboarding`;
 }
 
+const sameService = (a: ProjectService, b: ProjectService) => a.cloud === b.cloud && a.service === b.service;
+const without = (list: ProjectService[], others: ProjectService[]) => list.filter((one) => !others.some((other) => sameService(one, other)));
+const sortServices = (list: ProjectService[]) => [...list].sort((a, b) => a.cloud.localeCompare(b.cloud) || a.service.localeCompare(b.service));
+
+/** Adds the service, or takes it out when it is there. The order stays the same, so adding it back is no change. */
+export function flipService(list: ProjectService[], one: ProjectService): ProjectService[] {
+  const rest = without(list, [one]);
+  return sortServices(rest.length === list.length ? [...list, one] : rest);
+}
+
 export function editOf(project: Project): ProjectEdit {
   return {
     name: project.name,
     description: project.description || '',
     status: project.status,
     owner_team_id: project.owner_team_id || null,
+    services: sortServices(project.services),
     team_access: project.team_access.map(({ team_id, environments }) => ({ team_id, environments: [...environments] })),
     approval_rules: project.approval_rules.map((rule) => ({ ...rule })),
   };
@@ -94,14 +105,17 @@ export function saveBody(opened: ProjectEdit, edited: ProjectEdit, latest: Proje
     if (JSON.stringify(edited[key]) !== JSON.stringify(opened[key])) body[key] = edited[key];
   };
   (Object.keys(body) as (keyof ProjectEdit)[]).forEach(take);
+  body.services = sortServices([...without(latest.services, without(opened.services, edited.services)), ...without(without(edited.services, opened.services), latest.services)]);
+  const has = (list: ProjectService[], cloud: string) => list.some((one) => one.cloud === cloud);
+  // A cloud joins with its first service, and leaves when this person takes out its last one.
+  const clouds = latest.clouds.filter((cloud) => has(body.services, cloud) || !has(opened.services, cloud));
   const exists = (environment: string) => latest.environments.includes(environment);
   return {
     ...body,
     name: body.name.trim(),
     code: latest.code,
     environments: latest.environments,
-    clouds: latest.clouds,
-    services: latest.services,
+    clouds: [...new Set([...clouds, ...body.services.map((one) => one.cloud)])],
     team_access: body.team_access.map((team) => ({ ...team, environments: team.environments.filter(exists) })).filter((team) => team.environments.length > 0),
     approval_rules: body.approval_rules.filter((rule) => exists(rule.environment)),
   };

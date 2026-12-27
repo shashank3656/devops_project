@@ -2798,6 +2798,12 @@ html[data-theme] .ig-drawer .project-panel__facts dd + dt { margin-top: 16px; }
 html[data-theme] .ig-drawer .project-panel__group li { border: 1px solid var(--ig-border); background: var(--ig-surface-2); color: var(--ig-text); font-weight: 400; letter-spacing: 0; text-transform: none; }
 .project-panel__form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .project-panel__form .project-edit__team { grid-template-columns: 1fr; }
+.project-panel__form fieldset > .project-edit__muted { margin-bottom: 12px; }
+.project-panel__cloud { margin-top: 12px; padding: 4px 12px; border: 1px solid var(--ig-border-strong); border-radius: 8px; }
+.project-panel__cloud summary { padding: 10px 0; cursor: pointer; }
+.project-panel__cloud > summary { font-weight: 600; }
+.project-panel__area { border-top: 1px solid var(--ig-border); }
+.project-panel__area label { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; color: var(--ig-text); cursor: pointer; }
 
 .route-launch {
   display: grid;
