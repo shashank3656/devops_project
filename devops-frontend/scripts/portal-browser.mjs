@@ -83,6 +83,14 @@ function sampleCutCost() {
   };
 }
 
+const samplePlan = { copies: 2, ready: 1, images: ['shop/checkout:1.4'], will: ['Each of the 2 copies is replaced by a new one with the same image.'], warn: ['Only 1 of 2 copies work now. If the new copies do not start, a restart will not help.'], undo: 'A restart has no undo. The old copies are gone.' };
+
+function sampleRestarts() {
+  const run = (id, state, more) => ({ id, project_id: 1, cluster: 'main', environment: 'prod', namespace: 'shop', workload: 'checkout', reason: 'It hangs since the last release', preview: samplePlan, state, result: '', asked_by: 'dev.one', asked_at: ago(20), decided_by: '', finished_at: null, may_decide: false, mine: false, ...more });
+  const cluster = (id, name, more) => ({ connection_id: id, project_id: 1, project: 'Sample', cluster: name, environment: 'prod', on: true, key_name: 'RESTART_KEY_MAIN', key_ready: true, moved: false, most_per_hour: 2, ...more });
+  return { on: true, admin: true, may_stop: true, waiting: 1, may_ask: [1, 2], clusters: [cluster(1, 'main'), cluster(2, 'spare', { on: false, key_name: '', key_ready: false, most_per_hour: 0 })], runs: [run(3, 'waiting', { may_decide: true }), run(2, 'failed', { result: 'The restart did not finish in time. 1 of 2 new copies work.', decided_by: 'dev.two' }), run(1, 'done', { result: 'All 2 copies are new and work.', decided_by: 'dev.two' })] };
+}
+
 /** Made-up answers for the parts that draft, join and suggest. */
 function sampleHelpers(path, body, method) {
   const alert = (id, title, service, minutes, more) => ({ id, source: 'grafana', service, environment: 'prod', severity: 'high', title, firing: true, why: 'checkout needs search', started_at: ago(minutes), last_at: ago(10), times: 3, ...more });
@@ -99,6 +107,11 @@ function sampleHelpers(path, body, method) {
   if (path === '/api/devops/k8s-failures/failures/3') return { failure: { id: 3, project_id: 1, environment: 'prod', cluster_uid: 'c', cluster_name: 'main', namespace: 'shop', pod_uid: 'p', pod_name: 'checkout-1', container_name: 'app', execution_key: 'x', workload: 'checkout', owner_ref: 'Deployment/checkout', exit_reason: 'OOMKilled', exit_code: 137, restart_count: 4, failure_kind: 'termination', completeness: 'complete', investigation_status: 'open', resources_json: '{"limits":{"memory":"256Mi"}}', status_json: '{}', occurred_at: ago(60), ingested_at: ago(59) }, note: '' };
   if (path === '/api/devops/k8s-failures/failures/3/fix') return { place: 'prod/shop/checkout/app/memory', project_id: 1, advice: { kind: 'memory', title: 'It ran out of memory', why: ['Kubernetes stopped app because it used more memory than its limit.', 'The limit was 256Mi.'], do: 'Raise the memory limit from 256Mi to 384Mi.', warn: 'If the memory use grows all the time, more memory only delays the next crash. Then look for a leak.', text: 'containers:\n  - name: app\n    resources:\n      limits:\n        memory: 384Mi', can_edit: true } };
   const made = { id: 1, source: 'terraform_fix', source_id: 'i-1', title: 'aws_instance.web: keep the version of the cloud', file: 'main.tf', before: 't3.small', after: 't3.large', address: 'https://github.com/sample/checkout/pull/70', state: 'merged', created_at: ago(5000), merged_at: ago(4000) };
+  if (path === '/api/devops/k8s-restarts' && method === 'GET') return sampleRestarts();
+  if (path === '/api/devops/k8s-restarts') return { id: 9, preview: samplePlan };
+  if (path.startsWith('/api/devops/k8s-restarts/')) return {};
+  if (path === '/api/devops/log-source') return { set: true, logs_key_ready: true, traces_key_ready: false, source: { project_id: 1, logs_address: 'https://grafana.example.com/api/datasources/proxy/uid/loki', logs_key: 'LOG_KEY_SHOP', logs_query: '{app="{service}"}', traces_address: '', traces_key: '' } };
+  if (path === '/api/devops/incidents/4/logs' || path === '/api/devops/changes/7/logs') return { at: ago(60), link: 'https://grafana.example.com/explore', has_logs: true, has_requests: true, project_id: 1, admin: true, why: '', lines: [{ at: ago(61), text: 'pool has 0 free connections', level: 'warning' }, { at: ago(59), text: 'ERROR checkout failed for [email hidden]', level: 'error' }], requests: [{ at: ago(59), name: 'POST /pay', service: 'checkout', ms: 812, id: 'abc1' }] };
   if (path === '/api/devops/code-changes') return { manager: true, repositories: [{ id: 9, name: 'sample/checkout', project_id: 1, on: true }, { id: 10, name: 'sample/orders', project_id: 1, on: true }], changes: [made] };
   if (path === '/api/devops/code-changes/preview') return { preview: { files: ['k8s/checkout.yaml'], lines: [{ file: 'k8s/checkout.yaml', line: 21, before: '            memory: 256Mi', after: '            memory: 384Mi' }], check: 'abc' } };
   if (path === '/api/devops/code-changes/open') return { change: { ...made, id: 2, state: 'open' } };

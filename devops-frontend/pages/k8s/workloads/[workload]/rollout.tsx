@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useState } from 'react';
 import DevOpsLayout from '../../../../components/DevOpsLayout';
+import AskRestart from '../../../../components/AskRestart';
 import K8sOperatorNextSteps from '../../../../components/K8sOperatorNextSteps';
 import K8sWorkspaceShell from '../../../../components/K8sWorkspaceShell';
 import { useApiUrl } from '../../../../context/ApiUrlContext';
@@ -309,6 +310,8 @@ export default function DevOpsK8sWorkloadRolloutPage() {
               items={operatorLinks}
             />
           ) : null}
+
+          {workload ? <AskRestart projectId={scopeProjectId} cluster={scopeCluster} environment={environment} namespace={workload.namespace} workload={workload.name} /> : null}
 
           <section className="portal-surface">
             <div className="portal-surface__header">

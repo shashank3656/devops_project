@@ -58,6 +58,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/service-heatmap': 'Service Health',
   '/k8s/onboard': 'Cluster connections',
   '/k8s/onboard/new': 'Onboard Cluster',
+  '/k8s/restarts': 'Restarts',
   '/k8s/pods': 'Pods',
   '/k8s/logs': 'Logs',
   '/k8s/events': 'Events',

@@ -37,6 +37,9 @@ The owner of the server does this. The product works without these values, but t
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | The values of your own GitHub App | Repositories are read with the shared server access, and there are no pull request comments |
 | `NEXT_PUBLIC_API_URL`, `DEVOPS_FRONTEND_URL` | The public addresses of the API and the portal | Jira and links in messages can't bring people back |
 | `LINEAR_API_KEY`, `LINEAR_TEAM_ID` | A Linear key and the id of the team that gets the tickets. A Jira space of the project comes first | Workflows make tickets only in Jira |
+| `RESTART_KEY_…` | A key of a cluster that may only restart workloads. You choose the end of the name, such as `RESTART_KEY_TEST` | Nobody can restart a workload |
+| `LOG_KEY_…` | A read-only key of your log tool, such as `LOG_KEY_SHOP` | Incidents show no log lines |
+| `CHECK_BROWSER_PATH` | The place of Chromium on the server. Its image must be built with `WITH_BROWSER=true` | Pages are tested without a real browser |
 | `SMTP_HOST` and the other `SMTP_` values | Your mail server | Messages stay in the app |
 
 **Make the GitHub App.** On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**.
@@ -131,6 +134,8 @@ Active tests send requests to the site, so they need proof that it is yours.
 2. Under **Is this site yours?** choose one way: put a file on the site, add a DNS record, or put a file in its repository.
 3. Press **I did this, look now**. The proof lasts 90 days.
 4. Under **Limits**, set the speed, the allowed hours and the paths that must never be called.
+
+When the owner added a browser to the server, the test also opens the pages in it. It finds text that runs as a script and keys that a page keeps in the browser. It never opens another address, and it sends nothing that changes data.
 
 For production, press **Ask for approval** and give a reason. Two other managers must approve it, and the approval ends after seven days.
 
@@ -289,7 +294,28 @@ Nothing is saved before that. Names, email addresses and passwords are taken out
 
 Open **Kubernetes → Kubernetes failures** and choose one. **What may help** knows four reasons: out of memory, image not found, health check failed, and a missing setting. For anything else it says **Unknown**.
 
-Copy the text, or [open a pull request](#turn-a-suggested-fix-into-a-pull-request). OpsTrellis never changes the cluster. After the merge, the card says whether the same crash came back.
+Copy the text, or [open a pull request](#turn-a-suggested-fix-into-a-pull-request). This never changes the cluster. After the merge, the card says whether the same crash came back.
+
+### See the log lines of an incident
+
+An incident and a release show the lines ten minutes before and after, when a log tool is connected. It works with Loki for lines and Tempo for failed requests.
+
+1. An administrator opens an incident of the project and chooses **Connect a log tool**. Enter the address, the search for one service and the name of the server setting with the key. Never enter the key itself.
+2. Press **Show the log lines** or **Show failed requests**. Every view is recorded.
+3. **Ask the AI what stands out** sends only the cleaned lines to your AI model.
+
+Keys, emails and phone numbers are hidden. Names of people are not recognised. Without an answer from the tool it says **Unknown** with the reason.
+
+### Restart a workload
+
+Restarts are off until an administrator turns them on. Try them on a test cluster first.
+
+1. The owner makes a key in the cluster that may only read and patch deployments in the chosen namespaces, and saves it as a `RESTART_KEY_…` server setting.
+2. An administrator opens **Kubernetes → Restarts**, allows the cluster with the name of that setting and a limit for one hour, and presses **Turn restarts on**.
+3. Anybody with write access opens a workload, presses **Show what will change**, gives a reason and presses **Ask for approval**.
+4. A second person opens **Restarts** and approves or refuses it. Nobody can approve their own request.
+
+The result stays on the page: **Worked**, **Failed** or **Unknown**. A restart has no undo. Any manager can press **Turn all restarts off** at any time.
 
 ### Decide about an access request
 
@@ -409,6 +435,14 @@ Until you have one, every pushed pull request updates your live site. To make a 
 4. In GitHub, set the variables `RAILWAY_ENVIRONMENT_ID_DEV`, `NEXT_PUBLIC_API_URL_DEV` and `BACKEND_API_URL_DEV` to the test site. Pull requests then update only the test site.
 
 The command refuses every database that it did not fill itself, so it can't empty the live one.
+
+**Try two copies.** Set the number of copies of the API to 2 on the test site. Then run this in `devops-frontend`, with an account of the test site:
+
+```bash
+TEST_SITE_API=https://api-staging.example.com TEST_SITE_USER=test.manager TEST_SITE_PASSWORD='…' node scripts/two-copies.mjs
+```
+
+It checks that both copies answer, and that signing in and out counts on both. It refuses the live site.
 
 ## When something does not work
 

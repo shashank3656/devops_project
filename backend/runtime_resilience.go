@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
@@ -518,6 +519,12 @@ func buildWebhookSignature(secret string, body []byte) string {
 	return "sha256=" + fmt.Sprintf("%x", mac.Sum(nil))
 }
 
+// serverCopyName is new at each start and says nothing about the host. With more than one copy of the server it tells
+// which one answered, as devops-frontend/scripts/two-copies.mjs needs.
+const serverCopyHeader = "X-Server-Copy"
+
+var serverCopyName = strings.ToLower(rand.Text()[:8])
+
 func withObservability(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -534,6 +541,7 @@ func withObservability(next http.Handler) http.Handler {
 			requestID:      requestID,
 		}
 		recorder.Header().Set(requestIDHeader, requestID)
+		recorder.Header().Set(serverCopyHeader, serverCopyName)
 		instrumentedNext := wrapWithOTelHTTP(http.HandlerFunc(func(innerW http.ResponseWriter, innerR *http.Request) {
 			requestCtx = innerR.Context()
 			next.ServeHTTP(innerW, innerR)

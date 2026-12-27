@@ -18,6 +18,12 @@ FROM alpine:3.23
 
 # hadolint ignore=DL3018
 RUN apk --no-cache upgrade && apk --no-cache add ca-certificates wget postgresql-client
+# A real browser for the security tests of a web page. Off by default: it adds about 600 MB to the image and needs
+# about 1 GB more memory while a test runs. To turn it on, build with WITH_BROWSER=true and set
+# CHECK_BROWSER_PATH=/usr/bin/chromium-browser on the server.
+ARG WITH_BROWSER=false
+# hadolint ignore=DL3018
+RUN if [ "$WITH_BROWSER" = "true" ]; then apk --no-cache add chromium; fi
 RUN addgroup -S app && adduser -S -G app app
 
 WORKDIR /app

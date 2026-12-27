@@ -70,6 +70,49 @@ try {
     assert.deepEqual(last('/open'), { source: 'crash_fix', failure_id: 3, repo_id: 9, file: 'k8s/checkout.yaml', check: 'abc' });
   });
 
+  await step('a restart needs a second person', {}, async (page, last, sent) => {
+    await page.goto(`${SITE}/k8s/restarts`);
+    await page.getByText('Waits for a second person').waitFor({ timeout: 20000 });
+    await press(page, 'Approve and restart shop/checkout');
+    await page.getByRole('alertdialog').getByText('A restart has no undo').waitFor();
+    assert.ok(!sent.some((one) => one.path.endsWith('/approve')), 'nothing is sent before the last question');
+    await page.getByRole('button', { name: 'Restart it' }).click();
+    await page.waitForTimeout(300);
+    assert.ok(sent.some((one) => one.path.endsWith('/k8s-restarts/3/approve')));
+    await press(page, 'Turn all restarts off');
+    await page.waitForTimeout(300);
+    assert.deepEqual(last('/k8s-restarts/switch'), { on: false });
+    await page.getByText('spare (prod)').click();
+    const form = page.locator('details', { hasText: 'spare (prod)' });
+    await form.getByLabel('Name of the server setting with the key').fill('RESTART_KEY_SPARE');
+    await form.getByRole('button', { name: 'Allow restarts here' }).click();
+    await page.waitForTimeout(300);
+    assert.deepEqual(last('/k8s-restarts/clusters'), { connection_id: 2, on: true, key_name: 'RESTART_KEY_SPARE', most_per_hour: 2 });
+  });
+
+  for (const [name, path] of [['the logs of an incident', '/incidents/4'], ['the logs of a release', '/changes/7']]) {
+    await step(name, {}, async (page, last) => {
+      const views = [];
+      page.on('request', (request) => { if (/\/logs\?/.test(request.url())) views.push(new URL(request.url()).search); });
+      await page.goto(SITE + path);
+      await page.getByRole('button', { name: 'Show the log lines' }).waitFor({ timeout: 20000 });
+      assert.ok(views.every((one) => one === '?look=true'), 'no line is read before a person asks');
+      await press(page, 'Show the log lines');
+      const lines = page.getByLabel('Log lines, times in UTC');
+      await lines.getByText('It started here').waitFor();
+      await page.getByLabel('Only errors').check();
+      assert.doesNotMatch(await lines.innerText(), /free connections/);
+      await press(page, 'Show failed requests');
+      await page.getByText('POST /pay').waitFor();
+      await page.getByText('Connect a log tool').click();
+      await page.getByLabel('Address for failed requests').fill('https://tempo.example.com');
+      await page.getByLabel('Server setting with the key for failed requests').fill('LOG_KEY_TEMPO');
+      await press(page, 'Save the log tool');
+      await page.waitForTimeout(300);
+      assert.equal(last('/log-source').traces_key, 'LOG_KEY_TEMPO');
+    });
+  }
+
   await step('a package update', {}, async (page, last) => {
     await page.goto(`${SITE}/security/check/problem?id=7`);
     await page.getByRole('heading', { name: 'Open a pull request' }).waitFor({ timeout: 20000 });

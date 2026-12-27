@@ -2143,6 +2143,14 @@ func devopsIncidentDetailHandler(w http.ResponseWriter, r *http.Request) {
 		handleRunbookDraft(w, r, managerID, *current)
 		return
 	}
+	if len(parts) == 2 && parts[1] == "logs" {
+		place := logPlace{Kind: "request_incident", ID: id, Service: incidentServiceKey(*current), Environment: strings.TrimSpace(current.Environment), At: incidentStartTime(*current).UTC()}
+		if current.ProjectID != nil {
+			place.ProjectID = *current.ProjectID
+		}
+		serveLogs(w, r, managerID, place)
+		return
+	}
 	if len(parts) == 2 && parts[1] == "why" {
 		handleIncidentWhy(w, r, managerID, *current)
 		return

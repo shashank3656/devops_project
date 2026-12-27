@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -195,6 +196,18 @@ func TestTwoCopiesAgainstPostgres(t *testing.T) {
 	}
 	if status, _ := copies[1].call(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "first-admin", "password": password}); status != http.StatusOK {
 		t.Errorf("copy 2 cannot sign a person in after copy 1 stopped: %d", status)
+	}
+}
+
+func TestEveryAnswerNamesTheServerCopy(t *testing.T) {
+	names := map[string]bool{}
+	for range 2 {
+		w := httptest.NewRecorder()
+		withObservability(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+		names[w.Header().Get("X-Server-Copy")] = true
+	}
+	if len(names) != 1 || names[""] || len(serverCopyName) != 8 {
+		t.Errorf("names: %v", names)
 	}
 }
 

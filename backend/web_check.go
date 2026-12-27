@@ -214,7 +214,7 @@ func runWebCheck(ctx context.Context, job checkJob, out *checkOut) error {
 
 	queue, seen := []sitePage{first}, map[string]bool{normalPage(first.URL): true, normalPage(mustURL(job.Target.Address)): true}
 	waiting, scripts, pages, hints := []string{}, []string{}, 0, map[string]bool{}
-	cookies := map[string]bool{}
+	cookies, opened := map[string]bool{}, []string{}
 	for len(queue) > 0 || len(waiting) > 0 {
 		var page sitePage
 		if len(queue) > 0 {
@@ -231,6 +231,7 @@ func runWebCheck(ctx context.Context, job checkJob, out *checkOut) error {
 			}
 		}
 		pages++
+		opened = append(opened, page.URL.String())
 		out.progress(min(75, 10+pages*65/webMostPages), fmt.Sprintf("Page %d: %s", pages, page.URL.Path))
 		checkCookies(page, cookies, out)
 		checkPageText(page, out)
@@ -270,6 +271,7 @@ func runWebCheck(ctx context.Context, job checkJob, out *checkOut) error {
 	for _, text := range []string{"HTTPS and certificate", "Browser protection headers", "Cookie settings", "Which other sites may read the answers", "Known weak versions of page libraries", "Keys in page code", "Linked API descriptions, debug pages and source maps"} {
 		out.checked(text)
 	}
+	checkInBrowser(ctx, site, first, opened, out)
 	if ctx.Err() != nil {
 		out.missed("The time limit was reached, so some linked files were not read.")
 	}
